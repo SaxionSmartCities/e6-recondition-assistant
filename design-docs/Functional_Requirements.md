@@ -90,8 +90,8 @@ The application shall require selection of a device category using images rather
 Examples:
 - Dishwashers
 - Vacuum cleaners
-- Audio / visual device
-- Battery-powered handheld device
+- Portable Audio & Video
+- Flat Panel Display
 
 ### 5.2 Device Risk Profiling
 The system shall assign a risk and workflow profile based on selected attributes.
@@ -105,7 +105,9 @@ Attributes may include:
 
 ---
 
-## 6. Safety Gate Module (Hard Stop)
+## 6. Safety Gate Module
+The Safety Gate is a mandatory step in the workflow. It is the first step that operators must complete. 
+If the Safety Gate is not passed, the job is immediately locked.
 
 ### 6.1 Universal Safety Screening
 The application shall present observation-only safety questions, such as:
@@ -153,7 +155,7 @@ The application shall:
 - Warn before energizing devices
 
 🔧 **[DEVICE-SPECIFIC CONFIGURATION REQUIRED]**
-Definition of "basic function" per device category.
+Definition of "basic function" per device category, explaining clearly what can be expected from a 'normally working' device.
 
 ### 8.2 Observable Outcomes
 Operators may select only:
@@ -280,7 +282,6 @@ The system shall provide data to improve workflows rather than rely on retrainin
 
 - Tablet-friendly, shop-floor usable UI
 - Visual-first interaction design
-- Offline operation with later synchronization
 - Multi-language support
 - Role-based access control
 - Audit-ready logging
