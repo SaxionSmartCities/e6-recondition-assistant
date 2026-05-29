@@ -40,7 +40,7 @@ import org.slf4j.Logger;
  */
 @ApplicationPath("/api")
 @ApplicationScoped
-public class ReconditionAssistentApplication extends Application {
+public class RestApplication extends Application {
     @Inject
     private Logger log;
 
