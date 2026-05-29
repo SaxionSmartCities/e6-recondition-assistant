@@ -20,7 +20,7 @@ Understanding these technologies is essential for working with this codebase:
 - **Temporal SDK (1.35.0)**: Orchestration engine for building resilient distributed systems
 - **Java 21**: LTS version with modern language features (records, pattern matching, virtual threads)
 - **Jakarta EE 11**: Enterprise application framework (CDI, Jakarta REST)
-- **Wildfly 40.0.0.Final**: Application server implementinbg Jakarta EE 11 
+- **Wildfly 40.0.0.Final**: Application server implementing Jakarta EE 11 
 - **Gradle 9.5.1**: Build automation with Groovy DSL
 
 ### Data & HTTP
@@ -372,7 +372,7 @@ class MyWorkflowTest {
    - Each workflow gets its own package under `workflows/`
    - Package includes: interfaces, implementations, data models, worker, tests
    - Data models use records with validation annotations if needed
-   - Workers are standalone main classes (run separately) or (in Wildfly) started in TempralWorkerManager.
+   - Workers are standalone main classes (run separately) or (in Wildfly) started in `TemporalWorkerManager`.
 
 4. **Testing Requirements**
    - Write unit tests for activities (mock external dependencies)
