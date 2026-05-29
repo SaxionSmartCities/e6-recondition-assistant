@@ -23,8 +23,7 @@ import java.util.UUID;
 @RequestScoped
 public class HttpsCallsResource {
 
-  @Inject
-  private WorkflowClient workflowClient;
+  @Inject private WorkflowClient workflowClient;
 
   /**
    * Starts an HTTP workflow to fetch content from the specified URL.

@@ -14,7 +14,6 @@ hs_err_pid*
 replay_pid*
 
 # IDE - IntelliJ IDEA
-.idea/
 *.iml
 *.iws
 *.ipr

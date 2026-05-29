@@ -2,7 +2,6 @@ package com.example.temporal.api;
 
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.inject.Inject;
-import jakarta.ws.rs.ApplicationPath;
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.InternalServerErrorException;
@@ -16,59 +15,58 @@ import org.slf4j.Logger;
 
 @Path("/tests")
 @RequestScoped
-//@Logging
+// @Logging
 public class TestsResource {
-	@Inject
-    private Logger log;
+  @Inject private Logger log;
 
-    @GET
-    @Path("/rte")
-    @Produces(MediaType.APPLICATION_JSON)
-    public Response testRuntime() {
-    	throw new RuntimeException("This is a bug!");
-    }
+  @GET
+  @Path("/rte")
+  @Produces(MediaType.APPLICATION_JSON)
+  public Response testRuntime() {
+    throw new RuntimeException("This is a bug!");
+  }
 
-    @GET
-    @Path("/400")
-    @Produces(MediaType.APPLICATION_JSON)
-    public Response badRequest() {
-    	throw new BadRequestException("This is a really bad request");
-    }
+  @GET
+  @Path("/400")
+  @Produces(MediaType.APPLICATION_JSON)
+  public Response badRequest() {
+    throw new BadRequestException("This is a really bad request");
+  }
 
-    @GET
-    @Path("/400cs")
-    @Produces(MediaType.APPLICATION_JSON)
-    public Response badRequestCustom() {
-    	throw new WebApplicationException(new Exception("This is a really bad request"));
-    }
+  @GET
+  @Path("/400cs")
+  @Produces(MediaType.APPLICATION_JSON)
+  public Response badRequestCustom() {
+    throw new WebApplicationException(new Exception("This is a really bad request"));
+  }
 
-    @GET
-    @Path("/404")
-    @Produces(MediaType.APPLICATION_JSON)
-    public Response notFound() {
-    	throw new NotFoundException("Can't find it!");
-    }
+  @GET
+  @Path("/404")
+  @Produces(MediaType.APPLICATION_JSON)
+  public Response notFound() {
+    throw new NotFoundException("Can't find it!");
+  }
 
-    @GET
-    @Path("/500")
-    @Produces(MediaType.APPLICATION_JSON)
-    public Response internalServerError() {
-    	throw new InternalServerErrorException("Ok, this is bad, but at least I know myself it is a 500!");
-    }
+  @GET
+  @Path("/500")
+  @Produces(MediaType.APPLICATION_JSON)
+  public Response internalServerError() {
+    throw new InternalServerErrorException(
+        "Ok, this is bad, but at least I know myself it is a 500!");
+  }
 
-    @GET
-    @Path("/security")
-    @Produces(MediaType.APPLICATION_JSON)
-    public Response securityException() {
-    	throw new SecurityException("You are not allowed to do this!");
-    }
+  @GET
+  @Path("/security")
+  @Produces(MediaType.APPLICATION_JSON)
+  public Response securityException() {
+    throw new SecurityException("You are not allowed to do this!");
+  }
 
-    @GET
-    @Path("/check")
-    @Produces(MediaType.APPLICATION_JSON)
-    public Response check() {
-    	log.debug("User: " + "It's me");
-    	return Response.ok().build();
-    }
-
+  @GET
+  @Path("/check")
+  @Produces(MediaType.APPLICATION_JSON)
+  public Response check() {
+    log.debug("User: " + "It's me");
+    return Response.ok().build();
+  }
 }
