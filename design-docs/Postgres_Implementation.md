@@ -151,46 +151,105 @@ CREATE TABLE configuration_media_reference (
 );
 
 -- ---
--- 6. Normalized Workflow Components
+-- 6. Shared Rule Repository (Definitions)
 -- ---
 
-CREATE TABLE safety_gate (
+CREATE TABLE safety_gate_definition (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    configuration_version_id bigint REFERENCES configuration_version(id) NOT NULL,
     gate_key text NOT NULL,
     question_text text NOT NULL,
     risk_action text NOT NULL,
-    sort_order integer DEFAULT 0
+    description text,
+    is_global boolean DEFAULT false,
+    organization_id bigint REFERENCES organization(id),
+    created_at timestamptz DEFAULT now(),
+    updated_at timestamptz DEFAULT now()
 );
 
-CREATE TABLE inspection_point (
+CREATE TABLE inspection_point_definition (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    configuration_version_id bigint REFERENCES configuration_version(id) NOT NULL,
     point_key text NOT NULL,
     name text NOT NULL,
+    instructions text,
     photo_required boolean DEFAULT false,
-    sort_order integer DEFAULT 0
+    is_global boolean DEFAULT false,
+    organization_id bigint REFERENCES organization(id),
+    created_at timestamptz DEFAULT now(),
+    updated_at timestamptz DEFAULT now()
 );
 
-CREATE TABLE approved_action (
+CREATE TABLE approved_action_definition (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    configuration_version_id bigint REFERENCES configuration_version(id) NOT NULL,
     action_key text NOT NULL,
     name text NOT NULL,
-    allowed_roles text,
-    sort_order integer DEFAULT 0
+    description text,
+    is_global boolean DEFAULT false,
+    organization_id bigint REFERENCES organization(id),
+    created_at timestamptz DEFAULT now(),
+    updated_at timestamptz DEFAULT now()
 );
 
 -- ---
--- 7. Performance Indexes
+-- 7. Rule-to-Family Scoping
+-- ---
+
+CREATE TABLE safety_gate_device_family (
+    safety_gate_definition_id bigint REFERENCES safety_gate_definition(id) ON DELETE CASCADE,
+    device_family_id bigint REFERENCES device_family(id) ON DELETE CASCADE,
+    PRIMARY KEY (safety_gate_definition_id, device_family_id)
+);
+
+CREATE TABLE inspection_point_device_family (
+    inspection_point_definition_id bigint REFERENCES inspection_point_definition(id) ON DELETE CASCADE,
+    device_family_id bigint REFERENCES device_family(id) ON DELETE CASCADE,
+    PRIMARY KEY (inspection_point_definition_id, device_family_id)
+);
+
+CREATE TABLE approved_action_device_family (
+    approved_action_definition_id bigint REFERENCES approved_action_definition(id) ON DELETE CASCADE,
+    device_family_id bigint REFERENCES device_family(id) ON DELETE CASCADE,
+    PRIMARY KEY (approved_action_definition_id, device_family_id)
+);
+
+-- ---
+-- 8. Config Version Assignments (Join Tables)
+-- ---
+
+CREATE TABLE config_version_safety_gate (
+    configuration_version_id bigint REFERENCES configuration_version(id) ON DELETE CASCADE,
+    safety_gate_definition_id bigint REFERENCES safety_gate_definition(id) ON DELETE CASCADE,
+    sort_order integer DEFAULT 0,
+    is_local_override boolean DEFAULT false,
+    override_context jsonb,
+    PRIMARY KEY (configuration_version_id, safety_gate_definition_id)
+);
+
+CREATE TABLE config_version_inspection_point (
+    configuration_version_id bigint REFERENCES configuration_version(id) ON DELETE CASCADE,
+    inspection_point_definition_id bigint REFERENCES inspection_point_definition(id) ON DELETE CASCADE,
+    sort_order integer DEFAULT 0,
+    is_local_override boolean DEFAULT false,
+    PRIMARY KEY (configuration_version_id, inspection_point_definition_id)
+);
+
+CREATE TABLE config_version_approved_action (
+    configuration_version_id bigint REFERENCES configuration_version(id) ON DELETE CASCADE,
+    approved_action_definition_id bigint REFERENCES approved_action_definition(id) ON DELETE CASCADE,
+    sort_order integer DEFAULT 0,
+    allowed_roles text, -- Roles can be context-specific
+    PRIMARY KEY (configuration_version_id, approved_action_definition_id)
+);
+
+-- ---
+-- 9. Performance Indexes
 -- ---
 
 CREATE INDEX idx_config_set_lookup ON configuration_set (device_family_id, organization_id);
 CREATE INDEX idx_config_version_status ON configuration_version (status, published_at);
 CREATE INDEX idx_config_section_version ON configuration_section (configuration_version_id);
-CREATE INDEX idx_safety_gate_version ON safety_gate (configuration_version_id);
-CREATE INDEX idx_inspection_point_version ON inspection_point (configuration_version_id);
-CREATE INDEX idx_approved_action_version ON approved_action (configuration_version_id);
+CREATE INDEX idx_cv_safety_gate ON config_version_safety_gate (configuration_version_id);
+CREATE INDEX idx_cv_inspection_point ON config_version_inspection_point (configuration_version_id);
+CREATE INDEX idx_cv_approved_action ON config_version_approved_action (configuration_version_id);
 CREATE INDEX ix_configuration_section_value_json_gin
     ON configuration_section_value
     USING gin (value_json);```
@@ -247,29 +306,47 @@ VALUES
 (1, 'inspection_points', 'WORKFLOW', 'MERGE', 20),
 (1, 'approved_actions', 'WORKFLOW', 'APPEND', 30);
 
--- 7. Populate Safety Gates
-INSERT INTO safety_gate (configuration_version_id, gate_key, question_text, risk_action, sort_order)
+-- 7. Populate Shared Rule Repository (Definitions)
+INSERT INTO safety_gate_definition (gate_key, question_text, risk_action, is_global)
 VALUES 
-(1, 'power_cable', 'Is the power cable, plug, or battery connector damaged?', 'LOCK_JOB', 1),
-(1, 'burnt_smell', 'Are there signs of burning, melting, or strong burnt smell?', 'LOCK_JOB', 2),
-(1, 'leaking_battery', 'Is the battery swollen, leaking, or cracked?', 'LOCK_JOB', 3),
-(1, 'liquid_inside', 'Is liquid visible inside the dust compartment or motor area?', 'LOCK_JOB', 4);
+('power_cable', 'Is the power cable, plug, or battery connector damaged?', 'LOCK_JOB', true),
+('burnt_smell', 'Are there signs of burning, melting, or strong burnt smell?', 'LOCK_JOB', true),
+('leaking_battery', 'Is the battery swollen, leaking, or cracked?', 'LOCK_JOB', true),
+('liquid_inside', 'Is liquid visible inside the dust compartment or motor area?', 'LOCK_JOB', true);
 
--- 8. Populate Inspection Points
-INSERT INTO inspection_point (configuration_version_id, point_key, name, photo_required, sort_order)
+INSERT INTO inspection_point_definition (point_key, name, photo_required, is_global)
 VALUES 
-(1, 'housing', 'Housing (Cracks/Seams)', true, 1),
-(1, 'wheels', 'Wheels (Rotation)', true, 2),
-(1, 'buttons', 'Buttons / Switch', true, 3),
-(1, 'hose', 'Hose / Nozzle (Tears/Blockages)', true, 4);
+('housing', 'Housing (Cracks/Seams)', true, true),
+('wheels', 'Wheels (Rotation)', true, true),
+('buttons', 'Buttons / Switch', true, true),
+('hose', 'Hose / Nozzle (Tears/Blockages)', true, true);
 
--- 9. Populate Approved Actions
-INSERT INTO approved_action (configuration_version_id, action_key, name, allowed_roles, sort_order)
+INSERT INTO approved_action_definition (action_key, name, is_global)
 VALUES 
-(1, 'clean_container', 'Clean dust container', 'OPERATOR', 1),
-(1, 'clear_blockage', 'Clear hose and nozzle blockages', 'OPERATOR', 2),
-(1, 'replace_filter', 'Replace filter (pre-approved type only)', 'OPERATOR', 3),
-(1, 'clean_brush', 'Remove wrapped debris from brush roll (manual)', 'OPERATOR', 4);
+('clean_container', 'Clean dust container', true),
+('clear_blockage', 'Clear hose and nozzle blockages', true),
+('replace_filter', 'Replace filter (pre-approved type only)', true),
+('clean_brush', 'Remove wrapped debris from brush roll (manual)', true);
+
+-- 8. Assign Rules to Device Family (Scoping)
+INSERT INTO safety_gate_device_family (safety_gate_definition_id, device_family_id)
+SELECT id, 1 FROM safety_gate_definition;
+
+INSERT INTO inspection_point_device_family (inspection_point_definition_id, device_family_id)
+SELECT id, 1 FROM inspection_point_definition;
+
+INSERT INTO approved_action_device_family (approved_action_definition_id, device_family_id)
+SELECT id, 1 FROM approved_action_definition;
+
+-- 9. Link Rules to Version 1 (Join Tables)
+INSERT INTO config_version_safety_gate (configuration_version_id, safety_gate_definition_id, sort_order)
+SELECT 1, id, row_number() OVER () * 10 FROM safety_gate_definition;
+
+INSERT INTO config_version_inspection_point (configuration_version_id, inspection_point_definition_id, sort_order)
+SELECT 1, id, row_number() OVER () * 10 FROM inspection_point_definition;
+
+INSERT INTO config_version_approved_action (configuration_version_id, approved_action_definition_id, sort_order, allowed_roles)
+SELECT 1, id, row_number() OVER () * 10, 'OPERATOR' FROM approved_action_definition;
 ```
 
 ### Example 2: Organization-Specific Override (Eco-Repair Shop)
@@ -298,19 +375,32 @@ VALUES
 (2, 'inspection_points', 'WORKFLOW', 'APPEND', 20), -- Append new points to the base list
 (2, 'approved_actions', 'WORKFLOW', 'REPLACE', 30); -- Replace the actions list entirely for this org
 
--- 5. Add Extra Inspection Point (APPEND mode)
-INSERT INTO inspection_point (configuration_version_id, point_key, name, photo_required, sort_order)
-VALUES 
-(2, 'serial_number', 'Validate and Photo Serial Number Tag', true, 100);
+-- 5. Add Extra Inspection Point (Definition and Join)
+-- First create a new definition (could be proprietary to this org)
+INSERT INTO inspection_point_definition (point_key, name, photo_required, is_global, organization_id)
+VALUES ('serial_number', 'Validate and Photo Serial Number Tag', true, false, 2);
+
+-- Link it to the device family
+INSERT INTO inspection_point_device_family (inspection_point_definition_id, device_family_id)
+VALUES (lastval(), 1);
+
+-- Join it to the version
+INSERT INTO config_version_inspection_point (configuration_version_id, inspection_point_definition_id, sort_order)
+VALUES (2, lastval(), 100);
 
 -- 6. Redefine Approved Actions (REPLACE mode)
--- Here we restrict 'replace_filter' to Technicians only, while keeping others for Operators.
-INSERT INTO approved_action (configuration_version_id, action_key, name, allowed_roles, sort_order)
-VALUES 
-(2, 'clean_container', 'Clean dust container', 'OPERATOR', 1),
-(2, 'clear_blockage', 'Clear hose and nozzle blockages', 'OPERATOR', 2),
-(2, 'replace_filter', 'Replace filter (pre-approved type only)', 'TECHNICIAN', 3),
-(2, 'clean_brush', 'Remove wrapped debris from brush roll (manual)', 'OPERATOR', 4);
+-- Here we link to existing global definitions but override the 'allowed_roles' for 'replace_filter'
+INSERT INTO config_version_approved_action (configuration_version_id, approved_action_definition_id, sort_order, allowed_roles)
+SELECT 2, id, 10, 'OPERATOR' FROM approved_action_definition WHERE action_key = 'clean_container';
+
+INSERT INTO config_version_approved_action (configuration_version_id, approved_action_definition_id, sort_order, allowed_roles)
+SELECT 2, id, 20, 'OPERATOR' FROM approved_action_definition WHERE action_key = 'clear_blockage';
+
+INSERT INTO config_version_approved_action (configuration_version_id, approved_action_definition_id, sort_order, allowed_roles)
+SELECT 2, id, 30, 'TECHNICIAN' FROM approved_action_definition WHERE action_key = 'replace_filter';
+
+INSERT INTO config_version_approved_action (configuration_version_id, approved_action_definition_id, sort_order, allowed_roles)
+SELECT 2, id, 40, 'OPERATOR' FROM approved_action_definition WHERE action_key = 'clean_brush';
 ```
 
 ## 3. Override Resolution logic
@@ -321,7 +411,7 @@ When the application requests a configuration for **Organization 2 (Eco-Repair S
     *   Base: `configuration_version.id = 1` (Global).
     *   Override: `configuration_version.id = 2` (Organization).
 2.  **Process Sections:**
-    *   **Safety Gates:** The base section is marked `LOCKED`. The organization version cannot override it. The final config uses the 4 gates from version 1.
-    *   **Inspection Points:** The organization override uses `APPEND`. The final config combines the 4 base points (Housing, Wheels, etc.) with the new "Serial Number" point.
-    *   **Approved Actions:** The organization override uses `REPLACE`. The base actions are ignored, and the 4 actions from version 2 are used (where `replace_filter` is now restricted to `TECHNICIAN`).
-3.  **Result:** The application generates an **Effective Configuration** that merges these layers into a single runtime JSON object.
+    *   **Safety Gates:** The base section is marked `LOCKED`. The organization version cannot override it. The final config uses the 4 gate links from version 1, resolving them to their shared definitions.
+    *   **Inspection Points:** The organization override uses `APPEND`. The final config combines the 4 base point links (Housing, Wheels, etc.) with the new "Serial Number" point link defined specifically for version 2.
+    *   **Approved Actions:** The organization override uses `REPLACE`. The base action links are ignored, and the 4 action links from version 2 are used (linking back to the same shared definitions as base, but with modified `allowed_roles`).
+3.  **Result:** The application generates an **Effective Configuration** by querying the join tables for both active versions and applying the merging logic based on `override_mode`. The final runtime JSON object contains the resolved rule content from the definition tables.
