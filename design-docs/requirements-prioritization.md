@@ -1,14 +1,14 @@
 # MVP Definition: Guided Reconditioning Application
 
 This document lists the functions included Guided Reconditioning Application, as derived from the Functional Requirements.
-All functionas marked as _Must_ are included in the Minimum Viable Product (MVP).
+All functions marked as _Must_ are included in the Minimum Viable Product (MVP).
 
 ## MoSCoW Categorization
 To prioritize the delivery of these functions, the MoSCoW method is used:
-- **Must Have (M):** Critical requirements that form the core of the MVP. Without these, the product cannot be used.
+- **Must Have (M):** Critical requirements that form the core of the application and form the MVP. Without these, the product cannot be used.
 - **Should Have (S):** Important requirements that are not vital for the initial release but add significant value.
 - **Could Have (C):** Desirable requirements that will be implemented if time and resources permit.
-- **Won't Have (W):** Requirements that are out of scope for the current MVP but may be considered for future versions.
+- **Won't Have (W):** Requirements that are out of scope for the current application but may be considered for future versions.
 
 ## 1. User Authentication & Role Management
 - **[M] Role-Based Access Control (RBAC):** Implementation of Operator, Supervisor, and Administrator roles.
@@ -66,4 +66,4 @@ To prioritize the delivery of these functions, the MoSCoW method is used:
 - **[C] Configuration Approval Workflow:** Multi-stage approval process (Draft/Pending/Published) for workflow changes.
 - **[C] Supervision Dashboards:** Monitoring of escalations, failure rates, and performance.
 - **[M] Audit Logging:** Traceable logs of all user actions linked to Device ID, Operator, and Workflow version.
-- **[W] Multi-language Support:** Base infrastructure for localized UI.
+- **[C] Multi-language Support:** Base infrastructure for localized UI.
