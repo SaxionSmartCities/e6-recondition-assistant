@@ -1,4 +1,4 @@
-package com.example.temporal.config;
+package nl.saxion.e6.recondition.config;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Default;

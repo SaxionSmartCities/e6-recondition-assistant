@@ -1,4 +1,4 @@
-package com.example.temporal.config;
+package nl.saxion.e6.recondition.config;
 
 import com.example.temporal.workflows.crawler.CrawlerActivities;
 import com.example.temporal.workflows.crawler.CrawlerWorker;

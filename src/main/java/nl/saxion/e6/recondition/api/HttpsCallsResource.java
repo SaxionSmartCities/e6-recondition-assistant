@@ -1,4 +1,4 @@
-package com.example.temporal.api;
+package nl.saxion.e6.recondition.api;
 
 import com.example.temporal.workflows.http.HttpWorker;
 import com.example.temporal.workflows.http.HttpWorkflow;

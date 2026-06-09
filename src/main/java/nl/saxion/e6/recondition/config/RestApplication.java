@@ -1,7 +1,7 @@
-package com.example.temporal.config;
+package nl.saxion.e6.recondition.config;
 
-import com.example.temporal.api.HttpsCallsResource;
-import com.example.temporal.api.TestsResource;
+import nl.saxion.e6.recondition.api.HttpsCallsResource;
+import nl.saxion.e6.recondition.api.TestsResource;
 import jakarta.annotation.PostConstruct;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;

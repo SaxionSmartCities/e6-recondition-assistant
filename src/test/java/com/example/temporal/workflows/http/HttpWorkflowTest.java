@@ -7,7 +7,15 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.example.temporal.TestConfig;
+import com.example.temporal.workflows.http.HttpActivities;
+import com.example.temporal.workflows.http.HttpGetActivityInput;
+import com.example.temporal.workflows.http.HttpGetActivityOutput;
+import com.example.temporal.workflows.http.HttpWorker;
+import com.example.temporal.workflows.http.HttpWorkflow;
+import com.example.temporal.workflows.http.HttpWorkflowImpl;
+import com.example.temporal.workflows.http.HttpWorkflowInput;
+import com.example.temporal.workflows.http.HttpWorkflowOutput;
+import nl.saxion.e6.recondition.TestConfig;
 import io.temporal.client.WorkflowClient;
 import io.temporal.client.WorkflowOptions;
 import io.temporal.testing.TestWorkflowEnvironment;

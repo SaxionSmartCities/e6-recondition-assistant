@@ -1,4 +1,4 @@
-package com.example.temporal.config;
+package nl.saxion.e6.recondition.config;
 
 import io.grpc.netty.shaded.io.grpc.netty.GrpcSslContexts;
 import io.grpc.netty.shaded.io.netty.handler.ssl.SslContext;

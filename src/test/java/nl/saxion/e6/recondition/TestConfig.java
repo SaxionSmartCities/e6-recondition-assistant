@@ -1,4 +1,4 @@
-package com.example.temporal;
+package nl.saxion.e6.recondition;
 
 import io.temporal.client.WorkflowClient;
 import io.temporal.testing.TestWorkflowEnvironment;

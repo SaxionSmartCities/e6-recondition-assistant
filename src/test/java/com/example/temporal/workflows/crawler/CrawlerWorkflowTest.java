@@ -7,7 +7,15 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import com.example.temporal.TestConfig;
+import com.example.temporal.workflows.crawler.CrawlerActivities;
+import com.example.temporal.workflows.crawler.CrawlerWorker;
+import com.example.temporal.workflows.crawler.CrawlerWorkflow;
+import com.example.temporal.workflows.crawler.CrawlerWorkflowImpl;
+import com.example.temporal.workflows.crawler.CrawlerWorkflowInput;
+import com.example.temporal.workflows.crawler.CrawlerWorkflowOutput;
+import com.example.temporal.workflows.crawler.ParseLinksInput;
+import com.example.temporal.workflows.crawler.ParseLinksOutput;
+import nl.saxion.e6.recondition.TestConfig;
 import io.temporal.client.WorkflowClient;
 import io.temporal.client.WorkflowOptions;
 import io.temporal.testing.TestWorkflowEnvironment;

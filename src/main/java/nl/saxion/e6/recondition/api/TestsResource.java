@@ -1,4 +1,4 @@
-package com.example.temporal.api;
+package nl.saxion.e6.recondition.api;
 
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.inject.Inject;
