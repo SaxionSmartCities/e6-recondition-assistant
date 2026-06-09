@@ -1,6 +1,6 @@
 package nl.saxion.e6.recondition.config;
 
-import nl.saxion.e6.recondition.api.HttpsCallsResource;
+import com.example.temporal.api.HttpsCallsResource;
 import nl.saxion.e6.recondition.api.TestsResource;
 import jakarta.annotation.PostConstruct;
 import jakarta.enterprise.context.ApplicationScoped;
