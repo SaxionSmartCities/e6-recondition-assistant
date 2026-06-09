@@ -50,24 +50,22 @@ Understanding these technologies is essential for working with this codebase:
 temporal-java-template/
 ├── src/
 │   ├── main/
-│   │   ├── java/com/example/temporal/
+│   │   ├── java/nl/saxion/e6/recondition/
+│   │   │   ├── api/                                     # REST Endpoints
+│   │   │   │   └── *.java
 │   │   │   ├── config/
 │   │   │   │   ├── RestApplication.java                 # Jakarta EE Rest Application
 │   │   │   │   ├── Resources.java                       # CDI Producers
 │   │   │   │   ├── TemporalConfig.java                  # Temporal client beans
 │   │   │   │   └── TemporalWorkerManager.java           # Worker lifecycle management
-│   │   │   ├── api/                                     # REST Endpoints
-│   │   │   │   └── *.java
 │   │   │   └── workflows/
-│   │   │       ├── http/                         # HTTP workflow package
-│   │   │       │   ├── HttpWorkflow.java         # Workflow interface
-│   │   │       │   ├── HttpWorkflowImpl.java     # Workflow implementation
-│   │   │       │   ├── HttpActivities.java       # Activity interface
-│   │   │       │   ├── HttpActivitiesImpl.java   # Activity implementation
-│   │   │       │   ├── HttpWorker.java           # Standalone worker
+│   │   │       ├── xxx/                          # xxx workflow package
+│   │   │       │   ├── xxxWorkflow.java          # Workflow interface
+│   │   │       │   ├── xxxWorkflowImpl.java      # Workflow implementation
+│   │   │       │   ├── xxxActivities.java        # Activity interface
+│   │   │       │   ├── xxxActivitiesImpl.java    # Activity implementation
+│   │   │       │   ├── xxxWorker.java            # Standalone worker
 │   │   │       │   └── *.java                    # Data models (records)
-│   │   │       └── crawler/                      # Crawler workflow package
-│   │   │           └── [similar structure]
 │   │   ├── resources/
 │   │   │   ├── META-INF/
 │   │   │   │   ├── beans.xml                     # CDI enablement
@@ -76,17 +74,16 @@ temporal-java-template/
 │   │       └── WEB-INF/
 │   │           └── jboss-deployment-structure.xml # Wildfly specific config
 │   └── test/
-│       └── java/com/example/temporal/
+│       └── java/nl/saxion/e6/recondition/
 │           ├── TestConfig.java                   # Test environment setup
 │           └── workflows/
-│               ├── http/
-│               │   ├── HttpActivitiesTest.java   # Activity unit tests
-│               │   └── HttpWorkflowTest.java     # Workflow integration tests
-│               └── crawler/
-│                   └── [similar test structure]
+│               ├── xxx/
+│               │   ├── xxxActivitiesTest.java   # Activity unit tests
+│               │   └── xxxWorkflowTest.java     # Workflow integration tests
 ├── config/
 │   ├── checkstyle/checkstyle.xml                 # Code style rules
 │   └── spotbugs/exclude.xml                      # Static analysis exclusions
+├── design-docs/                                  # Design documentation 
 ├── docs/
 │   ├── temporal-patterns.md                      # Temporal patterns guide
 │   └── testing.md                                # Testing guide
@@ -505,6 +502,10 @@ Then sync: `./gradlew build --refresh-dependencies`
 - [docs/temporal-patterns.md](docs/temporal-patterns.md) - Pattern reference
 - [docs/testing.md](docs/testing.md) - Testing guide
 
-## License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+## Development Plan and Tasks
+- Add **concise technical instructions** on how to work with the `docs/tasks.md` checklist.
+- Instructions should include:
+   - Mark tasks as `[x]` when completed.
+   - Keep phases intact but add new tasks if needed.
+   - Ensure every new or modified task stays linked to a user story and plan item.
+   - Keep formatting consistent with the existing style.  
