@@ -101,31 +101,76 @@ package "com.example.temporal.domain" {
     OffsetDateTime createdAt
   }
 
-  class ApprovedAction {
+  class ApprovedActionDefinition {
     Long id
-    ConfigurationVersion configurationVersion
     String actionKey
     String name
-    String allowedRoles
+    String description
+    Boolean isGlobal
+    Organization organization
+    OffsetDateTime createdAt
+    OffsetDateTime updatedAt
+  }
+
+  class ApprovedAction {
+    ConfigurationVersion configurationVersion
+    ApprovedActionDefinition definition
     Integer sortOrder
+    String allowedRoles
+  }
+
+  class InspectionPointDefinition {
+    Long id
+    String pointKey
+    String name
+    String instructions
+    Boolean photoRequired
+    Boolean isGlobal
+    Organization organization
+    OffsetDateTime createdAt
+    OffsetDateTime updatedAt
   }
 
   class InspectionPoint {
-    Long id
     ConfigurationVersion configurationVersion
-    String pointKey
-    String name
-    Boolean photoRequired
+    InspectionPointDefinition definition
     Integer sortOrder
+    Boolean isLocalOverride
   }
 
-  class SafetyGate {
+  class SafetyGateDefinition {
     Long id
-    ConfigurationVersion configurationVersion
     String gateKey
     String questionText
     String riskAction
+    String description
+    Boolean isGlobal
+    Organization organization
+    OffsetDateTime createdAt
+    OffsetDateTime updatedAt
+  }
+
+  class SafetyGate {
+    ConfigurationVersion configurationVersion
+    SafetyGateDefinition definition
     Integer sortOrder
+    Boolean isLocalOverride
+    String overrideContext
+  }
+
+  class SafetyGateDeviceFamily {
+    SafetyGateDefinition definition
+    DeviceFamily deviceFamily
+  }
+
+  class InspectionPointDeviceFamily {
+    InspectionPointDefinition definition
+    DeviceFamily deviceFamily
+  }
+
+  class ApprovedActionDeviceFamily {
+    ApprovedActionDefinition definition
+    DeviceFamily deviceFamily
   }
 
   class ApprovalRule {
@@ -158,8 +203,22 @@ package "com.example.temporal.domain" {
   ConfigurationMediaReference "0..*" --> "1" ConfigurationVersion : configurationVersion
   ConfigurationMediaReference "0..*" --> "1" MediaAsset : mediaAsset
   ApprovedAction "0..*" --> "1" ConfigurationVersion : configurationVersion
+  ApprovedAction "0..*" --> "1" ApprovedActionDefinition : definition
   InspectionPoint "0..*" --> "1" ConfigurationVersion : configurationVersion
+  InspectionPoint "0..*" --> "1" InspectionPointDefinition : definition
   SafetyGate "0..*" --> "1" ConfigurationVersion : configurationVersion
+  SafetyGate "0..*" --> "1" SafetyGateDefinition : definition
+
+  SafetyGateDeviceFamily "0..*" --> "1" SafetyGateDefinition : definition
+  SafetyGateDeviceFamily "0..*" --> "1" DeviceFamily : deviceFamily
+  InspectionPointDeviceFamily "0..*" --> "1" InspectionPointDefinition : definition
+  InspectionPointDeviceFamily "0..*" --> "1" DeviceFamily : deviceFamily
+  ApprovedActionDeviceFamily "0..*" --> "1" ApprovedActionDefinition : definition
+  ApprovedActionDeviceFamily "0..*" --> "1" DeviceFamily : deviceFamily
+
+  SafetyGateDefinition "0..*" --> "0..1" Organization : organization
+  InspectionPointDefinition "0..*" --> "0..1" Organization : organization
+  ApprovedActionDefinition "0..*" --> "0..1" Organization : organization
   ApprovalRule "0..*" --> "0..1" Organization : organization
   ConfigurationChangeLog "0..*" --> "1" ConfigurationVersion : configurationVersion
   ConfigurationChangeLog "0..*" --> "0..1" User : changedBy
