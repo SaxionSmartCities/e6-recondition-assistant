@@ -1,134 +1,195 @@
 # Detailed Technical Task List
 
-This document outlines the technical tasks required to implement the Guided Reconditioning Application, organized by development phases and linked to the [Development Plan](development-plan.md) and [User Stories](design-docs/User_Stories.md).
+This document outlines the technical tasks required to implement the Guided Reconditioning Application, organized by **Agile Iterations** and linked to the [Development Plan](development-plan.md) and [User Stories](design-docs/User_Stories.md).
 
-## Phase 1: Infrastructure and Base Environment Setup
-*Focus: Establishing the foundation for database, backend, and frontend.*
+## Iteration 1: Walking Skeleton & Foundation
+*Focus: Establishing the foundation and the first end-to-end trace.*
 
-- [x] **Task 1.1: Database Domain Model Implementation**
+### 1.1 Foundation
+- [x] **Task 1.1.1: Database Domain Model Implementation**
     - Generate JPA domain classes based on the `domain-model.puml`.
     - Ensure use of surrogate primary keys and appropriate sequences.
     - *Link: [DP 1.1], [US-11.1]*
-- [ ] **Task 1.2: PostgreSQL Database Provisioning**
+- [ ] **Task 1.1.2: PostgreSQL Database Provisioning**
     - Set up a PostgreSQL 16+ instance.
-    - Create the database schema including tables for Users, Organizations, Device Families, and the Configuration Versioning system.
+    - Create the database schema including tables for Users (Identity), Organizations.
     - *Link: [DP 1.1], [US-1.1], [US-11.1]*
-- [ ] **Task 1.3: WildFly 40 & Jakarta EE Configuration**
+- [ ] **Task 1.1.3: OIDC & JWT Security Configuration**
+    - Configure WildFly with MicroProfile JWT SmallRye.
+    - Set up OIDC provider metadata (issuer, jwks-uri) in `microprofile-config.properties`.
+    - Implement a `SecurityContext` filter to extract roles from JWT claims.
+    - Implement RBAC mapping and enforcement in the backend and UI.
+    - *Link: [DP 1.2], [US-1.1], [US-1.2]*
+- [ ] **Task 1.1.4: WildFly 40 & Jakarta EE Configuration**
     - Configure PostgreSQL DataSource in WildFly.
-    - Set up CDI (beans.xml) and Jakarta REST (RestApplication.java).
-    - Verify persistence context and transaction management.
-    - *Link: [DP 1.2]*
-- [ ] **Task 1.4: Temporal Server Integration**
-    - Deploy/Connect to a Temporal development cluster.
-    - Implement `TemporalConfig.java` to manage `WorkflowClient` and `WorkflowServiceStubs`.
-    - Implement `TemporalWorkerManager` as a `@Singleton` `@Startup` bean for lifecycle management.
-    - *Link: [DP 1.3]*
-- [ ] **Task 1.5: Angular Workspace Initialization**
-    - Initialize Angular 18+ project.
-    - Integrate a UI framework (e.g., Tailwind CSS) optimized for mobile/tablet.
-    - Set up core routing and basic layout.
-    - *Link: [DP 1.4]*
+    - Set up CDI (beans.xml) and Jakarta REST (RestApplication.java) with @LoginConfig.
+    - *Link: [DP 1.1]*
+- [ ] **Task 1.1.5: Temporal Server Integration**
+    - Implement `TemporalConfig.java` and `TemporalWorkerManager`.
+    - *Link: [DP 1.1]*
+- [ ] **Task 1.1.6: Angular Workspace & OIDC Auth Initialization**
+    - Initialize Angular project and set up core routing.
+    - Integrate an OIDC client library (e.g., angular-auth-oidc-client).
+    - *Link: [DP 1.5]*
 
-## Phase 2: Configuration Service & Layered Resolution
-*Focus: Implementing the "Replacing Skill with System" core logic via flexible configuration.*
+### 1.2 Basic Intake (End-to-End)
+- [ ] **Task 1.2.1: Minimal ReconditionerWorkflow**
+    - Implement `ReconditionerWorkflowImpl` with Device Category Selection (UNU-key) and the Intake step.
+    - *Link: [DP 1.3], [US-2.1], [US-3.1]*
+- [ ] **Task 1.2.2: Basic Intake Activities & Asset Store**
+    - `recordAuditTrail`: Persist workflow transitions.
+    - `storeAsset`: Initial local file-system based storage for "as received" photos.
+    - *Link: [DP 1.1], [DP 1.3], [US-11.1], [US-2.2]*
+- [ ] **Task 1.2.3: Job Intake UI**
+    - Login page/redirect to OIDC provider.
+    - Screen for Device ID entry and "As Received" photo.
+    - *Link: [DP 1.5], [US-1.1], [US-2.1], [US-2.2]*
 
-- [ ] **Task 2.1: Configuration Domain Persistence Layer**
-    - Implement Repositories/DAOs for `DeviceFamily`, `ConfigurationVersion`, `SafetyGateDefinition`, `InspectionPointDefinition`, and `ApprovedActionDefinition`.
-    - Handle the JSONB storage for `ConfigurationPayload`.
+## Iteration 2: Core Persistence & Basic Config
+*Focus: Establishing the robust configuration storage and basic retrieval.*
+
+### 2.1 Persistence Layer
+- [ ] **Task 2.1.1: Config Domain Implementation (JPA)**
+    - Implement entities for `DeviceFamily`, `ConfigurationVersion`, and join tables.
+    - Ensure surrogate keys and optimistic locking.
     - *Link: [DP 2.1], [US-11.2]*
-- [ ] **Task 2.2: Layered Configuration Resolver**
-    - Implement logic to resolve the "Effective Configuration" by merging Global Base and Organization-level overrides.
-    - Ensure immutability (referencing specific `ConfigurationVersion` IDs).
-    - *Link: [DP 2.2], [US-11.3], [US-11.4]*
-- [ ] **Task 2.3: Configuration REST API**
-    - `GET /api/config/effective/{deviceFamilyId}`: Returns the resolved configuration for a job.
-    - `POST /api/config/versions`: Create new immutable configuration versions.
+- [ ] **Task 2.1.2: JSONB Mapping for ConfigurationPayload**
+    - Implement the Jackson mapping and Hibernate JSONB type for the flexible `ConfigurationPayload`.
+    - *Link: [DP 2.1], [US-11.2]*
+- [ ] **Task 2.1.3: Configuration Repositories**
+    - Develop repositories for CRUD operations on configuration versions.
+    - Implement "Active Version" lookup logic.
+    - *Link: [DP 2.2], [US-11.2]*
+
+### 2.2 Basic Config API & UI Shell
+- [ ] **Task 2.2.1: Configuration REST Endpoints**
+    - `GET /api/config/versions/{id}` and `POST /api/config/versions`.
     - *Link: [DP 2.3], [US-11.2]*
-- [ ] **Task 2.4: Admin UI: Configuration Management**
-    - Create screens for managing Organizations and Users.
-    - Develop a "Rule Builder" UI to define Safety Gates and Inspection Points.
-    - *Link: [DP 2.4], [US-1.2], [US-11.2]*
+- [ ] **Task 2.2.2: Angular Operator Shell & Dynamic Bridge**
+    - Implement the navigation guard, sidebar, and breadcrumb components.
+    - Demonstrate dynamic step rendering by loading a config-defined "Static Content" step.
+    - *Link: [DP 2.4], [DP 2.5]*
 
-## Phase 3: Core Workflow Orchestration (Temporal)
-*Focus: Developing the resilient business process logic.*
+## Iteration 3: Core Safety & Static Inspection
+*Focus: Implementing the "Safety First" principle and guided observation.*
 
-- [ ] **Task 3.1: ReconditionerWorkflow Implementation**
-    - Define `ReconditionerWorkflow` interface with `@WorkflowMethod` and `@SignalMethod`s.
-    - Implement `ReconditionerWorkflowImpl` as a state machine:
-        - Intake → Eligibility → Safety → Inspection → Resolution → QA → Closure.
-    - *Link: [DP 3.1], [US-2.1], [US-2.3], [US-10.1]*
-- [ ] **Task 3.2: ReconditionerActivities Development**
-    - `fetchEffectiveConfig`: Retrieves the resolved config for the device.
-    - `recordAuditTrail`: Persists every workflow transition to the database.
-    - `processMediaMetadata`: Handles uploaded photo references.
-    - *Link: [DP 3.2], [US-11.1]*
-- [ ] **Task 3.3: Signal & Query Integration**
-    - Implement signals for `submitObservation`, `submitTestResult`, `recordAction`.
-    - Implement queries for `getCurrentState`, `getMissingEvidence`.
-    - *Link: [DP 3.3]*
-- [ ] **Task 3.4: Worker Management & Reliability**
-    - Register workflows and activities in `TemporalWorkerManager`.
-    - Configure Retry Policies and Timeouts (StartToClose).
-    - Verify workflow recovery after Worker restarts.
-    - *Link: [DP 3.4]*
+### 3.1 Workflow Logic (Safety, Eligibility & Versioning)
+- [ ] **Task 3.1.1: Workflow Versioning Implementation**
+    - Apply `Workflow.getVersion` patterns to existing `ReconditionerWorkflow` steps.
+    - *Link: [DP 3.2]*
+- [ ] **Task 3.1.2: Eligibility Decision Tree Logic**
+    - Implement the "Ineligible" hard-stop logic in the workflow.
+    - *Link: [DP 3.1], [US-2.3]*
+- [ ] **Task 3.1.3: Safety Gate Workflow Logic**
+    - Add safety screening to `ReconditionerWorkflow`.
+    - Implement automatic "Hard Stop" locking and failure escalation rules.
+    - *Link: [DP 3.4], [US-4.1], [US-4.2], [US-8.1]*
+- [ ] **Task 3.1.4: Visual Inspection Workflow Logic**
+    - Add guided external inspection steps to workflow.
+    - *Link: [DP 3.5], [US-5.1]*
 
-## Phase 4: Guided Operator Interface (Angular)
-*Focus: Providing a "system-driven" UI for the shop floor.*
+### 3.2 Frontend (Dynamic Steps)
+- [ ] **Task 3.2.1: Dynamic Step Renderer (Angular)**
+    - Component to render instructions based on workflow state and config.
+    - *Link: [DP 3.4], [US-5.1]*
+- [ ] **Task 3.2.2: Basic Selection UI**
+    - Implement Yes/No and multiple-choice components for observations.
+    - *Link: [DP 3.4], [US-4.1], [US-5.1]*
 
-- [ ] **Task 4.1: Job Intake & Identification**
-    - Scan/Enter Device ID and select Category.
-    - Mandatory "As Received" photo capture using device camera.
-    - *Link: [DP 4.1], [US-2.1], [US-2.2], [US-3.1]*
-- [ ] **Task 4.2: Dynamic Step Renderer Component**
-    - Create a component that reacts to Workflow State.
-    - Render instruction text, safety warnings, and reference images.
-    - *Link: [DP 4.2], [US-5.1], [US-6.1], [US-7.1]*
-- [ ] **Task 4.3: Constraint-Based Input Module**
-    - Implement UI for: Yes/No safety checks, Pass/Fail testing, and specific observation choices.
-    - Block navigation until mandatory inputs/photos are provided.
-    - *Link: [DP 4.2], [US-4.1], [US-6.2]*
-- [ ] **Task 4.4: Media Evidence Capture**
-    - Integrate camera API for capturing inspection evidence.
-    - Link photos to specific workflow steps (e.g., US-5.2 defect evidence).
+## Iteration 4: Functional Testing & Issue Resolution
+*Focus: Interactive testing, fixing, and evidence capture.*
+
+### 4.1 Testing & Actions
+- [ ] **Task 4.1.1: Functional Test Workflow Logic**
+    - Add scripted basic function tests to workflow.
+    - *Link: [DP 4.1], [US-6.1], [US-6.2]*
+- [ ] **Task 4.1.2: Guided Corrective Actions**
+    - Add logic for approved corrective actions (cleaning, etc.).
+    - *Link: [DP 4.2], [US-7.1]*
+- [ ] **Task 4.1.3: Finishing & Classification**
+    - Implement mandatory finishing checklist and auto-classification.
+    - *Link: [DP 4.4], [US-9.1], [US-10.1], [US-10.2]*
+
+### 4.2 Media & Evidence Enhancement
+- [ ] **Task 4.2.1: Media Metadata Processing Activity**
+    - Handle uploaded photo references in workflow.
     - *Link: [DP 4.3], [US-5.2], [US-9.2]*
-- [ ] **Task 4.5: Safety & Escalation Handling**
-    - "Hard Stop" screen for safety failures or ineligible devices.
-    - Visual indicators for "Escalated" status.
-    - *Link: [DP 4.4], [US-4.2], [US-8.1]*
+- [ ] **Task 4.2.2: Camera Integration UI**
+    - Component for capturing and uploading photo evidence.
+    - *Link: [DP 4.3], [US-2.2], [US-5.2]*
 
-## Phase 5: Supervisor & Audit Functions
-*Focus: Management, oversight, and compliance.*
+## Iteration 5: Advanced Configuration & Supervisor Oversight
+*Focus: Enterprise features, overrides, and management.*
 
-- [ ] **Task 5.1: Escalation Management Dashboard**
-    - List view of all `Escalated` or `Locked` jobs.
-    - Detail view showing workflow history and captured evidence.
-    - *Link: [DP 5.1], [US-8.2]*
-- [ ] **Task 5.2: Supervisor Override Module**
-    - Implement "Unlock/Redirect" actions with mandatory `justification_text`.
-    - Send signals to waiting workflows to resume or terminate.
-    - *Link: [DP 5.1], [US-8.3]*
-- [ ] **Task 5.3: Immutable Audit & Compliance Viewer**
-    - Searchable audit trail by Job ID, Device ID, or Operator.
-    - Exportable reports for regulatory compliance.
-    - *Link: [DP 5.2], [US-11.1]*
-- [ ] **Task 5.4: Quality & Performance Dashboards**
-    - Visualize failure rates per device category.
-    - Operator throughput and common escalation point analysis.
-    - *Link: [DP 5.3], [US-11.6]*
+### 5.1 Enterprise Configuration
+- [ ] **Task 5.1.1: Layered Config Resolver**
+    - Implement merging logic for Global vs. Organization-level overrides.
+    - *Link: [DP 5.1], [US-11.3], [US-11.4]*
+- [ ] **Task 5.1.2: Configuration Management UI**
+    - Build "Rule Builder" and Organization management screens.
+    - *Link: [DP 5.4], [US-11.2]*
 
-## Phase 6: Testing & QA
-*Focus: Ensuring reliability, safety, and performance.*
+### 5.2 Oversight & Compliance
+- [ ] **Task 5.2.1: Supervisor Dashboard**
+    - List view of escalated/locked jobs and review interface.
+    - *Link: [DP 5.2], [US-8.2]*
+- [ ] **Task 5.2.2: Supervisor Override Module**
+    - Logic for "Unlock" with justification.
+    - *Link: [DP 5.2], [US-8.3]*
+- [ ] **Task 5.2.3: Audit & Performance Dashboards**
+    - Immutable audit viewer and quality metrics.
+    - *Link: [DP 5.3], [US-11.1], [US-11.6]*
 
-- [ ] **Task 6.1: Temporal Workflow Integration Tests**
-    - Use `TestWorkflowEnvironment` for time-skipping and determinism checks.
-    - Mock activities to test all workflow branches (Success, Escalation, Safety Stop).
+## Iteration 6: Hardening & "Should Have" Features
+*Focus: Adaptive workflows, maintenance tracking, and enhanced safety.*
+
+### 6.1 Adaptive Logic & Safety
+- [ ] **Task 6.1.1: Risk Profiling Engine**
+    - Implement logic to derive risk profiles from device attributes and adapt workflow steps.
+    - *Link: [DP 6.1], [US-3.2]*
+- [ ] **Task 6.1.2: Physical Handling Guidance UI**
+    - Display specific instructions and visual cues for hazardous devices.
+    - *Link: [DP 6.4], [US-4.3]*
+
+### 6.2 Maintenance & Enhanced Testing
+- [ ] **Task 6.2.1: Replacement Logging System**
+    - Implement UI and backend for tracking parts and consumables replaced.
+    - *Link: [DP 6.2], [US-7.2]*
+- [ ] **Task 6.2.2: Mandatory Defect Evidence Logic**
+    - Enforce photo capture specifically upon defect detection.
+    - *Link: [DP 6.2], [US-5.2]*
+- [ ] **Task 6.2.3: Qualitative Testing Prompts**
+    - Add "Feel/Listen" prompts and standardized qualitative response options.
+    - *Link: [DP 6.3], [US-6.3]*
+- [ ] **Task 6.2.4: Post-Reassembly Verification Workflow**
+    - Implement the repeat functional test step and result comparison logic.
+    - *Link: [DP 6.3], [US-6.4]*
+
+## Iteration 7: "Could Have" Features & Final Polish
+*Focus: UX enhancements, governance, and final hardening.*
+
+### 7.1 Visual Assistance & UX
+- [ ] **Task 7.1.1: Visual Category Gallery**
+    - Implement image-based selection for device categories.
+    - *Link: [DP 7.1], [US-3.3]*
+- [ ] **Task 7.1.2: Visual Reference Library**
+    - Side-by-side comparison UI for component condition examples.
+    - *Link: [DP 7.1], [US-7.3]*
+
+### 7.2 Governance & Localization
+- [ ] **Task 7.2.1: Configuration Approval Workflow**
+    - Implement Draft/Pending/Published states and role-based publishing logic.
+    - *Link: [DP 7.2], [US-11.5]*
+- [ ] **Task 7.2.2: Multi-Language Infrastructure**
+    - Set up i18n for UI strings and multi-language configuration content.
+    - *Link: [DP 7.2], [US-11.7]*
+
+### 7.3 Final Hardening
+- [ ] **Task 7.3.1: Workflow Integration Tests**
+    - Comprehensive tests for complex multi-iteration scenarios.
     - *Link: [docs/testing.md]*
-- [ ] **Task 6.2: Configuration Resolution Unit Tests**
-    - Test merging logic for multiple layers (Global vs. Org).
-    - Verify conflict resolution and inheritance rules.
-- [ ] **Task 6.3: E2E Scenario Testing**
-    - Full "Cradle-to-Grave" test: Intake → Inspection → Pass → Closure.
-    - Full "Failure" test: Intake → Safety Fail → Escalation → Supervisor Reject.
-- [ ] **Task 6.4: Performance & Load Testing**
-    - Verify JSONB resolution speed with large configuration sets.
-    - Ensure UI responsiveness during high-frequency signal emissions.
+- [ ] **Task 7.3.2: Configuration Resolution Unit Tests**
+    - Deep testing of layered merging and conflict resolution.
+- [ ] **Task 7.3.3: E2E Scenario & Load Testing**
+    - Verify system performance under simulated production load.
+    - *Link: [DP 7.4]*

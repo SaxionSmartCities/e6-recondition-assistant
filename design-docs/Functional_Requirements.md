@@ -34,7 +34,9 @@ Out of scope by default (handled via escalation):
 
 ---
 
-## 2. User Roles
+## 2. User Roles & Authentication
+
+The application delegates authentication to an external Identity and Access Management (IAM) provider using **OpenID Connect (OIDC)**.
 
 ### 2.1 Operator (Non-Technical)
 - Executes guided workflows
@@ -382,3 +384,16 @@ Complexity belongs in configuration, rules, and content — never in the operato
 | 0901 | Household Monitoring & Control equipment (alarm, heat, smoke, excl. screens) |                                                   |
 | 0902 | Professional Monitoring & Control equipment | Laboratory, control panels                        |
 | 1001 | Non-cooled Dispensers | For vending, hot drinks, tickets, money           |
+
+## 13. Security
+
+### 13.1 Authentication & SSO
+The application shall:
+- Use OpenID Connect (OIDC) for user authentication.
+- Integrate with external IAM providers (e.g., Service Hub, Keycloak).
+- Support Single Sign-On (SSO) across the reconditioning environment.
+
+### 13.2 Authorization
+- Access control shall be enforced via JSON Web Tokens (JWT).
+- Roles (Operator, Supervisor, Administrator) shall be mapped from IAM token claims.
+- All API requests must be authorized with a valid bearer token.

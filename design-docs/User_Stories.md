@@ -15,17 +15,18 @@ The following stories form the Minimum Viable Product (MVP).
 ### EPIC 1 – User Access & Security
 
 #### US‑1.1 User Login [M]
-**As a user**, I want to securely authenticate with my credentials, **so that** I can access the system according to my role.
+**As a user**, I want to securely authenticate via the company's OIDC provider, **so that** I can access the system without managing separate credentials.
 
 **Acceptance criteria**
-- Secure login interface
-- Authentication against user records
-- Session management
+- Redirect to external OIDC provider for login
+- Token exchange and validation (JWT)
+- Session management based on OIDC tokens
 
 #### US‑1.2 Role-Based Access Control (RBAC) [M]
-**As an administrator**, I want to assign roles (Operator, Supervisor, Administrator) to users, **so that** they only have access to functions relevant to their responsibilities.
+**As an administrator**, I want the system to map roles from OIDC claims to application roles (Operator, Supervisor, Administrator), **so that** users' permissions are automatically synchronized with the central IAM.
 
 **Acceptance criteria**
+- Role mapping configuration (IAM Group -> App Role)
 - Operator: Can execute workflows
 - Supervisor: Can review and unlock escalated jobs
 - Administrator: Can manage users and system settings

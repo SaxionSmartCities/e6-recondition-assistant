@@ -24,8 +24,14 @@ The system is divided into four primary layers:
 *   **Effective Config Provider:** Delivers a resolved, "flattened" configuration to the Temporal Workflows at the start of each job.
 
 ### 2.4 Persistence Layer (PostgreSQL)
-*   **Relational Storage:** For high-integrity data: Users, Roles, Organizations, and Job audit records.
+*   **Relational Storage:** For high-integrity data: Users (identity references), Organizations, and Job audit records.
 *   **Document Storage (JSONB):** For flexible data: Dynamic checklists, device-specific instructions, and rule payloads.
+
+### 2.5 Security & Authentication (OIDC/JWT)
+*   **Authentication:** Delegated to an external OpenID Connect (OIDC) provider (e.g., Keycloak, Service Hub).
+*   **Authorization:** REST endpoints are protected using **Jakarta Security** and **MicroProfile JWT Authentication**.
+*   **Token Validation:** The backend validates incoming JWTs against the OIDC provider's public keys.
+*   **Identity Propagation:** User identity and roles are extracted from JWT claims and used for RBAC.
 
 ---
 
