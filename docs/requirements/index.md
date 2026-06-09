@@ -12,8 +12,8 @@ Welcome to the RepairAssistent documentation. This guide provides an overview of
 - **[Regulatory Compliance Mapping](Regulatory_Compliance_Mapping_Guided_Reconditioning.md)**: Maps EU regulations (WEEE, CE, GDPR) to system mechanisms to ensure compliance by design.
 
 ## 3. Technical Implementation
-- **[Persistence Layer Advice](Persistence_Layer_Advice.md)**: Technical recommendations for using PostgreSQL (JSONB) and object storage to handle configuration and media assets.
-- **[Concrete Data Model](Concrete_Data_model.md)**: Specifies the data structures for versioned device configurations, organization overrides, and runtime resolution.
+- **[Persistence Layer Advice](../analysis/Persistence_Layer_Advice.md)**: Technical recommendations for using PostgreSQL (JSONB) and object storage to handle configuration and media assets.
+- **[Concrete Data Model](../design/Concrete_Data_model.md)**: Specifies the data structures for versioned device configurations, organization overrides, and runtime resolution.
 
 ## 4. Configuration & Appendices
 - **[Functional Requirements Appendix](Functional_Requirements_Appendix.md)**: A template for defining device-specific configurations without altering core application logic.

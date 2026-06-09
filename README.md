@@ -72,8 +72,8 @@ testing, code quality tools, and modern Java tooling.
 - Check out some example prompts to generate Temporal Workflows using your favorite AI tool.
 - After you have built your first Temporal Workflow, read [DEVELOPERS.md](./DEVELOPERS.md) to learn about development 
   tips & tricks using this template.
-- See [`docs/temporal-patterns.md`](./docs/temporal-patterns.md) for advanced Temporal patterns
-- Check [`docs/testing.md`](./docs/testing.md) for Temporal testing best practices
+- See [`docs/temporal-patterns.md`](docs/temporal/temporal-patterns.md) for advanced Temporal patterns
+- Check [`docs/testing.md`](docs/temporal/testing.md) for Temporal testing best practices
 
 ## Workflows
 
@@ -213,7 +213,7 @@ This template includes comprehensive tests demonstrating:
 - **Time-Skipping**: Testing long-running workflows without waiting
 - **Activity Mocking**: Isolating workflow logic from activity implementations
 
-See [docs/testing.md](docs/testing.md) for detailed testing patterns.
+See [docs/testing.md](docs/temporal/testing.md) for detailed testing patterns.
 
 ## Temporal Patterns
 
@@ -225,7 +225,7 @@ This template demonstrates several Temporal best practices:
 - **Stateful Workflows**: Managing collections and state across workflow execution
 - **Data Models**: Immutable records for type-safe workflow inputs/outputs
 
-See [docs/temporal-patterns.md](docs/temporal-patterns.md) for detailed patterns.
+See [docs/temporal-patterns.md](docs/temporal/temporal-patterns.md) for detailed patterns.
 
 ## Tech Stack
 

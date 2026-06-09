@@ -4,7 +4,7 @@
 Accepted
 
 ## Context
-The "Guided Reconditioning Application" requires a robust mechanism to manage step-by-step workflows for non-technical staff. According to the [High-level Requirements](./High_level_requirements.md) and [Functional Requirements](./Functional_Requirements.md), the system must:
+The "Guided Reconditioning Application" requires a robust mechanism to manage step-by-step workflows for non-technical staff. According to the [High-level Requirements](../requirements/High_level_requirements.md) and [Functional Requirements](../requirements/Functional_Requirements.md), the system must:
 - Enforce mandatory, linear progression through tasks.
 - Handle conditional branching automatically based on user input.
 - Ensure high reliability and persistence, as reconditioning jobs can span hours or days.

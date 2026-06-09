@@ -4,7 +4,7 @@
 Accepted
 
 ## Context
-The "Guided Reconditioning Application" must support a diverse range of household electrical and electronic devices. According to the [High-level Requirements](./High_level_requirements.md) and [Functional Requirements](./Functional_Requirements.md), the configuration system must:
+The "Guided Reconditioning Application" must support a diverse range of household electrical and electronic devices. According to the [High-level Requirements](../requirements/High_level_requirements.md) and [Functional Requirements](../requirements/Functional_Requirements.md), the configuration system must:
 - Support **~40 different device families** (e.g., vacuum cleaners, kettles, power tools).
 - Enable a **layered configuration model** (Global Base Configuration + Organization-specific Overrides).
 - Manage **versioning and immutability** for all configurations to ensure auditability.

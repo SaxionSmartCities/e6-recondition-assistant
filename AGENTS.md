@@ -499,8 +499,8 @@ Then sync: `./gradlew build --refresh-dependencies`
 - [Temporal Best Practices](https://docs.temporal.io/kb)
 - [Jakarta EE Documentation](https://jakarta.ee/specifications/platform/11/)
 - [Project README](README.md) - User-facing documentation
-- [docs/temporal-patterns.md](docs/temporal-patterns.md) - Pattern reference
-- [docs/testing.md](docs/testing.md) - Testing guide
+- [docs/temporal-patterns.md](docs/temporal/temporal-patterns.md) - Pattern reference
+- [docs/testing.md](docs/temporal/testing.md) - Testing guide
 
 ## Development Plan and Tasks
 - Add **concise technical instructions** on how to work with the `docs/tasks.md` checklist.

@@ -1,6 +1,6 @@
 # Detailed Technical Task List
 
-This document outlines the technical tasks required to implement the Guided Reconditioning Application, organized by **Agile Iterations** and linked to the [Development Plan](development-plan.md) and [User Stories](design-docs/User_Stories.md).
+This document outlines the technical tasks required to implement the Guided Reconditioning Application, organized by **Agile Iterations** and linked to the [Development Plan](development-plan.md) and [User Stories](docs/requirements/User_Stories.md).
 
 ## Iteration 1: Walking Skeleton & Foundation
 *Focus: Establishing the foundation and the first end-to-end trace.*

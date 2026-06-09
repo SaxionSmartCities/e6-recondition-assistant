@@ -2,7 +2,7 @@
 
 This document provides a visual representation of the domain model using PlantUML.
 
-![Domain Model](./domain-model.puml)
+![Domain Model](domain-model.puml)
 
 ## Overview
 
