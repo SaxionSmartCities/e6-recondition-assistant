@@ -18,3 +18,6 @@ Welcome to the RepairAssistent documentation. This guide provides an overview of
 ## 4. Configuration & Appendices
 - **[Functional Requirements Appendix](Functional_Requirements_Appendix.md)**: A template for defining device-specific configurations without altering core application logic.
 - **[Appendix Vacuum Cleaner Configuration Example](Appendix_Vacuum_Cleaner_Configuration_Example.md)**: A fully-realized example of a device configuration for vacuum cleaners, serving as a reference for other device types.
+
+---
+[Return to main documentation index](../index.md)
