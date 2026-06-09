@@ -21,12 +21,12 @@ public interface ReconditionerWorkflow {
   @WorkflowMethod
   ReconditionerWorkflowOutput run(ReconditionerWorkflowInput input);
 
-  @SignalMethod
-  void submitAnswers(Answers answers);
-
-  @SignalMethod
-  void submitInspection(InspectionResult result);
-
-  @SignalMethod
-  void submitTestResult(TestResult result);
+//  @SignalMethod
+//  void submitAnswers(Answers answers);
+//
+//  @SignalMethod
+//  void submitInspection(InspectionResult result);
+//
+//  @SignalMethod
+//  void submitTestResult(TestResult result);
 }
