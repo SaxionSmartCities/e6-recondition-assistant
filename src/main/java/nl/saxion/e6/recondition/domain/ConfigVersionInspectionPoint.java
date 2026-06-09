@@ -13,8 +13,7 @@ import jakarta.persistence.Table;
 @Table(name = "config_version_inspection_point")
 public class ConfigVersionInspectionPoint {
 
-  @EmbeddedId
-  private ConfigVersionRuleId id;
+  @EmbeddedId private ConfigVersionRuleId id;
 
   @ManyToOne(fetch = FetchType.LAZY)
   @MapsId("configurationVersionId")

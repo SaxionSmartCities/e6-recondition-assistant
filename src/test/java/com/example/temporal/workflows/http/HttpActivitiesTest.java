@@ -5,9 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.when;
 
-import com.example.temporal.workflows.http.HttpActivitiesImpl;
-import com.example.temporal.workflows.http.HttpGetActivityInput;
-import com.example.temporal.workflows.http.HttpGetActivityOutput;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.client.Client;
 import jakarta.ws.rs.client.Invocation;

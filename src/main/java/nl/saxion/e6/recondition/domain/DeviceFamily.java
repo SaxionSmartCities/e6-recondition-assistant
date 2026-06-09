@@ -125,7 +125,8 @@ public class DeviceFamily {
     return approvedActionDefinitions;
   }
 
-  public void setApprovedActionDefinitions(Set<ApprovedActionDefinition> approvedActionDefinitions) {
+  public void setApprovedActionDefinitions(
+      Set<ApprovedActionDefinition> approvedActionDefinitions) {
     this.approvedActionDefinitions = approvedActionDefinitions;
   }
 

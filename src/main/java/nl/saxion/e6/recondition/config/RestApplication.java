@@ -1,7 +1,6 @@
 package nl.saxion.e6.recondition.config;
 
 import com.example.temporal.api.HttpsCallsResource;
-import nl.saxion.e6.recondition.api.TestsResource;
 import jakarta.annotation.PostConstruct;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -9,6 +8,7 @@ import jakarta.ws.rs.ApplicationPath;
 import jakarta.ws.rs.core.Application;
 import java.util.HashSet;
 import java.util.Set;
+import nl.saxion.e6.recondition.api.TestsResource;
 import org.slf4j.Logger;
 
 /**

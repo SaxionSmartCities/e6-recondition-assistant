@@ -17,7 +17,9 @@ import java.time.OffsetDateTime;
 public class ApprovedActionDefinition {
 
   @Id
-  @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "approved_action_definition_id_seq")
+  @GeneratedValue(
+      strategy = GenerationType.SEQUENCE,
+      generator = "approved_action_definition_id_seq")
   @SequenceGenerator(
       name = "approved_action_definition_id_seq",
       sequenceName = "approved_action_definition_id_seq",

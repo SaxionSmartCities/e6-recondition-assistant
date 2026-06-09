@@ -17,7 +17,9 @@ import java.time.OffsetDateTime;
 public class InspectionPointDefinition {
 
   @Id
-  @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "inspection_point_definition_id_seq")
+  @GeneratedValue(
+      strategy = GenerationType.SEQUENCE,
+      generator = "inspection_point_definition_id_seq")
   @SequenceGenerator(
       name = "inspection_point_definition_id_seq",
       sequenceName = "inspection_point_definition_id_seq",
