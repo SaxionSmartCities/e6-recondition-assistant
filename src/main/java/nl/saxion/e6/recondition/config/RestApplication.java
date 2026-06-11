@@ -9,6 +9,7 @@ import jakarta.ws.rs.core.Application;
 import java.util.HashSet;
 import java.util.Set;
 import nl.saxion.e6.recondition.api.TestsResource;
+import org.eclipse.microprofile.auth.LoginConfig;
 import org.slf4j.Logger;
 
 /**
@@ -21,6 +22,7 @@ import org.slf4j.Logger;
  * annotation.
  */
 @ApplicationPath("/api")
+@LoginConfig(authMethod = "MP-JWT")
 @ApplicationScoped
 public class RestApplication extends Application {
   @Inject private Logger log;
