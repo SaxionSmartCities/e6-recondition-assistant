@@ -4,6 +4,8 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Default;
 import jakarta.enterprise.inject.Produces;
 import jakarta.enterprise.inject.spi.InjectionPoint;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -26,8 +28,7 @@ public class Resources {
   //        return validatorFactory.getValidator();
   //    }
 
-  //    @Produces
-  //    @PersistenceContext(unitName = "pu-dss")
-  //    private EntityManager em;
-
+  @Produces
+  @PersistenceContext(unitName = "pu-ra")
+  private EntityManager em;
 }
