@@ -1,6 +1,5 @@
 package nl.saxion.e6.recondition.workflows.reconditioner;
 
-import io.temporal.workflow.SignalMethod;
 import io.temporal.workflow.WorkflowInterface;
 import io.temporal.workflow.WorkflowMethod;
 
@@ -21,12 +20,12 @@ public interface ReconditionerWorkflow {
   @WorkflowMethod
   ReconditionerWorkflowOutput run(ReconditionerWorkflowInput input);
 
-//  @SignalMethod
-//  void submitAnswers(Answers answers);
-//
-//  @SignalMethod
-//  void submitInspection(InspectionResult result);
-//
-//  @SignalMethod
-//  void submitTestResult(TestResult result);
+  //  @SignalMethod
+  //  void submitAnswers(Answers answers);
+  //
+  //  @SignalMethod
+  //  void submitInspection(InspectionResult result);
+  //
+  //  @SignalMethod
+  //  void submitTestResult(TestResult result);
 }
