@@ -9,10 +9,15 @@ import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import java.time.OffsetDateTime;
 
+/**
+ * Stores the tenant or organization using the application. Supports multi-tenancy by linking users
+ * and configurations to specific organizations.
+ */
 @Entity
 @Table(name = "organization")
 public class Organization {
 
+  /** Unique identifier for the organization. */
   @Id
   @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "organization_id_seq")
   @SequenceGenerator(
@@ -21,18 +26,23 @@ public class Organization {
       allocationSize = 1)
   private Long id;
 
+  /** Display name of the organization. */
   @Column(nullable = false)
   private String name;
 
+  /** Unique stable code for the organization. */
   @Column(nullable = false, unique = true)
   private String code;
 
+  /** Current status of the organization (e.g., 'ACTIVE', 'INACTIVE'). */
   @Column(nullable = false)
   private String status;
 
+  /** Timestamp when the organization record was created. */
   @Column(name = "created_at", columnDefinition = "timestamptz DEFAULT now()")
   private OffsetDateTime createdAt;
 
+  /** Timestamp when the organization record was last updated. */
   @Column(name = "updated_at", columnDefinition = "timestamptz DEFAULT now()")
   private OffsetDateTime updatedAt;
 

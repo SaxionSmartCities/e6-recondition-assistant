@@ -5,6 +5,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
+import jakarta.persistence.ForeignKey;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -15,30 +16,43 @@ import jakarta.persistence.Table;
 import java.util.HashSet;
 import java.util.Set;
 
+/**
+ * Represents a user of the application. Users are associated with an organization and have assigned
+ * roles that determine their permissions.
+ */
 @Entity
 @Table(name = "app_user")
 public class User {
 
+  /** Unique identifier for the user. */
   @Id
   @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "user_id_seq")
   @SequenceGenerator(name = "user_id_seq", sequenceName = "user_id_seq", allocationSize = 1)
   private Long id;
 
+  /** The organization the user belongs to. */
   @ManyToOne(fetch = FetchType.LAZY)
-  @JoinColumn(name = "organization_id")
+  @JoinColumn(name = "organization_id", foreignKey = @ForeignKey(name = "fk_user_organization"))
   private Organization organization;
 
+  /** Unique username for authentication. */
   @Column(nullable = false, unique = true)
   private String username;
 
+  /** Display name of the user. */
   @Column(name = "display_name")
   private String displayName;
 
+  /** Current status of the user account (e.g., 'ACTIVE', 'DISABLED'). */
   @Column(nullable = false)
   private String status;
 
+  /** Set of roles assigned to the user (e.g., 'OPERATOR', 'SUPERVISOR', 'ADMINISTRATOR'). */
   @ElementCollection(fetch = FetchType.EAGER)
-  @CollectionTable(name = "user_role", joinColumns = @JoinColumn(name = "user_id"))
+  @CollectionTable(
+      name = "user_role",
+      joinColumns =
+          @JoinColumn(name = "user_id", foreignKey = @ForeignKey(name = "fk_user_role_user")))
   @Column(name = "role_name")
   private Set<String> roles = new HashSet<>();
 

@@ -9,10 +9,12 @@ import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import java.time.OffsetDateTime;
 
+/** Stores references to media files (photos, videos, etc.) kept in object storage. */
 @Entity
 @Table(name = "media_asset")
 public class MediaAsset {
 
+  /** Unique identifier for the media asset. */
   @Id
   @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "media_asset_id_seq")
   @SequenceGenerator(
@@ -21,16 +23,21 @@ public class MediaAsset {
       allocationSize = 1)
   private Long id;
 
+  /** The URI where the media asset is stored in object storage. */
   @Column(name = "storage_uri", nullable = false)
   private String storageUri;
 
+  /** The MIME type of the media asset (e.g., 'image/jpeg', 'video/mp4'). */
   @Column(name = "media_type", nullable = false)
   private String mediaType;
 
+  /** Checksum of the media file to ensure data integrity. */
   private String checksum;
 
+  /** Optional caption or description for the media asset. */
   private String caption;
 
+  /** Timestamp when the media asset record was created. */
   @Column(name = "created_at", columnDefinition = "timestamptz DEFAULT now()")
   private OffsetDateTime createdAt;
 

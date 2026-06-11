@@ -3,6 +3,7 @@ package nl.saxion.e6.recondition.domain;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
+import jakarta.persistence.ForeignKey;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -12,10 +13,12 @@ import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import java.time.OffsetDateTime;
 
+/** Immutable audit log for configuration changes. */
 @Entity
 @Table(name = "configuration_change_log")
 public class ConfigurationChangeLog {
 
+  /** Unique identifier for the change log entry. */
   @Id
   @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "configuration_change_log_id_seq")
   @SequenceGenerator(
@@ -24,20 +27,30 @@ public class ConfigurationChangeLog {
       allocationSize = 1)
   private Long id;
 
+  /** The configuration version affected by this change. */
   @ManyToOne(fetch = FetchType.LAZY, optional = false)
-  @JoinColumn(name = "configuration_version_id", nullable = false)
+  @JoinColumn(
+      name = "configuration_version_id",
+      nullable = false,
+      foreignKey = @ForeignKey(name = "fk_config_changelog_version"))
   private ConfigurationVersion configurationVersion;
 
+  /** The type of action performed (e.g., 'DRAFT', 'PUBLISH'). */
   @Column(name = "action_type", nullable = false)
   private String actionType;
 
+  /** The user who performed the change. */
   @ManyToOne(fetch = FetchType.LAZY)
-  @JoinColumn(name = "changed_by_user_id")
+  @JoinColumn(
+      name = "changed_by_user_id",
+      foreignKey = @ForeignKey(name = "fk_config_changelog_user"))
   private User changedBy;
 
+  /** Timestamp when the change occurred. */
   @Column(name = "changed_at", columnDefinition = "timestamptz DEFAULT now()")
   private OffsetDateTime changedAt;
 
+  /** Detailed JSON information about the change. */
   @Column(name = "details_json", columnDefinition = "jsonb")
   private String detailsJson;
 

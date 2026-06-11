@@ -3,6 +3,7 @@ package nl.saxion.e6.recondition.domain;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
+import jakarta.persistence.ForeignKey;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -12,10 +13,15 @@ import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import java.time.OffsetDateTime;
 
+/**
+ * Defines approval requirements for configuration changes. Supports configurable approval rules
+ * such as the four-eyes principle.
+ */
 @Entity
 @Table(name = "approval_rule")
 public class ApprovalRule {
 
+  /** Unique identifier for the approval rule. */
   @Id
   @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "approval_rule_id_seq")
   @SequenceGenerator(
@@ -24,19 +30,26 @@ public class ApprovalRule {
       allocationSize = 1)
   private Long id;
 
+  /** The organization this rule applies to. If null, it may be a global rule. */
   @ManyToOne(fetch = FetchType.LAZY)
-  @JoinColumn(name = "organization_id")
+  @JoinColumn(
+      name = "organization_id",
+      foreignKey = @ForeignKey(name = "fk_approval_rule_organization"))
   private Organization organization;
 
+  /** The scope type the rule applies to (e.g., 'GLOBAL', 'ORGANIZATION', 'SITE'). */
   @Column(name = "scope_type", nullable = false)
   private String scopeType;
 
+  /** The minimum role required to approve a configuration change under this rule. */
   @Column(name = "min_approver_role", nullable = false)
   private String minApproverRole;
 
+  /** Whether a second approval from a different user is required (four-eyes principle). */
   @Column(name = "requires_second_approval")
   private Boolean requiresSecondApproval = false;
 
+  /** Timestamp when the approval rule was created. */
   @Column(name = "created_at", columnDefinition = "timestamptz DEFAULT now()")
   private OffsetDateTime createdAt;
 
