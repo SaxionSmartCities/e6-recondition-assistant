@@ -25,7 +25,7 @@ dependencies {
     providedCompile 'jakarta.platform:jakarta.jakartaee-api:11.0.0'
     
     // MicroProfile Config API
-    providedCompile 'org.eclipse.microprofile.config:microprofile-config-api:3.1'
+    providedCompile 'org.eclipse.microprofile.config:microprofile-config-api:3.1.1'
     // MicroProfile JWT API
     providedCompile 'org.eclipse.microprofile.jwt:microprofile-jwt-auth-api:1.2'
 
