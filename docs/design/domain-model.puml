@@ -1,7 +1,9 @@
 @startuml
 skinparam linetype ortho
+hide empty members
+set separator none
 
-package "com.example.temporal.domain" {
+package "nl.saxion.e6.recondition.domain" {
 
   class Organization {
     Long id
@@ -14,7 +16,6 @@ package "com.example.temporal.domain" {
 
   class User {
     Long id
-    Organization organization
     String username
     String displayName
     String status
@@ -33,8 +34,6 @@ package "com.example.temporal.domain" {
 
   class ConfigurationSet {
     Long id
-    DeviceFamily deviceFamily
-    Organization organization
     String name
     String scopeType
     OffsetDateTime createdAt
@@ -43,7 +42,6 @@ package "com.example.temporal.domain" {
 
   class ConfigurationVersion {
     Long id
-    ConfigurationSet configurationSet
     Integer versionNumber
     String status
     OffsetDateTime effectiveFrom
@@ -58,7 +56,6 @@ package "com.example.temporal.domain" {
 
   class ConfigurationPayload {
     Long id
-    ConfigurationVersion configurationVersion
     String payloadJson
     String schemaVersion
     String checksum
@@ -67,7 +64,6 @@ package "com.example.temporal.domain" {
 
   class ConfigurationSection {
     Long id
-    ConfigurationVersion configurationVersion
     String sectionKey
     String sectionType
     String overrideMode
@@ -75,18 +71,9 @@ package "com.example.temporal.domain" {
     Integer sortOrder
   }
 
-  class ConfigurationSectionValue {
-    Long id
-    ConfigurationSection configurationSection
-    String valueJson
-    String valueText
-    Boolean valueBool
-    Integer valueInt
-  }
 
   class ConfigurationMediaReference {
     Long id
-    ConfigurationVersion configurationVersion
     String sectionKey
     MediaAsset mediaAsset
     String usageRole
@@ -101,81 +88,28 @@ package "com.example.temporal.domain" {
     OffsetDateTime createdAt
   }
 
-  class ApprovedActionDefinition {
+  class RuleDefinition {
     Long id
-    String actionKey
+    String ruleKey
+    String ruleType
     String name
     String description
+    String metadata
     Boolean isGlobal
-    Organization organization
     OffsetDateTime createdAt
     OffsetDateTime updatedAt
   }
 
-  class ApprovedAction {
-    ConfigurationVersion configurationVersion
-    ApprovedActionDefinition definition
-    Integer sortOrder
-    String allowedRoles
-  }
-
-  class InspectionPointDefinition {
-    Long id
-    String pointKey
-    String name
-    String instructions
-    Boolean photoRequired
-    Boolean isGlobal
-    Organization organization
-    OffsetDateTime createdAt
-    OffsetDateTime updatedAt
-  }
-
-  class InspectionPoint {
-    ConfigurationVersion configurationVersion
-    InspectionPointDefinition definition
+  class ConfigVersionRule {
     Integer sortOrder
     Boolean isLocalOverride
   }
 
-  class SafetyGateDefinition {
-    Long id
-    String gateKey
-    String questionText
-    String riskAction
-    String description
-    Boolean isGlobal
-    Organization organization
-    OffsetDateTime createdAt
-    OffsetDateTime updatedAt
-  }
-
-  class SafetyGate {
-    ConfigurationVersion configurationVersion
-    SafetyGateDefinition definition
-    Integer sortOrder
-    Boolean isLocalOverride
-    String overrideContext
-  }
-
-  class SafetyGateDeviceFamily {
-    SafetyGateDefinition definition
-    DeviceFamily deviceFamily
-  }
-
-  class InspectionPointDeviceFamily {
-    InspectionPointDefinition definition
-    DeviceFamily deviceFamily
-  }
-
-  class ApprovedActionDeviceFamily {
-    ApprovedActionDefinition definition
-    DeviceFamily deviceFamily
+  class RuleDeviceFamily {
   }
 
   class ApprovalRule {
     Long id
-    Organization organization
     String scopeType
     String minApproverRole
     Boolean requiresSecondApproval
@@ -184,7 +118,6 @@ package "com.example.temporal.domain" {
 
   class ConfigurationChangeLog {
     Long id
-    ConfigurationVersion configurationVersion
     String actionType
     User changedBy
     OffsetDateTime changedAt
@@ -199,26 +132,15 @@ package "com.example.temporal.domain" {
   ConfigurationVersion "0..*" --> "0..1" User : approvedBy
   ConfigurationPayload "1" -- "1" ConfigurationVersion : configurationVersion
   ConfigurationSection "0..*" --> "1" ConfigurationVersion : configurationVersion
-  ConfigurationSectionValue "0..*" --> "0..1" ConfigurationSection : configurationSection
   ConfigurationMediaReference "0..*" --> "1" ConfigurationVersion : configurationVersion
   ConfigurationMediaReference "0..*" --> "1" MediaAsset : mediaAsset
-  ApprovedAction "0..*" --> "1" ConfigurationVersion : configurationVersion
-  ApprovedAction "0..*" --> "1" ApprovedActionDefinition : definition
-  InspectionPoint "0..*" --> "1" ConfigurationVersion : configurationVersion
-  InspectionPoint "0..*" --> "1" InspectionPointDefinition : definition
-  SafetyGate "0..*" --> "1" ConfigurationVersion : configurationVersion
-  SafetyGate "0..*" --> "1" SafetyGateDefinition : definition
+  ConfigVersionRule "0..*" --> "1" ConfigurationVersion : configurationVersion
+  ConfigVersionRule "0..*" --> "1" RuleDefinition : definition
 
-  SafetyGateDeviceFamily "0..*" --> "1" SafetyGateDefinition : definition
-  SafetyGateDeviceFamily "0..*" --> "1" DeviceFamily : deviceFamily
-  InspectionPointDeviceFamily "0..*" --> "1" InspectionPointDefinition : definition
-  InspectionPointDeviceFamily "0..*" --> "1" DeviceFamily : deviceFamily
-  ApprovedActionDeviceFamily "0..*" --> "1" ApprovedActionDefinition : definition
-  ApprovedActionDeviceFamily "0..*" --> "1" DeviceFamily : deviceFamily
+  RuleDeviceFamily "0..*" --> "1" RuleDefinition : definition
+  RuleDeviceFamily "0..*" --> "1" DeviceFamily : deviceFamily
 
-  SafetyGateDefinition "0..*" --> "0..1" Organization : organization
-  InspectionPointDefinition "0..*" --> "0..1" Organization : organization
-  ApprovedActionDefinition "0..*" --> "0..1" Organization : organization
+  RuleDefinition "0..*" --> "0..1" Organization : organization
   ApprovalRule "0..*" --> "0..1" Organization : organization
   ConfigurationChangeLog "0..*" --> "1" ConfigurationVersion : configurationVersion
   ConfigurationChangeLog "0..*" --> "0..1" User : changedBy

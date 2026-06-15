@@ -90,17 +90,9 @@ public class ConfigurationVersion {
   @Column(name = "change_summary")
   private String changeSummary;
 
-  /** List of safety gates linked to this configuration version. */
+  /** List of rules linked to this configuration version. */
   @OneToMany(mappedBy = "configurationVersion")
-  private List<ConfigVersionSafetyGate> safetyGates = new ArrayList<>();
-
-  /** List of inspection points linked to this configuration version. */
-  @OneToMany(mappedBy = "configurationVersion")
-  private List<ConfigVersionInspectionPoint> inspectionPoints = new ArrayList<>();
-
-  /** List of approved actions linked to this configuration version. */
-  @OneToMany(mappedBy = "configurationVersion")
-  private List<ConfigVersionApprovedAction> approvedActions = new ArrayList<>();
+  private List<ConfigVersionRule> rules = new ArrayList<>();
 
   /** Timestamp when the configuration version record was created. */
   @Column(name = "created_at", columnDefinition = "timestamptz DEFAULT now()")
@@ -194,28 +186,12 @@ public class ConfigurationVersion {
     this.changeSummary = changeSummary;
   }
 
-  public List<ConfigVersionSafetyGate> getSafetyGates() {
-    return safetyGates;
+  public List<ConfigVersionRule> getRules() {
+    return rules;
   }
 
-  public void setSafetyGates(List<ConfigVersionSafetyGate> safetyGates) {
-    this.safetyGates = safetyGates;
-  }
-
-  public List<ConfigVersionInspectionPoint> getInspectionPoints() {
-    return inspectionPoints;
-  }
-
-  public void setInspectionPoints(List<ConfigVersionInspectionPoint> inspectionPoints) {
-    this.inspectionPoints = inspectionPoints;
-  }
-
-  public List<ConfigVersionApprovedAction> getApprovedActions() {
-    return approvedActions;
-  }
-
-  public void setApprovedActions(List<ConfigVersionApprovedAction> approvedActions) {
-    this.approvedActions = approvedActions;
+  public void setRules(List<ConfigVersionRule> rules) {
+    this.rules = rules;
   }
 
   public OffsetDateTime getCreatedAt() {

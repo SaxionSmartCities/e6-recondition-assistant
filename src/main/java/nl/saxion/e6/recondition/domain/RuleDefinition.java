@@ -2,6 +2,8 @@ package nl.saxion.e6.recondition.domain;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.ForeignKey;
 import jakarta.persistence.GeneratedValue;
@@ -14,51 +16,57 @@ import jakarta.persistence.Table;
 import java.time.OffsetDateTime;
 
 /**
- * Stores the definition of an approved corrective action that can be performed during
- * reconditioning. Examples include cleaning, reseating components, or replacing consumables.
+ * Stores the definition of a business rule (Safety Gate, Inspection Point, or Approved Action).
+ * Rules are reusable across different configuration versions and device families.
  */
 @Entity
-@Table(name = "approved_action_definition")
-public class ApprovedActionDefinition {
+@Table(name = "rule_definition")
+public class RuleDefinition {
 
-  /** Unique identifier for the approved action definition. */
   @Id
-  @GeneratedValue(
-      strategy = GenerationType.SEQUENCE,
-      generator = "approved_action_definition_id_seq")
+  @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "rule_definition_id_seq")
   @SequenceGenerator(
-      name = "approved_action_definition_id_seq",
-      sequenceName = "approved_action_definition_id_seq",
+      name = "rule_definition_id_seq",
+      sequenceName = "rule_definition_id_seq",
       allocationSize = 1)
   private Long id;
 
-  /** Stable identifier for the action across versions. */
-  @Column(name = "action_key", nullable = false)
-  private String actionKey;
+  /** Stable identifier for the rule across versions. */
+  @Column(name = "rule_key", nullable = false)
+  private String ruleKey;
 
-  /** Display name of the approved action. */
+  /** The type of business rule. */
+  @Enumerated(EnumType.STRING)
+  @Column(name = "rule_type", nullable = false)
+  private RuleType ruleType;
+
+  /** Display name or question text of the rule. */
   @Column(nullable = false)
   private String name;
 
-  /** Detailed description or instructions for the action. */
+  /** Detailed description or instructions for the rule. */
   private String description;
 
-  /** Whether this action is globally available to all device families. */
+  /** Optional JSON metadata for type-specific properties (e.g., risk_action, photo_required). */
+  @Column(name = "metadata", columnDefinition = "jsonb")
+  private String metadata;
+
+  /** Whether this rule is global and implicitly linked to all device families. */
   @Column(name = "is_global")
   private Boolean isGlobal = false;
 
-  /** The organization that owns this proprietary action, if not global. */
+  /** The organization that owns this proprietary rule, if not global. */
   @ManyToOne(fetch = FetchType.LAZY)
   @JoinColumn(
       name = "organization_id",
-      foreignKey = @ForeignKey(name = "fk_approved_action_organization"))
+      foreignKey = @ForeignKey(name = "fk_rule_definition_organization"))
   private Organization organization;
 
-  /** Timestamp when the action definition was created. */
+  /** Timestamp when the rule definition was created. */
   @Column(name = "created_at", columnDefinition = "timestamptz DEFAULT now()")
   private OffsetDateTime createdAt;
 
-  /** Timestamp when the action definition was last updated. */
+  /** Timestamp when the rule definition was last updated. */
   @Column(name = "updated_at", columnDefinition = "timestamptz DEFAULT now()")
   private OffsetDateTime updatedAt;
 
@@ -70,12 +78,20 @@ public class ApprovedActionDefinition {
     this.id = id;
   }
 
-  public String getActionKey() {
-    return actionKey;
+  public String getRuleKey() {
+    return ruleKey;
   }
 
-  public void setActionKey(String actionKey) {
-    this.actionKey = actionKey;
+  public void setRuleKey(String ruleKey) {
+    this.ruleKey = ruleKey;
+  }
+
+  public RuleType getRuleType() {
+    return ruleType;
+  }
+
+  public void setRuleType(RuleType ruleType) {
+    this.ruleType = ruleType;
   }
 
   public String getName() {
@@ -92,6 +108,14 @@ public class ApprovedActionDefinition {
 
   public void setDescription(String description) {
     this.description = description;
+  }
+
+  public String getMetadata() {
+    return metadata;
+  }
+
+  public void setMetadata(String metadata) {
+    this.metadata = metadata;
   }
 
   public Boolean getIsGlobal() {

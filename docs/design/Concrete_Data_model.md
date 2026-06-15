@@ -54,7 +54,8 @@ Use:
 - a non-null `organization_id` for organization-specific overrides
 
 ### `configuration_version`
-Immutable version record for a configuration set. In the Shared Rule Model, this acts as a "manifest" that links to specific rule definitions.
+Immutable version record for a configuration set. In the Shared Rule Model, this acts as a "manifest" that links to 
+specific rule definitions.
 
 Fields:
 - `id`
@@ -69,6 +70,7 @@ Fields:
 - `published_at`
 - `change_summary`
 - `created_at`
+- `derived_from_version_id`
 
 Version statuses can include:
 - `DRAFT`
@@ -81,44 +83,18 @@ Version statuses can include:
 
 To prevent data duplication and allow cross-family reuse, rule content is stored in definition tables.
 
-### `safety_gate_definition`
-Stores the actual content of a safety gate rule.
+### `rule_definition`
+Stores the actual content of a business rule (safety gate, inspection point, or approved action).
 
 Fields:
 - `id`
-- `gate_key` (stable identifier across versions)
-- `question_text`
-- `risk_action`
-- `description`
+- `rule_key` (stable identifier across versions)
+- `rule_type` (Enum: `SAFETY_GATE`, `INSPECTION_POINT`, `APPROVED_ACTION`)
+- `name` (Title/Question)
+- `description` (Instructions/Details)
+- `metadata` (JSONB for type-specific fields like `risk_action`, `photo_required`)
 - `is_global` (if true, implicitly linked to all families)
 - `organization_id` (nullable, links to a specific org if proprietary)
-- `created_at`
-- `updated_at`
-
-### `inspection_point_definition`
-Stores the definition of an inspection point.
-
-Fields:
-- `id`
-- `point_key`
-- `name`
-- `instructions`
-- `photo_required`
-- `is_global`
-- `organization_id` (nullable)
-- `created_at`
-- `updated_at`
-
-### `approved_action_definition`
-Stores the definition of an approved action.
-
-Fields:
-- `id`
-- `action_key`
-- `name`
-- `description`
-- `is_global`
-- `organization_id` (nullable)
 - `created_at`
 - `updated_at`
 
@@ -126,52 +102,23 @@ Fields:
 
 Many-to-many relationships to define which non-global rules belong to which device families.
 
-### `safety_gate_device_family`
-Links safety gates to device families.
-- `safety_gate_definition_id`
-- `device_family_id`
-
-### `inspection_point_device_family`
-Links inspection points to device families.
-- `inspection_point_definition_id`
-- `device_family_id`
-
-### `approved_action_device_family`
-Links approved actions to device families.
-- `approved_action_definition_id`
+### `rule_device_family`
+Links rules to device families.
+- `rule_definition_id`
 - `device_family_id`
 
 ## Rule Assignments (Join Tables)
 
 These tables link specific versions to definitions, allowing for ordering and version-specific overrides of metadata.
 
-### `config_version_safety_gate`
-Links a configuration version to its safety gates.
+### `config_version_rule`
+Links a configuration version to its rules.
 
 Fields:
 - `configuration_version_id`
-- `safety_gate_definition_id`
+- `rule_definition_id`
 - `sort_order`
 - `is_local_override` (boolean)
-- `override_context` (optional JSONB for minor context-specific tweaks)
-
-### `config_version_inspection_point`
-Links a configuration version to its inspection points.
-
-Fields:
-- `configuration_version_id`
-- `inspection_point_definition_id`
-- `sort_order`
-- `is_local_override`
-
-### `config_version_approved_action`
-Links a configuration version to its approved actions.
-
-Fields:
-- `configuration_version_id`
-- `approved_action_definition_id`
-- `sort_order`
-- `allowed_roles` (stored here as it might be family/org specific)
 
 ### `configuration_payload`
 Stores the actual content of the configuration version.
@@ -206,18 +153,6 @@ Typical override modes:
 - `APPEND`
 - `LOCKED`
 
-### `configuration_section_value`
-Optional table for normalized section values.
-
-Fields:
-- `id`
-- `configuration_section_id`
-- `value_json`
-- `value_text`
-- `value_bool`
-- `value_int`
-
-Use this only for fields you need to query frequently.
 
 ## Governance and audit tables
 
@@ -387,7 +322,7 @@ Before publishing or using a configuration, validate that:
 
 Use:
 
-- **Shared Rule Repository** for reusable safety and inspection content
+- **Shared Rule Repository** for reusable safety, inspection and action content
 - **Join Tables** to link versions to shared definitions with ordering
 - **relational tables** for structure and governance
 - **JSONB** for flexible content and caching effective state

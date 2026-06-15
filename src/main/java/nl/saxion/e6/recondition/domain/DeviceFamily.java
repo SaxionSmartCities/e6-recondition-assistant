@@ -47,47 +47,19 @@ public class DeviceFamily {
   @Column(name = "is_active")
   private Boolean isActive = true;
 
-  /** Set of safety gate definitions associated with this device family. */
+  /** Set of rule definitions associated with this device family. */
   @ManyToMany
   @JoinTable(
-      name = "safety_gate_device_family",
+      name = "rule_device_family",
       joinColumns =
           @JoinColumn(
               name = "device_family_id",
-              foreignKey = @ForeignKey(name = "fk_safety_gate_family_family")),
+              foreignKey = @ForeignKey(name = "fk_rule_family_family")),
       inverseJoinColumns =
           @JoinColumn(
-              name = "safety_gate_definition_id",
-              foreignKey = @ForeignKey(name = "fk_safety_gate_family_definition")))
-  private Set<SafetyGateDefinition> safetyGateDefinitions = new HashSet<>();
-
-  /** Set of inspection point definitions associated with this device family. */
-  @ManyToMany
-  @JoinTable(
-      name = "inspection_point_device_family",
-      joinColumns =
-          @JoinColumn(
-              name = "device_family_id",
-              foreignKey = @ForeignKey(name = "fk_inspection_point_family_family")),
-      inverseJoinColumns =
-          @JoinColumn(
-              name = "inspection_point_definition_id",
-              foreignKey = @ForeignKey(name = "fk_inspection_point_family_definition")))
-  private Set<InspectionPointDefinition> inspectionPointDefinitions = new HashSet<>();
-
-  /** Set of approved action definitions associated with this device family. */
-  @ManyToMany
-  @JoinTable(
-      name = "approved_action_device_family",
-      joinColumns =
-          @JoinColumn(
-              name = "device_family_id",
-              foreignKey = @ForeignKey(name = "fk_approved_action_family_family")),
-      inverseJoinColumns =
-          @JoinColumn(
-              name = "approved_action_definition_id",
-              foreignKey = @ForeignKey(name = "fk_approved_action_family_definition")))
-  private Set<ApprovedActionDefinition> approvedActionDefinitions = new HashSet<>();
+              name = "rule_definition_id",
+              foreignKey = @ForeignKey(name = "fk_rule_family_definition")))
+  private Set<RuleDefinition> ruleDefinitions = new HashSet<>();
 
   /** Timestamp when the device family was created. */
   @Column(name = "created_at", columnDefinition = "timestamptz DEFAULT now()")
@@ -137,30 +109,12 @@ public class DeviceFamily {
     isActive = active;
   }
 
-  public Set<SafetyGateDefinition> getSafetyGateDefinitions() {
-    return safetyGateDefinitions;
+  public Set<RuleDefinition> getRuleDefinitions() {
+    return ruleDefinitions;
   }
 
-  public void setSafetyGateDefinitions(Set<SafetyGateDefinition> safetyGateDefinitions) {
-    this.safetyGateDefinitions = safetyGateDefinitions;
-  }
-
-  public Set<InspectionPointDefinition> getInspectionPointDefinitions() {
-    return inspectionPointDefinitions;
-  }
-
-  public void setInspectionPointDefinitions(
-      Set<InspectionPointDefinition> inspectionPointDefinitions) {
-    this.inspectionPointDefinitions = inspectionPointDefinitions;
-  }
-
-  public Set<ApprovedActionDefinition> getApprovedActionDefinitions() {
-    return approvedActionDefinitions;
-  }
-
-  public void setApprovedActionDefinitions(
-      Set<ApprovedActionDefinition> approvedActionDefinitions) {
-    this.approvedActionDefinitions = approvedActionDefinitions;
+  public void setRuleDefinitions(Set<RuleDefinition> ruleDefinitions) {
+    this.ruleDefinitions = ruleDefinitions;
   }
 
   public OffsetDateTime getCreatedAt() {

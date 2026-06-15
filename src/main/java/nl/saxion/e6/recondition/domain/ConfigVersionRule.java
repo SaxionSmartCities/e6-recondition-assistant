@@ -11,12 +11,11 @@ import jakarta.persistence.MapsId;
 import jakarta.persistence.Table;
 
 /**
- * Links a configuration version to its inspection points. Defines the order and potential local
- * overrides for inspection points within a version.
+ * Links a configuration version to its rules. Allows for ordering and version-specific overrides.
  */
 @Entity
-@Table(name = "config_version_inspection_point")
-public class ConfigVersionInspectionPoint {
+@Table(name = "config_version_rule")
+public class ConfigVersionRule {
 
   /** Composite primary key consisting of configuration version ID and definition ID. */
   @EmbeddedId private ConfigVersionRuleId id;
@@ -26,18 +25,18 @@ public class ConfigVersionInspectionPoint {
   @MapsId("configurationVersionId")
   @JoinColumn(
       name = "configuration_version_id",
-      foreignKey = @ForeignKey(name = "fk_cv_inspection_point_version"))
+      foreignKey = @ForeignKey(name = "fk_cv_rule_version"))
   private ConfigurationVersion configurationVersion;
 
-  /** The inspection point definition being linked. */
+  /** The rule definition being linked. */
   @ManyToOne(fetch = FetchType.LAZY)
   @MapsId("definitionId")
   @JoinColumn(
-      name = "inspection_point_definition_id",
-      foreignKey = @ForeignKey(name = "fk_cv_inspection_point_definition"))
-  private InspectionPointDefinition inspectionPointDefinition;
+      name = "rule_definition_id",
+      foreignKey = @ForeignKey(name = "fk_cv_rule_definition"))
+  private RuleDefinition ruleDefinition;
 
-  /** The order in which the inspection point should be presented. */
+  /** The order in which the rule should be presented. */
   @Column(name = "sort_order")
   private Integer sortOrder = 0;
 
@@ -61,12 +60,12 @@ public class ConfigVersionInspectionPoint {
     this.configurationVersion = configurationVersion;
   }
 
-  public InspectionPointDefinition getInspectionPointDefinition() {
-    return inspectionPointDefinition;
+  public RuleDefinition getRuleDefinition() {
+    return ruleDefinition;
   }
 
-  public void setInspectionPointDefinition(InspectionPointDefinition inspectionPointDefinition) {
-    this.inspectionPointDefinition = inspectionPointDefinition;
+  public void setRuleDefinition(RuleDefinition ruleDefinition) {
+    this.ruleDefinition = ruleDefinition;
   }
 
   public Integer getSortOrder() {
