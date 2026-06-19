@@ -49,6 +49,9 @@ public class SecurityIdentityFilter implements Filter {
       if (!si.getRealUser().isSame(dbUser)) {
         updateUser(si.getRealUser());
       }
+      ActiveUser.track(si);
+    } else {
+      ActiveUser.track(null);
     }
     if (logger.isDebugEnabled()) {
       logger.debug("ThreadLocal security identity: " + si);

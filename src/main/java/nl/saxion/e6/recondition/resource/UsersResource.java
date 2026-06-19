@@ -14,6 +14,7 @@ import nl.saxion.e6.recondition.exceptions.BusinessException;
 import nl.saxion.e6.recondition.filter.UserFilter;
 import nl.saxion.e6.recondition.mapping.PageMapper;
 import nl.saxion.e6.recondition.mapping.UserMapper;
+import nl.saxion.e6.recondition.security.ActiveUser;
 import nl.saxion.e6.recondition.service.UserService;
 import nl.saxion.e6.recondition.utils.Cursor;
 
@@ -31,14 +32,12 @@ public class UsersResource implements UsersApi {
 
   @Override
   public Response getUser(String userId) {
-    Response rsp = null;
+    Response rsp;
     try {
-      var domUser = userService.getUser(Long.valueOf(userId));
-      //          "me".equals(userId)
-      //              ? userService
-      //                  .getUserByManagedIdentity(request.getUserPrincipal().getName())
-      //                  .orElse(null)
-      //              : userService.getUser(Long.valueOf(userId));
+      var domUser =
+          "me".equals(userId)
+              ? ActiveUser.get().getRealUser()
+              : userService.getUser(Long.valueOf(userId));
       if (domUser != null) {
         rsp = Response.ok(userMapper.map(domUser)).build();
       } else {
@@ -52,7 +51,7 @@ public class UsersResource implements UsersApi {
 
   @Override
   public Response listUsers() {
-    Response rsp = null;
+    Response rsp;
     var users = userService.listUsers(null, new UserFilter(), new Cursor());
     rsp = Response.ok(pageMapper.mapUserPage(users)).build();
     return rsp;
