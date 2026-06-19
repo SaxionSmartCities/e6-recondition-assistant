@@ -31,6 +31,11 @@ public class RuleDefinition {
       allocationSize = 1)
   private Long id;
 
+  //  /** Version of the record, maintained to detect concurrent updates. */
+  //  @Version
+  //  @Column(name = "version", nullable = false)
+  //  private int version;
+
   /** Stable identifier for the rule across versions. */
   @Column(name = "rule_key", nullable = false)
   private String ruleKey;

@@ -9,7 +9,7 @@ plugins {
 }
 apply plugin: 'idea'
 
-group = 'nl.saxion.e6'
+group = 'nl.saxion.e6.recondition'
 version = '0.0.1-SNAPSHOT'
 
 java {
@@ -78,6 +78,13 @@ tasks.named('war') {
     archiveFileName = 'ra.war'
 }
 
+// This does not work
+//tasks.register('explodedWar') {
+//    dependsOn war
+//    into 'war_exploded'
+//    from project.zipTree(war.archiveFile)
+//}
+//
 openApiGenerate {
     generatorName = 'jaxrs-spec'
     inputSpec = '/src/main/api-spec/reconditioner-api-v1.yaml'

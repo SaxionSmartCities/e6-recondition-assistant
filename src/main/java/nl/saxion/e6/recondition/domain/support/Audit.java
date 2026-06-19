@@ -12,12 +12,6 @@ import nl.saxion.e6.recondition.domain.User;
 
 @Embeddable
 public class Audit extends AuditCreate {
-  private static final long serialVersionUID = 1592877945424344478L;
-
-  /** Version of the record, maintained to detect concurrent updates. */
-  @Version
-  @Column(name = "version", nullable = false)
-  private int version;
 
   /** Modification time of the record. Set by the AuditingEntityListener. */
   @Column(name = "modified_at")
@@ -27,14 +21,6 @@ public class Audit extends AuditCreate {
   @ManyToOne(fetch = FetchType.LAZY)
   @JoinColumn(name = "modified_by", foreignKey = @ForeignKey(name = "modified_user_fk"))
   private User modifiedBy;
-
-  public int getVersion() {
-    return version;
-  }
-
-  public void setVersion(int version) {
-    this.version = version;
-  }
 
   public Instant getModifiedAt() {
     return modifiedAt;
