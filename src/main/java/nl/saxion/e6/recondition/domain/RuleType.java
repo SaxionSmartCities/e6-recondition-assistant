@@ -1,8 +1,6 @@
 package nl.saxion.e6.recondition.domain;
 
-/**
- * Defines the type of business rule.
- */
+/** Defines the type of business rule. */
 public enum RuleType {
   /** A mandatory observation-only check performed at the beginning of a workflow. */
   SAFETY_GATE,

@@ -6,6 +6,9 @@ import jakarta.enterprise.inject.Produces;
 import jakarta.enterprise.inject.spi.InjectionPoint;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import jakarta.validation.Validation;
+import jakarta.validation.Validator;
+import jakarta.validation.ValidatorFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -13,8 +16,8 @@ import org.slf4j.LoggerFactory;
 // @Priority(Interceptor.Priority.LIBRARY_BEFORE + 10)
 @ApplicationScoped
 public class Resources {
-  //    private static final ValidatorFactory validatorFactory =
-  // Validation.buildDefaultValidatorFactory();
+  private static final ValidatorFactory validatorFactory =
+      Validation.buildDefaultValidatorFactory();
 
   @Default
   @Produces
@@ -22,11 +25,11 @@ public class Resources {
     return LoggerFactory.getLogger(injectionPoint.getMember().getDeclaringClass().getName());
   }
 
-  //    @Default
-  //    @Produces
-  //    public Validator produceValidator() {
-  //        return validatorFactory.getValidator();
-  //    }
+  @Default
+  @Produces
+  public Validator produceValidator() {
+    return validatorFactory.getValidator();
+  }
 
   @Produces
   @PersistenceContext(unitName = "pu-ra")

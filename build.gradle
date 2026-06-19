@@ -5,9 +5,11 @@ plugins {
     id 'com.github.spotbugs' version '6.4.8'
     id 'com.diffplug.spotless' version '8.1.0'
     id 'jacoco'
+    id "org.openapi.generator" version "7.23.0"
 }
+apply plugin: 'idea'
 
-group = 'com.example'
+group = 'nl.saxion.e6'
 version = '0.0.1-SNAPSHOT'
 
 java {
@@ -28,6 +30,11 @@ dependencies {
     providedCompile 'org.eclipse.microprofile.config:microprofile-config-api:3.1'
     // MicroProfile JWT API
     providedCompile 'org.eclipse.microprofile.jwt:microprofile-jwt-auth-api:1.2'
+    implementation 'org.apache.commons:commons-lang3:3.19.0'
+    implementation 'org.mapstruct:mapstruct:1.5.5.Final'
+    providedCompile 'org.hibernate.orm:hibernate-core:7.3.8.Final'
+    implementation 'io.swagger:swagger-annotations:1.6.14'
+    implementation("org.openapitools:jackson-databind-nullable:0.2.10")
 
     // REST Client Implementation for testing
     testRuntimeOnly 'org.glassfish.jersey.core:jersey-client:3.1.9'
@@ -49,6 +56,17 @@ dependencies {
     
     // Weld JUnit for CDI testing
     testImplementation 'org.jboss.weld:weld-junit5:4.0.3.Final'
+
+    annotationProcessor "org.hibernate.orm:hibernate-processor:7.3.8.Final"
+    annotationProcessor 'org.mapstruct:mapstruct-processor:1.5.5.Final'
+
+}
+sourceSets.main.java.srcDir new File(buildDir, 'generated/sources/openapi')
+idea {
+    module {
+        // Marks the already(!) added srcDir as "generated"
+        generatedSourceDirs += file('build/generated/sources/openapi')
+    }
 }
 
 tasks.named('test') {
@@ -60,6 +78,36 @@ tasks.named('war') {
     archiveFileName = 'ra.war'
 }
 
+openApiGenerate {
+    generatorName = 'jaxrs-spec'
+    inputSpec = '/src/main/api-spec/reconditioner-api-v1.yaml'
+    outputDir = layout.buildDirectory.dir('generated')
+    modelPackage = 'nl.saxion.e6.recondition.api.v1.model'
+    apiPackage = 'nl.saxion.e6.recondition.api.v1'
+    generateApiTests = false
+    generateModelTests = false
+    generateModelDocumentation = true
+    configOptions['dateLibrary'] = 'java8'
+    configOptions['interfaceOnly'] = 'true'
+    configOptions['generatePom'] = 'false'
+    configOptions['java8'] = 'true'
+    configOptions['openApiSpecFileLocation'] = '/openapi/src/main/resources/META-INF/reconditioner-api-v1.yaml'
+    configOptions['returnResponse'] = 'true'
+    configOptions['sortParamsByRequiredFlag'] = 'false'
+    configOptions['sourceFolder'] = '/sources/openapi'
+    configOptions['useBeanValidation'] = 'false'
+    configOptions['useJakartaEe'] = 'true'
+    configOptions['useJsonbAnnotations'] = 'true'
+    configOptions['useSwaggerAnnotations'] = 'true'
+    configOptions['withXml'] = 'false'
+}
+
+compileJava.dependsOn tasks.openApiGenerate
+
+openApiValidate {
+    inputSpec = '/src/main/api-spec/reconditioner-api.yaml'
+    recommend = true
+}
 // JaCoCo Configuration
 jacoco {
     toolVersion = '0.8.12'

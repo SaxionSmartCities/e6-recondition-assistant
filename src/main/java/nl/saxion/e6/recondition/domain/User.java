@@ -13,16 +13,24 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import java.util.HashSet;
+import java.util.Objects;
 import java.util.Set;
+import nl.saxion.e6.recondition.domain.support.AbstractIdentifiable;
 
 /**
  * Represents a user of the application. Users are associated with an organization and have assigned
  * roles that determine their permissions.
  */
 @Entity
-@Table(name = "app_user")
-public class User {
+@Table(
+    name = "app_user",
+    uniqueConstraints =
+        @UniqueConstraint(
+            name = "unique_issuer_subject",
+            columnNames = {"issuer", "subject"}))
+public class User extends AbstractIdentifiable<Long> {
 
   /** Unique identifier for the user. */
   @Id
@@ -35,9 +43,17 @@ public class User {
   @JoinColumn(name = "organization_id", foreignKey = @ForeignKey(name = "fk_user_organization"))
   private Organization organization;
 
-  /** Unique username for authentication. */
+  /** Unique email for authentication. */
   @Column(nullable = false, unique = true)
-  private String username;
+  private String email;
+
+  /** The trusted entity that creates and digitally signs authentication tokens (iss claim). */
+  @Column(nullable = false)
+  private String issuer;
+
+  /** The user or entity authenticated by the Identity Provider (sub claim). */
+  @Column(nullable = false)
+  private String subject;
 
   /** Display name of the user. */
   @Column(name = "display_name")
@@ -64,6 +80,22 @@ public class User {
     this.id = id;
   }
 
+  public String getIssuer() {
+    return issuer;
+  }
+
+  public void setIssuer(String issuer) {
+    this.issuer = issuer;
+  }
+
+  public String getSubject() {
+    return subject;
+  }
+
+  public void setSubject(String subject) {
+    this.subject = subject;
+  }
+
   public Organization getOrganization() {
     return organization;
   }
@@ -72,12 +104,12 @@ public class User {
     this.organization = organization;
   }
 
-  public String getUsername() {
-    return username;
+  public String getEmail() {
+    return email;
   }
 
-  public void setUsername(String username) {
-    this.username = username;
+  public void setEmail(String email) {
+    this.email = email;
   }
 
   public String getDisplayName() {
@@ -102,5 +134,18 @@ public class User {
 
   public void setRoles(Set<String> roles) {
     this.roles = roles;
+  }
+
+  public boolean isSame(User other) {
+    return Objects.equals(issuer, other.issuer) && Objects.equals(subject, other.subject);
+  }
+
+  public boolean isAnonymous() {
+    return subject == null || "anonymous".equals(subject);
+  }
+
+  @Override
+  public String toString() {
+    return String.format("User{%s}", email);
   }
 }

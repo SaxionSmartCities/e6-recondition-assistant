@@ -31,9 +31,7 @@ public class ConfigVersionRule {
   /** The rule definition being linked. */
   @ManyToOne(fetch = FetchType.LAZY)
   @MapsId("definitionId")
-  @JoinColumn(
-      name = "rule_definition_id",
-      foreignKey = @ForeignKey(name = "fk_cv_rule_definition"))
+  @JoinColumn(name = "rule_definition_id", foreignKey = @ForeignKey(name = "fk_cv_rule_definition"))
   private RuleDefinition ruleDefinition;
 
   /** The order in which the rule should be presented. */

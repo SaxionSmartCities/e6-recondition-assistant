@@ -1,13 +1,15 @@
 package nl.saxion.e6.recondition.domain;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
-import java.time.OffsetDateTime;
+import nl.saxion.e6.recondition.domain.support.AbstractIdentifiable;
+import nl.saxion.e6.recondition.domain.support.Audit;
 
 /**
  * Stores the tenant or organization using the application. Supports multi-tenancy by linking users
@@ -15,7 +17,7 @@ import java.time.OffsetDateTime;
  */
 @Entity
 @Table(name = "organization")
-public class Organization {
+public class Organization extends AbstractIdentifiable<Long> {
 
   /** Unique identifier for the organization. */
   @Id
@@ -26,6 +28,8 @@ public class Organization {
       allocationSize = 1)
   private Long id;
 
+  @Embedded private Audit audit;
+
   /** Display name of the organization. */
   @Column(nullable = false)
   private String name;
@@ -34,17 +38,16 @@ public class Organization {
   @Column(nullable = false, unique = true)
   private String code;
 
+  /**
+   * Unique email domain for this organization. Will be used to match new users with an
+   * organization.
+   */
+  @Column(name = "email_domain", nullable = false, unique = true)
+  private String emailDomain;
+
   /** Current status of the organization (e.g., 'ACTIVE', 'INACTIVE'). */
   @Column(nullable = false)
   private String status;
-
-  /** Timestamp when the organization record was created. */
-  @Column(name = "created_at", columnDefinition = "timestamptz DEFAULT now()")
-  private OffsetDateTime createdAt;
-
-  /** Timestamp when the organization record was last updated. */
-  @Column(name = "updated_at", columnDefinition = "timestamptz DEFAULT now()")
-  private OffsetDateTime updatedAt;
 
   public Long getId() {
     return id;
@@ -52,6 +55,22 @@ public class Organization {
 
   public void setId(Long id) {
     this.id = id;
+  }
+
+  public Audit getAudit() {
+    return audit;
+  }
+
+  public void setAudit(Audit audit) {
+    this.audit = audit;
+  }
+
+  public String getEmailDomain() {
+    return emailDomain;
+  }
+
+  public void setEmailDomain(String emailDomain) {
+    this.emailDomain = emailDomain;
   }
 
   public String getName() {
@@ -76,21 +95,5 @@ public class Organization {
 
   public void setStatus(String status) {
     this.status = status;
-  }
-
-  public OffsetDateTime getCreatedAt() {
-    return createdAt;
-  }
-
-  public void setCreatedAt(OffsetDateTime createdAt) {
-    this.createdAt = createdAt;
-  }
-
-  public OffsetDateTime getUpdatedAt() {
-    return updatedAt;
-  }
-
-  public void setUpdatedAt(OffsetDateTime updatedAt) {
-    this.updatedAt = updatedAt;
   }
 }

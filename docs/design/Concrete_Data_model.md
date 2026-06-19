@@ -98,6 +98,11 @@ Fields:
 - `created_at`
 - `updated_at`
 
+### `rule_definition_media`
+Join table for default media assets linked to rule definitions.
+- `rule_definition_id`
+- `media_asset_id`
+
 ## Rule-to-Family Assignments (Scoping)
 
 Many-to-many relationships to define which non-global rules belong to which device families.
@@ -192,13 +197,14 @@ Fields:
 - `created_at`
 
 ### `configuration_media_reference`
-Links media to configuration sections.
+Links media to configuration sections. Supports rule-specific overrides within a version.
 
 Fields:
 - `id`
 - `configuration_version_id`
 - `section_key`
 - `media_asset_id`
+- `rule_definition_id` (nullable, specifies the rule being overridden)
 - `usage_role`
 
 ## Optional normalized workflow tables
@@ -231,6 +237,16 @@ Fields:
 - `name`
 - `allowed_roles`
 - `sort_order`
+
+## Media Resolution Logic (Hybrid Approach)
+
+To minimize maintenance while allowing flexibility, media is resolved as follows:
+
+1. **Version Override**: Check `configuration_media_reference` for the current `configuration_version_id`, 
+   `section_key`, and (if applicable) `rule_definition_id`.
+2. **Rule Default**: If no override exists, check `rule_definition_media` for the `rule_definition_id`.
+3. **Section Default**: If no rule-specific media exists, check `configuration_media_reference` for the 
+   `configuration_version_id` and `section_key` where `rule_definition_id` is null.
 
 ## User and role tables
 

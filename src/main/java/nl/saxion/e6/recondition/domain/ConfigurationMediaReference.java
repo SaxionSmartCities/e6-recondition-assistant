@@ -51,6 +51,14 @@ public class ConfigurationMediaReference {
       foreignKey = @ForeignKey(name = "fk_config_media_asset"))
   private MediaAsset mediaAsset;
 
+  /**
+   * The rule definition this override applies to, if any. If null, the media applies to the entire
+   * section.
+   */
+  @ManyToOne(fetch = FetchType.LAZY)
+  @JoinColumn(name = "rule_definition_id", foreignKey = @ForeignKey(name = "fk_config_media_rule"))
+  private RuleDefinition ruleDefinition;
+
   /** The role or purpose of this media asset in the section (e.g., 'INSTRUCTION', 'REFERENCE'). */
   @Column(name = "usage_role", nullable = false)
   private String usageRole;
@@ -85,6 +93,14 @@ public class ConfigurationMediaReference {
 
   public void setMediaAsset(MediaAsset mediaAsset) {
     this.mediaAsset = mediaAsset;
+  }
+
+  public RuleDefinition getRuleDefinition() {
+    return ruleDefinition;
+  }
+
+  public void setRuleDefinition(RuleDefinition ruleDefinition) {
+    this.ruleDefinition = ruleDefinition;
   }
 
   public String getUsageRole() {

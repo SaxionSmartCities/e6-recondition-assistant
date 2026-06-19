@@ -1,7 +1,7 @@
 # ADR: Media Reference Association
 
 ## Status
-Proposed
+Accepted
 
 ## Context
 The "Guided Reconditioning Application" uses media assets (photos, videos, documents) to provide instructions and reference material during the reconditioning process. 
