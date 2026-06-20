@@ -1,13 +1,10 @@
-package nl.saxion.e6.recondition.resource;
+package nl.saxion.e6.recondition.resource.v1;
 
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.inject.Inject;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.ws.rs.WebApplicationException;
-import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.Response.Status;
-import jakarta.ws.rs.core.UriInfo;
 import nl.saxion.e6.recondition.api.v1.UsersApi;
 import nl.saxion.e6.recondition.api.v1.model.User;
 import nl.saxion.e6.recondition.exceptions.BusinessException;
@@ -17,12 +14,12 @@ import nl.saxion.e6.recondition.mapping.UserMapper;
 import nl.saxion.e6.recondition.security.ActiveUser;
 import nl.saxion.e6.recondition.service.UserService;
 import nl.saxion.e6.recondition.utils.Cursor;
+import org.eclipse.microprofile.jwt.JsonWebToken;
+import org.slf4j.Logger;
 
 @RequestScoped
 public class UsersResource implements UsersApi {
-  @Context private HttpServletRequest request;
-
-  @Context private UriInfo uriInfo;
+  @Inject JsonWebToken jwt;
 
   @Inject private UserMapper userMapper;
 
@@ -30,9 +27,13 @@ public class UsersResource implements UsersApi {
 
   @Inject private UserService userService;
 
+  @Inject private Logger logger;
+
   @Override
   public Response getUser(String userId) {
     Response rsp;
+    logger.debug("Getting user with id {}", userId);
+    logger.debug("Token sub is: {}, email is {}", jwt.getSubject(), jwt.getClaim("email"));
     try {
       var domUser =
           "me".equals(userId)

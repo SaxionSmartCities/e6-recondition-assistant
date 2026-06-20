@@ -27,15 +27,15 @@ dependencies {
     providedCompile 'jakarta.platform:jakarta.jakartaee-api:11.0.0'
     
     // MicroProfile Config API
-    providedCompile 'org.eclipse.microprofile.config:microprofile-config-api:3.1'
+    providedCompile 'org.eclipse.microprofile.config:microprofile-config-api:3.1.1'
     // MicroProfile JWT API
-    providedCompile 'org.eclipse.microprofile.jwt:microprofile-jwt-auth-api:1.2'
+    providedCompile 'org.eclipse.microprofile.jwt:microprofile-jwt-auth-api:2.1'
     implementation 'org.apache.commons:commons-lang3:3.19.0'
     implementation 'org.mapstruct:mapstruct:1.5.5.Final'
     providedCompile 'org.hibernate.orm:hibernate-core:7.3.8.Final'
     implementation 'io.swagger:swagger-annotations:1.6.14'
     implementation("org.openapitools:jackson-databind-nullable:0.2.10")
-
+    providedCompile('com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.21.3')
     // REST Client Implementation for testing
     testRuntimeOnly 'org.glassfish.jersey.core:jersey-client:3.1.9'
     testRuntimeOnly 'org.glassfish.jersey.inject:jersey-hk2:3.1.9'
@@ -47,6 +47,7 @@ dependencies {
     //Wildfly 40
     // Source: https://mvnrepository.com/artifact/org.wildfly.bom/wildfly-ee-with-tools
     providedCompile("org.wildfly.bom:wildfly-ee-with-tools:40.0.0.Final")
+//    implementation('org.jboss.resteasy:resteasy-stats:7.0.2.Final')
 
     // Testing
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.3'

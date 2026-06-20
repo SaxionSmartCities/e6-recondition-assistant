@@ -1,8 +1,6 @@
 package nl.saxion.e6.recondition.security;
 
 import jakarta.inject.Inject;
-import jakarta.security.enterprise.identitystore.openid.AccessToken;
-import jakarta.security.enterprise.identitystore.openid.OpenIdContext;
 import jakarta.servlet.Filter;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -10,13 +8,14 @@ import jakarta.servlet.ServletRequest;
 import jakarta.servlet.ServletResponse;
 import jakarta.servlet.annotation.WebFilter;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.ws.rs.ForbiddenException;
 import java.io.IOException;
-import java.security.Principal;
-
 import nl.saxion.e6.recondition.domain.User;
+import nl.saxion.e6.recondition.domain.UserStatusType;
 import nl.saxion.e6.recondition.exceptions.BadRequestException;
 import nl.saxion.e6.recondition.exceptions.NotFoundException;
 import nl.saxion.e6.recondition.service.UserService;
+import org.eclipse.microprofile.jwt.JsonWebToken;
 import org.slf4j.Logger;
 
 /** Filter to track the calling user. The SecurityIdentity is attached to a ThreadLocal. */
@@ -29,22 +28,19 @@ public class SecurityIdentityFilter implements Filter {
 
   @Inject private UserService userService;
 
-  @Inject
-  OpenIdContext openIdContext;
+  @Inject JsonWebToken webToken;
 
   private SecurityIdentity getSecurityIdentityFromHttpRequest(HttpServletRequest request) {
-    AccessToken token = openIdContext != null ? openIdContext.getAccessToken() : null;
-    Principal principal = request.getUserPrincipal();
-    SecurityIdentity si = new AppSecurityIdentity(principal, token);
+    SecurityIdentity si = new AppSecurityIdentity(webToken);
+    var user = si.getRealUser();
     if (!si.isAnonymous()) {
-      var user = si.getRealUser();
       var dbUser =
-          userService
-              .getUserByIssuerSubject(user.getIssuer(), user.getSubject())
-              .orElse(user);
+          userService.getUserByIssuerSubject(user.getIssuer(), user.getSubject()).orElse(user);
       if (dbUser.isNew()) {
         dbUser = createUser(dbUser);
         si.getRealUser().setId(dbUser.getId());
+      } else if (dbUser.getStatus() == UserStatusType.DISABLED) {
+        throw new ForbiddenException("User is disabled");
       }
       if (!si.getRealUser().isSame(dbUser)) {
         updateUser(si.getRealUser());

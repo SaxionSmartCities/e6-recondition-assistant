@@ -12,16 +12,14 @@ import io.temporal.worker.WorkerFactory;
 import io.temporal.worker.WorkerOptions;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
-import jakarta.ejb.Singleton;
-import jakarta.ejb.Startup;
 import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /** Container-managed Temporal worker lifecycle manager. */
-@Startup
-@Singleton
+// @Startup
+// @Singleton
 public class TemporalWorkerManager {
 
   private static final Logger logger = LoggerFactory.getLogger(TemporalWorkerManager.class);

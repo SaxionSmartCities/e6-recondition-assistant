@@ -1,8 +1,9 @@
 package nl.saxion.e6.recondition.security;
 
-import jakarta.security.enterprise.identitystore.openid.AccessToken;
 import java.security.Principal;
 import nl.saxion.e6.recondition.domain.User;
+import nl.saxion.e6.recondition.domain.UserStatusType;
+import org.eclipse.microprofile.jwt.JsonWebToken;
 
 public interface SecurityIdentity {
 
@@ -18,7 +19,7 @@ public interface SecurityIdentity {
    *
    * @return A Keycloak access token.
    */
-  AccessToken getToken();
+  JsonWebToken getToken();
 
   /**
    * Fetches the User record associated with calling (i.e., real) principal (and token). If the
@@ -43,25 +44,17 @@ public interface SecurityIdentity {
    * @param token the token
    * @return The user object or null if no token is available.
    */
-  default User createUserFromToken(AccessToken token) {
+  default User createUserFromToken(JsonWebToken token) {
     User user = null;
     if (token != null) {
       user = new User();
-      var claims = token.getJwtClaims();
-      user.setIssuer(
-          claims.getIssuer().orElseThrow(() -> new IllegalArgumentException("No issuer in token")));
-      user.setSubject(
-          claims
-              .getSubject()
-              .orElseThrow(() -> new IllegalArgumentException("No subject in token")));
-      user.setEmail(
-          claims
-              .getStringClaim("email")
-              .orElseThrow(() -> new IllegalArgumentException("No email in token")));
-      user.setDisplayName(
-          claims
-              .getStringClaim("name")
-              .orElseThrow(() -> new IllegalArgumentException("No name in token")));
+      user.setStatus(UserStatusType.ACTIVE);
+      user.setIssuer(token.getIssuer());
+      user.setSubject(token.getSubject());
+      user.setEmail(token.getClaim("email"));
+      if (user.getSubject() == null) {
+        user.setSubject("anonymous");
+      }
     }
     return user;
   }

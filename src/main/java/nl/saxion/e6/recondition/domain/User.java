@@ -4,6 +4,8 @@ import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.ForeignKey;
 import jakarta.persistence.GeneratedValue;
@@ -60,8 +62,9 @@ public class User extends AbstractIdentifiable<Long> {
   private String displayName;
 
   /** Current status of the user account (e.g., 'ACTIVE', 'DISABLED'). */
+  @Enumerated(EnumType.STRING)
   @Column(nullable = false)
-  private String status;
+  private UserStatusType status;
 
   /** Set of roles assigned to the user (e.g., 'OPERATOR', 'SUPERVISOR', 'ADMINISTRATOR'). */
   @ElementCollection(fetch = FetchType.EAGER)
@@ -120,11 +123,11 @@ public class User extends AbstractIdentifiable<Long> {
     this.displayName = displayName;
   }
 
-  public String getStatus() {
+  public UserStatusType getStatus() {
     return status;
   }
 
-  public void setStatus(String status) {
+  public void setStatus(UserStatusType status) {
     this.status = status;
   }
 
@@ -146,6 +149,6 @@ public class User extends AbstractIdentifiable<Long> {
 
   @Override
   public String toString() {
-    return String.format("User{%s}", email);
+    return String.format("User{%s, %s}", subject, email);
   }
 }

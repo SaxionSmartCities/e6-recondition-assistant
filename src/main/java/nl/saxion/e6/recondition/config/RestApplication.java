@@ -9,19 +9,26 @@ import jakarta.ws.rs.core.Application;
 import java.util.HashSet;
 import java.util.Set;
 import nl.saxion.e6.recondition.api.TestsResource;
+import nl.saxion.e6.recondition.jaxrs.BusinessExceptionMapper;
+import nl.saxion.e6.recondition.jaxrs.EJBExceptionMapper;
+import nl.saxion.e6.recondition.jaxrs.Jackson2ObjectMapperContextResolver;
+import nl.saxion.e6.recondition.jaxrs.JsonProcessingExceptionMapper;
+import nl.saxion.e6.recondition.jaxrs.OffsetDateTimeParamConverterProvider;
+import nl.saxion.e6.recondition.jaxrs.ProcessingExceptionMapper;
+import nl.saxion.e6.recondition.jaxrs.SecurityExceptionMapper;
+import nl.saxion.e6.recondition.jaxrs.WebApplicationExceptionMapper;
+import nl.saxion.e6.recondition.resource.v1.UsersResource;
 import org.eclipse.microprofile.auth.LoginConfig;
 import org.slf4j.Logger;
 
 /**
- * A class extending {@link Application} and annotated with @ApplicationPath is the Java EE 8 "no
- * XML" approach to activating JAX-RS.
- *
- * <p>
+ * A class extending {@link Application} and annotated with @ApplicationPath is the Jakarta approach
+ * to activating JAX-RS.
  *
  * <p>Resources are served relative to the servlet path specified in the {@link ApplicationPath}
  * annotation.
  */
-@ApplicationPath("/api")
+@ApplicationPath("/api/v1")
 @LoginConfig(authMethod = "MP-JWT")
 @ApplicationScoped
 public class RestApplication extends Application {
@@ -46,16 +53,18 @@ public class RestApplication extends Application {
   @Override
   public Set<Class<?>> getClasses() {
     Set<Class<?>> resources = new HashSet<>();
+    resources.add(UsersResource.class);
+
     resources.add(HttpsCallsResource.class);
     resources.add(TestsResource.class);
-    //        resources.add(Jackson2ObjectMapperContextResolver.class);
-    //        resources.add(OffsetDateTimeParamConverterProvider.class);
-    //        resources.add(WebApplicationExceptionMapper.class);
-    //        resources.add(EJBExceptionMapper.class);
-    //        resources.add(SecurityExceptionMapper.class);
-    //        resources.add(BusinessExceptionMapper.class);
-    //        resources.add(ProcessingExceptionMapper.class);
-    //        resources.add(JsonProcessingExceptionMapper.class);
+    resources.add(Jackson2ObjectMapperContextResolver.class);
+    resources.add(OffsetDateTimeParamConverterProvider.class);
+    resources.add(WebApplicationExceptionMapper.class);
+    resources.add(EJBExceptionMapper.class);
+    resources.add(SecurityExceptionMapper.class);
+    resources.add(BusinessExceptionMapper.class);
+    resources.add(ProcessingExceptionMapper.class);
+    resources.add(JsonProcessingExceptionMapper.class);
     return resources;
   }
 }
