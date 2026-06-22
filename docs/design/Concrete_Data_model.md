@@ -207,37 +207,6 @@ Fields:
 - `rule_definition_id` (nullable, specifies the rule being overridden)
 - `usage_role`
 
-## Optional normalized workflow tables
-
-*Note: These tables are now effectively replaced by the Shared Rule Model (Definitions + Join Tables) described above. They are kept here for conceptual reference or if a specific implementation prefers direct linkages for certain non-shared elements.*
-
-### `safety_gate` (Historical/Legacy)
-Fields:
-- `id`
-- `configuration_version_id`
-- `gate_key`
-- `question_text`
-- `risk_action`
-- `sort_order`
-
-### `inspection_point` (Historical/Legacy)
-Fields:
-- `id`
-- `configuration_version_id`
-- `point_key`
-- `name`
-- `photo_required`
-- `sort_order`
-
-### `approved_action` (Historical/Legacy)
-Fields:
-- `id`
-- `configuration_version_id`
-- `action_key`
-- `name`
-- `allowed_roles`
-- `sort_order`
-
 ## Media Resolution Logic (Hybrid Approach)
 
 To minimize maintenance while allowing flexibility, media is resolved as follows:
@@ -276,7 +245,7 @@ At runtime, resolve configuration in this order:
 
 When resolving rules (Safety Gates, Inspection Points, etc.):
 - **Inherited Rules**: If an Org-specific version does not define its own list, it inherits all rule links from the Base version.
-- **Overridden Rules**: If an Org-specific version defines rules with the same `gate_key` / `point_key` as the Base, the local definition (or the local link to a different definition) takes precedence.
+- **Overridden Rules**: If an Org-specific version defines rules with the same `section_key` as the Base, the local definition (or the local link to a different definition) takes precedence.
 - **Added Rules**: Orgs can link additional rules from the repository that are not present in the Base version.
 - **Removed Rules**: Orgs can explicitly "hide" a base rule by marking a link as inactive (if status is added to join tables) or by omitting it from a `REPLACE` section.
 
@@ -323,7 +292,7 @@ Before publishing or using a configuration, validate that:
 - safety gates are not weakened below policy
 - classification rules are present
 - media references are valid
-- there are no duplicate stable keys (`gate_key`, `point_key`, `action_key`)
+- there are no duplicate stable keys (`section_key`)
 - rule definitions exist in the repository for all links
 - override changes are within allowed scope
 
