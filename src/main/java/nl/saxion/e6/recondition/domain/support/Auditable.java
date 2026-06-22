@@ -1,6 +1,6 @@
 package nl.saxion.e6.recondition.domain.support;
 
-public interface Auditable extends AuditableCreate {
+public interface Auditable {
 
   Audit getAudit();
 

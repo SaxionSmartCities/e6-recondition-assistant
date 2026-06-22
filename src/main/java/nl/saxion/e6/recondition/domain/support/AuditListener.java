@@ -1,8 +1,11 @@
 package nl.saxion.e6.recondition.domain.support;
 
+import jakarta.inject.Inject;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import java.time.Instant;
+import nl.saxion.e6.recondition.security.SecurityIdentity;
+import org.slf4j.Logger;
 
 /**
  * JPA entity listener to capture auditing information on persisting and updating entities. To get
@@ -15,25 +18,24 @@ import java.time.Instant;
  * @author Jaap Reitsma
  */
 public class AuditListener {
-
-  //	@Inject
-  //    private Logger logger;
+  @Inject private Logger logger;
+  @Inject private SecurityIdentity securityIdentity;
 
   /**
    * Sets modification and creation date and auditor on the target object in case it implements
-   * {@link AuditableCreate} on persist events.
+   * {@link Auditable} on persist events.
    *
    * @param auditable
    */
   @PrePersist
-  public void touchForCreate(AuditableCreate auditable) {
-    AuditCreate audit = auditable.getAuditCreate();
+  public void touchForCreate(Auditable auditable) {
+    Audit audit = auditable.getAudit();
     if (audit == null) {
-      audit = new AuditCreate();
-      auditable.setAuditCreate(audit);
+      audit = new Audit();
+      auditable.setAudit(audit);
     }
-
     audit.setCreatedAt(Instant.now());
+    audit.setCreatedBy(securityIdentity.getRealUser());
     //		JpaInjectHelper helper = CDI.current().select(JpaInjectHelper.class).get();
     //		target.setCreatedBy(helper.getSecurityIdentity().getRealUser());
     //    audit.setCreatedBy(LoggedUser.get());
@@ -51,6 +53,7 @@ public class AuditListener {
   public void touchForUpdate(Auditable auditable) {
     Audit audit = auditable.getAudit();
     audit.setModifiedAt(Instant.now());
+    audit.setModifiedBy(securityIdentity.getRealUser());
     //		JpaInjectHelper helper = CDI.current().select(JpaInjectHelper.class).get();
     //		target.setModifiedBy(helper.getSecurityIdentity().getRealUser());
     //    audit.setModifiedBy(ActiveUser.get().getRealUser());
