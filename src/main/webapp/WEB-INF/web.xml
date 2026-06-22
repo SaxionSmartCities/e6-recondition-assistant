@@ -4,4 +4,25 @@
          xsi:schemaLocation="https://jakarta.ee/xml/ns/jakartaee https://jakarta.ee/xml/ns/jakartaee/web-app_6_0.xsd"
          version="6.0">
     <display-name>Saxion E6 Reconditioner Assistant</display-name>
+
+    <error-page>
+        <error-code>401</error-code>
+        <location>/error-handler-servlet</location>
+    </error-page>
+    <error-page>
+        <error-code>403</error-code>
+        <location>/error-handler-servlet</location>
+    </error-page>
+    <error-page>
+        <error-code>404</error-code>
+        <location>/error-handler-servlet</location>
+    </error-page>
+    <error-page>
+        <error-code>405</error-code>
+        <location>/error-handler-servlet</location>
+    </error-page>
+    <error-page>
+        <error-code>500</error-code>
+        <location>/error-handler-servlet</location>
+    </error-page>
 </web-app>

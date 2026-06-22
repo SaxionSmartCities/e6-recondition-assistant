@@ -12,8 +12,8 @@ import java.io.PrintWriter;
 import java.io.Serial;
 
 /**
- * Error handler of the last resort. Used to get a JSON response even for status code 403, which is
- * not handled by RestEasy.
+ * Error handler of the last resort. Used to get a JSON response even for status codes like 401 or
+ * 403, which may not be handled by RestEasy or are handled by the container.
  *
  * @author Jaap Reitsma
  */
@@ -27,7 +27,7 @@ public class ErrorHandlerServlet extends HttpServlet {
       throws ServletException, IOException {
     int statusCode = response.getStatus();
 
-    if (statusCode >= 200 && statusCode < 299) {
+    if (statusCode >= 200 && statusCode <= 399) {
       super.service(request, response);
     } else {
       response.setContentType(MediaType.APPLICATION_JSON);
