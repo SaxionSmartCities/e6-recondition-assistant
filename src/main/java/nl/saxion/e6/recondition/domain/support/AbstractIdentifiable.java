@@ -13,7 +13,7 @@ import java.io.Serializable;
  * @param <PK> the type of the identifier.
  */
 @MappedSuperclass
-public abstract class AbstractIdentifiable<PK extends Serializable> implements Identifiable<PK> {
+public abstract class AbstractIdentifiable<PK> implements Identifiable<PK> {
 
   /**
    * Sets the id of the entity.
