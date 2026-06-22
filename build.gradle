@@ -3,7 +3,7 @@ plugins {
     id 'war'
     id 'checkstyle'
     id 'com.github.spotbugs' version '6.4.8'
-    id 'com.diffplug.spotless' version '8.1.0'
+    id 'com.diffplug.spotless' version '8.7.0'
     id 'jacoco'
     id "org.openapi.generator" version "7.23.0"
 }
