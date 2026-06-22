@@ -38,7 +38,7 @@ dependencies {
     providedCompile('com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.21.3')
     // REST Client Implementation for testing
     testRuntimeOnly 'org.glassfish.jersey.core:jersey-client:3.1.9'
-    testRuntimeOnly 'org.glassfish.jersey.inject:jersey-hk2:3.1.9'
+    testRuntimeOnly 'org.glassfish.jersey.inject:jersey-hk2:4.0.2'
 
     // Temporal SDK
     implementation "io.temporal:temporal-sdk:${temporalVersion}"
