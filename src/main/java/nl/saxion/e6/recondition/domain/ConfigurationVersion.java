@@ -13,6 +13,8 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import nl.saxion.e6.recondition.domain.support.AbstractIdentifiable;
+
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -27,7 +29,7 @@ import java.util.List;
     uniqueConstraints = {
       @UniqueConstraint(columnNames = {"configuration_set_id", "version_number"})
     })
-public class ConfigurationVersion {
+public class ConfigurationVersion extends AbstractIdentifiable<Long> {
 
   /** Unique identifier for the configuration version. */
   @Id

@@ -12,6 +12,8 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import nl.saxion.e6.recondition.domain.support.AbstractIdentifiable;
+
 import java.time.OffsetDateTime;
 
 /**
@@ -25,7 +27,7 @@ import java.time.OffsetDateTime;
     uniqueConstraints = {
       @UniqueConstraint(columnNames = {"device_family_id", "organization_id", "scope_type"})
     })
-public class ConfigurationSet {
+public class ConfigurationSet extends AbstractIdentifiable<Long> {
 
   /** Unique identifier for the configuration set. */
   @Id

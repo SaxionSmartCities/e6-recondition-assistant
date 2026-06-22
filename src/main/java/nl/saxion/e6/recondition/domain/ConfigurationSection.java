@@ -11,6 +11,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
+import nl.saxion.e6.recondition.domain.support.AbstractIdentifiable;
 
 /**
  * Defines a logical section within a configuration version. Sections can have different override
@@ -18,7 +19,7 @@ import jakarta.persistence.Table;
  */
 @Entity
 @Table(name = "configuration_section")
-public class ConfigurationSection {
+public class ConfigurationSection extends AbstractIdentifiable<Long> {
 
   /** Unique identifier for the configuration section. */
   @Id

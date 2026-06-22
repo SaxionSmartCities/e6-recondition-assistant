@@ -11,12 +11,14 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
+import nl.saxion.e6.recondition.domain.support.AbstractIdentifiable;
+
 import java.time.OffsetDateTime;
 
 /** Immutable audit log for configuration changes. */
 @Entity
 @Table(name = "configuration_change_log")
-public class ConfigurationChangeLog {
+public class ConfigurationChangeLog extends AbstractIdentifiable<Long> {
 
   /** Unique identifier for the change log entry. */
   @Id

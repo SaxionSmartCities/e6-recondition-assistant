@@ -8,12 +8,14 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
+import nl.saxion.e6.recondition.domain.support.AbstractIdentifiable;
+
 import java.time.OffsetDateTime;
 
 /** Stores the actual content of a configuration version as a JSON payload. */
 @Entity
 @Table(name = "configuration_payload")
-public class ConfigurationPayload {
+public class ConfigurationPayload extends AbstractIdentifiable<Long> {
 
   /** Unique identifier, sharing the same ID as the associated configuration version. */
   @Id

@@ -7,12 +7,14 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
+import nl.saxion.e6.recondition.domain.support.AbstractIdentifiable;
+
 import java.time.OffsetDateTime;
 
 /** Stores references to media files (photos, videos, etc.) kept in object storage. */
 @Entity
 @Table(name = "media_asset")
-public class MediaAsset {
+public class MediaAsset extends AbstractIdentifiable<Long> {
 
   /** Unique identifier for the media asset. */
   @Id

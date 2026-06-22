@@ -11,6 +11,8 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
+import nl.saxion.e6.recondition.domain.support.AbstractIdentifiable;
+
 import java.time.OffsetDateTime;
 
 /**
@@ -19,7 +21,7 @@ import java.time.OffsetDateTime;
  */
 @Entity
 @Table(name = "approval_rule")
-public class ApprovalRule {
+public class ApprovalRule extends AbstractIdentifiable<Long> {
 
   /** Unique identifier for the approval rule. */
   @Id

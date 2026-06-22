@@ -13,6 +13,8 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
+import nl.saxion.e6.recondition.domain.support.AbstractIdentifiable;
+
 import java.time.OffsetDateTime;
 
 /**
@@ -21,7 +23,7 @@ import java.time.OffsetDateTime;
  */
 @Entity
 @Table(name = "rule_definition")
-public class RuleDefinition {
+public class RuleDefinition extends AbstractIdentifiable<Long> {
 
   @Id
   @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "rule_definition_id_seq")

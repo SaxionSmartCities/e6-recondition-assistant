@@ -11,6 +11,8 @@ import jakarta.persistence.JoinTable;
 import jakarta.persistence.ManyToMany;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
+import nl.saxion.e6.recondition.domain.support.AbstractIdentifiable;
+
 import java.time.OffsetDateTime;
 import java.util.HashSet;
 import java.util.Set;
@@ -21,7 +23,7 @@ import java.util.Set;
  */
 @Entity
 @Table(name = "device_family")
-public class DeviceFamily {
+public class DeviceFamily extends AbstractIdentifiable<Long> {
 
   /** Unique identifier for the device family. */
   @Id

@@ -30,7 +30,7 @@ public class ConfigVersionRule {
 
   /** The rule definition being linked. */
   @ManyToOne(fetch = FetchType.LAZY)
-  @MapsId("definitionId")
+  @MapsId("ruleDefinitionId")
   @JoinColumn(name = "rule_definition_id", foreignKey = @ForeignKey(name = "fk_cv_rule_definition"))
   private RuleDefinition ruleDefinition;
 
