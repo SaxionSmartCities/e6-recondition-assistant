@@ -1,16 +1,15 @@
 package nl.saxion.e6.recondition.domain;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.ForeignKey;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
-import jakarta.persistence.SequenceGenerator;
+import jakarta.persistence.MapsId;
 import jakarta.persistence.Table;
+import nl.saxion.e6.recondition.domain.support.AbstractIdentifiable;
 
 /**
  * Links a rule definition to a media asset. Defines which media assets (photos, videos, etc.) are
@@ -19,20 +18,13 @@ import jakarta.persistence.Table;
  */
 @Entity
 @Table(name = "rule_definition_media_reference")
-public class RuleDefinitionMediaReference {
+public class RuleDefinitionMediaAsset extends AbstractIdentifiable<RuleDefinitionMediaAssetId> {
 
   /** Unique identifier for the media reference. */
-  @Id
-  @GeneratedValue(
-      strategy = GenerationType.SEQUENCE,
-      generator = "rule_definition_media_reference_id_seq")
-  @SequenceGenerator(
-      name = "rule_definition_media_reference_id_seq",
-      sequenceName = "rule_definition_media_reference_id_seq",
-      allocationSize = 1)
-  private Long id;
+  @EmbeddedId private RuleDefinitionMediaAssetId id;
 
   /** The rule definition this media reference belongs to. */
+  @MapsId("ruleDefinitionId")
   @ManyToOne(fetch = FetchType.LAZY, optional = false)
   @JoinColumn(
       name = "rule_definition_id",
@@ -41,6 +33,7 @@ public class RuleDefinitionMediaReference {
   private RuleDefinition ruleDefinition;
 
   /** The media asset being referenced. */
+  @MapsId("mediaAssetId")
   @ManyToOne(fetch = FetchType.LAZY, optional = false)
   @JoinColumn(
       name = "media_asset_id",
@@ -52,11 +45,11 @@ public class RuleDefinitionMediaReference {
   @Column(name = "usage_role", nullable = false)
   private String usageRole;
 
-  public Long getId() {
+  public RuleDefinitionMediaAssetId getId() {
     return id;
   }
 
-  public void setId(Long id) {
+  public void setId(RuleDefinitionMediaAssetId id) {
     this.id = id;
   }
 

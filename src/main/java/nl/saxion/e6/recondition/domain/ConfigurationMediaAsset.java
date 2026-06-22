@@ -1,16 +1,15 @@
 package nl.saxion.e6.recondition.domain;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.ForeignKey;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
-import jakarta.persistence.SequenceGenerator;
+import jakarta.persistence.MapsId;
 import jakarta.persistence.Table;
+import nl.saxion.e6.recondition.domain.support.AbstractIdentifiable;
 
 /**
  * Links a configuration version to a media asset. Defines which media assets (photos, videos, etc.)
@@ -18,20 +17,13 @@ import jakarta.persistence.Table;
  */
 @Entity
 @Table(name = "configuration_media_reference")
-public class ConfigurationMediaReference {
+public class ConfigurationMediaAsset extends AbstractIdentifiable<ConfigurationMediaAssetId> {
 
   /** Unique identifier for the media reference. */
-  @Id
-  @GeneratedValue(
-      strategy = GenerationType.SEQUENCE,
-      generator = "configuration_media_reference_id_seq")
-  @SequenceGenerator(
-      name = "configuration_media_reference_id_seq",
-      sequenceName = "configuration_media_reference_id_seq",
-      allocationSize = 1)
-  private Long id;
+  @EmbeddedId private ConfigurationMediaAssetId id;
 
   /** The configuration version this media reference belongs to. */
+  @MapsId("configurationId")
   @ManyToOne(fetch = FetchType.LAZY, optional = false)
   @JoinColumn(
       name = "configuration_version_id",
@@ -39,17 +31,18 @@ public class ConfigurationMediaReference {
       foreignKey = @ForeignKey(name = "fk_config_media_version"))
   private ConfigurationVersion configurationVersion;
 
-  /** The key of the configuration section this media asset is associated with. */
-  @Column(name = "section_key", nullable = false)
-  private String sectionKey;
-
   /** The media asset being referenced. */
+  @MapsId("mediaAssetId")
   @ManyToOne(fetch = FetchType.LAZY, optional = false)
   @JoinColumn(
       name = "media_asset_id",
       nullable = false,
       foreignKey = @ForeignKey(name = "fk_config_media_asset"))
   private MediaAsset mediaAsset;
+
+  /** The key of the configuration section this media asset is associated with. */
+  @Column(name = "section_key", nullable = false)
+  private String sectionKey;
 
   /**
    * The rule definition this override applies to, if any. If null, the media applies to the entire
@@ -63,11 +56,11 @@ public class ConfigurationMediaReference {
   @Column(name = "usage_role", nullable = false)
   private String usageRole;
 
-  public Long getId() {
+  public ConfigurationMediaAssetId getId() {
     return id;
   }
 
-  public void setId(Long id) {
+  public void setId(ConfigurationMediaAssetId id) {
     this.id = id;
   }
 
