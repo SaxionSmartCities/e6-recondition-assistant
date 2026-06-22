@@ -17,7 +17,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-
 import nl.saxion.e6.recondition.filter.SortDirection;
 import nl.saxion.e6.recondition.utils.Cursor;
 import nl.saxion.e6.recondition.utils.PagedResult;
@@ -194,7 +193,7 @@ public abstract class AbstractDao<T, ID> {
    * @return A PagedResult object with the total count as well as a result list.
    */
   public PagedResult<ID> queryIdList(
-          JpaCriteriaQuery<ID> cq, JpaPath<ID> path, SortDirection sortDir, Cursor cursor) {
+      JpaCriteriaQuery<ID> cq, JpaPath<ID> path, SortDirection sortDir, Cursor cursor) {
     var cb = getEntityManager().getCriteriaBuilder();
     Long totalCount = getEntityManager().createQuery(cq.createCountQuery()).getSingleResult();
     var results = Collections.<ID>emptyList();

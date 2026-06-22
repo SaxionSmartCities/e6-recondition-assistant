@@ -505,8 +505,8 @@ public class URIHelper {
    * <p>Contains methods to indicate whether a given character is valid in a specific URI component.
    *
    * @see <a href="https://tools.ietf.org/html/rfc3986">RFC 3986</a>
-   * @see
-   *     <a href="https://github.com/spring-projects/spring-framework/blob/main/spring-web/src/main/java/org/springframework/web/util/HierarchicalUriComponents.java">...</a>
+   * @see <a
+   *     href="https://github.com/spring-projects/spring-framework/blob/main/spring-web/src/main/java/org/springframework/web/util/HierarchicalUriComponents.java">...</a>
    */
   enum Type {
     SCHEME {

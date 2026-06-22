@@ -4,7 +4,6 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Typed;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
-
 import java.util.Optional;
 import nl.saxion.e6.recondition.domain.User;
 import nl.saxion.e6.recondition.domain.User_;
