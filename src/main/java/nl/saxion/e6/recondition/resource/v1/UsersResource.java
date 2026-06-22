@@ -14,12 +14,10 @@ import nl.saxion.e6.recondition.mapping.UserMapper;
 import nl.saxion.e6.recondition.security.ActiveUser;
 import nl.saxion.e6.recondition.service.UserService;
 import nl.saxion.e6.recondition.utils.Cursor;
-import org.eclipse.microprofile.jwt.JsonWebToken;
-import org.slf4j.Logger;
 
 @RequestScoped
 public class UsersResource implements UsersApi {
-  @Inject JsonWebToken jwt;
+  //  @Inject JsonWebToken jwt;
 
   @Inject private UserMapper userMapper;
 
@@ -27,13 +25,13 @@ public class UsersResource implements UsersApi {
 
   @Inject private UserService userService;
 
-  @Inject private Logger logger;
+  //  @Inject private Logger logger;
 
   @Override
   public Response getUser(String userId) {
     Response rsp;
-    logger.debug("Getting user with id {}", userId);
-    logger.debug("Token sub is: {}, email is {}", jwt.getSubject(), jwt.getClaim("email"));
+    //    logger.debug("Getting user with id {}", userId);
+    //    logger.debug("Token sub is: {}, email is {}", jwt.getSubject(), jwt.getClaim("email"));
     try {
       var domUser =
           "me".equals(userId)

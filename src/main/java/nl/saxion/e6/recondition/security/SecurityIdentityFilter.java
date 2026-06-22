@@ -31,20 +31,17 @@ public class SecurityIdentityFilter implements Filter {
   @Inject JsonWebToken webToken;
 
   private SecurityIdentity getSecurityIdentityFromHttpRequest(HttpServletRequest request) {
-    SecurityIdentity si = new AppSecurityIdentity(webToken);
+    AppSecurityIdentity si = new AppSecurityIdentity(webToken);
     var user = si.getRealUser();
     if (!si.isAnonymous()) {
       var dbUser =
           userService.getUserByIssuerSubject(user.getIssuer(), user.getSubject()).orElse(user);
       if (dbUser.isNew()) {
         dbUser = createUser(dbUser);
-        si.getRealUser().setId(dbUser.getId());
       } else if (dbUser.getStatus() == UserStatusType.DISABLED) {
-        throw new ForbiddenException("User is disabled");
+        throw new ForbiddenException("User is disabled:" + dbUser.toString());
       }
-      if (!si.getRealUser().isSame(dbUser)) {
-        updateUser(si.getRealUser());
-      }
+      si.setRealUser(dbUser);
       ActiveUser.track(si);
     } else {
       ActiveUser.track(null);

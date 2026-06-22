@@ -41,7 +41,8 @@ public class UserDao extends AbstractDao<User, Long> {
   }
 
   /**
-   * Lists device categories according specific criteria.
+   * Lists device categories according specific criteria and count the total numbe rof matches as
+   * well.
    *
    * @param filter The filter criteria
    * @param cursor The position and size of the result set.

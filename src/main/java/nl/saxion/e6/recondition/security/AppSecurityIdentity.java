@@ -31,6 +31,10 @@ public class AppSecurityIdentity implements SecurityIdentity {
     return realUser;
   }
 
+  public void setRealUser(User realUser) {
+    this.realUser = realUser;
+  }
+
   @Override
   public boolean isAnonymous() {
     return token == null || token.getName() == null || "anonymous".equals(token.getName());

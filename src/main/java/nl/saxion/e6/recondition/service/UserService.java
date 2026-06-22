@@ -63,7 +63,7 @@ public class UserService {
     if (!constraintViolations.isEmpty()) {
       throw new ConstraintViolationException(constraintViolations);
     }
-    PagedResult<Long> ids = userDao.listCountedUsers(filter, Cursor.COUNTING_CURSOR);
+    PagedResult<Long> ids = userDao.listCountedUsers(filter, cursor);
     List<User> results = null;
     if (ids.getTotalCount() > 0) {
       // Get the actual data
