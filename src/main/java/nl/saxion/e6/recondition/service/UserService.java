@@ -96,13 +96,13 @@ public class UserService {
    * @param user the user and data fields to update.
    * @throws NotFoundException If the user does not exist
    */
-  public void updateUser(User user) throws NotFoundException {
+  public User updateUser(User user) throws NotFoundException {
     //    	if (!isAllowed(user.getManagedIdentity())) {
     //    		throw new SecurityException("You are not allowed to change the attributes of user " +
     // user.getManagedIdentity());
     //    	}
     try {
-      userDao.merge(user);
+      return userDao.merge(user);
     } catch (IllegalArgumentException ex) {
       throw new NotFoundException("No such user: " + user.getId());
     }
