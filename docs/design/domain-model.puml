@@ -71,16 +71,20 @@ package "nl.saxion.e6.recondition.domain" {
 
   class ConfigurationSection {
     Long id
-    String sectionKey
-    String sectionType
+    ConfigSectionDefinition definition
     String overrideMode
     Boolean isRequired
     Integer sortOrder
   }
 
   class ConfigurationMediaAsset {
-    String sectionKey
+    ConfigSectionDefinition sectionDefinition
     String usageRole
+  }
+
+  class ConfigSectionDefinition {
+    String name
+    RuleType ruleType
   }
 
   class RuleDefinitionMediaAsset {
@@ -161,11 +165,15 @@ package "nl.saxion.e6.recondition.domain" {
   ConfigurationPayload "0..*" --> "0..1" Audit : audit
 
   ConfigurationSection "0..*" --> "1" ConfigurationVersion : configurationVersion
+  ConfigurationSection "0..*" --> "1" ConfigSectionDefinition : definition
   ConfigurationSection "0..*" --> "0..1" Audit : audit
 
   ConfigurationMediaAsset "0..*" --> "1" ConfigurationVersion : configurationVersion
   ConfigurationMediaAsset "0..*" --> "1" MediaAsset : mediaAsset
+  ConfigurationMediaAsset "0..*" --> "1" ConfigSectionDefinition : sectionDefinition
   ConfigurationMediaAsset "0..*" --> "0..1" RuleDefinition : ruleDefinition
+
+  ConfigSectionDefinition "0..*" --> "0..1" Audit : audit
 
   RuleDefinitionMediaAsset "0..*" --> "1" RuleDefinition : ruleDefinition
   RuleDefinitionMediaAsset "0..*" --> "1" MediaAsset : mediaAsset

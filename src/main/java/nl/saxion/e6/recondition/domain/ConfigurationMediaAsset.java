@@ -40,9 +40,13 @@ public class ConfigurationMediaAsset extends AbstractIdentifiable<ConfigurationM
       foreignKey = @ForeignKey(name = "fk_config_media_asset"))
   private MediaAsset mediaAsset;
 
-  /** The key of the configuration section this media asset is associated with. */
-  @Column(name = "section_key", nullable = false)
-  private String sectionKey;
+  /** The definition for the configuration section this media asset is associated with. */
+  @ManyToOne(fetch = FetchType.LAZY, optional = false)
+  @JoinColumn(
+      name = "config_section_definition_name",
+      nullable = false,
+      foreignKey = @ForeignKey(name = "fk_config_media_section_def"))
+  private ConfigSectionDefinition sectionDefinition;
 
   /**
    * The rule definition this override applies to, if any. If null, the media applies to the entire
@@ -72,12 +76,12 @@ public class ConfigurationMediaAsset extends AbstractIdentifiable<ConfigurationM
     this.configurationVersion = configurationVersion;
   }
 
-  public String getSectionKey() {
-    return sectionKey;
+  public ConfigSectionDefinition getSectionDefinition() {
+    return sectionDefinition;
   }
 
-  public void setSectionKey(String sectionKey) {
-    this.sectionKey = sectionKey;
+  public void setSectionDefinition(ConfigSectionDefinition sectionDefinition) {
+    this.sectionDefinition = sectionDefinition;
   }
 
   public MediaAsset getMediaAsset() {

@@ -53,13 +53,13 @@ public class ConfigurationSection extends AbstractIdentifiable<Long> implements 
       foreignKey = @ForeignKey(name = "fk_config_section_version"))
   private ConfigurationVersion configurationVersion;
 
-  /** Stable identifier for the section (e.g., 'safety', 'inspection'). */
-  @Column(name = "section_key", nullable = false)
-  private String sectionKey;
-
-  /** The type of the section, defining its structure and content. */
-  @Column(name = "section_type", nullable = false)
-  private String sectionType;
+  /** The definition for this section, providing its name and type. */
+  @ManyToOne(fetch = FetchType.LAZY, optional = false)
+  @JoinColumn(
+      name = "config_section_definition_name",
+      nullable = false,
+      foreignKey = @ForeignKey(name = "fk_config_section_definition"))
+  private ConfigSectionDefinition definition;
 
   /**
    * The mode used to resolve overrides (e.g., 'INHERIT', 'REPLACE', 'MERGE', 'APPEND', 'LOCKED').
@@ -98,20 +98,12 @@ public class ConfigurationSection extends AbstractIdentifiable<Long> implements 
     this.configurationVersion = configurationVersion;
   }
 
-  public String getSectionKey() {
-    return sectionKey;
+  public ConfigSectionDefinition getDefinition() {
+    return definition;
   }
 
-  public void setSectionKey(String sectionKey) {
-    this.sectionKey = sectionKey;
-  }
-
-  public String getSectionType() {
-    return sectionType;
-  }
-
-  public void setSectionType(String sectionType) {
-    this.sectionType = sectionType;
+  public void setDefinition(ConfigSectionDefinition definition) {
+    this.definition = definition;
   }
 
   public String getOverrideMode() {
