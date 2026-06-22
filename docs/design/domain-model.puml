@@ -9,17 +9,23 @@ package "nl.saxion.e6.recondition.domain" {
     Long id
     String name
     String code
+    String emailDomain
     String status
-    OffsetDateTime createdAt
-    OffsetDateTime updatedAt
   }
 
   class User {
     Long id
-    String username
+    String email
+    String issuer
+    String subject
     String displayName
-    String status
     Set<String> roles
+  }
+
+  enum UserStatusType {
+    ACTIVE
+    DISABLED
+    PENDING
   }
 
   class DeviceFamily {
@@ -36,22 +42,24 @@ package "nl.saxion.e6.recondition.domain" {
     Long id
     String name
     String scopeType
-    OffsetDateTime createdAt
-    OffsetDateTime updatedAt
   }
 
   class ConfigurationVersion {
     Long id
     Integer versionNumber
-    String status
     OffsetDateTime effectiveFrom
     OffsetDateTime effectiveTo
-    User createdBy
-    User approvedBy
     OffsetDateTime approvedAt
     OffsetDateTime publishedAt
     String changeSummary
-    OffsetDateTime createdAt
+  }
+
+  enum ConfigVersionStateType {
+    DRAFT
+    PENDING_APPROVAL
+    APPROVED
+    PUBLISHED
+    RETIRED
   }
 
   class ConfigurationPayload {
@@ -59,7 +67,6 @@ package "nl.saxion.e6.recondition.domain" {
     String payloadJson
     String schemaVersion
     String checksum
-    OffsetDateTime createdAt
   }
 
   class ConfigurationSection {
@@ -71,11 +78,12 @@ package "nl.saxion.e6.recondition.domain" {
     Integer sortOrder
   }
 
-
-  class ConfigurationMediaReference {
-    Long id
+  class ConfigurationMediaAsset {
     String sectionKey
-    MediaAsset mediaAsset
+    String usageRole
+  }
+
+  class RuleDefinitionMediaAsset {
     String usageRole
   }
 
@@ -91,21 +99,20 @@ package "nl.saxion.e6.recondition.domain" {
   class RuleDefinition {
     Long id
     String ruleKey
-    String ruleType
     String name
     String description
     String metadata
     Boolean isGlobal
-    OffsetDateTime createdAt
-    OffsetDateTime updatedAt
   }
 
-  class ConfigVersionRule {
+  enum RuleType {
+    SAFETY_GATE
+    INSPECTION_POINT
+    APPROVED_ACTION
+  }
+
+  class ConfigSectionRule {
     Integer sortOrder
-    Boolean isLocalOverride
-  }
-
-  class RuleDeviceFamily {
   }
 
   class ApprovalRule {
@@ -118,32 +125,71 @@ package "nl.saxion.e6.recondition.domain" {
 
   class ConfigurationChangeLog {
     Long id
-    String actionType
-    User changedBy
     OffsetDateTime changedAt
     String detailsJson
   }
 
+  enum ConfigChangeActionType {
+    CREATE
+    SUBMIT
+    APPROVE
+    PUBLISH
+    RETIRE
+    UPDATE
+  }
+
+  package "support" {
+    class Audit {
+      Instant createdAt
+      Instant modifiedAt
+    }
+  }
+
   User "0..*" --> "0..1" Organization : organization
+  User "0..*" --> "1" UserStatusType : status
+
   ConfigurationSet "0..*" --> "1" DeviceFamily : deviceFamily
   ConfigurationSet "0..*" --> "0..1" Organization : organization
+  ConfigurationSet "0..*" --> "0..1" Audit : audit
+
   ConfigurationVersion "0..*" --> "1" ConfigurationSet : configurationSet
-  ConfigurationVersion "0..*" --> "0..1" User : createdBy
+  ConfigurationVersion "0..*" --> "1" ConfigVersionStateType : status
   ConfigurationVersion "0..*" --> "0..1" User : approvedBy
+  ConfigurationVersion "0..*" --> "0..1" Audit : audit
+
   ConfigurationPayload "1" -- "1" ConfigurationVersion : configurationVersion
+  ConfigurationPayload "0..*" --> "0..1" Audit : audit
+
   ConfigurationSection "0..*" --> "1" ConfigurationVersion : configurationVersion
-  ConfigurationMediaReference "0..*" --> "1" ConfigurationVersion : configurationVersion
-  ConfigurationMediaReference "0..*" --> "1" MediaAsset : mediaAsset
-  ConfigVersionRule "0..*" --> "1" ConfigurationVersion : configurationVersion
-  ConfigVersionRule "0..*" --> "1" RuleDefinition : definition
+  ConfigurationSection "0..*" --> "0..1" Audit : audit
 
-  RuleDeviceFamily "0..*" --> "1" RuleDefinition : definition
-  RuleDeviceFamily "0..*" --> "1" DeviceFamily : deviceFamily
+  ConfigurationMediaAsset "0..*" --> "1" ConfigurationVersion : configurationVersion
+  ConfigurationMediaAsset "0..*" --> "1" MediaAsset : mediaAsset
+  ConfigurationMediaAsset "0..*" --> "0..1" RuleDefinition : ruleDefinition
 
+  RuleDefinitionMediaAsset "0..*" --> "1" RuleDefinition : ruleDefinition
+  RuleDefinitionMediaAsset "0..*" --> "1" MediaAsset : mediaAsset
+
+  ConfigSectionRule "0..*" --> "1" ConfigurationSection : configurationSection
+  ConfigSectionRule "0..*" --> "1" RuleDefinition : ruleDefinition
+  ConfigSectionRule "0..*" --> "0..1" Audit : audit
+
+  RuleDefinition "0..*" --> "1" RuleType : ruleType
   RuleDefinition "0..*" --> "0..1" Organization : organization
+  RuleDefinition "0..*" --> "0..1" Audit : audit
+
+  DeviceFamily "0..*" o-- "0..*" RuleDefinition : ruleDefinitions
+
   ApprovalRule "0..*" --> "0..1" Organization : organization
+
   ConfigurationChangeLog "0..*" --> "1" ConfigurationVersion : configurationVersion
+  ConfigurationChangeLog "0..*" --> "1" ConfigChangeActionType : actionType
   ConfigurationChangeLog "0..*" --> "0..1" User : changedBy
+
+  Organization "0..*" --> "0..1" Audit : audit
+
+  Audit "0..*" --> "1" User : createdBy
+  Audit "0..*" --> "0..1" User : modifiedBy
 
 }
 
