@@ -1,7 +1,9 @@
 package nl.saxion.e6.recondition.domain;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EntityListeners;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.ForeignKey;
 import jakarta.persistence.GeneratedValue;
@@ -12,9 +14,12 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
-import nl.saxion.e6.recondition.domain.support.AbstractIdentifiable;
-
+import jakarta.persistence.Version;
 import java.time.OffsetDateTime;
+import nl.saxion.e6.recondition.domain.support.AbstractIdentifiable;
+import nl.saxion.e6.recondition.domain.support.Audit;
+import nl.saxion.e6.recondition.domain.support.AuditListener;
+import nl.saxion.e6.recondition.domain.support.Auditable;
 
 /**
  * Represents a logical container for configuration versions related to a specific device family and
@@ -27,7 +32,8 @@ import java.time.OffsetDateTime;
     uniqueConstraints = {
       @UniqueConstraint(columnNames = {"device_family_id", "organization_id", "scope_type"})
     })
-public class ConfigurationSet extends AbstractIdentifiable<Long> {
+@EntityListeners(AuditListener.class)
+public class ConfigurationSet extends AbstractIdentifiable<Long> implements Auditable {
 
   /** Unique identifier for the configuration set. */
   @Id
@@ -37,6 +43,11 @@ public class ConfigurationSet extends AbstractIdentifiable<Long> {
       sequenceName = "configuration_set_id_seq",
       allocationSize = 1)
   private Long id;
+
+  /** Version of the record, maintained to detect concurrent updates. */
+  @Version
+  @Column(name = "record_version", nullable = false)
+  private int version;
 
   /** The device family this configuration set applies to. */
   @ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -61,13 +72,8 @@ public class ConfigurationSet extends AbstractIdentifiable<Long> {
   @Column(name = "scope_type", nullable = false)
   private String scopeType;
 
-  /** Timestamp when the configuration set was created. */
-  @Column(name = "created_at", columnDefinition = "timestamptz DEFAULT now()")
-  private OffsetDateTime createdAt;
-
-  /** Timestamp when the configuration set was last updated. */
-  @Column(name = "updated_at", columnDefinition = "timestamptz DEFAULT now()")
-  private OffsetDateTime updatedAt;
+  /** Audit information for the configuration set. */
+  @Embedded private Audit audit;
 
   public Long getId() {
     return id;
@@ -109,19 +115,13 @@ public class ConfigurationSet extends AbstractIdentifiable<Long> {
     this.scopeType = scopeType;
   }
 
-  public OffsetDateTime getCreatedAt() {
-    return createdAt;
+  @Override
+  public Audit getAudit() {
+    return audit;
   }
 
-  public void setCreatedAt(OffsetDateTime createdAt) {
-    this.createdAt = createdAt;
-  }
-
-  public OffsetDateTime getUpdatedAt() {
-    return updatedAt;
-  }
-
-  public void setUpdatedAt(OffsetDateTime updatedAt) {
-    this.updatedAt = updatedAt;
+  @Override
+  public void setAudit(Audit audit) {
+    this.audit = audit;
   }
 }

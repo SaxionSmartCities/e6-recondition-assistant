@@ -3,13 +3,16 @@ package nl.saxion.e6.recondition.domain;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EntityListeners;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import nl.saxion.e6.recondition.domain.support.AbstractIdentifiable;
 import nl.saxion.e6.recondition.domain.support.Audit;
+import nl.saxion.e6.recondition.domain.support.AuditListener;
 
 /**
  * Stores the tenant or organization using the application. Supports multi-tenancy by linking users
@@ -17,6 +20,7 @@ import nl.saxion.e6.recondition.domain.support.Audit;
  */
 @Entity
 @Table(name = "organization")
+@EntityListeners(AuditListener.class)
 public class Organization extends AbstractIdentifiable<Long> {
 
   /** Unique identifier for the organization. */
@@ -28,6 +32,12 @@ public class Organization extends AbstractIdentifiable<Long> {
       allocationSize = 1)
   private Long id;
 
+  /** Version of the record, maintained to detect concurrent updates. */
+  @Version
+  @Column(name = "record_version", nullable = false)
+  private int version;
+
+  /** Audit information for the organization. */
   @Embedded private Audit audit;
 
   /** Display name of the organization. */

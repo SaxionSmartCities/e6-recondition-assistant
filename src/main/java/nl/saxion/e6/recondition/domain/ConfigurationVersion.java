@@ -1,7 +1,11 @@
 package nl.saxion.e6.recondition.domain;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EntityListeners;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.ForeignKey;
 import jakarta.persistence.GeneratedValue;
@@ -9,15 +13,15 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
-import jakarta.persistence.OneToMany;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
-import nl.saxion.e6.recondition.domain.support.AbstractIdentifiable;
-
+import jakarta.persistence.Version;
 import java.time.OffsetDateTime;
-import java.util.ArrayList;
-import java.util.List;
+import nl.saxion.e6.recondition.domain.support.AbstractIdentifiable;
+import nl.saxion.e6.recondition.domain.support.Audit;
+import nl.saxion.e6.recondition.domain.support.AuditListener;
+import nl.saxion.e6.recondition.domain.support.Auditable;
 
 /**
  * Immutable version record for a configuration set. Acts as a manifest that links to specific rule
@@ -29,7 +33,8 @@ import java.util.List;
     uniqueConstraints = {
       @UniqueConstraint(columnNames = {"configuration_set_id", "version_number"})
     })
-public class ConfigurationVersion extends AbstractIdentifiable<Long> {
+@EntityListeners(AuditListener.class)
+public class ConfigurationVersion extends AbstractIdentifiable<Long> implements Auditable {
 
   /** Unique identifier for the configuration version. */
   @Id
@@ -39,6 +44,11 @@ public class ConfigurationVersion extends AbstractIdentifiable<Long> {
       sequenceName = "configuration_version_id_seq",
       allocationSize = 1)
   private Long id;
+
+  /** Version of the record, maintained to detect concurrent updates. */
+  @Version
+  @Column(name = "record_version", nullable = false)
+  private int version;
 
   /** The configuration set this version belongs to. */
   @ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -55,8 +65,9 @@ public class ConfigurationVersion extends AbstractIdentifiable<Long> {
   /**
    * Status of the version (e.g., 'DRAFT', 'PENDING_APPROVAL', 'APPROVED', 'PUBLISHED', 'RETIRED').
    */
+  @Enumerated(EnumType.STRING)
   @Column(nullable = false)
-  private String status;
+  private ConfigVersionStateType status;
 
   /** Timestamp from which this version is considered effective. */
   @Column(name = "effective_from")
@@ -65,13 +76,6 @@ public class ConfigurationVersion extends AbstractIdentifiable<Long> {
   /** Timestamp until which this version is considered effective. */
   @Column(name = "effective_to")
   private OffsetDateTime effectiveTo;
-
-  /** The user who created this version. */
-  @ManyToOne(fetch = FetchType.LAZY)
-  @JoinColumn(
-      name = "created_by_user_id",
-      foreignKey = @ForeignKey(name = "fk_config_version_creator"))
-  private User createdBy;
 
   /** The user who approved this version. */
   @ManyToOne(fetch = FetchType.LAZY)
@@ -92,13 +96,8 @@ public class ConfigurationVersion extends AbstractIdentifiable<Long> {
   @Column(name = "change_summary")
   private String changeSummary;
 
-  /** List of rules linked to this configuration version. */
-  @OneToMany(mappedBy = "configurationVersion")
-  private List<ConfigVersionRule> rules = new ArrayList<>();
-
-  /** Timestamp when the configuration version record was created. */
-  @Column(name = "created_at", columnDefinition = "timestamptz DEFAULT now()")
-  private OffsetDateTime createdAt;
+  /** Audit information for the configuration version. */
+  @Embedded private Audit audit;
 
   public Long getId() {
     return id;
@@ -124,11 +123,11 @@ public class ConfigurationVersion extends AbstractIdentifiable<Long> {
     this.versionNumber = versionNumber;
   }
 
-  public String getStatus() {
+  public ConfigVersionStateType getStatus() {
     return status;
   }
 
-  public void setStatus(String status) {
+  public void setStatus(ConfigVersionStateType status) {
     this.status = status;
   }
 
@@ -146,14 +145,6 @@ public class ConfigurationVersion extends AbstractIdentifiable<Long> {
 
   public void setEffectiveTo(OffsetDateTime effectiveTo) {
     this.effectiveTo = effectiveTo;
-  }
-
-  public User getCreatedBy() {
-    return createdBy;
-  }
-
-  public void setCreatedBy(User createdBy) {
-    this.createdBy = createdBy;
   }
 
   public User getApprovedBy() {
@@ -188,19 +179,13 @@ public class ConfigurationVersion extends AbstractIdentifiable<Long> {
     this.changeSummary = changeSummary;
   }
 
-  public List<ConfigVersionRule> getRules() {
-    return rules;
+  @Override
+  public Audit getAudit() {
+    return audit;
   }
 
-  public void setRules(List<ConfigVersionRule> rules) {
-    this.rules = rules;
-  }
-
-  public OffsetDateTime getCreatedAt() {
-    return createdAt;
-  }
-
-  public void setCreatedAt(OffsetDateTime createdAt) {
-    this.createdAt = createdAt;
+  @Override
+  public void setAudit(Audit audit) {
+    this.audit = audit;
   }
 }

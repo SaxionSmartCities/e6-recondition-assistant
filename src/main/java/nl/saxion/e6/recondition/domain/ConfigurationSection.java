@@ -1,7 +1,9 @@
 package nl.saxion.e6.recondition.domain;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EntityListeners;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.ForeignKey;
 import jakarta.persistence.GeneratedValue;
@@ -9,9 +11,16 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToMany;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
+import java.util.ArrayList;
+import java.util.List;
 import nl.saxion.e6.recondition.domain.support.AbstractIdentifiable;
+import nl.saxion.e6.recondition.domain.support.Audit;
+import nl.saxion.e6.recondition.domain.support.AuditListener;
+import nl.saxion.e6.recondition.domain.support.Auditable;
 
 /**
  * Defines a logical section within a configuration version. Sections can have different override
@@ -19,7 +28,8 @@ import nl.saxion.e6.recondition.domain.support.AbstractIdentifiable;
  */
 @Entity
 @Table(name = "configuration_section")
-public class ConfigurationSection extends AbstractIdentifiable<Long> {
+@EntityListeners(AuditListener.class)
+public class ConfigurationSection extends AbstractIdentifiable<Long> implements Auditable {
 
   /** Unique identifier for the configuration section. */
   @Id
@@ -29,6 +39,11 @@ public class ConfigurationSection extends AbstractIdentifiable<Long> {
       sequenceName = "configuration_section_id_seq",
       allocationSize = 1)
   private Long id;
+
+  /** Version of the record, maintained to detect concurrent updates. */
+  @Version
+  @Column(name = "record_version", nullable = false)
+  private int version;
 
   /** The configuration version this section belongs to. */
   @ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -59,6 +74,13 @@ public class ConfigurationSection extends AbstractIdentifiable<Long> {
   /** The order in which the section should be processed or displayed. */
   @Column(name = "sort_order")
   private Integer sortOrder = 0;
+
+  /** Audit information for the configuration section. */
+  @Embedded private Audit audit;
+
+  /** List of rules linked to this configuration section. */
+  @OneToMany(mappedBy = "configurationSection")
+  private List<ConfigSectionRule> rules = new ArrayList<>();
 
   public Long getId() {
     return id;
@@ -114,5 +136,23 @@ public class ConfigurationSection extends AbstractIdentifiable<Long> {
 
   public void setSortOrder(Integer sortOrder) {
     this.sortOrder = sortOrder;
+  }
+
+  @Override
+  public Audit getAudit() {
+    return audit;
+  }
+
+  @Override
+  public void setAudit(Audit audit) {
+    this.audit = audit;
+  }
+
+  public List<ConfigSectionRule> getRules() {
+    return rules;
+  }
+
+  public void setRules(List<ConfigSectionRule> rules) {
+    this.rules = rules;
   }
 }

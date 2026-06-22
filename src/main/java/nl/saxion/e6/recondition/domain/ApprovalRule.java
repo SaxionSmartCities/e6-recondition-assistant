@@ -11,6 +11,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import nl.saxion.e6.recondition.domain.support.AbstractIdentifiable;
 
 import java.time.OffsetDateTime;
@@ -31,6 +32,11 @@ public class ApprovalRule extends AbstractIdentifiable<Long> {
       sequenceName = "approval_rule_id_seq",
       allocationSize = 1)
   private Long id;
+
+  /** Version of the record, maintained to detect concurrent updates. */
+  @Version
+  @Column(name = "record_version", nullable = false)
+  private int version;
 
   /** The organization this rule applies to. If null, it may be a global rule. */
   @ManyToOne(fetch = FetchType.LAZY)

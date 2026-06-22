@@ -2,6 +2,8 @@ package nl.saxion.e6.recondition.domain;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.ForeignKey;
 import jakarta.persistence.GeneratedValue;
@@ -11,6 +13,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import nl.saxion.e6.recondition.domain.support.AbstractIdentifiable;
 
 import java.time.OffsetDateTime;
@@ -29,6 +32,11 @@ public class ConfigurationChangeLog extends AbstractIdentifiable<Long> {
       allocationSize = 1)
   private Long id;
 
+  /** Version of the record, maintained to detect concurrent updates. */
+  @Version
+  @Column(name = "record_version", nullable = false)
+  private int version;
+
   /** The configuration version affected by this change. */
   @ManyToOne(fetch = FetchType.LAZY, optional = false)
   @JoinColumn(
@@ -38,8 +46,9 @@ public class ConfigurationChangeLog extends AbstractIdentifiable<Long> {
   private ConfigurationVersion configurationVersion;
 
   /** The type of action performed (e.g., 'DRAFT', 'PUBLISH'). */
+  @Enumerated(EnumType.STRING)
   @Column(name = "action_type", nullable = false)
-  private String actionType;
+  private ConfigChangeActionType actionType;
 
   /** The user who performed the change. */
   @ManyToOne(fetch = FetchType.LAZY)
@@ -72,11 +81,11 @@ public class ConfigurationChangeLog extends AbstractIdentifiable<Long> {
     this.configurationVersion = configurationVersion;
   }
 
-  public String getActionType() {
+  public ConfigChangeActionType getActionType() {
     return actionType;
   }
 
-  public void setActionType(String actionType) {
+  public void setActionType(ConfigChangeActionType actionType) {
     this.actionType = actionType;
   }
 
