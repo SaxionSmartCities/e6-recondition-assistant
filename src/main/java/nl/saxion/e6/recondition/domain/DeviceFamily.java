@@ -11,11 +11,10 @@ import jakarta.persistence.JoinTable;
 import jakarta.persistence.ManyToMany;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
-import nl.saxion.e6.recondition.domain.support.AbstractIdentifiable;
-
 import java.time.OffsetDateTime;
 import java.util.HashSet;
 import java.util.Set;
+import nl.saxion.e6.recondition.domain.support.AbstractIdentifiable;
 
 /**
  * Represents a configurable device family (e.g., 'Vacuum Cleaners', 'Dishwashers'). Acts as the

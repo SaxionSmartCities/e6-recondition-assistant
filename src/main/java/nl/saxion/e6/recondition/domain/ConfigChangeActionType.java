@@ -3,9 +3,9 @@ package nl.saxion.e6.recondition.domain;
 /**
  * Represents the action or event performed on a configuration version, triggering an audit entry.
  *
- * <p>Relationship to {@link ConfigVersionStateType}:
- * This enum represents the <b>Transition/Action</b> (the "how it got there").
- * It describes the verb performed by a user rather than the noun of the current state.
+ * <p>Relationship to {@link ConfigVersionStateType}: This enum represents the
+ * <b>Transition/Action</b> (the "how it got there"). It describes the verb performed by a user
+ * rather than the noun of the current state.
  *
  * <table>
  *   <caption>Lifecycle Mapping</caption>

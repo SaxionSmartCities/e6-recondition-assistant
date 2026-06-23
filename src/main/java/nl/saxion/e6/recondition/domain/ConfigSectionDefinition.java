@@ -15,8 +15,8 @@ import nl.saxion.e6.recondition.domain.support.AuditListener;
 import nl.saxion.e6.recondition.domain.support.Auditable;
 
 /**
- * Defines a configuration section's type and its default mapping to a rule type.
- * The name serves as the primary identifier.
+ * Defines a configuration section's type and its default mapping to a rule type. The name serves as
+ * the primary identifier.
  */
 @Entity
 @Table(name = "config_section_definition")

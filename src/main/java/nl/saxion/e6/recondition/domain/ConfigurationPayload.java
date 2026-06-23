@@ -11,7 +11,6 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
-import java.time.OffsetDateTime;
 import nl.saxion.e6.recondition.domain.support.AbstractIdentifiable;
 import nl.saxion.e6.recondition.domain.support.Audit;
 import nl.saxion.e6.recondition.domain.support.AuditListener;

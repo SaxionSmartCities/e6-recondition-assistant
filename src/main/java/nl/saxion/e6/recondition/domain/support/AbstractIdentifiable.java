@@ -2,7 +2,6 @@ package nl.saxion.e6.recondition.domain.support;
 
 import jakarta.persistence.MappedSuperclass;
 import jakarta.persistence.Transient;
-import java.io.Serializable;
 
 /**
  * Abstract base class for entities. Allows parameterization of id type and implements {@link

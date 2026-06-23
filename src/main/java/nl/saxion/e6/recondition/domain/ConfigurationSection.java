@@ -4,6 +4,8 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EntityListeners;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.ForeignKey;
 import jakarta.persistence.GeneratedValue;
@@ -61,11 +63,10 @@ public class ConfigurationSection extends AbstractIdentifiable<Long> implements 
       foreignKey = @ForeignKey(name = "fk_config_section_definition"))
   private ConfigSectionDefinition definition;
 
-  /**
-   * The mode used to resolve overrides (e.g., 'INHERIT', 'REPLACE', 'MERGE', 'APPEND', 'LOCKED').
-   */
+  /** The mode used to resolve overrides (e.g., INHERIT, REPLACE, MERGE, APPEND, LOCKED). */
+  @Enumerated(EnumType.STRING)
   @Column(name = "override_mode", nullable = false)
-  private String overrideMode;
+  private OverrideModeType overrideMode;
 
   /** Whether this section is required in the resolved configuration. */
   @Column(name = "is_required")
@@ -106,11 +107,11 @@ public class ConfigurationSection extends AbstractIdentifiable<Long> implements 
     this.definition = definition;
   }
 
-  public String getOverrideMode() {
+  public OverrideModeType getOverrideMode() {
     return overrideMode;
   }
 
-  public void setOverrideMode(String overrideMode) {
+  public void setOverrideMode(OverrideModeType overrideMode) {
     this.overrideMode = overrideMode;
   }
 

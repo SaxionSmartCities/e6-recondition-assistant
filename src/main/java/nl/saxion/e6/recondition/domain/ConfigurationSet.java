@@ -15,7 +15,6 @@ import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import jakarta.persistence.Version;
-import java.time.OffsetDateTime;
 import nl.saxion.e6.recondition.domain.support.AbstractIdentifiable;
 import nl.saxion.e6.recondition.domain.support.Audit;
 import nl.saxion.e6.recondition.domain.support.AuditListener;
