@@ -1,0 +1,28 @@
+@startuml
+!include domain-model.puml
+
+title Domain Model - IAM & Rules View
+
+' Hide classes related to the Configuration lifecycle details
+hide ConfigurationVersion
+hide ConfigurationPayload
+hide ConfigurationSection
+hide ConfigurationMediaAsset
+hide ConfigurationChangeLog
+hide ConfigSectionRule
+hide ConfigVersionStateType
+hide ConfigChangeActionType
+
+hide Identifiable
+hide Auditable
+hide AbstractIdentifiable
+
+' Keep higher level classes
+show Organization
+show User
+show DeviceFamily
+show RuleDefinition
+show MediaAsset
+show ApprovalRule
+
+@enduml

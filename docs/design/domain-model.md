@@ -1,12 +1,40 @@
 # Domain Model
 
-This document provides a visual representation of the domain model using PlantUML.
+This document provides visual representations of the domain model using PlantUML. To maintain readability, the model is split into several targeted views.
 
-![Domain Model](domain-model.puml)
+## Targeted Views
+
+### Configuration Management
+Focuses on the lifecycle of configuration sets, versions, sections, and their associated media assets.
+
+![Configuration Management View](domain-config-view.puml)
+
+### IAM & Rules
+Focuses on Identity and Access Management (Organizations, Users) and the definition of global Rules and Approval policies.
+
+![IAM & Rules View](domain-iam-rules-view.puml)
+
+### Audit & Auditable
+Focuses on the auditing infrastructure and the entities that track modification metadata.
+
+![Audit & Auditable View](domain-audit-view.puml)
+
+---
+
+## Full Domain Model
+The complete diagram containing all entities and relationships.
+
+![Full Domain Model](domain-model.puml)
 
 ## Overview
 
-The diagram above represents the JPA entities and their relationships within the `com.example.temporal.domain` package.
+The diagrams above represent the JPA entities, their interfaces, and their relationships within the `nl.saxion.e6.recondition.domain` package.
+
+### Core Interfaces & Base Classes
+
+- **Identifiable<ID>**: Base interface for all entities ensuring they have a unique identifier.
+- **Auditable**: Interface for entities that track creation and modification metadata via the `Audit` class.
+- **AbstractIdentifiable<PK>**: Abstract base class providing common implementation for `Identifiable` entities.
 
 ### Key Entities
 

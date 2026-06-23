@@ -3,7 +3,6 @@ skinparam linetype ortho
 hide empty members
 set separator none
 
-package "nl.saxion.e6.recondition.domain" {
 
   class Organization {
     Long id
@@ -142,12 +141,45 @@ package "nl.saxion.e6.recondition.domain" {
     UPDATE
   }
 
-  package "support" {
+    interface Identifiable<ID> {
+      ID getId()
+      boolean isNew()
+    }
+
+    interface Auditable {
+      Audit getAudit()
+      void setAudit(Audit audit)
+    }
+
+    abstract class AbstractIdentifiable<PK> {
+      void setId(PK id)
+    }
+
     class Audit {
       Instant createdAt
       Instant modifiedAt
     }
-  }
+
+    AbstractIdentifiable ..|> Identifiable
+
+  Organization --|> AbstractIdentifiable
+  User --|> AbstractIdentifiable
+  DeviceFamily --|> AbstractIdentifiable
+  ConfigurationSet --|> AbstractIdentifiable
+  ConfigurationVersion --|> AbstractIdentifiable
+  ConfigurationVersion ..|> Auditable
+  ConfigurationSection --|> AbstractIdentifiable
+  ConfigurationSection ..|> Auditable
+  ConfigurationPayload --|> AbstractIdentifiable
+  ConfigurationPayload ..|> Auditable
+  ConfigurationMediaAsset --|> AbstractIdentifiable
+  RuleDefinitionMediaAsset --|> AbstractIdentifiable
+  RuleDefinition --|> AbstractIdentifiable
+  RuleDefinition ..|> Auditable
+  ConfigSectionRule --|> AbstractIdentifiable
+  ConfigSectionRule ..|> Auditable
+  ApprovalRule --|> AbstractIdentifiable
+  ConfigurationChangeLog --|> AbstractIdentifiable
 
   User "0..*" --> "0..1" Organization : organization
   User "0..*" --> "1" UserStatusType : status
@@ -199,6 +231,6 @@ package "nl.saxion.e6.recondition.domain" {
   Audit "0..*" --> "1" User : createdBy
   Audit "0..*" --> "0..1" User : modifiedBy
 
-}
+  'Auditable ()-- ConfigurationVersion
 
 @enduml

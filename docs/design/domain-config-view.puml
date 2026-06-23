@@ -1,0 +1,23 @@
+@startuml
+!include domain-model.puml
+
+title Domain Model - Configuration Management View
+
+' Hide classes related to IAM and Global Rules
+hide User
+hide Organization
+hide UserStatusType
+hide ApprovalRule
+hide RuleType
+hide RuleDefinitionMediaAsset
+hide Audit
+
+hide Identifiable
+hide Auditable
+hide AbstractIdentifiable
+
+' We keep RuleDefinition as it is referenced by ConfigurationMediaAsset and ConfigSectionRule
+' but we might want to hide its members to keep it clean
+hide RuleDefinition members
+
+@enduml
