@@ -5,7 +5,7 @@ title Domain Model - Audit & Auditable View
 
 ' Hide everything by default, then show specific items
 ' Hide does not seem to work properly, use remove/restore instead
-hide members
+'hide members
 remove *
 restore Audit
 restore Auditable

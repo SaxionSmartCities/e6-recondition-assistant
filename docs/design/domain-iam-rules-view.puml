@@ -3,19 +3,19 @@
 
 title Domain Model - IAM & Rules View
 
-' Hide classes related to the Configuration lifecycle details
-hide ConfigurationVersion
-hide ConfigurationPayload
-hide ConfigurationSection
-hide ConfigurationMediaAsset
-hide ConfigurationChangeLog
-hide ConfigSectionRule
-hide ConfigVersionStateType
-hide ConfigChangeActionType
-
-hide Identifiable
-hide Auditable
-hide AbstractIdentifiable
+' remove classes related to the Configuration lifecycle details
+remove ConfigurationVersion
+remove ConfigurationPayload
+remove ConfigurationSection
+remove ConfigurationMediaAsset
+remove ConfigurationChangeLog
+remove ConfigSectionRule
+remove ConfigVersionStateType
+remove ConfigChangeActionType
+remove RuuleType
+remove Identifiable
+remove Auditable
+remove AbstractIdentifiable
 
 ' Keep higher level classes
 show Organization
