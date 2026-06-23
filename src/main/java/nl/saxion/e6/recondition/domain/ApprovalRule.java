@@ -13,7 +13,6 @@ import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import java.time.OffsetDateTime;
-import nl.saxion.e6.recondition.domain.support.AbstractIdentifiable;
 
 /**
  * Defines approval requirements for configuration changes. Supports configurable approval rules

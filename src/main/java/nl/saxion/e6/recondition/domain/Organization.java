@@ -10,9 +10,6 @@ import jakarta.persistence.Id;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
-import nl.saxion.e6.recondition.domain.support.AbstractIdentifiable;
-import nl.saxion.e6.recondition.domain.support.Audit;
-import nl.saxion.e6.recondition.domain.support.AuditListener;
 
 /**
  * Stores the tenant or organization using the application. Supports multi-tenancy by linking users

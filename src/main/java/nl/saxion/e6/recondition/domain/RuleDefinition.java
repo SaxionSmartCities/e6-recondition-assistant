@@ -16,10 +16,6 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
-import nl.saxion.e6.recondition.domain.support.AbstractIdentifiable;
-import nl.saxion.e6.recondition.domain.support.Audit;
-import nl.saxion.e6.recondition.domain.support.AuditListener;
-import nl.saxion.e6.recondition.domain.support.Auditable;
 
 /**
  * Stores the definition of a business rule for a specific section (e.g., Safety Gate, Inspection

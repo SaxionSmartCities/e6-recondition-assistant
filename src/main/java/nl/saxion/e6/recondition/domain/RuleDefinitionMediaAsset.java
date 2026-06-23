@@ -9,7 +9,6 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.MapsId;
 import jakarta.persistence.Table;
-import nl.saxion.e6.recondition.domain.support.AbstractIdentifiable;
 
 /**
  * Links a rule definition to a media asset. Defines which media assets (photos, videos, etc.) are

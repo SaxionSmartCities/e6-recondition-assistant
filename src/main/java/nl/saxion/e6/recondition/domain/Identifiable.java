@@ -1,4 +1,4 @@
-package nl.saxion.e6.recondition.domain.support;
+package nl.saxion.e6.recondition.domain;
 
 /** Simple interface for entities. */
 public interface Identifiable<ID> {

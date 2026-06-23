@@ -11,10 +11,6 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
-import nl.saxion.e6.recondition.domain.support.AbstractIdentifiable;
-import nl.saxion.e6.recondition.domain.support.Audit;
-import nl.saxion.e6.recondition.domain.support.AuditListener;
-import nl.saxion.e6.recondition.domain.support.Auditable;
 
 /** Stores the actual content of a configuration version as a JSON payload. */
 @Entity

@@ -1,4 +1,4 @@
-package nl.saxion.e6.recondition.domain.support;
+package nl.saxion.e6.recondition.domain;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
@@ -7,7 +7,6 @@ import jakarta.persistence.ForeignKey;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import java.time.Instant;
-import nl.saxion.e6.recondition.domain.User;
 
 @Embeddable
 public class Audit {

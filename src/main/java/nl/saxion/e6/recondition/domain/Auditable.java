@@ -1,4 +1,4 @@
-package nl.saxion.e6.recondition.domain.support;
+package nl.saxion.e6.recondition.domain;
 
 public interface Auditable {
 

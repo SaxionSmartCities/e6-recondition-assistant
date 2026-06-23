@@ -19,10 +19,6 @@ import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import java.util.ArrayList;
 import java.util.List;
-import nl.saxion.e6.recondition.domain.support.AbstractIdentifiable;
-import nl.saxion.e6.recondition.domain.support.Audit;
-import nl.saxion.e6.recondition.domain.support.AuditListener;
-import nl.saxion.e6.recondition.domain.support.Auditable;
 
 /**
  * Defines a logical section within a configuration version. Sections can have different override

@@ -8,7 +8,6 @@ import jakarta.persistence.Id;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import java.time.OffsetDateTime;
-import nl.saxion.e6.recondition.domain.support.AbstractIdentifiable;
 
 /** Stores references to media files (photos, videos, etc.) kept in object storage. */
 @Entity

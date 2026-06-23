@@ -15,7 +15,6 @@ import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import java.time.OffsetDateTime;
-import nl.saxion.e6.recondition.domain.support.AbstractIdentifiable;
 
 /** Immutable audit log for configuration changes. */
 @Entity

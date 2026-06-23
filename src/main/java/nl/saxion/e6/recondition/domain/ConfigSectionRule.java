@@ -11,9 +11,6 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.MapsId;
 import jakarta.persistence.Table;
-import nl.saxion.e6.recondition.domain.support.Audit;
-import nl.saxion.e6.recondition.domain.support.AuditListener;
-import nl.saxion.e6.recondition.domain.support.Auditable;
 
 /**
  * Links a configuration section to its rules. Allows for ordering and section-specific overrides.

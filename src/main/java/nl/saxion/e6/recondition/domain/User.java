@@ -19,7 +19,6 @@ import jakarta.persistence.UniqueConstraint;
 import java.util.HashSet;
 import java.util.Objects;
 import java.util.Set;
-import nl.saxion.e6.recondition.domain.support.AbstractIdentifiable;
 
 /**
  * Represents a user of the application. Users are associated with an organization and have assigned
