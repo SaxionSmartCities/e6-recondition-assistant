@@ -54,10 +54,10 @@ public class ConfigurationSection extends AbstractIdentifiable<Long> implements 
   /** The definition for this section, providing its name and type. */
   @ManyToOne(fetch = FetchType.LAZY, optional = false)
   @JoinColumn(
-      name = "config_section_definition_name",
+      name = "section_definition",
       nullable = false,
       foreignKey = @ForeignKey(name = "fk_config_section_definition"))
-  private ConfigSectionDefinition definition;
+  private ConfigSectionDefinition sectionDefinition;
 
   /** The mode used to resolve overrides (e.g., INHERIT, REPLACE, MERGE, APPEND, LOCKED). */
   @Enumerated(EnumType.STRING)
@@ -95,12 +95,12 @@ public class ConfigurationSection extends AbstractIdentifiable<Long> implements 
     this.configurationVersion = configurationVersion;
   }
 
-  public ConfigSectionDefinition getDefinition() {
-    return definition;
+  public ConfigSectionDefinition getSectionDefinition() {
+    return sectionDefinition;
   }
 
-  public void setDefinition(ConfigSectionDefinition definition) {
-    this.definition = definition;
+  public void setSectionDefinition(ConfigSectionDefinition definition) {
+    this.sectionDefinition = definition;
   }
 
   public OverrideModeType getOverrideMode() {

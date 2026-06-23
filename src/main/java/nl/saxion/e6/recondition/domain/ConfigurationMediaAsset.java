@@ -42,7 +42,7 @@ public class ConfigurationMediaAsset extends AbstractIdentifiable<ConfigurationM
   /** The definition for the configuration section this media asset is associated with. */
   @ManyToOne(fetch = FetchType.LAZY, optional = false)
   @JoinColumn(
-      name = "config_section_definition_name",
+      name = "section_definition",
       nullable = false,
       foreignKey = @ForeignKey(name = "fk_config_media_section_def"))
   private ConfigSectionDefinition sectionDefinition;

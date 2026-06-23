@@ -70,14 +70,12 @@ set separator none
 
   class ConfigurationSection {
     Long id
-    ConfigSectionDefinition definition
     String overrideMode
     Boolean isRequired
     Integer sortOrder
   }
 
   class ConfigurationMediaAsset {
-    ConfigSectionDefinition sectionDefinition
     String usageRole
   }
 
@@ -197,7 +195,7 @@ set separator none
   ConfigurationPayload "0..*" --> "0..1" Audit : audit
 
   ConfigurationSection "0..*" --> "1" ConfigurationVersion : configurationVersion
-  ConfigurationSection "0..*" --> "1" ConfigSectionDefinition : definition
+  ConfigurationSection "0..*" --> "1" ConfigSectionDefinition : sectionDefinition
   ConfigurationSection "0..*" --> "0..1" Audit : audit
 
   ConfigurationMediaAsset "0..*" --> "1" ConfigurationVersion : configurationVersion
