@@ -90,6 +90,10 @@ public class ConfigurationPayload extends AbstractIdentifiable<Long> implements 
     this.checksum = checksum;
   }
 
+  public int getVersion() {
+    return version;
+  }
+
   @Override
   public Audit getAudit() {
     return audit;

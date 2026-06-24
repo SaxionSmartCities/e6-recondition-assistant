@@ -184,4 +184,8 @@ public class ConfigurationVersion extends AbstractIdentifiable<Long> implements 
   public void setAudit(Audit audit) {
     this.audit = audit;
   }
+
+  public int getVersion() {
+    return version;
+  }
 }

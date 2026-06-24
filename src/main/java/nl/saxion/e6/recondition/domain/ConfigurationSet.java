@@ -119,4 +119,8 @@ public class ConfigurationSet extends AbstractIdentifiable<Long> implements Audi
   public void setAudit(Audit audit) {
     this.audit = audit;
   }
+
+  public int getVersion() {
+    return version;
+  }
 }

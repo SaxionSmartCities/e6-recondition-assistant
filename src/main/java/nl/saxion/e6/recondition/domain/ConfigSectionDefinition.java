@@ -72,4 +72,8 @@ public class ConfigSectionDefinition extends AbstractIdentifiable<String> implem
   public void setAudit(Audit audit) {
     this.audit = audit;
   }
+
+  public int getVersion() {
+    return version;
+  }
 }

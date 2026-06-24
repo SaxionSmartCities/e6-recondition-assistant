@@ -110,4 +110,8 @@ public class ConfigurationChangeLog extends AbstractIdentifiable<Long> {
   public void setDetailsJson(String detailsJson) {
     this.detailsJson = detailsJson;
   }
+
+  public int getVersion() {
+    return version;
+  }
 }

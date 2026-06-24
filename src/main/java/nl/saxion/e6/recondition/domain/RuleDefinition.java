@@ -64,8 +64,8 @@ public class RuleDefinition extends AbstractIdentifiable<Long> implements Audita
   private String metadata;
 
   /** Whether this rule is global and implicitly linked to all device families. */
-  @Column(name = "is_global")
-  private Boolean isGlobal = false;
+  @Column(name = "global")
+  private boolean global = false;
 
   /** Audit information for the rule definition. */
   @Embedded private Audit audit;
@@ -129,14 +129,6 @@ public class RuleDefinition extends AbstractIdentifiable<Long> implements Audita
     this.metadata = metadata;
   }
 
-  public Boolean getIsGlobal() {
-    return isGlobal;
-  }
-
-  public void setIsGlobal(Boolean global) {
-    isGlobal = global;
-  }
-
   public Organization getOrganization() {
     return organization;
   }
@@ -161,5 +153,17 @@ public class RuleDefinition extends AbstractIdentifiable<Long> implements Audita
   @Override
   public void setAudit(Audit audit) {
     this.audit = audit;
+  }
+
+  public int getVersion() {
+    return version;
+  }
+
+  public boolean isGlobal() {
+    return global;
+  }
+
+  public void setGlobal(boolean global) {
+    this.global = global;
   }
 }

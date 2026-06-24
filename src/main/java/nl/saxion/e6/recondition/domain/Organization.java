@@ -103,4 +103,8 @@ public class Organization extends AbstractIdentifiable<Long> {
   public void setStatus(String status) {
     this.status = status;
   }
+
+  public int getVersion() {
+    return version;
+  }
 }

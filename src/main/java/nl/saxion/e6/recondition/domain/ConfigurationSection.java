@@ -65,8 +65,8 @@ public class ConfigurationSection extends AbstractIdentifiable<Long> implements 
   private OverrideModeType overrideMode;
 
   /** Whether this section is required in the resolved configuration. */
-  @Column(name = "is_required")
-  private Boolean isRequired = true;
+  @Column(name = "required")
+  private Boolean required = true;
 
   /** The order in which the section should be processed or displayed. */
   @Column(name = "sort_order")
@@ -111,14 +111,6 @@ public class ConfigurationSection extends AbstractIdentifiable<Long> implements 
     this.overrideMode = overrideMode;
   }
 
-  public Boolean getIsRequired() {
-    return isRequired;
-  }
-
-  public void setIsRequired(Boolean required) {
-    isRequired = required;
-  }
-
   public Integer getSortOrder() {
     return sortOrder;
   }
@@ -143,5 +135,17 @@ public class ConfigurationSection extends AbstractIdentifiable<Long> implements 
 
   public void setRules(List<ConfigSectionRule> rules) {
     this.rules = rules;
+  }
+
+  public int getVersion() {
+    return version;
+  }
+
+  public Boolean getRequired() {
+    return required;
+  }
+
+  public void setRequired(Boolean required) {
+    this.required = required;
   }
 }
