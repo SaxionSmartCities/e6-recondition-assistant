@@ -10,24 +10,24 @@ This document outlines the technical tasks required to implement the Guided Reco
     - Generate JPA domain classes based on the `domain-model.puml`.
     - Ensure use of surrogate primary keys and appropriate sequences.
     - *Link: [DP 1.1], [US-11.1]*
-- [ ] **Task 1.1.2: PostgreSQL Database Provisioning**
+- [x] **Task 1.1.2: PostgreSQL Database Provisioning**
     - Set up a PostgreSQL 16+ instance.
     - Create the database schema including tables for Users (Identity), Organizations.
     - *Link: [DP 1.1], [US-1.1], [US-11.1]*
-- [ ] **Task 1.1.3: OIDC & JWT Security Configuration**
+- [x] **Task 1.1.3: OIDC & JWT Security Configuration**
     - Configure WildFly with MicroProfile JWT SmallRye.
     - Set up OIDC provider metadata (issuer, jwks-uri) in `microprofile-config.properties`.
     - Implement a `SecurityContext` filter to extract roles from JWT claims.
     - Implement RBAC mapping and enforcement in the backend and UI.
     - *Link: [DP 1.2], [US-1.1], [US-1.2]*
-- [ ] **Task 1.1.4: WildFly 40 & Jakarta EE Configuration**
+- [x] **Task 1.1.4: WildFly 40 & Jakarta EE Configuration**
     - Configure PostgreSQL DataSource in WildFly.
     - Set up CDI (beans.xml) and Jakarta REST (RestApplication.java) with @LoginConfig.
     - *Link: [DP 1.1]*
-- [ ] **Task 1.1.5: Temporal Server Integration**
+- [x] **Task 1.1.5: Temporal Server Integration**
     - Implement `TemporalConfig.java` and `TemporalWorkerManager`.
     - *Link: [DP 1.1]*
-- [ ] **Task 1.1.6: Angular Workspace & OIDC Auth Initialization**
+- [x] **Task 1.1.6: Angular Workspace & OIDC Auth Initialization**
     - Initialize Angular project and set up core routing.
     - Integrate an OIDC client library (e.g., angular-auth-oidc-client).
     - *Link: [DP 1.5]*
