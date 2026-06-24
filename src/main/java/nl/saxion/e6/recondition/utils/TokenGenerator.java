@@ -1,6 +1,7 @@
 package nl.saxion.e6.recondition.utils;
 
 import java.math.BigInteger;
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
@@ -38,7 +39,7 @@ public class TokenGenerator {
     String uid = null;
     try {
       MessageDigest sd = MessageDigest.getInstance("MD5");
-      sd.update(input.getBytes());
+      sd.update(input.getBytes(StandardCharsets.UTF_8));
       byte[] digest = sd.digest();
       uid = new BigInteger(1, digest).toString(32);
     } catch (NoSuchAlgorithmException e) {

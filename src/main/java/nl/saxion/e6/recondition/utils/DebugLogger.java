@@ -5,8 +5,6 @@ import jakarta.inject.Inject;
 import jakarta.interceptor.AroundInvoke;
 import jakarta.interceptor.Interceptor;
 import jakarta.interceptor.InvocationContext;
-import java.io.Serial;
-import java.io.Serializable;
 import java.lang.reflect.Array;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -21,8 +19,7 @@ import org.slf4j.Logger;
 @Priority(Interceptor.Priority.APPLICATION + 10)
 @Interceptor
 @Logging
-public class DebugLogger implements Serializable {
-  @Serial private static final long serialVersionUID = -6043539210117864252L;
+public class DebugLogger {
   private static final boolean PRINT_CLASS_NAME = false;
 
   @Inject private Logger logger;
