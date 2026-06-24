@@ -13,9 +13,12 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToMany;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * Stores the definition of a business rule for a specific section (e.g., Safety Gate, Inspection
@@ -73,6 +76,10 @@ public class RuleDefinition extends AbstractIdentifiable<Long> implements Audita
       name = "organization_id",
       foreignKey = @ForeignKey(name = "fk_rule_definition_organization"))
   private Organization organization;
+
+  /** The device families associated with this rule. */
+  @OneToMany(mappedBy = "ruleDefinition")
+  private Set<DeviceFamilyRule> deviceFamilyRules = new HashSet<>();
 
   public Long getId() {
     return id;
@@ -136,6 +143,14 @@ public class RuleDefinition extends AbstractIdentifiable<Long> implements Audita
 
   public void setOrganization(Organization organization) {
     this.organization = organization;
+  }
+
+  public Set<DeviceFamilyRule> getDeviceFamilyRules() {
+    return deviceFamilyRules;
+  }
+
+  public void setDeviceFamilyRules(Set<DeviceFamilyRule> deviceFamilyRules) {
+    this.deviceFamilyRules = deviceFamilyRules;
   }
 
   @Override

@@ -2,16 +2,11 @@ package nl.saxion.e6.recondition.domain;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.ForeignKey;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.JoinTable;
-import jakarta.persistence.ManyToMany;
-import jakarta.persistence.SequenceGenerator;
+import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
-import java.time.OffsetDateTime;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -23,51 +18,47 @@ import java.util.Set;
 @Table(name = "device_family")
 public class DeviceFamily extends AbstractIdentifiable<Long> {
 
-  /** Unique identifier for the device family. */
-  @Id
-  @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "device_family_id_seq")
-  @SequenceGenerator(
-      name = "device_family_id_seq",
-      sequenceName = "device_family_id_seq",
-      allocationSize = 1)
-  private Long id;
+  /** Unique identifier for the device family, this is the UNU-key. */
+  @Id private Long id;
 
-  /** Stable unique code for the device family. */
-  @Column(name = "family_code", nullable = false, unique = true)
-  private String familyCode;
+  /** The display name of the category. */
+  @NotNull
+  @Size(max = 64)
+  @Column(name = "display_name")
+  private String displayName;
 
-  /** Display name of the device family. */
-  @Column(nullable = false)
-  private String name;
+  /** The description of the category, using examples etc. */
+  @NotNull
+  @Size(max = 256)
+  @Column(name = "explanation")
+  private String explanation;
 
-  /** Detailed description of the device family. */
-  private String description;
+  /**
+   * The new WEEE Directive categorization. Since August 15, 2018, all electronics are grouped into
+   * these broader categories based primarily on physical size and type, rather than function.
+   */
+  @NotNull
+  @Size(max = 64)
+  @Column(name = "weee_6")
+  private String categoryEu6;
 
-  /** Whether the device family is currently active and can be used for new jobs. */
-  @Column(name = "is_active")
-  private Boolean isActive = true;
+  /**
+   * The old WEEE Directive categorization. This closed-list system was used prior to 2018 and
+   * required products to fit into one of ten specific, rigid groups.
+   */
+  @NotNull
+  @Size(max = 64)
+  @Column(name = "weee_10")
+  private String categoryEu10;
+
+  /** Is this a standard category or a professional equipment category? */
+  @NotNull
+  @Column(name = "standard")
+  private boolean standard;
 
   /** Set of rule definitions associated with this device family. */
-  @ManyToMany
-  @JoinTable(
-      name = "rule_device_family",
-      joinColumns =
-          @JoinColumn(
-              name = "device_family_id",
-              foreignKey = @ForeignKey(name = "fk_rule_family_family")),
-      inverseJoinColumns =
-          @JoinColumn(
-              name = "rule_definition_id",
-              foreignKey = @ForeignKey(name = "fk_rule_family_definition")))
-  private Set<RuleDefinition> ruleDefinitions = new HashSet<>();
-
-  /** Timestamp when the device family was created. */
-  @Column(name = "created_at", columnDefinition = "timestamptz DEFAULT now()")
-  private OffsetDateTime createdAt;
-
-  /** Timestamp when the device family was last updated. */
-  @Column(name = "updated_at", columnDefinition = "timestamptz DEFAULT now()")
-  private OffsetDateTime updatedAt;
+  @OneToMany(mappedBy = "deviceFamily")
+  private Set<DeviceFamilyRule> rules = new HashSet<>();
 
   public Long getId() {
     return id;
@@ -77,59 +68,51 @@ public class DeviceFamily extends AbstractIdentifiable<Long> {
     this.id = id;
   }
 
-  public String getFamilyCode() {
-    return familyCode;
+  public String getDisplayName() {
+    return displayName;
   }
 
-  public void setFamilyCode(String familyCode) {
-    this.familyCode = familyCode;
+  public void setDisplayName(String displayName) {
+    this.displayName = displayName;
   }
 
-  public String getName() {
-    return name;
+  public String getExplanation() {
+    return explanation;
   }
 
-  public void setName(String name) {
-    this.name = name;
+  public void setExplanation(String explanation) {
+    this.explanation = explanation;
   }
 
-  public String getDescription() {
-    return description;
+  public String getCategoryEu6() {
+    return categoryEu6;
   }
 
-  public void setDescription(String description) {
-    this.description = description;
+  public void setCategoryEu6(String categoryEu6) {
+    this.categoryEu6 = categoryEu6;
   }
 
-  public Boolean getIsActive() {
-    return isActive;
+  public String getCategoryEu10() {
+    return categoryEu10;
   }
 
-  public void setIsActive(Boolean active) {
-    isActive = active;
+  public void setCategoryEu10(String categoryEu10) {
+    this.categoryEu10 = categoryEu10;
   }
 
-  public Set<RuleDefinition> getRuleDefinitions() {
-    return ruleDefinitions;
+  public boolean isStandard() {
+    return standard;
   }
 
-  public void setRuleDefinitions(Set<RuleDefinition> ruleDefinitions) {
-    this.ruleDefinitions = ruleDefinitions;
+  public void setStandard(boolean standard) {
+    this.standard = standard;
   }
 
-  public OffsetDateTime getCreatedAt() {
-    return createdAt;
+  public Set<DeviceFamilyRule> getRules() {
+    return rules;
   }
 
-  public void setCreatedAt(OffsetDateTime createdAt) {
-    this.createdAt = createdAt;
-  }
-
-  public OffsetDateTime getUpdatedAt() {
-    return updatedAt;
-  }
-
-  public void setUpdatedAt(OffsetDateTime updatedAt) {
-    this.updatedAt = updatedAt;
+  public void setRules(Set<DeviceFamilyRule> rules) {
+    this.rules = rules;
   }
 }
