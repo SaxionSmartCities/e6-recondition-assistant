@@ -79,7 +79,7 @@ public class RuleDefinition extends AbstractIdentifiable<Long> implements Audita
 
   /** The device families associated with this rule. */
   @OneToMany(mappedBy = "ruleDefinition")
-  private Set<DeviceFamilyRule> deviceFamilyRules = new HashSet<>();
+  private Set<DeviceTypeRule> deviceTypeRules = new HashSet<>();
 
   public Long getId() {
     return id;
@@ -137,12 +137,12 @@ public class RuleDefinition extends AbstractIdentifiable<Long> implements Audita
     this.organization = organization;
   }
 
-  public Set<DeviceFamilyRule> getDeviceFamilyRules() {
-    return deviceFamilyRules;
+  public Set<DeviceTypeRule> getDeviceFamilyRules() {
+    return deviceTypeRules;
   }
 
-  public void setDeviceFamilyRules(Set<DeviceFamilyRule> deviceFamilyRules) {
-    this.deviceFamilyRules = deviceFamilyRules;
+  public void setDeviceFamilyRules(Set<DeviceTypeRule> deviceTypeRules) {
+    this.deviceTypeRules = deviceTypeRules;
   }
 
   @Override

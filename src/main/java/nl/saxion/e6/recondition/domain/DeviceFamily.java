@@ -2,6 +2,7 @@ package nl.saxion.e6.recondition.domain;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
@@ -57,8 +58,8 @@ public class DeviceFamily extends AbstractIdentifiable<Long> {
   private boolean standard;
 
   /** Set of rule definitions associated with this device family. */
-  @OneToMany(mappedBy = "deviceFamily")
-  private Set<DeviceFamilyRule> rules = new HashSet<>();
+  @OneToMany(mappedBy = "deviceType", fetch = FetchType.LAZY)
+  private Set<DeviceType> deviceTypes = new HashSet<>();
 
   public Long getId() {
     return id;
@@ -108,11 +109,11 @@ public class DeviceFamily extends AbstractIdentifiable<Long> {
     this.standard = standard;
   }
 
-  public Set<DeviceFamilyRule> getRules() {
+  public Set<DeviceTypeRule> getRules() {
     return rules;
   }
 
-  public void setRules(Set<DeviceFamilyRule> rules) {
+  public void setRules(Set<DeviceTypeRule> rules) {
     this.rules = rules;
   }
 }

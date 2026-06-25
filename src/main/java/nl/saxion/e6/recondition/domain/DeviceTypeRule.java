@@ -16,48 +16,47 @@ import jakarta.persistence.Table;
  * RuleDefinition.
  */
 @Entity
-@Table(name = "rule_device_family")
+@Table(name = "rule_device_type")
 @EntityListeners(AuditListener.class)
-public class DeviceFamilyRule extends AbstractIdentifiable<DeviceFamilyRuleId>
-    implements Auditable {
+public class DeviceTypeRule extends AbstractIdentifiable<DeviceTypeRuleId> implements Auditable {
 
-  @EmbeddedId private DeviceFamilyRuleId id;
+  @EmbeddedId private DeviceTypeRuleId id;
 
   /** Audit information for the relationship. */
   @Embedded private Audit audit;
 
-  @MapsId("deviceFamilyId")
+  @MapsId("deviceTypeId")
   @ManyToOne(fetch = FetchType.LAZY, optional = false)
   @JoinColumn(
-      name = "device_family_id",
+      name = "device_type_id",
       nullable = false,
-      foreignKey = @ForeignKey(name = "fk_rule_family_family"))
-  private DeviceFamily deviceFamily;
+      foreignKey = @ForeignKey(name = "fk_rdt_device_type"))
+  private DeviceType deviceType;
 
   @MapsId("ruleDefinitionId")
   @ManyToOne(fetch = FetchType.LAZY, optional = false)
   @JoinColumn(
       name = "rule_definition_id",
       nullable = false,
-      foreignKey = @ForeignKey(name = "fk_rule_family_definition"))
+      foreignKey = @ForeignKey(name = "fk_rdt_rule_definition"))
   private RuleDefinition ruleDefinition;
 
   @Override
-  public DeviceFamilyRuleId getId() {
+  public DeviceTypeRuleId getId() {
     return id;
   }
 
   @Override
-  public void setId(DeviceFamilyRuleId id) {
+  public void setId(DeviceTypeRuleId id) {
     this.id = id;
   }
 
-  public DeviceFamily getDeviceFamily() {
-    return deviceFamily;
+  public DeviceType getDeviceType() {
+    return deviceType;
   }
 
-  public void setDeviceFamily(DeviceFamily deviceFamily) {
-    this.deviceFamily = deviceFamily;
+  public void setDeviceType(DeviceType deviceType) {
+    this.deviceType = deviceType;
   }
 
   public RuleDefinition getRuleDefinition() {

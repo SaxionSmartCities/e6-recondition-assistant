@@ -1,0 +1,132 @@
+package nl.saxion.e6.recondition.domain;
+
+import jakarta.enterprise.inject.Vetoed;
+import jakarta.persistence.Cacheable;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.ForeignKey;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.NamedAttributeNode;
+import jakarta.persistence.NamedEntityGraph;
+import jakarta.persistence.NamedSubgraph;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.SequenceGenerator;
+import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+import java.util.HashSet;
+import java.util.Set;
+
+/** Description of the type of the device, e.g. "TV", "Smart Phone, Toaster". */
+@Entity
+@NamedEntityGraph(name = DeviceType.DEFAULT_GRAPH)
+@NamedEntityGraph(
+    name = DeviceType.DEVICE_FAMILY,
+    attributeNodes = {
+      @NamedAttributeNode(value = "displayName"),
+      @NamedAttributeNode(value = "deviceFamily", subgraph = "subgraph.deviceFamily"),
+    },
+    subgraphs = {
+      @NamedSubgraph(
+          name = "subgraph.deviceFamily",
+          attributeNodes = {
+            @NamedAttributeNode(value = "displayName"),
+          })
+    })
+@Table(
+    name = "device_type",
+    uniqueConstraints = {
+      // The database constraint should ignore the case.
+      @UniqueConstraint(
+          name = "cs_device_type_unique",
+          columnNames = {"service_hub_urn"})
+    })
+@Vetoed
+@SequenceGenerator(
+    name = "device_type_sg",
+    sequenceName = "device_type_seq",
+    allocationSize = 1,
+    initialValue = 50)
+@Cacheable(true)
+public class DeviceType extends AbstractIdentifiable<Long> {
+  public static final String DEFAULT_GRAPH = "device-type-default-graph";
+  public static final String DEVICE_FAMILY = "device-type-family-graph";
+
+  /** The canonical device_type name, lowercase, no spaces. */
+  @Id
+  @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "device_type_sg")
+  private Long id;
+
+  /** The device type urn in the Service Hub. */
+  @NotNull
+  @Size(max = 64)
+  @Column(name = "service_hub_urn")
+  private String serviceHubUrn;
+
+  /** The device type as displayed in the GUI. */
+  @NotNull
+  @Size(max = 64)
+  @Column(name = "display_name")
+  private String displayName;
+
+  @JoinColumn(name = "device_family", foreignKey = @ForeignKey(name = "device_type_family_fk"))
+  @ManyToOne(fetch = FetchType.LAZY, optional = false)
+  public DeviceFamily deviceFamily;
+
+  /** Set of rule definitions associated with this device family. */
+  @OneToMany(mappedBy = "deviceType")
+  private Set<DeviceTypeRule> rules = new HashSet<>();
+
+  @Override
+  public Long getId() {
+    return id;
+  }
+
+  public void setId(Long id) {
+    this.id = id;
+  }
+
+  public String getServiceHubUrn() {
+    return serviceHubUrn;
+  }
+
+  public void setServiceHubUrn(String serviceHubUrn) {
+    this.serviceHubUrn = serviceHubUrn;
+  }
+
+  public DeviceFamily getDeviceFamily() {
+    return deviceFamily;
+  }
+
+  public void setDeviceFamily(DeviceFamily deviceFamily) {
+    this.deviceFamily = deviceFamily;
+  }
+
+  public String getDisplayName() {
+    return displayName;
+  }
+
+  public void setDisplayName(String displayName) {
+    this.displayName = displayName;
+  }
+
+  @Override
+  public String toString() {
+    return "DeviceType{"
+        + "id='"
+        + id
+        + '\''
+        + ", displayName='"
+        + displayName
+        + '\''
+        + ", deviceFamily="
+        + deviceFamily.getId()
+        + '}';
+  }
+}

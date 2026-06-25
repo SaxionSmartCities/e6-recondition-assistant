@@ -46,13 +46,13 @@ public class ConfigurationSet extends AbstractIdentifiable<Long> implements Audi
   @Column(name = "record_version", nullable = false)
   private int version;
 
-  /** The device family this configuration set applies to. */
+  /** The device type this configuration set applies to. */
   @ManyToOne(fetch = FetchType.LAZY, optional = false)
   @JoinColumn(
-      name = "device_family_id",
+      name = "device_type_id",
       nullable = false,
-      foreignKey = @ForeignKey(name = "fk_config_set_device_family"))
-  private DeviceFamily deviceFamily;
+      foreignKey = @ForeignKey(name = "fk_config_set_device_type"))
+  private DeviceType deviceType;
 
   /** The organization this configuration set belongs to. Null for global base configurations. */
   @ManyToOne(fetch = FetchType.LAZY)
@@ -81,12 +81,12 @@ public class ConfigurationSet extends AbstractIdentifiable<Long> implements Audi
     this.id = id;
   }
 
-  public DeviceFamily getDeviceFamily() {
-    return deviceFamily;
+  public DeviceType getDeviceType() {
+    return deviceType;
   }
 
-  public void setDeviceFamily(DeviceFamily deviceFamily) {
-    this.deviceFamily = deviceFamily;
+  public void setDeviceType(DeviceType deviceType) {
+    this.deviceType = deviceType;
   }
 
   public Organization getOrganization() {
