@@ -67,8 +67,8 @@ public class ConfigurationSection extends AbstractIdentifiable<Long> implements 
   /**
    * Whether this section is required in the resolved configuration.
    *
-   * <p>In the layered configuration model, a section marked as required must be present in the final
-   * effective configuration. This acts as a governance constraint: even if an organization
+   * <p>In the layered configuration model, a section marked as required must be present in the
+   * final effective configuration. This acts as a governance constraint: even if an organization
    * overrides a global base section, they must provide content for it if it is marked as required.
    * This is also used by the UI to prevent deletion of mandatory sections.
    */

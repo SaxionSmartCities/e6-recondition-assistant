@@ -49,8 +49,8 @@ import java.util.Set;
     })
 @Vetoed
 @SequenceGenerator(
-    name = "device_type_sg",
-    sequenceName = "device_type_seq",
+    name = "device_type_id_seq",
+    sequenceName = "device_type_id_seq",
     allocationSize = 1,
     initialValue = 50)
 @Cacheable(true)
@@ -60,7 +60,7 @@ public class DeviceType extends AbstractIdentifiable<Long> {
 
   /** The canonical device_type name, lowercase, no spaces. */
   @Id
-  @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "device_type_sg")
+  @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "device_type_id_seq")
   private Long id;
 
   /** The device type urn in the Service Hub. */
