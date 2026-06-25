@@ -21,11 +21,12 @@ CREATE TABLE organization (
 );
 
 CREATE TABLE device_family (
-    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    family_code text UNIQUE NOT NULL,
-    name text NOT NULL,
-    description text,
-    is_active boolean DEFAULT true,
+    id bigint PRIMARY KEY, -- UNU-key
+    display_name varchar(64) NOT NULL,
+    explanation varchar(256) NOT NULL,
+    weee_6 varchar(64) NOT NULL,
+    weee_10 varchar(64) NOT NULL,
+    standard boolean NOT NULL,
     created_at timestamptz DEFAULT now(),
     updated_at timestamptz DEFAULT now()
 );
@@ -204,8 +205,8 @@ INSERT INTO "user" (organization_id, username, display_name, status)
 VALUES (1, 'admin_user', 'System Administrator', 'ACTIVE');
 
 -- 2. Define Device Family
-INSERT INTO device_family (family_code, name, description)
-VALUES ('VAC-HH-01', 'Vacuum Cleaners', 'Consumer-grade canister, upright, and stick vacuums.');
+INSERT INTO device_family (id, display_name, explanation, weee_6, weee_10, standard)
+VALUES (1, 'Vacuum Cleaners', 'Consumer-grade canister, upright, and stick vacuums.', '4.1', '5.2', true);
 
 -- 3. Create Global Configuration Set
 INSERT INTO configuration_set (device_family_id, organization_id, name, scope_type)
@@ -219,7 +220,7 @@ VALUES (1, 1, 'PUBLISHED', 1, now(), 'Initial release of Vacuum Cleaner baseline
 INSERT INTO configuration_payload (configuration_version_id, payload_json, schema_version)
 VALUES (1, '{
   "metadata": {
-    "family_id": "VAC-HH-01",
+    "family_id": "1",
     "included_variants": ["Bagged", "Bagless", "Corded Stick", "Cordless Stick (removable battery)"],
     "excluded_variants": ["Robot", "Central", "Industrial"]
   },

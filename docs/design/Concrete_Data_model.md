@@ -30,10 +30,11 @@ Represents a configurable device family.
 
 Fields:
 - `id`
-- `family_code`
-- `name`
-- `description`
-- `is_active`
+- `display_name`
+- `explanation`
+- `weee_6`
+- `weee_10`
+- `standard`
 - `created_at`
 - `updated_at`
 

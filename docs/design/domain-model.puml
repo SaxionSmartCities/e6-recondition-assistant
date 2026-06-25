@@ -29,12 +29,11 @@ set separator none
 
   class DeviceFamily {
     Long id
-    String familyCode
-    String name
-    String description
-    Boolean isActive
-    OffsetDateTime createdAt
-    OffsetDateTime updatedAt
+    String displayName
+    String explanation
+    String categoryEu6
+    String categoryEu10
+    Boolean standard
   }
 
   class ConfigurationSet {
