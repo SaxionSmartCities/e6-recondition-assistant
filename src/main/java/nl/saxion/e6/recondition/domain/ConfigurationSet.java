@@ -4,6 +4,8 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EntityListeners;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.ForeignKey;
 import jakarta.persistence.GeneratedValue;
@@ -64,8 +66,9 @@ public class ConfigurationSet extends AbstractIdentifiable<Long> implements Audi
   private String name;
 
   /** The scope type of the configuration set (e.g., 'GLOBAL', 'ORGANIZATION', 'SITE'). */
+  @Enumerated(EnumType.STRING)
   @Column(name = "scope_type", nullable = false)
-  private String scopeType;
+  private ConfigSetScopeType scopeType;
 
   /** Audit information for the configuration set. */
   @Embedded private Audit audit;
@@ -102,11 +105,11 @@ public class ConfigurationSet extends AbstractIdentifiable<Long> implements Audi
     this.name = name;
   }
 
-  public String getScopeType() {
+  public ConfigSetScopeType getScopeType() {
     return scopeType;
   }
 
-  public void setScopeType(String scopeType) {
+  public void setScopeType(ConfigSetScopeType scopeType) {
     this.scopeType = scopeType;
   }
 
