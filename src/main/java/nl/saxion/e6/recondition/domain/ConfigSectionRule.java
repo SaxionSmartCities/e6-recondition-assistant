@@ -18,7 +18,7 @@ import jakarta.persistence.Table;
 @Entity
 @Table(name = "config_section_rule")
 @EntityListeners(AuditListener.class)
-public class ConfigSectionRule implements Auditable {
+public class ConfigSectionRule extends AbstractIdentifiable<ConfigSectionRuleId> implements Auditable {
 
   /** Composite primary key consisting of configuration section ID and definition ID. */
   @EmbeddedId private ConfigSectionRuleId id;
