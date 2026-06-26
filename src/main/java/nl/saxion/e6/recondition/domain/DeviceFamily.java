@@ -29,7 +29,6 @@ public class DeviceFamily extends AbstractIdentifiable<Long> {
   private String displayName;
 
   /** The description of the category, using examples etc. */
-  @NotNull
   @Size(max = 256)
   @Column(name = "explanation")
   private String explanation;

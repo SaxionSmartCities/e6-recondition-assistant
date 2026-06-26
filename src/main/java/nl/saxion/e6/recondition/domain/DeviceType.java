@@ -63,8 +63,7 @@ public class DeviceType extends AbstractIdentifiable<Long> {
   @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "device_type_id_seq")
   private Long id;
 
-  /** The device type urn in the Service Hub. */
-  @NotNull
+  /** The optional device type urn in the Service Hub. */
   @Size(max = 64)
   @Column(name = "service_hub_urn")
   private String serviceHubUrn;

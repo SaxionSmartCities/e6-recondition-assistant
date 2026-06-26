@@ -27,7 +27,7 @@ import jakarta.persistence.Version;
 @Table(
     name = "configuration_set",
     uniqueConstraints = {
-      @UniqueConstraint(columnNames = {"device_family_id", "organization_id", "scope_type"})
+      @UniqueConstraint(columnNames = {"device_type_id", "organization_id", "scope_type"})
     })
 @EntityListeners(AuditListener.class)
 public class ConfigurationSet extends AbstractIdentifiable<Long> implements Auditable {
