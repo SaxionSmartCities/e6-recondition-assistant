@@ -4,12 +4,15 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EntityListeners;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.ForeignKey;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.JoinTable;
 import jakarta.persistence.ManyToMany;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
@@ -38,6 +41,7 @@ public class DeviceTypeGroup extends AbstractIdentifiable<Long> implements Audit
   @Column(name = "record_version", nullable = false)
   private int version;
 
+  /** A name of the group */
   @Column(nullable = false)
   private String name;
 
@@ -58,6 +62,13 @@ public class DeviceTypeGroup extends AbstractIdentifiable<Long> implements Audit
 
   @OneToMany(mappedBy = "deviceTypeGroup")
   private Set<ConfigurationSet> configurationSets = new HashSet<>();
+
+  /** The organization this group belongs to. Null for global base configurations. */
+  @ManyToOne(fetch = FetchType.LAZY)
+  @JoinColumn(
+      name = "organization_id",
+      foreignKey = @ForeignKey(name = "fk_device_type_group_organization"))
+  private Organization organization;
 
   @Embedded private Audit audit;
 
@@ -123,5 +134,13 @@ public class DeviceTypeGroup extends AbstractIdentifiable<Long> implements Audit
   @Override
   public void setAudit(Audit audit) {
     this.audit = audit;
+  }
+
+  public Organization getOrganization() {
+    return organization;
+  }
+
+  public void setOrganization(Organization organization) {
+    this.organization = organization;
   }
 }
