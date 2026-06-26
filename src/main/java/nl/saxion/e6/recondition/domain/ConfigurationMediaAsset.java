@@ -1,8 +1,10 @@
 package nl.saxion.e6.recondition.domain;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EntityListeners;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.ForeignKey;
 import jakarta.persistence.JoinColumn;
@@ -16,10 +18,15 @@ import jakarta.persistence.Table;
  */
 @Entity
 @Table(name = "configuration_media_reference")
-public class ConfigurationMediaAsset extends AbstractIdentifiable<ConfigurationMediaAssetId> {
+@EntityListeners(AuditListener.class)
+public class ConfigurationMediaAsset extends AbstractIdentifiable<ConfigurationMediaAssetId>
+    implements Auditable {
 
   /** Unique identifier for the media reference. */
   @EmbeddedId private ConfigurationMediaAssetId id;
+
+  /** Audit information for the media reference. */
+  @Embedded private Audit audit;
 
   /** The configuration version this media reference belongs to. */
   @MapsId("configurationId")
@@ -61,6 +68,16 @@ public class ConfigurationMediaAsset extends AbstractIdentifiable<ConfigurationM
 
   public ConfigurationMediaAssetId getId() {
     return id;
+  }
+
+  @Override
+  public Audit getAudit() {
+    return audit;
+  }
+
+  @Override
+  public void setAudit(Audit audit) {
+    this.audit = audit;
   }
 
   public void setId(ConfigurationMediaAssetId id) {
