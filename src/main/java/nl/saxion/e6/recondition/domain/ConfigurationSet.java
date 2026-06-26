@@ -13,10 +13,13 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToMany;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import jakarta.persistence.Version;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * Represents a logical container for configuration versions related to a specific device family and
@@ -27,7 +30,7 @@ import jakarta.persistence.Version;
 @Table(
     name = "configuration_set",
     uniqueConstraints = {
-      @UniqueConstraint(columnNames = {"device_type_id", "organization_id", "scope_type"})
+      @UniqueConstraint(columnNames = {"organization_id", "scope_type", "name"})
     })
 @EntityListeners(AuditListener.class)
 public class ConfigurationSet extends AbstractIdentifiable<Long> implements Auditable {
@@ -46,13 +49,9 @@ public class ConfigurationSet extends AbstractIdentifiable<Long> implements Audi
   @Column(name = "record_version", nullable = false)
   private int version;
 
-  /** The device type this configuration set applies to. */
-  @ManyToOne(fetch = FetchType.LAZY, optional = false)
-  @JoinColumn(
-      name = "device_type_id",
-      nullable = false,
-      foreignKey = @ForeignKey(name = "fk_config_set_device_type"))
-  private DeviceType deviceType;
+  /** The assignments of this configuration set to device types. */
+  @OneToMany(mappedBy = "configurationSet")
+  private Set<ConfigurationAssignment> assignments = new HashSet<>();
 
   /** The organization this configuration set belongs to. Null for global base configurations. */
   @ManyToOne(fetch = FetchType.LAZY)
@@ -81,12 +80,12 @@ public class ConfigurationSet extends AbstractIdentifiable<Long> implements Audi
     this.id = id;
   }
 
-  public DeviceType getDeviceType() {
-    return deviceType;
+  public Set<ConfigurationAssignment> getAssignments() {
+    return assignments;
   }
 
-  public void setDeviceType(DeviceType deviceType) {
-    this.deviceType = deviceType;
+  public void setAssignments(Set<ConfigurationAssignment> assignments) {
+    this.assignments = assignments;
   }
 
   public Organization getOrganization() {

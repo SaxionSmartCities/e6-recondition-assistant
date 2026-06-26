@@ -82,6 +82,10 @@ public class DeviceType extends AbstractIdentifiable<Long> {
   @OneToMany(mappedBy = "deviceType")
   private Set<DeviceTypeRule> rules = new HashSet<>();
 
+  /** Assignments of configuration sets to this device type. */
+  @OneToMany(mappedBy = "deviceType")
+  private Set<ConfigurationAssignment> configurationAssignments = new HashSet<>();
+
   @Override
   public Long getId() {
     return id;
