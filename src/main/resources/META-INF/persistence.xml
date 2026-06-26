@@ -17,7 +17,7 @@
                         <property name="jakarta.persistence.schema-generation.database.action" value="drop-and-create"/>
             <!--            <property name="jakarta.persistence.schema-generation.create-source" value="metadata"/>-->
             <!--            <property name="jakarta.persistence.schema-generation.drop-source" value="metadata"/>-->
-            <!--            <property name="jakarta.persistence.sql-load-script-source" value="META-INF/initial-data.sql"/>-->
+                        <property name="jakarta.persistence.sql-load-script-source" value="META-INF/initial-data.sql"/>
             <!-- Properties for Hibernate -->
             <!-- IntelliJ breaks long lines into multiple lines. Hibernate won't understand unless the next line is enabled -->
                         <property name="hibernate.hbm2ddl.import_files_sql_extractor"

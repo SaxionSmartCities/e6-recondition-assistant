@@ -1,55 +1,55 @@
-"standard","id","weee_10","weee_6","display_name","explanation"
-False,1,"Large household appliances","Large equipment","Central Heating","(household installed)"
-False,2,"Consumer equipment","Large equipment","Photovoltaic Panels","(incl. inverters)"
-False,101,"Large household appliances","Large equipment","Professional Heating & Ventilation","(excl. cooling equipment)"
-True,102,"Large household appliances","Large equipment","Dishwashers",""
-True,103,"Large household appliances","Large equipment","Kitchen equipment","(e.g. large furnaces, ovens, cooking equipment)"
-True,104,"Large household appliances","Large equipment","Washing Machines","(incl. combined dryers)"
-True,105,"Large household appliances","Large equipment","Dryers","(wash dryers, centrifuges)"
-True,106,"Large household appliances","Large equipment","Household Heating & Ventilation","(e.g. hoods, ventilators, space heaters)"
-True,108,"Large household appliances","Temperature exchange equipment","Fridges","(incl. combi-fridges)"
-True,109,"Large household appliances","Temperature exchange equipment","Freezers",""
-True,111,"Large household appliances","Temperature exchange equipment","Air Conditioners","(household installed and portable)"
-True,112,"Large household appliances","Temperature exchange equipment","Other cooling equipment","(e.g. dehumidifiers, heat pump dryers)"
-False,113,"Large household appliances","Temperature exchange equipment","Professional cooling equipment","(e.g. large air conditioners, cooling displays)"
-True,114,"Large household appliances","Small equipment","Microwaves","(incl. combined, excl. grills)"
-True,201,"Small household appliances","Small equipment","Other small household equipment","(e.g. small ventilators, irons, clocks, adapters)"
-True,202,"Small household appliances","Small equipment","Equipment for food preparation","(e.g. toaster, grills, food processing, frying pans)"
-True,203,"Small household appliances","Small equipment","Small household equipment for hot water preparation","(e.g. coffee, tea, water cookers)"
-True,204,"Small household appliances","Small equipment","Vacuum Cleaners","(excl. professional)"
-True,205,"Small household appliances","Small equipment","Personal Care equipment","(e.g. toothbrushes, hairdryers, razors)"
-True,301,"IT and telecommunications equipment","Small IT","Small IT equipment","(e.g. routers, mice, keyboards, external drives & accessories)"
-True,302,"IT and telecommunications equipment","Small IT","Desktop PCs","(excl. monitors, accessories)"
-True,303,"IT and telecommunications equipment","Screens and monitors","Laptops","(incl. tablets)"
-True,304,"IT and telecommunications equipment","Small IT","Printers","(e.g. scanners, multi -functionals, faxes)"
-True,305,"IT and telecommunications equipment","Small IT","Telecommunication equipment","(e.g. cordless phones, answering machines)"
-True,306,"IT and telecommunications equipment","Small IT","Mobile Phones","(incl. smartphones, pagers)"
-False,307,"IT and telecommunications equipment","Large equipment","Professional IT equipment","(e.g. servers, routers, data storage, copiers)"
-True,308,"IT and telecommunications equipment","Screens and monitors","Cathode Ray Tube Monitors",""
-True,309,"IT and telecommunications equipment","Screens and monitors","Flat Display Panel Monitors","(LCD, LED)"
-True,401,"Consumer equipment","Small equipment","Small Consumer Electronics","(e.g. headphones, remote controls)"
-True,402,"Consumer equipment","Small equipment","Portable Audio & Video","(e.g. MP3, e-readers, car navigation)"
-True,403,"Consumer equipment","Small equipment","Music Instruments, Radio, Hi-Fi","(incl. audio sets)"
-True,404,"Consumer equipment","Small equipment","Video","(e.g. Video recorders, DVD, Blue Ray, set-top boxes) and projectors"
-True,405,"Consumer equipment","Small equipment","Speakers",""
-True,406,"Consumer equipment","Small equipment","Cameras","(e.g. camcorders, photo & digital still cameras)"
-True,407,"Consumer equipment","Screens and monitors","Cathode Ray Tube TVs",""
-True,408,"Consumer equipment","Screens and monitors","Flat Display Panel TVs","(LCD, LED, Plasma)"
-True,501,"Lighting equipment","Small equipment","Small lighting equipment","(excl. LED & incandescent)"
-True,502,"Lighting equipment","Lamps","Compact Fluorescent Lamps","(incl. retrofit & non-retrofit)"
-True,503,"Lighting equipment","Lamps","Straight Tube Fluorescent Lamps",""
-False,504,"Lighting equipment","Lamps","Special Lamps","(e.g. professional mercury, high & low pressure sodium)"
-True,505,"Lighting equipment","Lamps","LED Lamps","(incl. retrofit LED lamps)"
-True,506,"Lighting equipment","Small equipment","Household Luminaires","(incl. household incandescent fittings & household LED luminaires)"
-False,507,"Lighting equipment","Small equipment","Professional Luminaires","(offices, public space, industry)"
-True,601,"Electrical and electronic tools","Small equipment","Household Tools","(e.g. drills, saws, high pressure cleaners, lawn mowers)"
-False,602,"Electrical and electronic tools","Large equipment","Professional Tools","(e.g. for welding, soldering, milling)"
-True,701,"Toys","Small equipment","Toys","(e.g. car racing sets, electric trains, music toys, biking computers, drones)"
-True,702,"Toys","Small IT","Game Consoles",""
-True,703,"Toys","Large equipment","Leisure equipment","(e.g. sports equipment, electric bikes, juke boxes)"
-True,801,"Medical devices","Small equipment","Household medical equipment","(e.g. thermometers, blood pressure meters)"
-False,802,"Medical devices","Large equipment","Professional medical equipment","(e.g. hospital, dentist, diagnostics)"
-True,901,"Monitoring and control instruments","Small equipment","Household Monitoring & Control equipment","(alarm, heat, smoke, excl. screens)"
-False,902,"Monitoring and control instruments","Large equipment","Professional Monitoring & Control equipment","(e.g. laboratory, control panels)"
-False,1001,"Automatic dispensers","Large equipment","Non-cooled Dispensers","(e.g. for vending, hot drinks, tickets, money)"
-False,1002,"Automatic dispensers","Temperature exchange equipment","Cooled Dispensers","(e.g. for vending, cold drinks)"
+standard;id;display_name;weee_10;weee_6;explanation
+FALSE;1;Central Heating;Large household appliances;Large equipment;(household installed)
+FALSE;2;Photovoltaic Panels;Consumer equipment;Large equipment;(incl. inverters)
+FALSE;101;Professional Heating & Ventilation;Large household appliances;Large equipment;(excl. cooling equipment)
+TRUE;102;Dishwashers;Large household appliances;Large equipment;
+TRUE;103;Kitchen equipment;Large household appliances;Large equipment;(e.g. large furnaces, ovens, cooking equipment)
+TRUE;104;Washing Machines;Large household appliances;Large equipment;(incl. combined dryers)
+TRUE;105;Dryers;Large household appliances;Large equipment;(wash dryers, centrifuges)
+TRUE;106;Household Heating & Ventilation;Large household appliances;Large equipment;(e.g. hoods, ventilators, space heaters)
+TRUE;108;Fridges;Large household appliances;Temperature exchange equipment;(incl. combi-fridges)
+TRUE;109;Freezers;Large household appliances;Temperature exchange equipment;
+TRUE;111;Air Conditioners;Large household appliances;Temperature exchange equipment;(household installed and portable)
+TRUE;112;Other cooling equipment;Large household appliances;Temperature exchange equipment;(e.g. dehumidifiers, heat pump dryers)
+FALSE;113;Professional cooling equipment;Large household appliances;Temperature exchange equipment;(e.g. large air conditioners, cooling displays)
+TRUE;114;Microwaves;Large household appliances;Small equipment;(incl. combined, excl. grills)
+TRUE;201;Other small household equipment;Small household appliances;Small equipment;(e.g. small ventilators, irons, clocks, adapters)
+TRUE;202;Equipment for food preparation;Small household appliances;Small equipment;(e.g. toaster, grills, food processing, frying pans)
+TRUE;203;Small household equipment for hot water preparation;Small household appliances;Small equipment;(e.g. coffee, tea, water cookers)
+TRUE;204;Vacuum Cleaners;Small household appliances;Small equipment;(excl. professional)
+TRUE;205;Personal Care equipment;Small household appliances;Small equipment;(e.g. toothbrushes, hairdryers, razors)
+TRUE;301;Small IT equipment;IT and telecommunications equipment;Small IT;(e.g. routers, mice, keyboards, external drives & accessories)
+TRUE;302;Desktop PCs;IT and telecommunications equipment;Small IT;(excl. monitors, accessories)
+TRUE;303;Laptops;IT and telecommunications equipment;Screens and monitors;(incl. tablets)
+TRUE;304;Printers;IT and telecommunications equipment;Small IT;(e.g. scanners, multi -functionals, faxes)
+TRUE;305;Telecommunication equipment;IT and telecommunications equipment;Small IT;(e.g. cordless phones, answering machines)
+TRUE;306;Mobile Phones;IT and telecommunications equipment;Small IT;(incl. smartphones, pagers)
+FALSE;307;Professional IT equipment;IT and telecommunications equipment;Large equipment;(e.g. servers, routers, data storage, copiers)
+TRUE;308;Cathode Ray Tube Monitors;IT and telecommunications equipment;Screens and monitors;
+TRUE;309;Flat Display Panel Monitors;IT and telecommunications equipment;Screens and monitors;(LCD, LED)
+TRUE;401;Small Consumer Electronics;Consumer equipment;Small equipment;(e.g. headphones, remote controls)
+TRUE;402;Portable Audio & Video;Consumer equipment;Small equipment;(e.g. MP3, e-readers, car navigation)
+TRUE;403;Music Instruments, Radio, Hi-Fi;Consumer equipment;Small equipment;(incl. audio sets)
+TRUE;404;Video;Consumer equipment;Small equipment;(e.g. Video recorders, DVD, Blue Ray, set-top boxes) and projectors
+TRUE;405;Speakers;Consumer equipment;Small equipment;
+TRUE;406;Cameras;Consumer equipment;Small equipment;(e.g. camcorders, photo & digital still cameras)
+TRUE;407;Cathode Ray Tube TVs;Consumer equipment;Screens and monitors;
+TRUE;408;Flat Display Panel TVs;Consumer equipment;Screens and monitors;(LCD, LED, Plasma)
+TRUE;501;Small lighting equipment;Lighting equipment;Small equipment;(excl. LED & incandescent)
+TRUE;502;Compact Fluorescent Lamps;Lighting equipment;Lamps;(incl. retrofit & non-retrofit)
+TRUE;503;Straight Tube Fluorescent Lamps;Lighting equipment;Lamps;
+FALSE;504;Special Lamps;Lighting equipment;Lamps;(e.g. professional mercury, high & low pressure sodium)
+TRUE;505;LED Lamps;Lighting equipment;Lamps;(incl. retrofit LED lamps)
+TRUE;506;Household Luminaires;Lighting equipment;Small equipment;(incl. household incandescent fittings & household LED luminaires)
+FALSE;507;Professional Luminaires;Lighting equipment;Small equipment;(offices, public space, industry)
+TRUE;601;Household Tools;Electrical and electronic tools;Small equipment;(e.g. drills, saws, high pressure cleaners, lawn mowers)
+FALSE;602;Professional Tools;Electrical and electronic tools;Large equipment;(e.g. for welding, soldering, milling)
+TRUE;701;Toys;Toys;Small equipment;(e.g. car racing sets, electric trains, music toys, biking computers, drones)
+TRUE;702;Game Consoles;Toys;Small IT;
+TRUE;703;Leisure equipment;Toys;Large equipment;(e.g. sports equipment, electric bikes, juke boxes)
+TRUE;801;Household medical equipment;Medical devices;Small equipment;(e.g. thermometers, blood pressure meters)
+FALSE;802;Professional medical equipment;Medical devices;Large equipment;(e.g. hospital, dentist, diagnostics)
+TRUE;901;Household Monitoring & Control equipment;Monitoring and control instruments;Small equipment;(alarm, heat, smoke, excl. screens)
+FALSE;902;Professional Monitoring & Control equipment;Monitoring and control instruments;Large equipment;(e.g. laboratory, control panels)
+FALSE;1001;Non-cooled Dispensers;Automatic dispensers;Large equipment;(e.g. for vending, hot drinks, tickets, money)
+FALSE;1002;Cooled Dispensers;Automatic dispensers;Temperature exchange equipment;(e.g. for vending, cold drinks)
