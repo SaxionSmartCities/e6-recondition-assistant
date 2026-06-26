@@ -10,6 +10,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.NamedAttributeNode;
 import jakarta.persistence.NamedEntityGraph;
@@ -78,13 +79,13 @@ public class DeviceType extends AbstractIdentifiable<Long> {
   @ManyToOne(fetch = FetchType.LAZY, optional = false)
   public DeviceFamily deviceFamily;
 
-  /** Set of rule definitions associated with this device family. */
+  /** Set of rule definitions associated with this device type. */
   @OneToMany(mappedBy = "deviceType")
   private Set<DeviceTypeRule> rules = new HashSet<>();
 
-  /** Assignments of configuration sets to this device type. */
-  @OneToMany(mappedBy = "deviceType")
-  private Set<ConfigurationAssignment> configurationAssignments = new HashSet<>();
+  /** The device type groups this device type belongs to. */
+  @ManyToMany(mappedBy = "deviceTypes", fetch = FetchType.LAZY)
+  private Set<DeviceTypeGroup> deviceTypeGroups = new HashSet<>();
 
   @Override
   public Long getId() {
@@ -117,6 +118,14 @@ public class DeviceType extends AbstractIdentifiable<Long> {
 
   public void setDisplayName(String displayName) {
     this.displayName = displayName;
+  }
+
+  public Set<DeviceTypeGroup> getDeviceTypeGroups() {
+    return deviceTypeGroups;
+  }
+
+  public void setDeviceTypeGroups(Set<DeviceTypeGroup> deviceTypeGroups) {
+    this.deviceTypeGroups = deviceTypeGroups;
   }
 
   @Override

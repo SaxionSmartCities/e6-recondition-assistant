@@ -13,13 +13,10 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
-import jakarta.persistence.OneToMany;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import jakarta.persistence.Version;
-import java.util.HashSet;
-import java.util.Set;
 
 /**
  * Represents a logical container for configuration versions related to a specific device family and
@@ -49,10 +46,6 @@ public class ConfigurationSet extends AbstractIdentifiable<Long> implements Audi
   @Column(name = "record_version", nullable = false)
   private int version;
 
-  /** The assignments of this configuration set to device types. */
-  @OneToMany(mappedBy = "configurationSet")
-  private Set<ConfigurationAssignment> assignments = new HashSet<>();
-
   /** The organization this configuration set belongs to. Null for global base configurations. */
   @ManyToOne(fetch = FetchType.LAZY)
   @JoinColumn(
@@ -69,6 +62,13 @@ public class ConfigurationSet extends AbstractIdentifiable<Long> implements Audi
   @Column(name = "scope_type", nullable = false)
   private ConfigSetScopeType scopeType;
 
+  /** The device type group this configuration set serves. */
+  @ManyToOne(fetch = FetchType.LAZY)
+  @JoinColumn(
+      name = "device_type_group_id",
+      foreignKey = @ForeignKey(name = "fk_config_set_device_type_group"))
+  private DeviceTypeGroup deviceTypeGroup;
+
   /** Audit information for the configuration set. */
   @Embedded private Audit audit;
 
@@ -78,14 +78,6 @@ public class ConfigurationSet extends AbstractIdentifiable<Long> implements Audi
 
   public void setId(Long id) {
     this.id = id;
-  }
-
-  public Set<ConfigurationAssignment> getAssignments() {
-    return assignments;
-  }
-
-  public void setAssignments(Set<ConfigurationAssignment> assignments) {
-    this.assignments = assignments;
   }
 
   public Organization getOrganization() {
@@ -110,6 +102,14 @@ public class ConfigurationSet extends AbstractIdentifiable<Long> implements Audi
 
   public void setScopeType(ConfigSetScopeType scopeType) {
     this.scopeType = scopeType;
+  }
+
+  public DeviceTypeGroup getDeviceTypeGroup() {
+    return deviceTypeGroup;
+  }
+
+  public void setDeviceTypeGroup(DeviceTypeGroup deviceTypeGroup) {
+    this.deviceTypeGroup = deviceTypeGroup;
   }
 
   @Override
