@@ -13,12 +13,9 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
-import jakarta.persistence.OneToMany;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
-import java.util.HashSet;
-import java.util.Set;
 
 /**
  * Stores the definition of a business rule for a specific section (e.g., Safety Gate, Inspection
@@ -43,7 +40,7 @@ public class RuleDefinition extends AbstractIdentifiable<Long> implements Audita
   @Column(name = "record_version", nullable = false)
   private int version;
 
-  /** Stable identifier for the rule across versions. */
+  /** Stable identifier for the rule across versions and organizations. */
   @Column(name = "rule_key", nullable = false)
   private String ruleKey;
 
@@ -77,9 +74,12 @@ public class RuleDefinition extends AbstractIdentifiable<Long> implements Audita
       foreignKey = @ForeignKey(name = "fk_rule_definition_organization"))
   private Organization organization;
 
-  /** The device families associated with this rule. */
-  @OneToMany(mappedBy = "ruleDefinition")
-  private Set<DeviceTypeRule> deviceTypeRules = new HashSet<>();
+  /** The device family associated with this rule. */
+  @ManyToOne(fetch = FetchType.LAZY, optional = true)
+  @JoinColumn(
+      name = "device_family_id",
+      foreignKey = @ForeignKey(name = "fk_rule_definition_device_family"))
+  private DeviceFamily deviceFamily;
 
   public Long getId() {
     return id;
@@ -137,12 +137,12 @@ public class RuleDefinition extends AbstractIdentifiable<Long> implements Audita
     this.organization = organization;
   }
 
-  public Set<DeviceTypeRule> getDeviceFamilyRules() {
-    return deviceTypeRules;
+  public DeviceFamily getDeviceFamily() {
+    return deviceFamily;
   }
 
-  public void setDeviceFamilyRules(Set<DeviceTypeRule> deviceTypeRules) {
-    this.deviceTypeRules = deviceTypeRules;
+  public void setDeviceFamily(DeviceFamily deviceFamily) {
+    this.deviceFamily = deviceFamily;
   }
 
   @Override

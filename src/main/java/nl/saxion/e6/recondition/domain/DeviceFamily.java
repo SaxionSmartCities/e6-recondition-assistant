@@ -58,6 +58,10 @@ public class DeviceFamily extends AbstractIdentifiable<Long> {
 
   /** Set of rule definitions associated with this device family. */
   @OneToMany(mappedBy = "deviceFamily", fetch = FetchType.LAZY)
+  private Set<RuleDefinition> ruleDefinitions = new HashSet<>();
+
+  /** Set of device types belonging to this family. */
+  @OneToMany(mappedBy = "deviceFamily", fetch = FetchType.LAZY)
   private Set<DeviceType> deviceTypes = new HashSet<>();
 
   public Long getId() {
@@ -106,6 +110,14 @@ public class DeviceFamily extends AbstractIdentifiable<Long> {
 
   public void setStandard(boolean standard) {
     this.standard = standard;
+  }
+
+  public Set<RuleDefinition> getRuleDefinitions() {
+    return ruleDefinitions;
+  }
+
+  public void setRuleDefinitions(Set<RuleDefinition> ruleDefinitions) {
+    this.ruleDefinitions = ruleDefinitions;
   }
 
   public Set<DeviceType> getDeviceTypes() {

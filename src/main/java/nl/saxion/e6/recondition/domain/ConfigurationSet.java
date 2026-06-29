@@ -12,11 +12,15 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
+import jakarta.persistence.JoinTable;
+import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import jakarta.persistence.Version;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * Represents a logical container for configuration versions related to a specific device family and
@@ -62,15 +66,26 @@ public class ConfigurationSet extends AbstractIdentifiable<Long> implements Audi
   @Column(name = "scope_type", nullable = false)
   private ConfigSetScopeType scopeType;
 
-  /** The device type group this configuration set serves. */
-  @ManyToOne(fetch = FetchType.LAZY)
-  @JoinColumn(
-      name = "device_type_group_id",
-      foreignKey = @ForeignKey(name = "fk_config_set_device_type_group"))
-  private DeviceTypeGroup deviceTypeGroup;
+  /** The device types this configuration set serves. */
+  @ManyToMany
+  @JoinTable(
+      name = "configuration_set_device_type",
+      joinColumns = @JoinColumn(name = "configuration_set_id"),
+      inverseJoinColumns = @JoinColumn(name = "device_type_id"),
+      foreignKey = @ForeignKey(name = "fk_config_set_device_type_config_set"),
+      inverseForeignKey = @ForeignKey(name = "fk_config_set_device_type_device_type"))
+  private Set<DeviceType> deviceTypes = new HashSet<>();
 
   /** Audit information for the configuration set. */
   @Embedded private Audit audit;
+
+  /** Informative string about included variants in this group. */
+  @Column(name = "included_variants")
+  private String includedVariants;
+
+  /** Informative string about excluded variants in this group. */
+  @Column(name = "excluded_variants")
+  private String excludedVariants;
 
   public Long getId() {
     return id;
@@ -104,12 +119,12 @@ public class ConfigurationSet extends AbstractIdentifiable<Long> implements Audi
     this.scopeType = scopeType;
   }
 
-  public DeviceTypeGroup getDeviceTypeGroup() {
-    return deviceTypeGroup;
+  public Set<DeviceType> getDeviceTypes() {
+    return deviceTypes;
   }
 
-  public void setDeviceTypeGroup(DeviceTypeGroup deviceTypeGroup) {
-    this.deviceTypeGroup = deviceTypeGroup;
+  public void setDeviceTypes(Set<DeviceType> deviceTypes) {
+    this.deviceTypes = deviceTypes;
   }
 
   @Override
@@ -124,5 +139,21 @@ public class ConfigurationSet extends AbstractIdentifiable<Long> implements Audi
 
   public int getVersion() {
     return version;
+  }
+
+  public String getIncludedVariants() {
+    return includedVariants;
+  }
+
+  public void setIncludedVariants(String includedVariants) {
+    this.includedVariants = includedVariants;
+  }
+
+  public String getExcludedVariants() {
+    return excludedVariants;
+  }
+
+  public void setExcludedVariants(String excludedVariants) {
+    this.excludedVariants = excludedVariants;
   }
 }

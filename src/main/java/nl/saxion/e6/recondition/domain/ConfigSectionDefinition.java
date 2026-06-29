@@ -6,7 +6,11 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EntityListeners;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.ForeignKey;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 
@@ -36,6 +40,16 @@ public class ConfigSectionDefinition extends AbstractIdentifiable<String> implem
 
   /** Audit information for the section definition. */
   @Embedded private Audit audit;
+
+  /**
+   * The organization this configuration set definition belongs to. Null for global base
+   * definitions.
+   */
+  @ManyToOne(fetch = FetchType.LAZY)
+  @JoinColumn(
+      name = "organization_id",
+      foreignKey = @ForeignKey(name = "fk_config_set_organization"))
+  private Organization organization;
 
   @Override
   public String getId() {
@@ -75,5 +89,13 @@ public class ConfigSectionDefinition extends AbstractIdentifiable<String> implem
 
   public int getVersion() {
     return version;
+  }
+
+  public Organization getOrganization() {
+    return organization;
+  }
+
+  public void setOrganization(Organization organization) {
+    this.organization = organization;
   }
 }
