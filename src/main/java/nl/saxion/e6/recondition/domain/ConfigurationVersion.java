@@ -12,12 +12,16 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
+import jakarta.persistence.JoinTable;
+import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import jakarta.persistence.Version;
 import java.time.OffsetDateTime;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * Immutable version record for a configuration set. Acts as a manifest that links to specific rule
@@ -91,6 +95,14 @@ public class ConfigurationVersion extends AbstractIdentifiable<Long> implements 
   /** Summary of changes introduced in this version. */
   @Column(name = "change_summary")
   private String changeSummary;
+
+  /** Informative string about included variants in this group. */
+  @Column(name = "included_variants")
+  private String includedVariants;
+
+  /** Informative string about excluded variants in this group. */
+  @Column(name = "excluded_variants")
+  private String excludedVariants;
 
   /** Audit information for the configuration version. */
   @Embedded private Audit audit;
@@ -173,6 +185,22 @@ public class ConfigurationVersion extends AbstractIdentifiable<Long> implements 
 
   public void setChangeSummary(String changeSummary) {
     this.changeSummary = changeSummary;
+  }
+
+  public String getIncludedVariants() {
+    return includedVariants;
+  }
+
+  public void setIncludedVariants(String includedVariants) {
+    this.includedVariants = includedVariants;
+  }
+
+  public String getExcludedVariants() {
+    return excludedVariants;
+  }
+
+  public void setExcludedVariants(String excludedVariants) {
+    this.excludedVariants = excludedVariants;
   }
 
   @Override

@@ -12,6 +12,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToMany;
 import jakarta.persistence.NamedAttributeNode;
 import jakarta.persistence.NamedEntityGraph;
 import jakarta.persistence.NamedSubgraph;
@@ -78,7 +79,7 @@ public class DeviceType extends AbstractIdentifiable<Long> {
   @ManyToOne(fetch = FetchType.LAZY, optional = false)
   public DeviceFamily deviceFamily;
 
-  @ManyToMany(mappedBy = "deviceTypes", fetch = FetchType.LAZY)
+  @OneToMany(mappedBy = "deviceType", fetch = FetchType.LAZY)
   private Set<ConfigurationSet> configurationSets = new HashSet<>();
 
   @Override

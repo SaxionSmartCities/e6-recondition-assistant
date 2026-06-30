@@ -55,19 +55,6 @@ INSERT INTO public.organization(
     id, record_version, created_at, created_by, modified_at, modified_by, code, email_domain, name, status)
 VALUES (1, 1, now(), 1, now(), 1, 'Saxion', 'saxion.nl', 'Saxion University of Applied Science', 'ACTIVE');
 
-INSERT INTO public.configuration_set (id, record_version, created_at, created_by, modified_at, modified_by,
-                                      name, scope_type, included_variants, excluded_variants, organization_id)
-VALUES (1, 1, now(), 1, now(), 1,
-        'Household vacuum cleaners', 'GLOBAL',
-        'Bagged, Bagless, Corded Stick, Cordless Stick (removable battery)',
-        'Robot, Central, Industrial, Water, Carpet', NULL);
-
--- All variants of household vacuum cleaners. Constraint: All must belong to the same device family.
-INSERT INTO public.configuration_set_device_type (configuration_set_id, device_type_id)
-VALUES (1, (SELECT id FROM device_type WHERE display_name = 'Vacuum cleaner')),
-        (1, (SELECT id FROM device_type WHERE display_name = 'Handheld vacuum cleaner')),
-        (1, (SELECT id FROM device_type WHERE display_name = 'Upright vacuum cleaner'));
-
 INSERT INTO public.rule_definition (id, record_version, created_at, created_by, modified_at, modified_by,
                                     rule_key, rule_type, name,
                                     description, global, metadata, organization_id, device_family_id)
@@ -108,9 +95,6 @@ VALUES  (1, 1, now(), 1, now(), 1,
         'clean_brush', 'APPROVED_ACTION', 'Remove wrapped debris from brush roll (manual)',
         'Details on brush cleaning', TRUE, NULL, NULL, 204);
 
-INSERT INTO public.configuration_version (id, record_version, created_at, created_by, modified_at, modified_by, version_number, configuration_set_id, published_at, status, change_summary)
-VALUES (1, 1, now(), 1, now(), 1, 1, 1, now(), 'PUBLISHED', 'Initial version');
-
 INSERT INTO public.config_section_definition (name, record_version, rule_type, created_at, created_by, modified_at, modified_by, organization_id)
 VALUES ('initial-evidence', 1, 'INSPECTION_POINT', now(), 1, now(), 1, NULL),
        ('identification', 1, 'INSPECTION_POINT', now(), 1, now(), 1, NULL),
@@ -122,6 +106,21 @@ VALUES ('initial-evidence', 1, 'INSPECTION_POINT', now(), 1, now(), 1, NULL),
        ('corrective-actions', 1, 'APPROVED_ACTION', now(), 1, now(), 1, NULL),
        ('reassembly', 1, 'INSPECTION_POINT', now(), 1, now(), 1, NULL),
        ('final-quality-gate', 1, 'INSPECTION_POINT', now(), 1, now(), 1, NULL);
+
+INSERT INTO public.configuration_set (id, created_at, created_by, modified_at, modified_by,
+                                      name, scope_type, organization_id, device_type_id)
+VALUES (1, now(), 1, now(), 1,
+        'Household vacuum cleaners', 'GLOBAL', NULL, (SELECT id FROM device_type WHERE display_name = 'Vacuum cleaner'));
+
+INSERT INTO public.configuration_version (id, record_version, created_at, created_by, modified_at, modified_by,
+                                          version_number, configuration_set_id, published_at, status, change_summary,
+                                          included_variants,
+                                          excluded_variants)
+VALUES (1, 1, now(), 1, now(), 1,
+        1, 1, now(), 'PUBLISHED', 'Initial version',
+        'Bagged and bagless canister types',
+        'Stick, Handheld, Robot, Central, Industrial, Water, Carpet');
+
 
 INSERT INTO public.configuration_section (id, record_version, created_at, created_by, modified_at, modified_by,
                                           configuration_version_id, section_definition, override_mode, required, sort_order)
@@ -141,6 +140,40 @@ VALUES (now(), 1, now(), 1, 1, 1, 10),
        (now(), 1, now(), 1, 2, 8, 40),
        (now(), 1, now(), 1, 3, 9, 10),
        (now(), 1, now(), 1, 3, 10, 20),
-       (now(), 1, now(), 1, 3, 11, 30),
        (now(), 1, now(), 1, 3, 12, 40);
 
+-- Now create an organization-specific configuration set.
+-- Add rule to inspect serial number tag and check with recorded one.
+INSERT INTO public.rule_definition (id, record_version, created_at, created_by, modified_at, modified_by,
+                                    rule_key, rule_type, name,
+                                    description, global, metadata, organization_id, device_family_id)
+VALUES (13, 1, now(), 1, now(), 1,
+        'serial_number', 'INSPECTION_POINT', 'Validate and Photo Serial Number Tag',
+        NULL, FALSE, '{"photo_required": true}', 1 , NULL);
+
+INSERT INTO public.configuration_set (id, created_at, created_by, modified_at, modified_by,
+                                      name, scope_type, organization_id, device_type_id)
+VALUES (2, now(), 1, now(), 1,
+        'Saxion household vacuum cleaners', 'ORGANIZATION', 1, (SELECT id FROM device_type WHERE display_name = 'Vacuum cleaner'));
+
+INSERT INTO public.configuration_version (id, record_version, created_at, created_by, modified_at, modified_by,
+                                          version_number, configuration_set_id, published_at, status, change_summary,
+                                          included_variants,
+                                          excluded_variants)
+VALUES (2, 1, now(), 1, now(), 1,
+        1, 2, now(), 'PUBLISHED',
+        'Saxion override: Added Serial Number check and restricted filter replacement.',
+        'Bagged and bagless canister types',
+        'Stick, Handheld, Robot, Central, Industrial, Water, Carpet');
+INSERT INTO public.configuration_section (id, record_version, created_at, created_by, modified_at, modified_by,
+                                          configuration_version_id, section_definition, override_mode, required, sort_order)
+VALUES (4, 1, now(), 1, now(), 1, 2, 'visual-inspection', 'APPEND', TRUE, 20),
+       (5, 1, now(), 1, now(), 1, 2, 'corrective-actions', 'REPLACE', TRUE, 30);
+
+INSERT INTO public.config_section_rule (created_at, created_by, modified_at, modified_by,
+                                        configuration_section_id, rule_definition_id, sort_order)
+VALUES (now(), 1, now(), 1, 4, 13, 5),
+       (now(), 1, now(), 1, 5, 9, 10),
+       (now(), 1, now(), 1, 5, 10, 20),
+       (now(), 1, now(), 1, 5, 11, 30),
+       (now(), 1, now(), 1, 5, 12, 40);

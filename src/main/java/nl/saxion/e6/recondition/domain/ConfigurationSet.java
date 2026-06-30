@@ -12,15 +12,10 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
-import jakarta.persistence.JoinTable;
-import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
-import jakarta.persistence.Version;
-import java.util.HashSet;
-import java.util.Set;
 
 /**
  * Represents a logical container for configuration versions related to a specific device family and
@@ -31,7 +26,7 @@ import java.util.Set;
 @Table(
     name = "configuration_set",
     uniqueConstraints = {
-      @UniqueConstraint(columnNames = {"organization_id", "scope_type", "name"})
+      @UniqueConstraint(columnNames = {"device_type_id", "organization_id", "scope_type"})
     })
 @EntityListeners(AuditListener.class)
 public class ConfigurationSet extends AbstractIdentifiable<Long> implements Auditable {
@@ -45,10 +40,13 @@ public class ConfigurationSet extends AbstractIdentifiable<Long> implements Audi
       allocationSize = 1)
   private Long id;
 
-  /** Version of the record, maintained to detect concurrent updates. */
-  @Version
-  @Column(name = "record_version", nullable = false)
-  private int version;
+  /** The device type this configuration set applies to. */
+  @ManyToOne(fetch = FetchType.LAZY)
+  @JoinColumn(
+      name = "device_type_id",
+      nullable = false,
+      foreignKey = @ForeignKey(name = "fk_config_set_device_type"))
+  private DeviceType deviceType;
 
   /** The organization this configuration set belongs to. Null for global base configurations. */
   @ManyToOne(fetch = FetchType.LAZY)
@@ -66,26 +64,8 @@ public class ConfigurationSet extends AbstractIdentifiable<Long> implements Audi
   @Column(name = "scope_type", nullable = false)
   private ConfigSetScopeType scopeType;
 
-  /** The device types this configuration set serves. */
-  @ManyToMany
-  @JoinTable(
-      name = "configuration_set_device_type",
-      joinColumns = @JoinColumn(name = "configuration_set_id"),
-      inverseJoinColumns = @JoinColumn(name = "device_type_id"),
-      foreignKey = @ForeignKey(name = "fk_config_set_device_type_config_set"),
-      inverseForeignKey = @ForeignKey(name = "fk_config_set_device_type_device_type"))
-  private Set<DeviceType> deviceTypes = new HashSet<>();
-
   /** Audit information for the configuration set. */
   @Embedded private Audit audit;
-
-  /** Informative string about included variants in this group. */
-  @Column(name = "included_variants")
-  private String includedVariants;
-
-  /** Informative string about excluded variants in this group. */
-  @Column(name = "excluded_variants")
-  private String excludedVariants;
 
   public Long getId() {
     return id;
@@ -93,6 +73,14 @@ public class ConfigurationSet extends AbstractIdentifiable<Long> implements Audi
 
   public void setId(Long id) {
     this.id = id;
+  }
+
+  public DeviceType getDeviceType() {
+    return deviceType;
+  }
+
+  public void setDeviceType(DeviceType deviceType) {
+    this.deviceType = deviceType;
   }
 
   public Organization getOrganization() {
@@ -119,14 +107,6 @@ public class ConfigurationSet extends AbstractIdentifiable<Long> implements Audi
     this.scopeType = scopeType;
   }
 
-  public Set<DeviceType> getDeviceTypes() {
-    return deviceTypes;
-  }
-
-  public void setDeviceTypes(Set<DeviceType> deviceTypes) {
-    this.deviceTypes = deviceTypes;
-  }
-
   @Override
   public Audit getAudit() {
     return audit;
@@ -135,25 +115,5 @@ public class ConfigurationSet extends AbstractIdentifiable<Long> implements Audi
   @Override
   public void setAudit(Audit audit) {
     this.audit = audit;
-  }
-
-  public int getVersion() {
-    return version;
-  }
-
-  public String getIncludedVariants() {
-    return includedVariants;
-  }
-
-  public void setIncludedVariants(String includedVariants) {
-    this.includedVariants = includedVariants;
-  }
-
-  public String getExcludedVariants() {
-    return excludedVariants;
-  }
-
-  public void setExcludedVariants(String excludedVariants) {
-    this.excludedVariants = excludedVariants;
   }
 }
