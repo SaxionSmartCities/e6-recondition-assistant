@@ -6,10 +6,12 @@ set separator none
 
   class Organization {
     Long id
+    int record_version
     String name
     String code
     String emailDomain
-    String status
+    OrgStatusType status
+    Audit audit
   }
 
   class User {
@@ -18,13 +20,14 @@ set separator none
     String issuer
     String subject
     String displayName
+    UserStatusType status
     Set<String> roles
+    Organization organization
   }
 
-  enum UserStatusType {
+  enum OrgStatusType {
     ACTIVE
-    DISABLED
-    PENDING
+    INACTIVE
   }
 
   class DeviceFamily {
@@ -34,22 +37,48 @@ set separator none
     String categoryEu6
     String categoryEu10
     Boolean standard
+    Set<RuleDefinition> ruleDefinitions
+    Set<DeviceType> deviceTypes
+  }
+
+  class DeviceType {
+    Long id
+    String serviceHubUrn
+    String displayName
+    DeviceFamily deviceFamily
+    Set<ConfigurationSet> configurationSets
   }
 
   class ConfigurationSet {
     Long id
     String name
-    String scopeType
+    ConfigSetScopeType scopeType
+    DeviceType deviceType
+    Organization organization
+    Audit audit
+  }
+
+  enum ConfigSetScopeType {
+    GLOBAL
+    ORGANIZATION
+    SITE
   }
 
   class ConfigurationVersion {
     Long id
+    int record_version
     Integer versionNumber
     OffsetDateTime effectiveFrom
     OffsetDateTime effectiveTo
     OffsetDateTime approvedAt
     OffsetDateTime publishedAt
     String changeSummary
+    String includedVariants
+    String excludedVariants
+    ConfigurationSet configurationSet
+    ConfigVersionStateType status
+    User approvedBy
+    Audit audit
   }
 
   enum ConfigVersionStateType {
@@ -65,26 +94,54 @@ set separator none
     String payloadJson
     String schemaVersion
     String checksum
+    ConfigurationVersion configurationVersion
+    Audit audit
   }
 
   class ConfigurationSection {
     Long id
-    String overrideMode
-    Boolean isRequired
+    int record_version
+    OverrideModeType overrideMode
+    Boolean required
     Integer sortOrder
+    ConfigurationVersion configurationVersion
+    ConfigSectionDefinition sectionDefinition
+    Audit audit
+    List<ConfigSectionRule> rules
+  }
+
+  enum OverrideModeType {
+    INHERIT
+    REPLACE
+    MERGE
+    APPEND
+    LOCKED
   }
 
   class ConfigurationMediaAsset {
+    ConfigurationMediaAssetId id
     String usageRole
+    ConfigurationVersion configurationVersion
+    MediaAsset mediaAsset
+    ConfigSectionDefinition sectionDefinition
+    RuleDefinition ruleDefinition
+    Audit audit
   }
 
   class ConfigSectionDefinition {
     String name
+    int record_version
     RuleType ruleType
+    Organization organization
+    Audit audit
   }
 
   class RuleDefinitionMediaAsset {
+    RuleDefinitionMediaAssetId id
     String usageRole
+    RuleDefinition ruleDefinition
+    MediaAsset mediaAsset
+    Audit audit
   }
 
   class MediaAsset {
@@ -98,11 +155,16 @@ set separator none
 
   class RuleDefinition {
     Long id
+    int record_version
     String ruleKey
     String name
     String description
     String metadata
-    Boolean isGlobal
+    Boolean global
+    RuleType ruleType
+    Organization organization
+    DeviceFamily deviceFamily
+    Audit audit
   }
 
   enum RuleType {
@@ -112,21 +174,46 @@ set separator none
   }
 
   class ConfigSectionRule {
+    ConfigSectionRuleId id
     Integer sortOrder
+    ConfigurationSection configurationSection
+    RuleDefinition ruleDefinition
+    Audit audit
+  }
+
+  class ConfigSectionRuleId << (R,orchid) record >> {
+    Long configurationSectionId
+    Long ruleDefinitionId
+  }
+
+  class ConfigurationMediaAssetId << (R,orchid) record >> {
+    Long configurationId
+    Long mediaAssetId
+  }
+
+  class RuleDefinitionMediaAssetId << (R,orchid) record >> {
+    Long ruleDefinitionId
+    Long mediaAssetId
   }
 
   class ApprovalRule {
     Long id
+    int record_version
     String scopeType
     String minApproverRole
     Boolean requiresSecondApproval
     OffsetDateTime createdAt
+    Organization organization
   }
 
   class ConfigurationChangeLog {
     Long id
+    int record_version
     OffsetDateTime changedAt
     String detailsJson
+    ConfigurationVersion configurationVersion
+    ConfigChangeActionType actionType
+    User changedBy
   }
 
   enum ConfigChangeActionType {
@@ -155,6 +242,8 @@ set separator none
     class Audit {
       Instant createdAt
       Instant modifiedAt
+      User createdBy
+      User modifiedBy
     }
 
     AbstractIdentifiable ..|> Identifiable
@@ -162,7 +251,9 @@ set separator none
   Organization --|> AbstractIdentifiable
   User --|> AbstractIdentifiable
   DeviceFamily --|> AbstractIdentifiable
+  DeviceType --|> AbstractIdentifiable
   ConfigurationSet --|> AbstractIdentifiable
+  ConfigurationSet ..|> Auditable
   ConfigurationVersion --|> AbstractIdentifiable
   ConfigurationVersion ..|> Auditable
   ConfigurationSection --|> AbstractIdentifiable
@@ -170,52 +261,66 @@ set separator none
   ConfigurationPayload --|> AbstractIdentifiable
   ConfigurationPayload ..|> Auditable
   ConfigurationMediaAsset --|> AbstractIdentifiable
+  ConfigurationMediaAsset ..|> Auditable
   RuleDefinitionMediaAsset --|> AbstractIdentifiable
+  RuleDefinitionMediaAsset ..|> Auditable
   RuleDefinition --|> AbstractIdentifiable
   RuleDefinition ..|> Auditable
   ConfigSectionRule --|> AbstractIdentifiable
   ConfigSectionRule ..|> Auditable
   ApprovalRule --|> AbstractIdentifiable
   ConfigurationChangeLog --|> AbstractIdentifiable
+  ConfigSectionDefinition --|> AbstractIdentifiable
+  ConfigSectionDefinition ..|> Auditable
 
   User "0..*" --> "0..1" Organization : organization
   User "0..*" --> "1" UserStatusType : status
 
-  ConfigurationSet "0..*" --> "1" DeviceFamily : deviceFamily
+  DeviceType "0..*" --> "1" DeviceFamily : deviceFamily
+
+  ConfigurationSet "0..*" --> "1" DeviceType : deviceType
   ConfigurationSet "0..*" --> "0..1" Organization : organization
-  ConfigurationSet "0..*" --> "0..1" Audit : audit
+  ConfigurationSet "0..*" --> "1" ConfigSetScopeType : scopeType
+  ConfigurationSet "0..*" --> "1" Audit : audit
 
   ConfigurationVersion "0..*" --> "1" ConfigurationSet : configurationSet
   ConfigurationVersion "0..*" --> "1" ConfigVersionStateType : status
   ConfigurationVersion "0..*" --> "0..1" User : approvedBy
-  ConfigurationVersion "0..*" --> "0..1" Audit : audit
+  ConfigurationVersion "0..*" --> "1" Audit : audit
 
   ConfigurationPayload "1" -- "1" ConfigurationVersion : configurationVersion
-  ConfigurationPayload "0..*" --> "0..1" Audit : audit
+  ConfigurationPayload "1" --> "1" Audit : audit
 
   ConfigurationSection "0..*" --> "1" ConfigurationVersion : configurationVersion
   ConfigurationSection "0..*" --> "1" ConfigSectionDefinition : sectionDefinition
-  ConfigurationSection "0..*" --> "0..1" Audit : audit
+  ConfigurationSection "0..*" --> "1" OverrideModeType : overrideMode
+  ConfigurationSection "0..*" --> "1" Audit : audit
 
   ConfigurationMediaAsset "0..*" --> "1" ConfigurationVersion : configurationVersion
   ConfigurationMediaAsset "0..*" --> "1" MediaAsset : mediaAsset
   ConfigurationMediaAsset "0..*" --> "1" ConfigSectionDefinition : sectionDefinition
   ConfigurationMediaAsset "0..*" --> "0..1" RuleDefinition : ruleDefinition
+  ConfigurationMediaAsset "0..*" --> "1" Audit : audit
 
-  ConfigSectionDefinition "0..*" --> "0..1" Audit : audit
+  ConfigSectionDefinition "0..*" --> "1" RuleType : ruleType
+  ConfigSectionDefinition "0..*" --> "0..1" Organization : organization
+  ConfigSectionDefinition "0..*" --> "1" Audit : audit
 
   RuleDefinitionMediaAsset "0..*" --> "1" RuleDefinition : ruleDefinition
   RuleDefinitionMediaAsset "0..*" --> "1" MediaAsset : mediaAsset
+  RuleDefinitionMediaAsset "0..*" --> "1" Audit : audit
 
   ConfigSectionRule "0..*" --> "1" ConfigurationSection : configurationSection
   ConfigSectionRule "0..*" --> "1" RuleDefinition : ruleDefinition
-  ConfigSectionRule "0..*" --> "0..1" Audit : audit
+  ConfigSectionRule "0..*" --> "1" Audit : audit
 
   RuleDefinition "0..*" --> "1" RuleType : ruleType
   RuleDefinition "0..*" --> "0..1" Organization : organization
-  RuleDefinition "0..*" --> "0..1" Audit : audit
+  RuleDefinition "0..*" --> "0..1" DeviceFamily : deviceFamily
+  RuleDefinition "0..*" --> "1" Audit : audit
 
-  DeviceFamily "0..*" o-- "0..*" RuleDefinition : ruleDefinitions
+  DeviceFamily "1" o-- "0..*" RuleDefinition : ruleDefinitions
+  DeviceFamily "1" o-- "0..*" DeviceType : deviceTypes
 
   ApprovalRule "0..*" --> "0..1" Organization : organization
 
@@ -223,10 +328,15 @@ set separator none
   ConfigurationChangeLog "0..*" --> "1" ConfigChangeActionType : actionType
   ConfigurationChangeLog "0..*" --> "0..1" User : changedBy
 
-  Organization "0..*" --> "0..1" Audit : audit
+  Organization "0..*" --> "1" Audit : audit
+  Organization "0..*" --> "1" OrgStatusType : status
 
-  Audit "0..*" --> "1" User : createdBy
-  Audit "0..*" --> "0..1" User : modifiedBy
+  Audit "1" --> "1" User : createdBy
+  Audit "1" --> "0..1" User : modifiedBy
+
+  ConfigSectionRule "0..*" --> "1" ConfigSectionRuleId : id
+  ConfigurationMediaAsset "0..*" --> "1" ConfigurationMediaAssetId : id
+  RuleDefinitionMediaAsset "0..*" --> "1" RuleDefinitionMediaAssetId : id
 
   'Auditable ()-- ConfigurationVersion
 

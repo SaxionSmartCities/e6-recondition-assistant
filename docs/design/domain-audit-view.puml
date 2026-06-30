@@ -24,6 +24,11 @@ restore ConfigurationSection
 restore ConfigurationPayload
 restore RuleDefinition
 restore ConfigSectionRule
+restore ConfigurationSet
+restore ConfigurationMediaAsset
+restore RuleDefinitionMediaAsset
+restore ConfigSectionDefinition
+restore Organization
 
 ' Keep the links between shown classes
 ' PlantUML will show the relationship if both sides are visible

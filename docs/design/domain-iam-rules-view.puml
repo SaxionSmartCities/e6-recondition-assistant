@@ -12,10 +12,18 @@ remove ConfigurationChangeLog
 remove ConfigSectionRule
 remove ConfigVersionStateType
 remove ConfigChangeActionType
-remove RuuleType
+remove RuleType
+remove OverrideModeType
+remove ConfigSetScopeType
+remove OrgStatusType
+remove UserStatusType
 remove Identifiable
 remove Auditable
 remove AbstractIdentifiable
+remove Audit
+remove DeviceType
+remove ConfigurationSet
+remove ConfigSectionDefinition
 
 ' Keep higher level classes
 show Organization

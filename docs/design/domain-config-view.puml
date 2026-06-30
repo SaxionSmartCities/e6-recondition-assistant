@@ -7,11 +7,9 @@ title Domain Model - Configuration Management View
 remove User
 remove Organization
 remove UserStatusType
+remove OrgStatusType
 remove ApprovalRule
-'remove RuleType
-'hide RuleDefinitionMediaAsset
 remove Audit
-
 remove Identifiable
 remove Auditable
 remove AbstractIdentifiable
