@@ -1,0 +1,331 @@
+package nl.saxion.e6.recondition.service;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import jakarta.annotation.Resource;
+import jakarta.ejb.SessionContext;
+import jakarta.ejb.Stateless;
+import jakarta.inject.Inject;
+import jakarta.validation.ConstraintViolationException;
+import jakarta.validation.Validator;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import nl.saxion.e6.recondition.domain.ConfigSectionRule;
+import nl.saxion.e6.recondition.domain.ConfigSetScopeType;
+import nl.saxion.e6.recondition.domain.ConfigVersionStateType;
+import nl.saxion.e6.recondition.domain.ConfigurationSection;
+import nl.saxion.e6.recondition.domain.ConfigurationVersion;
+import nl.saxion.e6.recondition.domain.DeviceType;
+import nl.saxion.e6.recondition.domain.Organization;
+import nl.saxion.e6.recondition.domain.OverrideModeType;
+import nl.saxion.e6.recondition.domain.RuleDefinition;
+import nl.saxion.e6.recondition.exceptions.NotFoundException;
+import nl.saxion.e6.recondition.filter.ConfigurationVersionFilter;
+import nl.saxion.e6.recondition.repository.ConfigurationVersionDao;
+import nl.saxion.e6.recondition.utils.Cursor;
+import nl.saxion.e6.recondition.utils.Logging;
+import nl.saxion.e6.recondition.utils.PagedResult;
+import org.slf4j.Logger;
+
+/**
+ * Stateless bean for the management of the ledger.
+ *
+ * <p>TODO: Security
+ *
+ * @author Jaap Reitsma
+ */
+@Stateless
+@Logging
+public class ConfigurationService {
+  public static final Integer MAX_RESULTS = 100;
+
+  @SuppressWarnings("unused")
+  @Inject
+  private Logger log;
+
+  @Inject private Validator validator;
+
+  @Resource protected SessionContext sessionContext;
+
+  @Inject private ConfigurationVersionDao configurationVersionDao;
+
+  @Inject private ObjectMapper objectMapper;
+
+  /**
+   * Lists the ConfigurationVersions according the filter criteria.
+   *
+   * @param graphName the entity graph to use for retrieval.
+   * @param filter the the filter to apply
+   * @param cursor the cursor
+   * @return A paged list of incentives
+   */
+  public PagedResult<ConfigurationVersion> listConfigurationVersions(
+      String graphName, ConfigurationVersionFilter filter, Cursor cursor) {
+    cursor.validate(MAX_RESULTS, 0);
+    var constraintViolations = validator.validate(filter);
+    if (!constraintViolations.isEmpty()) {
+      throw new ConstraintViolationException(constraintViolations);
+    }
+    PagedResult<Long> ids =
+        configurationVersionDao.listCountedConfigurationVersions(filter, cursor);
+    List<ConfigurationVersion> results = null;
+    if (ids.getTotalCount() > 0) {
+      // Get the actual data
+      results =
+          configurationVersionDao.loadGraphs(ids.getData(), graphName, ConfigurationVersion::getId);
+    }
+    return new PagedResult<>(results, cursor, ids.getTotalCount());
+  }
+
+  /**
+   * Retrieves the effective configuration for the given device type and organization. Site is
+   * ignored for now.
+   *
+   * @param deviceType The device type. The object is initialized.
+   * @return The ConfigurationVersion object.
+   * @throws NotFoundException if the ConfigurationVersion is not in the database.
+   */
+  public ConfigurationVersion createEffectiveConfigurationVersion(
+      DeviceType deviceType, Organization organization) throws NotFoundException {
+    List<ConfigurationVersion> cvs = new ArrayList<>();
+    var cvGlobal =
+        configurationVersionDao.findEffective(deviceType, null, ConfigSetScopeType.GLOBAL);
+    cvGlobal.ifPresent(cvs::add);
+    var cvOrg =
+        configurationVersionDao.findEffective(
+            deviceType, organization, ConfigSetScopeType.ORGANIZATION);
+    cvOrg.ifPresent(cvs::add);
+    // Future feature: Add site
+    if (cvs.isEmpty()) {
+      throw new NotFoundException(
+          String.format(
+              "No configuration available for type '%s', org '%s', scope '%s'",
+              deviceType, organization, ConfigSetScopeType.ORGANIZATION));
+    }
+    var cvEff = cvs.removeFirst();
+    while (!cvs.isEmpty()) {
+      var cv = cvs.removeFirst();
+      cvEff = mergeConfiguration(cvEff, cv);
+    }
+    return cvEff;
+  }
+
+  /**
+   * Merges an organization (or site) override into a base configuration version according to the
+   * resolution algorithm.
+   *
+   * @param cvCurr The current effective configuration (base or previous merge result).
+   * @param cv The override configuration version.
+   * @return A new effective ConfigurationVersion.
+   */
+  private ConfigurationVersion mergeConfiguration(
+      ConfigurationVersion cvCurr, ConfigurationVersion cv) {
+    // 1. Create a new effective version container
+    ConfigurationVersion cvEff = new ConfigurationVersion();
+    cvEff.setConfigurationSet(cv.getConfigurationSet());
+    cvEff.setStatus(
+        ConfigVersionStateType.PUBLISHED); // Perhaps use a different logic for effective version
+    cvEff.setVersionNumber(cv.getVersionNumber()); // Or some other logic for effective version
+
+    // Map base sections by name for easy lookup
+    Map<String, ConfigurationSection> baseSections = new HashMap<>();
+    for (ConfigurationSection section : cvCurr.getConfigurationSections()) {
+      baseSections.put(section.getSectionDefinition().getName(), section);
+    }
+
+    List<ConfigurationSection> effectiveSections = new ArrayList<>();
+
+    // 2. Resolve each section from the override
+    for (ConfigurationSection overrideSection : cv.getConfigurationSections()) {
+      String sectionName = overrideSection.getSectionDefinition().getName();
+      ConfigurationSection baseSection = baseSections.remove(sectionName);
+
+      ConfigurationSection resolvedSection = resolveSection(baseSection, overrideSection, cvEff);
+      if (resolvedSection != null) {
+        effectiveSections.add(resolvedSection);
+      }
+    }
+
+    // 3. Add remaining base sections that were not overridden
+    for (ConfigurationSection baseSection : baseSections.values()) {
+      // Even if not overridden, we need to clone it for the new effective version
+      ConfigurationSection clonedSection = cloneSection(baseSection, cvEff);
+      effectiveSections.add(clonedSection);
+    }
+
+    // Sort sections if needed (using sortOrder)
+    effectiveSections.sort(Comparator.comparingInt(ConfigurationSection::getSortOrder));
+    cvEff.setConfigurationSections(effectiveSections);
+
+    return cvEff;
+  }
+
+  private ConfigurationSection resolveSection(
+      ConfigurationSection base, ConfigurationSection override, ConfigurationVersion parent) {
+    // If no base exists, it's a new section added by the organization
+    if (base == null) {
+      return cloneSection(override, parent);
+    }
+
+    OverrideModeType mode = override.getOverrideMode();
+
+    // LOCKED: ignore override, keep base
+    if (base.getOverrideMode() == OverrideModeType.LOCKED) {
+      return cloneSection(base, parent);
+    }
+
+    return switch (mode) {
+      case INHERIT -> cloneSection(base, parent);
+      case REPLACE -> cloneSection(override, parent);
+      case MERGE -> mergeSectionMetadata(base, override, parent);
+      case APPEND -> appendSectionRules(base, override, parent);
+      case LOCKED -> cloneSection(base, parent); // Should not happen on override side typically
+    };
+  }
+
+  private ConfigurationSection cloneSection(
+      ConfigurationSection source, ConfigurationVersion parent) {
+    ConfigurationSection target = new ConfigurationSection();
+    target.setConfigurationVersion(parent);
+    target.setSectionDefinition(source.getSectionDefinition());
+    target.setOverrideMode(source.getOverrideMode());
+    target.setRequired(source.getRequired());
+    target.setSortOrder(source.getSortOrder());
+
+    List<ConfigSectionRule> clonedRules = new ArrayList<>();
+    for (ConfigSectionRule rule : source.getRules()) {
+      clonedRules.add(cloneRule(rule, target));
+    }
+    target.setRules(clonedRules);
+
+    return target;
+  }
+
+  private ConfigSectionRule cloneRule(ConfigSectionRule source, ConfigurationSection parent) {
+    ConfigSectionRule target = new ConfigSectionRule();
+    target.setConfigurationSection(parent);
+    target.setRuleDefinition(source.getRuleDefinition());
+    target.setSortOrder(source.getSortOrder());
+    return target;
+  }
+
+  private ConfigurationSection mergeSectionMetadata(
+      ConfigurationSection base, ConfigurationSection override, ConfigurationVersion parent) {
+    ConfigurationSection target = cloneSection(base, parent);
+
+    // Merge rules - for MERGE mode, we apply it to rule metadata if rules match
+    Map<String, ConfigSectionRule> baseRules = new HashMap<>();
+    for (ConfigSectionRule rule : target.getRules()) {
+      baseRules.put(rule.getRuleDefinition().getRuleKey(), rule);
+    }
+
+    for (ConfigSectionRule overrideRule : override.getRules()) {
+      String key = overrideRule.getRuleDefinition().getRuleKey();
+      ConfigSectionRule baseRule = baseRules.get(key);
+
+      if (baseRule != null) {
+        // Deep merge rule metadata
+        String mergedMetadata =
+            deepMergeMetadata(
+                baseRule.getRuleDefinition().getMetadata(),
+                overrideRule.getRuleDefinition().getMetadata());
+
+        // We need a way to store this merged metadata.
+        // In this model, RuleDefinition is shared. If we change it, it affects everyone.
+        // The design doc says "resolve rules... Update/Add/Remove".
+        // If we want per-version metadata overrides, we might need a new RuleDefinition or a
+        // different table.
+        // However, pseudo-code is allowed.
+        RuleDefinition effectiveRuleDef = cloneRuleDefinition(baseRule.getRuleDefinition());
+        effectiveRuleDef.setMetadata(mergedMetadata);
+        baseRule.setRuleDefinition(effectiveRuleDef);
+      } else {
+        // Rule not in base, add it
+        target.getRules().add(cloneRule(overrideRule, target));
+      }
+    }
+
+    return target;
+  }
+
+  private ConfigurationSection appendSectionRules(
+      ConfigurationSection base, ConfigurationSection override, ConfigurationVersion parent) {
+    ConfigurationSection target = cloneSection(base, parent);
+
+    Map<String, ConfigSectionRule> baseRules = new HashMap<>();
+    for (ConfigSectionRule rule : target.getRules()) {
+      baseRules.put(rule.getRuleDefinition().getRuleKey(), rule);
+    }
+
+    for (ConfigSectionRule overrideRule : override.getRules()) {
+      String key = overrideRule.getRuleDefinition().getRuleKey();
+      if (baseRules.containsKey(key)) {
+        // Update existing rule (e.g. sort order or other link properties)
+        ConfigSectionRule baseRule = baseRules.get(key);
+        baseRule.setSortOrder(overrideRule.getSortOrder());
+        // Also merge metadata if it's supposed to be a hybrid?
+        // For now follow APPEND logic: concatenate and deduplicate.
+      } else {
+        // Add new rule
+        target.getRules().add(cloneRule(overrideRule, target));
+      }
+    }
+
+    // Re-sort rules
+    target.getRules().sort(Comparator.comparingInt(ConfigSectionRule::getSortOrder));
+
+    return target;
+  }
+
+  private RuleDefinition cloneRuleDefinition(RuleDefinition source) {
+    RuleDefinition target = new RuleDefinition();
+    target.setRuleKey(source.getRuleKey());
+    target.setRuleType(source.getRuleType());
+    target.setName(source.getName());
+    target.setDescription(source.getDescription());
+    target.setMetadata(source.getMetadata());
+    target.setGlobal(source.isGlobal());
+    target.setOrganization(source.getOrganization());
+    target.setDeviceFamily(source.getDeviceFamily());
+    return target;
+  }
+
+  private String deepMergeMetadata(String baseJson, String overrideJson) {
+    if (overrideJson == null || overrideJson.isBlank()) return baseJson;
+    if (baseJson == null || baseJson.isBlank()) return overrideJson;
+
+    try {
+      JsonNode baseNode = objectMapper.readTree(baseJson);
+      JsonNode overrideNode = objectMapper.readTree(overrideJson);
+
+      if (baseNode.isObject() && overrideNode.isObject()) {
+        mergeNodes((ObjectNode) baseNode, overrideNode);
+        return objectMapper.writeValueAsString(baseNode);
+      }
+    } catch (IOException e) {
+      log.error("Failed to merge metadata JSON", e);
+    }
+    return overrideJson; // Fallback to override if merge fails
+  }
+
+  private void mergeNodes(ObjectNode mainNode, JsonNode updateNode) {
+    Iterator<String> fieldNames = updateNode.fieldNames();
+    while (fieldNames.hasNext()) {
+      String fieldName = fieldNames.next();
+      JsonNode jsonNode = mainNode.get(fieldName);
+
+      if (jsonNode != null && jsonNode.isObject()) {
+        mergeNodes((ObjectNode) jsonNode, updateNode.get(fieldName));
+      } else {
+        JsonNode value = updateNode.get(fieldName);
+        mainNode.set(fieldName, value);
+      }
+    }
+  }
+}

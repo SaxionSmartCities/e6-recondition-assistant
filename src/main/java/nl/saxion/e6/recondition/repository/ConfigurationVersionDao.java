@@ -1,0 +1,71 @@
+package nl.saxion.e6.recondition.repository;
+
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.inject.Typed;
+import jakarta.inject.Inject;
+import jakarta.persistence.EntityManager;
+import java.util.Optional;
+import nl.saxion.e6.recondition.domain.ConfigSetScopeType;
+import nl.saxion.e6.recondition.domain.ConfigurationVersion;
+import nl.saxion.e6.recondition.domain.ConfigurationVersion_;
+import nl.saxion.e6.recondition.domain.DeviceType;
+import nl.saxion.e6.recondition.domain.Organization;
+import nl.saxion.e6.recondition.filter.ConfigurationVersionFilter;
+import nl.saxion.e6.recondition.utils.Cursor;
+import nl.saxion.e6.recondition.utils.PagedResult;
+import org.hibernate.Session;
+
+@ApplicationScoped
+@Typed(ConfigurationVersionDao.class)
+public class ConfigurationVersionDao extends AbstractDao<ConfigurationVersion, Long> {
+
+  @Inject private EntityManager em;
+
+  public ConfigurationVersionDao() {
+    super(ConfigurationVersion.class);
+  }
+
+  @Override
+  protected EntityManager getEntityManager() {
+    return em;
+  }
+
+  public Optional<ConfigurationVersion> findEffective(
+      DeviceType deviceType, Organization organization, ConfigSetScopeType scopeType) {
+    var q =
+        "select cv from ConfigurationVersion cv where cv.configurationSet.deviceType = :deviceType and "
+            + "cv.configurationSet.organization = :organization and cv.configurationSet.scopeType = :scopeType";
+    var tq = em.createQuery(q, ConfigurationVersion.class);
+    tq.setParameter("deviceType", deviceType);
+    tq.setParameter("organization", organization);
+    tq.setParameter("scopeType", scopeType);
+    var results = tq.getResultList();
+    if (results.size() > 1) {
+      throw new IllegalStateException(
+          String.format(
+              "Multiple ConfigurationVersions found for: type '%s', org '%s', scope '%s'",
+              deviceType.getDisplayName(),
+              organization != null ? organization.getCode() : "null",
+              scopeType));
+    }
+    return Optional.ofNullable(results.isEmpty() ? null : results.getFirst());
+  }
+
+  /**
+   * Lists configuration versions according specific criteria and count the total number of matches as
+   * well.
+   *
+   * @param filter The filter criteria
+   * @param cursor The position and size of the result set.
+   * @return A list of device category IDs.
+   */
+  public PagedResult<Long> listCountedConfigurationVersions(
+      ConfigurationVersionFilter filter, Cursor cursor) {
+    final var hcb = em.unwrap(Session.class).getCriteriaBuilder();
+    var cq = hcb.createQuery(getPrimaryKeyClass());
+    var root = cq.from(getPersistentClass());
+    //    var predicates = new ArrayList<Predicate>();
+    //    cq.where(hcb.and(predicates.toArray(new Predicate[0])));
+    return queryIdList(cq, root.get(ConfigurationVersion_.id), filter.getSortDir(), cursor);
+  }
+}

@@ -15,12 +15,15 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.JoinTable;
 import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToMany;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import jakarta.persistence.Version;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -106,6 +109,10 @@ public class ConfigurationVersion extends AbstractIdentifiable<Long> implements 
 
   /** Audit information for the configuration version. */
   @Embedded private Audit audit;
+  
+  /** List of configuration sections belonging to this version. */
+  @OneToMany(mappedBy = "configurationVersion")
+  private List<ConfigurationSection> configurationSections = new ArrayList<>();
 
   public Long getId() {
     return id;
@@ -215,5 +222,13 @@ public class ConfigurationVersion extends AbstractIdentifiable<Long> implements 
 
   public int getVersion() {
     return version;
+  }
+
+  public List<ConfigurationSection> getConfigurationSections() {
+    return configurationSections;
+  }
+
+  public void setConfigurationSections(List<ConfigurationSection> configurationSections) {
+    this.configurationSections = configurationSections;
   }
 }
