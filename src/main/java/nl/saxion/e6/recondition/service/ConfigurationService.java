@@ -1,5 +1,6 @@
 package nl.saxion.e6.recondition.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -10,7 +11,10 @@ import jakarta.inject.Inject;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Validator;
 import java.io.IOException;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -19,6 +23,7 @@ import java.util.Map;
 import nl.saxion.e6.recondition.domain.ConfigSectionRule;
 import nl.saxion.e6.recondition.domain.ConfigSetScopeType;
 import nl.saxion.e6.recondition.domain.ConfigVersionStateType;
+import nl.saxion.e6.recondition.domain.ConfigurationPayload;
 import nl.saxion.e6.recondition.domain.ConfigurationSection;
 import nl.saxion.e6.recondition.domain.ConfigurationVersion;
 import nl.saxion.e6.recondition.domain.DeviceType;
@@ -27,6 +32,7 @@ import nl.saxion.e6.recondition.domain.OverrideModeType;
 import nl.saxion.e6.recondition.domain.RuleDefinition;
 import nl.saxion.e6.recondition.exceptions.NotFoundException;
 import nl.saxion.e6.recondition.filter.ConfigurationVersionFilter;
+import nl.saxion.e6.recondition.repository.ConfigurationPayloadDao;
 import nl.saxion.e6.recondition.repository.ConfigurationVersionDao;
 import nl.saxion.e6.recondition.utils.Cursor;
 import nl.saxion.e6.recondition.utils.Logging;
@@ -55,6 +61,8 @@ public class ConfigurationService {
 
   @Inject private ConfigurationVersionDao configurationVersionDao;
 
+  @Inject private ConfigurationPayloadDao configurationPayloadDao;
+
   @Inject private ObjectMapper objectMapper;
 
   /**
@@ -81,6 +89,78 @@ public class ConfigurationService {
           configurationVersionDao.loadGraphs(ids.getData(), graphName, ConfigurationVersion::getId);
     }
     return new PagedResult<>(results, cursor, ids.getTotalCount());
+  }
+
+  /**
+   * Retrieves the effective configuration for the given device type and organization. Site is
+   * ignored for now.
+   *
+   * @param deviceType The device type. The object is initialized.
+   * @return The ConfigurationPayload object containing the cached JSON.
+   * @throws NotFoundException if the ConfigurationVersion is not in the database.
+   */
+  public ConfigurationPayload getEffectiveConfigurationPayload(
+      DeviceType deviceType, Organization organization) throws NotFoundException {
+
+    // 1. Identify the effective version (currently we use the latest published one for the context)
+    // For simplicity, we assume createEffectiveConfigurationVersion logic identifies the base version
+    // but in a real scenario, we might want to tie the payload to the specific version set.
+    // However, the effective configuration is a RESULT of merging multiple versions.
+    // The requirement says "cached in the database as ConfigurationPayload".
+    // ConfigurationPayload is linked 1:1 with ConfigurationVersion.
+    // We'll tie it to the most specific published version (Organization-level if it exists, else
+    // Global).
+
+    var cvOrg =
+        configurationVersionDao.findEffective(
+            deviceType, organization, ConfigSetScopeType.ORGANIZATION);
+    var cvGlobal =
+        configurationVersionDao.findEffective(deviceType, null, ConfigSetScopeType.GLOBAL);
+
+    ConfigurationVersion targetVersion = cvOrg.orElse(cvGlobal.orElse(null));
+
+    if (targetVersion == null) {
+      throw new NotFoundException(
+          String.format(
+              "No configuration available for type '%s', org '%s'",
+              deviceType.getDisplayName(), organization != null ? organization.getCode() : "null"));
+    }
+
+    // 2. Check cache
+    ConfigurationPayload payload = configurationPayloadDao.find(targetVersion.getId()).orElse(null);
+    if (payload != null) {
+      return payload;
+    }
+
+    // 3. Calculate if not cached
+    ConfigurationVersion effectiveVersion =
+        createEffectiveConfigurationVersion(deviceType, organization);
+
+    try {
+      String json = objectMapper.writeValueAsString(effectiveVersion);
+
+      payload = new ConfigurationPayload();
+      payload.setConfigurationVersion(targetVersion);
+      payload.setPayloadJson(json);
+      payload.setSchemaVersion("1.0.0"); // TODO: Configurable schema version
+      payload.setChecksum(calculateChecksum(json));
+
+      configurationPayloadDao.save(payload);
+      return payload;
+    } catch (JsonProcessingException e) {
+      log.error("Failed to serialize effective configuration", e);
+      throw new RuntimeException("Error serializing configuration", e);
+    }
+  }
+
+  private String calculateChecksum(String input) {
+    try {
+      MessageDigest digest = MessageDigest.getInstance("SHA-256");
+      byte[] hash = digest.digest(input.getBytes());
+      return Base64.getEncoder().encodeToString(hash);
+    } catch (NoSuchAlgorithmException e) {
+      throw new RuntimeException("SHA-256 not available", e);
+    }
   }
 
   /**
