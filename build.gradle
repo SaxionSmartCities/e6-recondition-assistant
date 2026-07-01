@@ -21,7 +21,6 @@ java {
 repositories {
     mavenCentral()
 }
-
 dependencies {
     // Jakarta EE 11 API
     providedCompile 'jakarta.platform:jakarta.jakartaee-api:11.0.0'
@@ -116,6 +115,20 @@ openApiValidate {
     inputSpec = '/src/main/api-spec/reconditioner-api.yaml'
     recommend = true
 }
+
+subprojects {
+    tasks.withType(Test).tap {
+        configureEach {
+            def mockitoAgent = configurations.testRuntimeClasspath.find {
+                it.name.contains('mockito-core')
+            }
+            if (mockitoAgent) {
+                jvmArgs "-javaagent:${mockitoAgent.absolutePath}"
+            }
+        }
+    }
+}
+
 // JaCoCo Configuration
 jacoco {
     toolVersion = '0.8.12'
