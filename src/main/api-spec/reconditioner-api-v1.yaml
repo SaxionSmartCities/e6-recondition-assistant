@@ -68,6 +68,31 @@ paths:
           type: string
         in: path
         required: true
+  '/devices/{deviceTypeId}/effective-configuration':
+    get:
+      summary: Get Effective Configuration for a Device Type
+      description: >-
+        Retrieves the merged, effective configuration (rules and metadata) for a specific device type,
+        taking into account the global base and any organization-specific overrides.
+        The result is often cached as a `ConfigurationPayload`.
+      operationId: getEffectiveConfiguration
+      parameters:
+        - name: deviceTypeId
+          in: path
+          required: true
+          description: Unique identifier of the device type.
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Successful response containing the effective configuration payload.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConfigurationPayload'
+        '404':
+          description: Device type not found or no published configuration available.
 components:
   schemas:
     User:
@@ -78,6 +103,7 @@ components:
         - issuer
         - subject
         - displayName
+        - status
       type: object
       properties:
         id:
@@ -95,12 +121,26 @@ components:
         subject:
           description: The user authenticated by the Identity Provider (sub claim).
           type: string
+        displayName:
+          description: Display name of the user.
+          type: string
+        status:
+          $ref: '#/components/schemas/UserStatus'
+        organization:
+          $ref: '#/components/schemas/Organization'
+        roles:
+          type: array
+          items:
+            type: string
       example:
         id: 123
         email: j.reitsma@saxion.nl
         issuer: https://care2repair.eu
         subject: 13
         displayName: Jaap Reitsma
+        status: ACTIVE
+        roles:
+          - ADMINISTRATOR
     Page:
       title: Root Type for Page
       description: The header for any paged list of results.
@@ -147,6 +187,220 @@ components:
         modifiedBy:
           $ref: '#/components/schemas/User'
           description: Reference to the modifier of the record.
+    ConfigVersionState:
+      title: Lifecycle state of a configuration version
+      type: string
+      enum:
+        - DRAFT
+        - PENDING_APPROVAL
+        - APPROVED
+        - PUBLISHED
+        - RETIRED
+    ConfigSetScope:
+      title: Scope type of a configuration set
+      type: string
+      enum:
+        - GLOBAL
+        - ORGANIZATION
+        - SITE
+    OverrideMode:
+      title: Mode used to resolve overrides for configuration sections
+      type: string
+      enum:
+        - INHERIT
+        - REPLACE
+        - MERGE
+        - APPEND
+        - LOCKED
+    RuleType:
+      title: Type of rule that a section is designed to hold
+      type: string
+      enum:
+        - SAFETY_GATE
+        - INSPECTION_POINT
+        - APPROVED_ACTION
+    DeviceType:
+      title: Type of the device
+      type: object
+      properties:
+        id:
+          format: int64
+          type: integer
+        displayName:
+          type: string
+        serviceHubUrn:
+          type: string
+        deviceFamily:
+          $ref: '#/components/schemas/DeviceFamily'
+    DeviceFamily:
+      title: Configurable device family
+      type: object
+      properties:
+        id:
+          format: int64
+          type: integer
+        displayName:
+          type: string
+        explanation:
+          type: string
+        categoryEu6:
+          type: string
+        categoryEu10:
+          type: string
+        standard:
+          type: boolean
+    RuleDefinition:
+      title: Definition of a business rule
+      allOf:
+        - $ref: '#/components/schemas/Auditable'
+        - type: object
+          properties:
+            id:
+              format: int64
+              type: integer
+            ruleKey:
+              type: string
+            ruleType:
+              $ref: '#/components/schemas/RuleType'
+            name:
+              type: string
+            description:
+              type: string
+            metadata:
+              type: string
+              description: JSON metadata for type-specific properties.
+            global:
+              type: boolean
+            organization:
+              $ref: '#/components/schemas/Organization'
+            deviceFamily:
+              $ref: '#/components/schemas/DeviceFamily'
+    Organization:
+      title: Tenant or organization using the application
+      type: object
+      properties:
+        id:
+          format: int64
+          type: integer
+        name:
+          type: string
+        code:
+          type: string
+        emailDomain:
+          type: string
+        status:
+          $ref: '#/components/schemas/OrgStatus'
+    OrgStatus:
+      title: Status of an organization
+      type: string
+      enum:
+        - ACTIVE
+        - INACTIVE
+    UserStatus:
+      title: Status of a user account
+      type: string
+      enum:
+        - ACTIVE
+        - DISABLED
+    ConfigurationSet:
+      title: Container for configuration versions
+      allOf:
+        - $ref: '#/components/schemas/Auditable'
+        - type: object
+          properties:
+            id:
+              format: int64
+              type: integer
+            name:
+              type: string
+            scopeType:
+              $ref: '#/components/schemas/ConfigSetScope'
+            deviceType:
+              $ref: '#/components/schemas/DeviceType'
+            organization:
+              $ref: '#/components/schemas/Organization'
+    ConfigSectionDefinition:
+      title: Definition for a configuration section
+      allOf:
+        - $ref: '#/components/schemas/Auditable'
+        - type: object
+          properties:
+            name:
+              type: string
+            ruleType:
+              $ref: '#/components/schemas/RuleType'
+            organization:
+              $ref: '#/components/schemas/Organization'
+    ConfigurationSection:
+      title: Logical section within a configuration version
+      allOf:
+        - $ref: '#/components/schemas/Auditable'
+        - type: object
+          properties:
+            id:
+              format: int64
+              type: integer
+            sectionDefinition:
+              $ref: '#/components/schemas/ConfigSectionDefinition'
+            overrideMode:
+              $ref: '#/components/schemas/OverrideMode'
+            required:
+              type: boolean
+            sortOrder:
+              type: integer
+    ConfigurationVersion:
+      title: Specific version of a configuration set
+      allOf:
+        - $ref: '#/components/schemas/Auditable'
+        - type: object
+          properties:
+            id:
+              format: int64
+              type: integer
+            versionNumber:
+              type: integer
+            status:
+              $ref: '#/components/schemas/ConfigVersionState'
+            effectiveFrom:
+              format: date-time
+              type: string
+            effectiveTo:
+              format: date-time
+              type: string
+            changeSummary:
+              type: string
+            includedVariants:
+              type: string
+            excludedVariants:
+              type: string
+            configurationSet:
+              $ref: '#/components/schemas/ConfigurationSet'
+            configurationSections:
+              type: array
+              items:
+                $ref: '#/components/schemas/ConfigurationSection'
+            approvedBy:
+              $ref: '#/components/schemas/User'
+            approvedAt:
+              format: date-time
+              type: string
+            publishedAt:
+              format: date-time
+              type: string
+    ConfigurationPayload:
+      title: Actual content of a configuration version
+      type: object
+      properties:
+        id:
+          format: int64
+          type: integer
+        payloadJson:
+          type: string
+          description: JSON string containing the merged configuration data.
+        schemaVersion:
+          type: string
+        checksum:
+          type: string
   securitySchemes:
     Bearer-only:
       openIdConnectUrl: 'https://care2repair.eu/.well-known/openid-configuration'
