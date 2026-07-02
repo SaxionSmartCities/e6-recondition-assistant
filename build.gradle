@@ -267,3 +267,18 @@ tasks.register('runCrawlerWorker', JavaExec) {
         languageVersion = JavaLanguageVersion.of(21)
     }
 }
+
+// Task to clean and compile (runs annotation processors)
+tasks.register('rebuild') {
+    group = 'build'
+    description = 'Performs a clean and compileJava to ensure all annotation processors run.'
+    dependsOn 'clean', 'openApiGenerate', 'compileJava'
+}
+
+tasks.named('compileJava') {
+    mustRunAfter 'clean'
+}
+
+tasks.named('openApiGenerate') {
+    mustRunAfter 'clean'
+}
