@@ -3,6 +3,7 @@ package nl.saxion.e6.recondition.mapping;
 import nl.saxion.e6.recondition.domain.User;
 import nl.saxion.e6.recondition.mapping.annotations.UserMapperQualifier;
 import org.mapstruct.Mapper;
+import org.mapstruct.Mapping;
 import org.mapstruct.ReportingPolicy;
 
 /**
@@ -16,6 +17,7 @@ import org.mapstruct.ReportingPolicy;
 public interface UserMapper {
 
   // DOM --> API
+  @Mapping(target = "removeRolesItem", ignore = true)
   nl.saxion.e6.recondition.api.v1.model.User map(User source);
 
   // API --> DOM
