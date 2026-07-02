@@ -17,6 +17,7 @@ import nl.saxion.e6.recondition.jaxrs.OffsetDateTimeParamConverterProvider;
 import nl.saxion.e6.recondition.jaxrs.ProcessingExceptionMapper;
 import nl.saxion.e6.recondition.jaxrs.SecurityExceptionMapper;
 import nl.saxion.e6.recondition.jaxrs.WebApplicationExceptionMapper;
+import nl.saxion.e6.recondition.resource.v1.DevicesResource;
 import nl.saxion.e6.recondition.resource.v1.UsersResource;
 import org.eclipse.microprofile.auth.LoginConfig;
 import org.slf4j.Logger;
@@ -54,6 +55,7 @@ public class RestApplication extends Application {
   public Set<Class<?>> getClasses() {
     Set<Class<?>> resources = new HashSet<>();
     resources.add(UsersResource.class);
+    resources.add(DevicesResource.class);
 
     resources.add(HttpsCallsResource.class);
     resources.add(TestsResource.class);
