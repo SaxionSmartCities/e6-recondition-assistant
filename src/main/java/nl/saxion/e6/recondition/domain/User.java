@@ -15,7 +15,6 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.NamedAttributeNode;
 import jakarta.persistence.NamedEntityGraph;
-import jakarta.persistence.NamedSubgraph;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
@@ -29,11 +28,8 @@ import java.util.Set;
  */
 @NamedEntityGraph(name = User.DEFAULT_GRAPH)
 @NamedEntityGraph(
-        name = User.USER_ORGANIZATION,
-        attributeNodes = {
-                @NamedAttributeNode(value = "organization")
-        }
-)
+    name = User.USER_ORGANIZATION,
+    attributeNodes = {@NamedAttributeNode(value = "organization")})
 @Entity
 @Table(
     name = "app_user",

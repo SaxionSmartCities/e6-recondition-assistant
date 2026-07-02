@@ -12,7 +12,6 @@ import nl.saxion.e6.recondition.utils.Cursor;
 import nl.saxion.e6.recondition.utils.PagedResult;
 import org.hibernate.Session;
 import org.hibernate.graph.GraphSemantic;
-import org.hibernate.jpa.AvailableHints;
 
 @ApplicationScoped
 @Typed(UserDao.class)

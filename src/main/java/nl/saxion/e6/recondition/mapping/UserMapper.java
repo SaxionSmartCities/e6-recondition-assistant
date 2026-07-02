@@ -12,7 +12,10 @@ import org.mapstruct.ReportingPolicy;
  *
  * @author Jaap Reitsma
  */
-@Mapper(unmappedSourcePolicy = ReportingPolicy.IGNORE, unmappedTargetPolicy = ReportingPolicy.WARN)
+@Mapper(
+    unmappedSourcePolicy = ReportingPolicy.IGNORE,
+    unmappedTargetPolicy = ReportingPolicy.WARN,
+    uses = {JavaTimeMapper.class})
 @UserMapperQualifier
 public interface UserMapper {
 

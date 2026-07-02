@@ -1,8 +1,5 @@
 package nl.saxion.e6.recondition.mapping;
 
-import java.time.Instant;
-import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import nl.saxion.e6.recondition.domain.RuleDefinition;
 import nl.saxion.e6.recondition.mapping.annotations.AuditMapperQualifier;
 import nl.saxion.e6.recondition.mapping.annotations.RuleDefinitionMapperQualifier;
@@ -17,7 +14,7 @@ import org.mapstruct.ReportingPolicy;
 @Mapper(
     unmappedSourcePolicy = ReportingPolicy.IGNORE,
     unmappedTargetPolicy = ReportingPolicy.WARN,
-    uses = {UserMapper.class, AuditMapper.class})
+    uses = {UserMapper.class, AuditMapper.class, JavaTimeMapper.class})
 @RuleDefinitionMapperQualifier
 public interface RuleDefinitionMapper {
 
@@ -25,8 +22,4 @@ public interface RuleDefinitionMapper {
   @Mapping(target = "audit", source = "audit", qualifiedBy = AuditMapperQualifier.class)
   @Mapping(target = "sortOrder", ignore = true)
   nl.saxion.e6.recondition.api.v1.model.RuleDefinition map(RuleDefinition source);
-
-  default OffsetDateTime mapInstant(Instant instant) {
-    return instant == null ? null : instant.atOffset(ZoneOffset.UTC);
-  }
 }

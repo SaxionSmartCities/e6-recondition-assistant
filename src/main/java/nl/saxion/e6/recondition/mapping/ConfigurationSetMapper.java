@@ -14,7 +14,7 @@ import org.mapstruct.ReportingPolicy;
 @Mapper(
     unmappedSourcePolicy = ReportingPolicy.IGNORE,
     unmappedTargetPolicy = ReportingPolicy.WARN,
-    uses = {UserMapper.class, AuditMapper.class})
+    uses = {UserMapper.class, AuditMapper.class, JavaTimeMapper.class})
 @ConfigurationSetMapperQualifier
 public interface ConfigurationSetMapper {
 

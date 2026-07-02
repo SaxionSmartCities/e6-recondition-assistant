@@ -1,9 +1,6 @@
 package nl.saxion.e6.recondition.mapping;
 
 import jakarta.inject.Inject;
-import java.time.Instant;
-import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -23,7 +20,7 @@ import org.mapstruct.ReportingPolicy;
 @Mapper(
     unmappedSourcePolicy = ReportingPolicy.IGNORE,
     unmappedTargetPolicy = ReportingPolicy.WARN,
-    uses = {UserMapper.class, AuditMapper.class, RuleDefinitionMapper.class})
+    uses = {UserMapper.class, AuditMapper.class, RuleDefinitionMapper.class, JavaTimeMapper.class})
 @ConfigurationSectionMapperQualifier
 public abstract class ConfigurationSectionMapper {
 
@@ -53,9 +50,5 @@ public abstract class ConfigurationSectionMapper {
               return apiRule;
             })
         .collect(Collectors.toList());
-  }
-
-  public OffsetDateTime mapInstant(Instant instant) {
-    return instant == null ? null : instant.atOffset(ZoneOffset.UTC);
   }
 }

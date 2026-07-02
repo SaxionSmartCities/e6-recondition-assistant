@@ -17,7 +17,7 @@ import org.mapstruct.ReportingPolicy;
     unmappedSourcePolicy = ReportingPolicy.IGNORE,
     unmappedTargetPolicy = ReportingPolicy.WARN,
     uses = {
-      UserMapper.class,
+      UserMapper.class, JavaTimeMapper.class
     })
 public interface PageMapper {
   @Mapping(

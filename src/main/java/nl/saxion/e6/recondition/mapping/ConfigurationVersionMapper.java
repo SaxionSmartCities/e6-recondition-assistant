@@ -1,8 +1,5 @@
 package nl.saxion.e6.recondition.mapping;
 
-import java.time.Instant;
-import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import nl.saxion.e6.recondition.domain.ConfigurationVersion;
 import nl.saxion.e6.recondition.mapping.annotations.AuditMapperQualifier;
 import nl.saxion.e6.recondition.mapping.annotations.ConfigurationSectionMapperQualifier;
@@ -24,7 +21,8 @@ import org.mapstruct.ReportingPolicy;
       UserMapper.class,
       ConfigurationSetMapper.class,
       ConfigurationSectionMapper.class,
-      AuditMapper.class
+      AuditMapper.class,
+      JavaTimeMapper.class
     })
 @ConfigurationVersionMapperQualifier
 public interface ConfigurationVersionMapper {
@@ -41,8 +39,4 @@ public interface ConfigurationVersionMapper {
   @Mapping(target = "approvedBy", source = "approvedBy", qualifiedBy = UserMapperQualifier.class)
   @Mapping(target = "removeConfigurationSectionsItem", ignore = true)
   nl.saxion.e6.recondition.api.v1.model.ConfigurationVersion map(ConfigurationVersion source);
-
-  default OffsetDateTime mapInstant(Instant instant) {
-    return instant == null ? null : instant.atOffset(ZoneOffset.UTC);
-  }
 }

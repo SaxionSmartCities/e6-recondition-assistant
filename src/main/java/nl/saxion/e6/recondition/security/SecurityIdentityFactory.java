@@ -26,7 +26,9 @@ public class SecurityIdentityFactory {
     var user = si.getRealUser();
     if (!si.isAnonymous()) {
       var dbUser =
-          userService.getUserByIssuerSubject(User.USER_ORGANIZATION, user.getIssuer(), user.getSubject()).orElse(user);
+          userService
+              .getUserByIssuerSubject(User.USER_ORGANIZATION, user.getIssuer(), user.getSubject())
+              .orElse(user);
       if (dbUser.isNew()) {
         dbUser = createUser(user);
       } else if (dbUser.getStatus() == UserStatusType.DISABLED) {
