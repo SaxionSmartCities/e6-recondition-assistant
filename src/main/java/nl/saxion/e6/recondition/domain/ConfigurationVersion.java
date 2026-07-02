@@ -18,7 +18,7 @@ import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import jakarta.persistence.Version;
-import java.time.OffsetDateTime;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -70,11 +70,11 @@ public class ConfigurationVersion extends AbstractIdentifiable<Long> implements 
 
   /** Timestamp from which this version is considered effective. */
   @Column(name = "effective_from")
-  private OffsetDateTime effectiveFrom;
+  private Instant effectiveFrom;
 
   /** Timestamp until which this version is considered effective. */
   @Column(name = "effective_to")
-  private OffsetDateTime effectiveTo;
+  private Instant effectiveTo;
 
   /** The user who approved this version. */
   @ManyToOne(fetch = FetchType.LAZY)
@@ -85,11 +85,11 @@ public class ConfigurationVersion extends AbstractIdentifiable<Long> implements 
 
   /** Timestamp when this version was approved. */
   @Column(name = "approved_at")
-  private OffsetDateTime approvedAt;
+  private Instant approvedAt;
 
   /** Timestamp when this version was published. */
   @Column(name = "published_at")
-  private OffsetDateTime publishedAt;
+  private Instant publishedAt;
 
   /** Summary of changes introduced in this version. */
   @Column(name = "change_summary")
@@ -142,19 +142,19 @@ public class ConfigurationVersion extends AbstractIdentifiable<Long> implements 
     this.status = status;
   }
 
-  public OffsetDateTime getEffectiveFrom() {
+  public Instant getEffectiveFrom() {
     return effectiveFrom;
   }
 
-  public void setEffectiveFrom(OffsetDateTime effectiveFrom) {
+  public void setEffectiveFrom(Instant effectiveFrom) {
     this.effectiveFrom = effectiveFrom;
   }
 
-  public OffsetDateTime getEffectiveTo() {
+  public Instant getEffectiveTo() {
     return effectiveTo;
   }
 
-  public void setEffectiveTo(OffsetDateTime effectiveTo) {
+  public void setEffectiveTo(Instant effectiveTo) {
     this.effectiveTo = effectiveTo;
   }
 
@@ -166,19 +166,19 @@ public class ConfigurationVersion extends AbstractIdentifiable<Long> implements 
     this.approvedBy = approvedBy;
   }
 
-  public OffsetDateTime getApprovedAt() {
+  public Instant getApprovedAt() {
     return approvedAt;
   }
 
-  public void setApprovedAt(OffsetDateTime approvedAt) {
+  public void setApprovedAt(Instant approvedAt) {
     this.approvedAt = approvedAt;
   }
 
-  public OffsetDateTime getPublishedAt() {
+  public Instant getPublishedAt() {
     return publishedAt;
   }
 
-  public void setPublishedAt(OffsetDateTime publishedAt) {
+  public void setPublishedAt(Instant publishedAt) {
     this.publishedAt = publishedAt;
   }
 

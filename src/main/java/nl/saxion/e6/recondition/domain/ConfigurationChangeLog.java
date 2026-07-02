@@ -14,7 +14,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
-import java.time.OffsetDateTime;
+import java.time.Instant;
 
 /** Immutable audit log for configuration changes. */
 @Entity
@@ -57,7 +57,7 @@ public class ConfigurationChangeLog extends AbstractIdentifiable<Long> {
 
   /** Timestamp when the change occurred. */
   @Column(name = "changed_at", columnDefinition = "timestamptz DEFAULT now()")
-  private OffsetDateTime changedAt;
+  private Instant changedAt;
 
   /** Detailed JSON information about the change. */
   @Column(name = "details_json", columnDefinition = "jsonb")
@@ -95,11 +95,11 @@ public class ConfigurationChangeLog extends AbstractIdentifiable<Long> {
     this.changedBy = changedBy;
   }
 
-  public OffsetDateTime getChangedAt() {
+  public Instant getChangedAt() {
     return changedAt;
   }
 
-  public void setChangedAt(OffsetDateTime changedAt) {
+  public void setChangedAt(Instant changedAt) {
     this.changedAt = changedAt;
   }
 

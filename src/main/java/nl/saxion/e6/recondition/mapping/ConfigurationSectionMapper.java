@@ -55,7 +55,7 @@ public abstract class ConfigurationSectionMapper {
         .collect(Collectors.toList());
   }
 
-  public OffsetDateTime map(Instant instant) {
+  public OffsetDateTime mapInstant(Instant instant) {
     return instant == null ? null : instant.atOffset(ZoneOffset.UTC);
   }
 }

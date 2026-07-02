@@ -12,7 +12,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
-import java.time.OffsetDateTime;
+import java.time.Instant;
 
 /**
  * Defines approval requirements for configuration changes. Supports configurable approval rules
@@ -57,7 +57,7 @@ public class ApprovalRule extends AbstractIdentifiable<Long> {
 
   /** Timestamp when the approval rule was created. */
   @Column(name = "created_at", columnDefinition = "timestamptz DEFAULT now()")
-  private OffsetDateTime createdAt;
+  private Instant createdAt;
 
   public Long getId() {
     return id;
@@ -99,11 +99,11 @@ public class ApprovalRule extends AbstractIdentifiable<Long> {
     this.requiresSecondApproval = requiresSecondApproval;
   }
 
-  public OffsetDateTime getCreatedAt() {
+  public Instant getCreatedAt() {
     return createdAt;
   }
 
-  public void setCreatedAt(OffsetDateTime createdAt) {
+  public void setCreatedAt(Instant createdAt) {
     this.createdAt = createdAt;
   }
 }

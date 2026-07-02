@@ -26,7 +26,7 @@ public interface RuleDefinitionMapper {
   @Mapping(target = "sortOrder", ignore = true)
   nl.saxion.e6.recondition.api.v1.model.RuleDefinition map(RuleDefinition source);
 
-  default OffsetDateTime map(Instant instant) {
+  default OffsetDateTime mapInstant(Instant instant) {
     return instant == null ? null : instant.atOffset(ZoneOffset.UTC);
   }
 }

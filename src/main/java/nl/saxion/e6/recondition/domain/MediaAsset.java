@@ -7,7 +7,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
-import java.time.OffsetDateTime;
+import java.time.Instant;
 
 /** Stores references to media files (photos, videos, etc.) kept in object storage. */
 @Entity
@@ -39,7 +39,7 @@ public class MediaAsset extends AbstractIdentifiable<Long> {
 
   /** Timestamp when the media asset record was created. */
   @Column(name = "created_at", columnDefinition = "timestamptz DEFAULT now()")
-  private OffsetDateTime createdAt;
+  private Instant createdAt;
 
   public Long getId() {
     return id;
@@ -81,11 +81,11 @@ public class MediaAsset extends AbstractIdentifiable<Long> {
     this.caption = caption;
   }
 
-  public OffsetDateTime getCreatedAt() {
+  public Instant getCreatedAt() {
     return createdAt;
   }
 
-  public void setCreatedAt(OffsetDateTime createdAt) {
+  public void setCreatedAt(Instant createdAt) {
     this.createdAt = createdAt;
   }
 }

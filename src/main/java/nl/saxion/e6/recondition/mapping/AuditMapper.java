@@ -18,11 +18,13 @@ import org.mapstruct.ReportingPolicy;
 @AuditMapperQualifier
 public interface AuditMapper {
 
+  @Mapping(target = "createdAt", source = "createdAt")
+  @Mapping(target = "modifiedAt", source = "modifiedAt")
   @Mapping(target = "createdBy", source = "createdBy", qualifiedBy = UserMapperQualifier.class)
   @Mapping(target = "modifiedBy", source = "modifiedBy", qualifiedBy = UserMapperQualifier.class)
   nl.saxion.e6.recondition.api.v1.model.Audit map(Audit source);
 
-  default OffsetDateTime map(Instant instant) {
+  default OffsetDateTime mapInstant(Instant instant) {
     return instant == null ? null : instant.atOffset(ZoneOffset.UTC);
   }
 }
