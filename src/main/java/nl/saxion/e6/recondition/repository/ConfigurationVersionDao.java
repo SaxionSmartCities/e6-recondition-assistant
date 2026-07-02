@@ -52,8 +52,8 @@ public class ConfigurationVersionDao extends AbstractDao<ConfigurationVersion, L
   }
 
   /**
-   * Lists configuration versions according specific criteria and count the total number of matches as
-   * well.
+   * Lists configuration versions according specific criteria and count the total number of matches
+   * as well.
    *
    * @param filter The filter criteria
    * @param cursor The position and size of the result set.

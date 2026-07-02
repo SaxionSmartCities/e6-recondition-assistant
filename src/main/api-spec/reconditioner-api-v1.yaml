@@ -1,4 +1,4 @@
-openapi: 3.2.0
+openapi: 3.0.2
 info:
   title: E6 - Reconditioner Assistant API
   version: 1.0.0
@@ -359,8 +359,6 @@ components:
       title: Link between a configuration section and its rules
       type: object
       properties:
-        audit:
-          $ref: '#/components/schemas/Audit'
         ruleDefinition:
           $ref: '#/components/schemas/RuleDefinition'
         sortOrder:

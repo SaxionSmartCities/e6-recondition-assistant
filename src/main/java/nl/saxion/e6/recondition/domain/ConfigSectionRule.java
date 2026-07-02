@@ -1,10 +1,8 @@
 package nl.saxion.e6.recondition.domain;
 
 import jakarta.persistence.Column;
-import jakarta.persistence.Embedded;
 import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EntityListeners;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.ForeignKey;
 import jakarta.persistence.JoinColumn;
@@ -17,9 +15,7 @@ import jakarta.persistence.Table;
  */
 @Entity
 @Table(name = "config_section_rule")
-@EntityListeners(AuditListener.class)
-public class ConfigSectionRule extends AbstractIdentifiable<ConfigSectionRuleId>
-    implements Auditable {
+public class ConfigSectionRule extends AbstractIdentifiable<ConfigSectionRuleId> {
 
   /** Composite primary key consisting of configuration section ID and definition ID. */
   @EmbeddedId private ConfigSectionRuleId id;
@@ -41,9 +37,6 @@ public class ConfigSectionRule extends AbstractIdentifiable<ConfigSectionRuleId>
   /** The order in which the rule should be presented. */
   @Column(name = "sort_order")
   private Integer sortOrder = 0;
-
-  /** Audit information for the link. */
-  @Embedded private Audit audit;
 
   public ConfigSectionRuleId getId() {
     return id;
@@ -75,15 +68,5 @@ public class ConfigSectionRule extends AbstractIdentifiable<ConfigSectionRuleId>
 
   public void setSortOrder(Integer sortOrder) {
     this.sortOrder = sortOrder;
-  }
-
-  @Override
-  public Audit getAudit() {
-    return audit;
-  }
-
-  @Override
-  public void setAudit(Audit audit) {
-    this.audit = audit;
   }
 }

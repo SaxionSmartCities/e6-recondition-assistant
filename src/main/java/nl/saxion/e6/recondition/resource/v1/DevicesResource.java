@@ -25,13 +25,16 @@ public class DevicesResource implements DevicesApi {
   public Response getEffectiveConfiguration(Long deviceTypeId) {
     logger.debug("Getting effective configuration for device type id {}", deviceTypeId);
     try {
-      var deviceType = deviceTypeDao.find(deviceTypeId)
-          .orElseThrow(() -> new NotFoundException("Device type not found: " + deviceTypeId));
+      var deviceType =
+          deviceTypeDao
+              .find(deviceTypeId)
+              .orElseThrow(() -> new NotFoundException("Device type not found: " + deviceTypeId));
 
       var user = securityIdentity.getRealUser();
       var organization = (user != null) ? user.getOrganization() : null;
 
-      var domPayload = configurationService.getEffectiveConfigurationPayload(deviceType, organization);
+      var domPayload =
+          configurationService.getEffectiveConfigurationPayload(deviceType, organization);
       var apiPayload = payloadMapper.map(domPayload);
 
       return Response.ok(apiPayload).build();

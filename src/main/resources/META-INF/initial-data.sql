@@ -128,19 +128,18 @@ VALUES (1, 1, now(), 1, now(), 1, 1, 'safety-gate', 'LOCKED', TRUE, 10),
        (2, 1, now(), 1, now(), 1, 1, 'visual-inspection', 'APPEND', TRUE, 20),
        (3, 1, now(), 1, now(), 1, 1, 'corrective-actions', 'APPEND', TRUE, 30);
 
-INSERT INTO public.config_section_rule (created_at, created_by, modified_at, modified_by,
-                                        configuration_section_id, rule_definition_id, sort_order)
-VALUES (now(), 1, now(), 1, 1, 1, 10),
-       (now(), 1, now(), 1, 1, 2, 20),
-       (now(), 1, now(), 1, 1, 3, 30),
-       (now(), 1, now(), 1, 1, 4, 40),
-       (now(), 1, now(), 1, 2, 5, 10),
-       (now(), 1, now(), 1, 2, 6, 20),
-       (now(), 1, now(), 1, 2, 7, 30),
-       (now(), 1, now(), 1, 2, 8, 40),
-       (now(), 1, now(), 1, 3, 9, 10),
-       (now(), 1, now(), 1, 3, 10, 20),
-       (now(), 1, now(), 1, 3, 12, 40);
+INSERT INTO public.config_section_rule (configuration_section_id, rule_definition_id, sort_order)
+VALUES (1, 1, 10),
+       (1, 2, 20),
+       (1, 3, 30),
+       (1, 4, 40),
+       (2, 5, 10),
+       (2, 6, 20),
+       (2, 7, 30),
+       (2, 8, 40),
+       (3, 9, 10),
+       (3, 10, 20),
+       (3, 12, 40);
 
 -- Now create an organization-specific configuration set.
 -- Add rule to inspect serial number tag and check with recorded one.
@@ -170,10 +169,9 @@ INSERT INTO public.configuration_section (id, record_version, created_at, create
 VALUES (4, 1, now(), 1, now(), 1, 2, 'visual-inspection', 'APPEND', TRUE, 20),
        (5, 1, now(), 1, now(), 1, 2, 'corrective-actions', 'REPLACE', TRUE, 30);
 
-INSERT INTO public.config_section_rule (created_at, created_by, modified_at, modified_by,
-                                        configuration_section_id, rule_definition_id, sort_order)
-VALUES (now(), 1, now(), 1, 4, 13, 5),
-       (now(), 1, now(), 1, 5, 9, 10),
-       (now(), 1, now(), 1, 5, 10, 20),
-       (now(), 1, now(), 1, 5, 11, 30),
-       (now(), 1, now(), 1, 5, 12, 40);
+INSERT INTO public.config_section_rule (configuration_section_id, rule_definition_id, sort_order)
+VALUES (4, 13, 5),
+       (5, 9, 10),
+       (5, 10, 20),
+       (5, 11, 30),
+       (5, 12, 40);

@@ -1,10 +1,8 @@
 package nl.saxion.e6.recondition.domain;
 
 import jakarta.persistence.Column;
-import jakarta.persistence.Embedded;
 import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EntityListeners;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.ForeignKey;
 import jakarta.persistence.JoinColumn;
@@ -19,15 +17,10 @@ import jakarta.persistence.Table;
  */
 @Entity
 @Table(name = "rule_definition_media_reference")
-@EntityListeners(AuditListener.class)
-public class RuleDefinitionMediaAsset extends AbstractIdentifiable<RuleDefinitionMediaAssetId>
-    implements Auditable {
+public class RuleDefinitionMediaAsset extends AbstractIdentifiable<RuleDefinitionMediaAssetId> {
 
   /** Unique identifier for the media reference. */
   @EmbeddedId private RuleDefinitionMediaAssetId id;
-
-  /** Audit information for the media reference. */
-  @Embedded private Audit audit;
 
   /** The rule definition this media reference belongs to. */
   @MapsId("ruleDefinitionId")
@@ -81,15 +74,5 @@ public class RuleDefinitionMediaAsset extends AbstractIdentifiable<RuleDefinitio
 
   public void setUsageRole(String usageRole) {
     this.usageRole = usageRole;
-  }
-
-  @Override
-  public Audit getAudit() {
-    return audit;
-  }
-
-  @Override
-  public void setAudit(Audit audit) {
-    this.audit = audit;
   }
 }

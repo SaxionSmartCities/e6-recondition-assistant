@@ -103,7 +103,8 @@ public class ConfigurationService {
       DeviceType deviceType, Organization organization) throws NotFoundException {
 
     // 1. Identify the effective version (currently we use the latest published one for the context)
-    // For simplicity, we assume createEffectiveConfigurationVersion logic identifies the base version
+    // For simplicity, we assume createEffectiveConfigurationVersion logic identifies the base
+    // version
     // but in a real scenario, we might want to tie the payload to the specific version set.
     // However, the effective configuration is a RESULT of merging multiple versions.
     // The requirement says "cached in the database as ConfigurationPayload".

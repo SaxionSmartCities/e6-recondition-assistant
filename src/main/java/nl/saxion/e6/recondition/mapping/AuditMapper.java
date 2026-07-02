@@ -10,9 +10,7 @@ import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.ReportingPolicy;
 
-/**
- * This mapper defines the mapping from the domain Audit to the API Audit as defined by OpenAPI.
- */
+/** This mapper defines the mapping from the domain Audit to the API Audit as defined by OpenAPI. */
 @Mapper(
     unmappedSourcePolicy = ReportingPolicy.IGNORE,
     unmappedTargetPolicy = ReportingPolicy.WARN,

@@ -2,7 +2,6 @@ package nl.saxion.e6.recondition.resource.v1;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 import jakarta.ws.rs.core.Response;
@@ -46,12 +45,13 @@ class DevicesResourceTest {
     user.setOrganization(organization);
 
     ConfigurationPayload domPayload = new ConfigurationPayload();
-    nl.saxion.e6.recondition.api.v1.model.ConfigurationPayload apiPayload = 
+    nl.saxion.e6.recondition.api.v1.model.ConfigurationPayload apiPayload =
         new nl.saxion.e6.recondition.api.v1.model.ConfigurationPayload();
 
     when(deviceTypeDao.find(deviceTypeId)).thenReturn(Optional.of(deviceType));
     when(securityIdentity.getRealUser()).thenReturn(user);
-    when(configurationService.getEffectiveConfigurationPayload(deviceType, organization)).thenReturn(domPayload);
+    when(configurationService.getEffectiveConfigurationPayload(deviceType, organization))
+        .thenReturn(domPayload);
     when(payloadMapper.map(domPayload)).thenReturn(apiPayload);
 
     // Act

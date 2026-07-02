@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -266,12 +265,14 @@ class ConfigurationServiceTest {
     ConfigurationPayload cachedPayload = new ConfigurationPayload();
     cachedPayload.setPayloadJson("{}");
 
-    when(configurationVersionDao.findEffective(deviceType, organization, ConfigSetScopeType.ORGANIZATION))
+    when(configurationVersionDao.findEffective(
+            deviceType, organization, ConfigSetScopeType.ORGANIZATION))
         .thenReturn(Optional.of(cv));
     when(configurationPayloadDao.find(100L)).thenReturn(Optional.of(cachedPayload));
 
     // Act
-    ConfigurationPayload result = configurationService.getEffectiveConfigurationPayload(deviceType, organization);
+    ConfigurationPayload result =
+        configurationService.getEffectiveConfigurationPayload(deviceType, organization);
 
     // Assert
     assertNotNull(result);
@@ -294,14 +295,16 @@ class ConfigurationServiceTest {
     cv.setId(100L);
     cv.setConfigurationSections(List.of());
 
-    when(configurationVersionDao.findEffective(deviceType, organization, ConfigSetScopeType.ORGANIZATION))
+    when(configurationVersionDao.findEffective(
+            deviceType, organization, ConfigSetScopeType.ORGANIZATION))
         .thenReturn(Optional.of(cv));
     when(configurationVersionDao.findEffective(deviceType, null, ConfigSetScopeType.GLOBAL))
         .thenReturn(Optional.empty());
     when(configurationPayloadDao.find(100L)).thenReturn(Optional.empty());
 
     // Act
-    ConfigurationPayload result = configurationService.getEffectiveConfigurationPayload(deviceType, organization);
+    ConfigurationPayload result =
+        configurationService.getEffectiveConfigurationPayload(deviceType, organization);
 
     // Assert
     assertNotNull(result);

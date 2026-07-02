@@ -7,7 +7,6 @@ import nl.saxion.e6.recondition.domain.ConfigSectionDefinition;
 import nl.saxion.e6.recondition.domain.ConfigurationSection;
 import nl.saxion.e6.recondition.mapping.annotations.AuditMapperQualifier;
 import nl.saxion.e6.recondition.mapping.annotations.ConfigurationSectionMapperQualifier;
-import nl.saxion.e6.recondition.mapping.annotations.UserMapperQualifier;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.ReportingPolicy;

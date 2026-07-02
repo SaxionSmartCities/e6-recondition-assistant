@@ -12,8 +12,6 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
-import jakarta.persistence.JoinTable;
-import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.SequenceGenerator;
@@ -22,9 +20,7 @@ import jakarta.persistence.UniqueConstraint;
 import jakarta.persistence.Version;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 
 /**
  * Immutable version record for a configuration set. Acts as a manifest that links to specific rule
@@ -109,7 +105,7 @@ public class ConfigurationVersion extends AbstractIdentifiable<Long> implements 
 
   /** Audit information for the configuration version. */
   @Embedded private Audit audit;
-  
+
   /** List of configuration sections belonging to this version. */
   @OneToMany(mappedBy = "configurationVersion")
   private List<ConfigurationSection> configurationSections = new ArrayList<>();

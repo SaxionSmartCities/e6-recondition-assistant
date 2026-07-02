@@ -3,7 +3,6 @@ package nl.saxion.e6.recondition.mapping;
 import nl.saxion.e6.recondition.domain.ConfigurationSet;
 import nl.saxion.e6.recondition.mapping.annotations.AuditMapperQualifier;
 import nl.saxion.e6.recondition.mapping.annotations.ConfigurationSetMapperQualifier;
-import nl.saxion.e6.recondition.mapping.annotations.UserMapperQualifier;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.ReportingPolicy;
