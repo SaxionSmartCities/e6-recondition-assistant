@@ -54,6 +54,7 @@ VALUES (1, null, 'Jaap Reitsma', 'j.reitsma@saxion.nl', 'https://care2repair.eu'
 INSERT INTO public.organization(
     id, record_version, created_at, created_by, modified_at, modified_by, code, email_domain, name, status)
 VALUES (1, 1, now(), 1, now(), 1, 'Saxion', 'saxion.nl', 'Saxion University of Applied Science', 'ACTIVE');
+UPDATE public.app_user SET organization_id = 1 where organization_id is NULL;
 
 INSERT INTO public.rule_definition (id, record_version, created_at, created_by, modified_at, modified_by,
                                     rule_key, rule_type, name,
