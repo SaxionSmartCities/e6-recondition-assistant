@@ -61,6 +61,7 @@ This document outlines the technical tasks required to implement the Guided Reco
     - Add `ConfigSectionRule` model to `reconditioner-api-v1.yaml`.
     - Include `rules` array in `ConfigurationSection` in the API.
     - Implement mapping logic between domain and API models.
+    - Added `RuleDefinitionMapper` for dedicated `RuleDefinition` mapping.
     - *Link: [US-11.2]*
 - [ ] **Task 2.1.2: JSONB Mapping for ConfigurationPayload**
     - Implement the Jackson mapping and Hibernate JSONB type for the flexible `ConfigurationPayload`.
