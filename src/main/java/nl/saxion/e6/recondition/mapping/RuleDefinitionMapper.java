@@ -21,7 +21,9 @@ import org.mapstruct.ReportingPolicy;
 @RuleDefinitionMapperQualifier
 public interface RuleDefinitionMapper {
 
+  @Mapping(target = "id", source = "id")
   @Mapping(target = "audit", source = "audit", qualifiedBy = AuditMapperQualifier.class)
+  @Mapping(target = "sortOrder", ignore = true)
   nl.saxion.e6.recondition.api.v1.model.RuleDefinition map(RuleDefinition source);
 
   default OffsetDateTime map(Instant instant) {

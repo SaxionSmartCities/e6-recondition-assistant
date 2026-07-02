@@ -278,6 +278,8 @@ components:
           $ref: '#/components/schemas/Organization'
         deviceFamily:
           $ref: '#/components/schemas/DeviceFamily'
+        sortOrder:
+          type: integer
     Organization:
       title: Tenant or organization using the application
       type: object
@@ -354,15 +356,7 @@ components:
         rules:
           type: array
           items:
-            $ref: '#/components/schemas/ConfigSectionRule'
-    ConfigSectionRule:
-      title: Link between a configuration section and its rules
-      type: object
-      properties:
-        ruleDefinition:
-          $ref: '#/components/schemas/RuleDefinition'
-        sortOrder:
-          type: integer
+            $ref: '#/components/schemas/RuleDefinition'
     ConfigurationVersion:
       title: Specific version of a configuration set
       type: object
