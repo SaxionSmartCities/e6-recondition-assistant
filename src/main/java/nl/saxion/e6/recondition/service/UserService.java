@@ -45,8 +45,8 @@ public class UserService {
   // sessionContext.getCallerPrincipal().getName());
   //    }
 
-  public Optional<User> getUserByIssuerSubject(String issuer, String subject) {
-    return userDao.findByIssuerSubject(issuer, subject);
+  public Optional<User> getUserByIssuerSubject(String graphName, String issuer, String subject) {
+    return userDao.findByIssuerSubject(graphName, issuer, subject);
   }
 
   /**
@@ -115,13 +115,9 @@ public class UserService {
    * @return The user object.
    * @throws NotFoundException if the user is not in the database.
    */
-  public User getUser(Long id) throws NotFoundException {
-    var dbUser = userDao.find(id).orElseThrow(() -> new NotFoundException("No such User: " + id));
-    //    	if (!isAllowed(dbUser.getManagedIdentity())) {
-    //    		throw new SecurityException("You are not allowed to retrieve the attributes of user " +
-    // id);
-    //    	}
-
-    return dbUser;
+  public User getUser(Long id, String graphName) throws NotFoundException {
+    return userDao
+        .loadGraph(id, graphName)
+        .orElseThrow(() -> new NotFoundException("No such User: " + id));
   }
 }

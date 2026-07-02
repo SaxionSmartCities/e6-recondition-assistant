@@ -13,6 +13,9 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.NamedAttributeNode;
+import jakarta.persistence.NamedEntityGraph;
+import jakarta.persistence.NamedSubgraph;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
@@ -24,6 +27,13 @@ import java.util.Set;
  * Represents a user of the application. Users are associated with an organization and have assigned
  * roles that determine their permissions.
  */
+@NamedEntityGraph(name = User.DEFAULT_GRAPH)
+@NamedEntityGraph(
+        name = User.USER_ORGANIZATION,
+        attributeNodes = {
+                @NamedAttributeNode(value = "organization")
+        }
+)
 @Entity
 @Table(
     name = "app_user",
@@ -32,6 +42,8 @@ import java.util.Set;
             name = "unique_issuer_subject",
             columnNames = {"issuer", "subject"}))
 public class User extends AbstractIdentifiable<Long> {
+  public static final String DEFAULT_GRAPH = "user-default-graph";
+  public static final String USER_ORGANIZATION = "user-organization-graph";
 
   /** Unique identifier for the user. */
   @Id
