@@ -11,6 +11,7 @@ import nl.saxion.e6.recondition.filter.UserFilter;
 import nl.saxion.e6.recondition.utils.Cursor;
 import nl.saxion.e6.recondition.utils.PagedResult;
 import org.hibernate.Session;
+import org.hibernate.graph.GraphSemantic;
 import org.hibernate.jpa.AvailableHints;
 
 @ApplicationScoped
@@ -33,7 +34,7 @@ public class UserDao extends AbstractDao<User, Long> {
     var tq = em.createQuery(q, User.class);
     tq.setParameter("issuer", issuer);
     tq.setParameter("subject", subject);
-    tq.setHint(AvailableHints.HINT_SPEC_LOAD_GRAPH, em.getEntityGraph(graphName));
+    tq.setHint(GraphSemantic.LOAD.getJakartaHintName(), em.getEntityGraph(graphName));
     var results = tq.getResultList();
     if (results.size() > 1) {
       throw new IllegalStateException(

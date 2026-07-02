@@ -20,7 +20,7 @@ import java.util.stream.Collectors;
 import nl.saxion.e6.recondition.filter.SortDirection;
 import nl.saxion.e6.recondition.utils.Cursor;
 import nl.saxion.e6.recondition.utils.PagedResult;
-import org.hibernate.jpa.AvailableHints;
+import org.hibernate.graph.GraphSemantic;
 import org.hibernate.query.criteria.JpaCriteriaQuery;
 import org.hibernate.query.criteria.JpaPath;
 
@@ -209,11 +209,11 @@ public abstract class AbstractDao<T, ID> {
   }
 
   public List<T> loadGraphs(List<ID> ids, String graphName, Function<T, ID> keyMapper) {
-    return queryGraphs(ids, graphName, AvailableHints.HINT_SPEC_LOAD_GRAPH, keyMapper);
+    return queryGraphs(ids, graphName, GraphSemantic.LOAD.getJakartaHintName(), keyMapper);
   }
 
   public List<T> fetchGraphs(List<ID> ids, String graphName, Function<T, ID> keyMapper) {
-    return queryGraphs(ids, graphName, AvailableHints.HINT_SPEC_FETCH_GRAPH, keyMapper);
+    return queryGraphs(ids, graphName, GraphSemantic.FETCH.getJakartaHintName(), keyMapper);
   }
 
   public boolean isLoaded(T entity) {
@@ -232,7 +232,7 @@ public abstract class AbstractDao<T, ID> {
       entityGraph = getEntityManager().getEntityGraph(graphName);
     }
     return entityGraph != null
-        ? Collections.singletonMap(AvailableHints.HINT_SPEC_LOAD_GRAPH, entityGraph)
+        ? Collections.singletonMap(GraphSemantic.LOAD.getJakartaHintName(), entityGraph)
         : Collections.emptyMap();
   }
 
@@ -242,7 +242,7 @@ public abstract class AbstractDao<T, ID> {
       entityGraph = getEntityManager().getEntityGraph(graphName);
     }
     return entityGraph != null
-        ? Collections.singletonMap(AvailableHints.HINT_SPEC_FETCH_GRAPH, entityGraph)
+        ? Collections.singletonMap(GraphSemantic.FETCH.getJakartaHintName(), entityGraph)
         : Collections.emptyMap();
   }
 
