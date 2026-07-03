@@ -223,14 +223,14 @@ public class ConfigurationService {
     // Map base sections by name for easy lookup
     Map<String, ConfigurationSection> baseSections = new HashMap<>();
     for (ConfigurationSection section : cvCurr.getConfigurationSections()) {
-      baseSections.put(section.getSectionDefinition().getName(), section);
+      baseSections.put(section.getSectionDefinition().getSectionKey(), section);
     }
 
     List<ConfigurationSection> effectiveSections = new ArrayList<>();
 
     // 2. Resolve each section from the override
     for (ConfigurationSection overrideSection : cv.getConfigurationSections()) {
-      String sectionName = overrideSection.getSectionDefinition().getName();
+      String sectionName = overrideSection.getSectionDefinition().getSectionKey();
       ConfigurationSection baseSection = baseSections.remove(sectionName);
 
       ConfigurationSection resolvedSection = resolveSection(baseSection, overrideSection, cvEff);
@@ -374,7 +374,7 @@ public class ConfigurationService {
     RuleDefinition target = new RuleDefinition();
     target.setRuleKey(source.getRuleKey());
     target.setRuleType(source.getRuleType());
-    target.setName(source.getName());
+    target.setDisplayName(source.getDisplayName());
     target.setDescription(source.getDescription());
     target.setMetadata(source.getMetadata());
     target.setGlobal(source.isGlobal());

@@ -50,8 +50,8 @@ public class RuleDefinition extends AbstractIdentifiable<Long> implements Audita
   private RuleType ruleType;
 
   /** Display name or question text of the rule. */
-  @Column(nullable = false)
-  private String name;
+  @Column(name = "display_name", nullable = false)
+  private String displayName;
 
   /** Detailed description or instructions for the rule. */
   private String description;
@@ -105,12 +105,12 @@ public class RuleDefinition extends AbstractIdentifiable<Long> implements Audita
     this.ruleType = ruleType;
   }
 
-  public String getName() {
-    return name;
+  public String getDisplayName() {
+    return displayName;
   }
 
-  public void setName(String name) {
-    this.name = name;
+  public void setDisplayName(String name) {
+    this.displayName = name;
   }
 
   public String getDescription() {

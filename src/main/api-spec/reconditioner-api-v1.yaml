@@ -264,7 +264,7 @@ components:
           type: string
         ruleType:
           $ref: '#/components/schemas/RuleType'
-        name:
+        displayName:
           type: string
         description:
           type: string
@@ -286,7 +286,7 @@ components:
         id:
           format: int64
           type: integer
-        name:
+        displayName:
           type: string
         code:
           type: string
@@ -315,7 +315,7 @@ components:
         id:
           format: int64
           type: integer
-        name:
+        displayName:
           type: string
         scopeType:
           $ref: '#/components/schemas/ConfigSetScope'
@@ -329,7 +329,9 @@ components:
       properties:
         audit:
           $ref: '#/components/schemas/Audit'
-        name:
+        sectionKey:
+          type: string
+        displayName:
           type: string
         ruleType:
           $ref: '#/components/schemas/RuleType'

@@ -56,8 +56,8 @@ public class ConfigurationSet extends AbstractIdentifiable<Long> implements Audi
   private Organization organization;
 
   /** Display name of the configuration set. */
-  @Column(nullable = false)
-  private String name;
+  @Column(name = "display_name", nullable = false)
+  private String displayName;
 
   /** The scope type of the configuration set (e.g., 'GLOBAL', 'ORGANIZATION', 'SITE'). */
   @Enumerated(EnumType.STRING)
@@ -91,12 +91,12 @@ public class ConfigurationSet extends AbstractIdentifiable<Long> implements Audi
     this.organization = organization;
   }
 
-  public String getName() {
-    return name;
+  public String getDisplayName() {
+    return displayName;
   }
 
-  public void setName(String name) {
-    this.name = name;
+  public void setDisplayName(String name) {
+    this.displayName = name;
   }
 
   public ConfigSetScopeType getScopeType() {

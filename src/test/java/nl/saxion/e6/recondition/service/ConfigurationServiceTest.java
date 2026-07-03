@@ -57,7 +57,7 @@ class ConfigurationServiceTest {
   void testMergeConfiguration_Inherit() throws Exception {
     // Arrange
     ConfigSectionDefinition def = new ConfigSectionDefinition();
-    def.setName("test-section");
+    def.setSectionKey("test-section");
 
     ConfigurationSection baseSection = new ConfigurationSection();
     baseSection.setSectionDefinition(def);
@@ -83,7 +83,7 @@ class ConfigurationServiceTest {
     assertNotNull(result);
     assertEquals(1, result.getConfigurationSections().size());
     ConfigurationSection resultSection = result.getConfigurationSections().get(0);
-    assertEquals("test-section", resultSection.getSectionDefinition().getName());
+    assertEquals("test-section", resultSection.getSectionDefinition().getSectionKey());
     assertEquals(1, resultSection.getSortOrder());
   }
 
@@ -91,7 +91,7 @@ class ConfigurationServiceTest {
   void testMergeConfiguration_Replace() throws Exception {
     // Arrange
     ConfigSectionDefinition def = new ConfigSectionDefinition();
-    def.setName("test-section");
+    def.setSectionKey("test-section");
 
     ConfigurationSection baseSection = new ConfigurationSection();
     baseSection.setSectionDefinition(def);
@@ -124,7 +124,7 @@ class ConfigurationServiceTest {
   void testMergeConfiguration_MergeMetadata() throws Exception {
     // Arrange
     ConfigSectionDefinition def = new ConfigSectionDefinition();
-    def.setName("test-section");
+    def.setSectionKey("test-section");
 
     RuleDefinition ruleDef = new RuleDefinition();
     ruleDef.setRuleKey("rule-1");
@@ -174,7 +174,7 @@ class ConfigurationServiceTest {
   void testMergeConfiguration_Append() throws Exception {
     // Arrange
     ConfigSectionDefinition def = new ConfigSectionDefinition();
-    def.setName("test-section");
+    def.setSectionKey("test-section");
 
     RuleDefinition rule1 = new RuleDefinition();
     rule1.setRuleKey("rule-1");
@@ -220,7 +220,7 @@ class ConfigurationServiceTest {
   void testMergeConfiguration_Locked() throws Exception {
     // Arrange
     ConfigSectionDefinition def = new ConfigSectionDefinition();
-    def.setName("test-section");
+    def.setSectionKey("test-section");
 
     ConfigurationSection baseSection = new ConfigurationSection();
     baseSection.setSectionDefinition(def);

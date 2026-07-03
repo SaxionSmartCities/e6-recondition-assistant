@@ -40,8 +40,8 @@ public class Organization extends AbstractIdentifiable<Long> {
   @Embedded private Audit audit;
 
   /** Display name of the organization. */
-  @Column(nullable = false)
-  private String name;
+  @Column(name = "display_name", nullable = false)
+  private String displayName;
 
   /** Unique stable code for the organization. */
   @Column(nullable = false, unique = true)
@@ -83,12 +83,12 @@ public class Organization extends AbstractIdentifiable<Long> {
     this.emailDomain = emailDomain;
   }
 
-  public String getName() {
-    return name;
+  public String getDisplayName() {
+    return displayName;
   }
 
-  public void setName(String name) {
-    this.name = name;
+  public void setDisplayName(String name) {
+    this.displayName = name;
   }
 
   public String getCode() {

@@ -52,12 +52,12 @@ INSERT INTO public.app_user(
 VALUES (1, null, 'Jaap Reitsma', 'j.reitsma@saxion.nl', 'https://care2repair.eu', 'ACTIVE', '13');
 
 INSERT INTO public.organization(
-    id, record_version, created_at, created_by, modified_at, modified_by, code, email_domain, name, status)
+    id, record_version, created_at, created_by, modified_at, modified_by, code, email_domain, display_name, status)
 VALUES (1, 1, now(), 1, now(), 1, 'Saxion', 'saxion.nl', 'Saxion University of Applied Science', 'ACTIVE');
 UPDATE public.app_user SET organization_id = 1 where organization_id is NULL;
 
 INSERT INTO public.rule_definition (id, record_version, created_at, created_by, modified_at, modified_by,
-                                    rule_key, rule_type, name,
+                                    rule_key, rule_type, display_name,
                                     description, global, metadata, organization_id, device_family_id)
 VALUES  (1, 1, now(), 1, now(), 1,
         'power_cable', 'SAFETY_GATE', 'Is the power cable, plug, or battery connector damaged?',
@@ -96,20 +96,20 @@ VALUES  (1, 1, now(), 1, now(), 1,
         'clean_brush', 'APPROVED_ACTION', 'Remove wrapped debris from brush roll (manual)',
         'Details on brush cleaning', TRUE, NULL, NULL, 204);
 
-INSERT INTO public.config_section_definition (name, record_version, rule_type, created_at, created_by, modified_at, modified_by, organization_id)
-VALUES ('initial-evidence', 1, 'INSPECTION_POINT', now(), 1, now(), 1, NULL),
-       ('identification', 1, 'INSPECTION_POINT', now(), 1, now(), 1, NULL),
-       ('risk-profiling', 1, 'SAFETY_GATE', now(), 1, now(), 1, NULL),
-       ('safety-gate', 1, 'SAFETY_GATE', now(), 1, now(), 1, NULL),
-       ('visual-inspection', 1, 'INSPECTION_POINT', now(), 1, now(), 1, NULL),
-       ('functional-test', 1, 'INSPECTION_POINT', now(), 1, now(), 1, NULL),
-       ('performance-validation', 1, 'INSPECTION_POINT', now(), 1, now(), 1, NULL),
-       ('corrective-actions', 1, 'APPROVED_ACTION', now(), 1, now(), 1, NULL),
-       ('reassembly', 1, 'INSPECTION_POINT', now(), 1, now(), 1, NULL),
-       ('final-quality-gate', 1, 'INSPECTION_POINT', now(), 1, now(), 1, NULL);
+INSERT INTO public.config_section_definition (section_key, display_name, record_version, rule_type, created_at, created_by, modified_at, modified_by, organization_id)
+VALUES ('initial-evidence', 'Initial Evidence', 1, 'INSPECTION_POINT', now(), 1, now(), 1, NULL),
+       ('identification', 'Identification', 1, 'INSPECTION_POINT', now(), 1, now(), 1, NULL),
+       ('risk-profiling', 'Risk Profiling', 1, 'SAFETY_GATE', now(), 1, now(), 1, NULL),
+       ('safety-gate', 'Safety Gate', 1, 'SAFETY_GATE', now(), 1, now(), 1, NULL),
+       ('visual-inspection', 'Visual Inspection', 1, 'INSPECTION_POINT', now(), 1, now(), 1, NULL),
+       ('functional-test', 'Functional Test', 1, 'INSPECTION_POINT', now(), 1, now(), 1, NULL),
+       ('performance-validation', 'Performance Validation', 1, 'INSPECTION_POINT', now(), 1, now(), 1, NULL),
+       ('corrective-actions', 'Corrective Actions', 1, 'APPROVED_ACTION', now(), 1, now(), 1, NULL),
+       ('reassembly', 'Reassembly', 1, 'INSPECTION_POINT', now(), 1, now(), 1, NULL),
+       ('final-quality-gate', 'Final Quality Gate', 1, 'INSPECTION_POINT', now(), 1, now(), 1, NULL);
 
 INSERT INTO public.configuration_set (id, created_at, created_by, modified_at, modified_by,
-                                      name, scope_type, organization_id, device_type_id)
+                                      display_name, scope_type, organization_id, device_type_id)
 VALUES (1, now(), 1, now(), 1,
         'Household vacuum cleaners', 'GLOBAL', NULL, (SELECT id FROM device_type WHERE display_name = 'Vacuum cleaner'));
 
@@ -145,14 +145,14 @@ VALUES (1, 1, 10),
 -- Now create an organization-specific configuration set.
 -- Add rule to inspect serial number tag and check with recorded one.
 INSERT INTO public.rule_definition (id, record_version, created_at, created_by, modified_at, modified_by,
-                                    rule_key, rule_type, name,
+                                    rule_key, rule_type, display_name,
                                     description, global, metadata, organization_id, device_family_id)
 VALUES (13, 1, now(), 1, now(), 1,
         'serial_number', 'INSPECTION_POINT', 'Validate and Photo Serial Number Tag',
         NULL, FALSE, '{"photo_required": true}', 1 , NULL);
 
 INSERT INTO public.configuration_set (id, created_at, created_by, modified_at, modified_by,
-                                      name, scope_type, organization_id, device_type_id)
+                                      display_name, scope_type, organization_id, device_type_id)
 VALUES (2, now(), 1, now(), 1,
         'Saxion household vacuum cleaners', 'ORGANIZATION', 1, (SELECT id FROM device_type WHERE display_name = 'Vacuum cleaner'));
 

@@ -25,8 +25,8 @@ public class ConfigSectionDefinition extends AbstractIdentifiable<String> implem
 
   /** The unique name of the section (e.g., 'safety-gate', 'visual-inspection'). */
   @Id
-  @Column(name = "name", nullable = false)
-  private String name;
+  @Column(name = "section_key", nullable = false)
+  private String sectionKey;
 
   /** Version of the record, maintained to detect concurrent updates. */
   @Version
@@ -37,6 +37,10 @@ public class ConfigSectionDefinition extends AbstractIdentifiable<String> implem
   @Enumerated(EnumType.STRING)
   @Column(name = "rule_type", nullable = false)
   private RuleType ruleType;
+
+  /** The unique name of the section (e.g., 'safety-gate', 'visual-inspection'). */
+  @Column(name = "display_name", nullable = false)
+  private String displayName;
 
   /** Audit information for the section definition. */
   @Embedded private Audit audit;
@@ -53,20 +57,20 @@ public class ConfigSectionDefinition extends AbstractIdentifiable<String> implem
 
   @Override
   public String getId() {
-    return name;
+    return sectionKey;
   }
 
   @Override
   public void setId(String id) {
-    this.name = id;
+    this.sectionKey = id;
   }
 
-  public String getName() {
-    return name;
+  public String getSectionKey() {
+    return sectionKey;
   }
 
-  public void setName(String name) {
-    this.name = name;
+  public void setSectionKey(String key) {
+    this.sectionKey = key;
   }
 
   public RuleType getRuleType() {
@@ -97,5 +101,21 @@ public class ConfigSectionDefinition extends AbstractIdentifiable<String> implem
 
   public void setOrganization(Organization organization) {
     this.organization = organization;
+  }
+
+  public String getDisplayName() {
+    return displayName;
+  }
+
+  public void setDisplayName(String displayName) {
+    this.displayName = displayName;
+  }
+
+  @Override
+  public String toString() {
+    final StringBuffer sb = new StringBuffer("ConfigSectionDefinition{");
+    sb.append("sectionKey='").append(sectionKey).append('\'');
+    sb.append('}');
+    return sb.toString();
   }
 }

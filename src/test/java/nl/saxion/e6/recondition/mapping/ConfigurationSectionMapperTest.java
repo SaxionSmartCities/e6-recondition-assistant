@@ -33,11 +33,11 @@ class ConfigurationSectionMapperTest {
   void testMapRules_Sorting() {
     // Arrange
     RuleDefinition rd1 = new RuleDefinition();
-    rd1.setName("Rule 1");
+    rd1.setDisplayName("Rule 1");
     RuleDefinition rd2 = new RuleDefinition();
-    rd2.setName("Rule 2");
+    rd2.setDisplayName("Rule 2");
     RuleDefinition rd3 = new RuleDefinition();
-    rd3.setName("Rule 3");
+    rd3.setDisplayName("Rule 3");
 
     ConfigSectionRule csr1 = new ConfigSectionRule();
     csr1.setRuleDefinition(rd1);
@@ -59,7 +59,7 @@ class ConfigurationSectionMapperTest {
               RuleDefinition source = invocation.getArgument(0);
               nl.saxion.e6.recondition.api.v1.model.RuleDefinition apiRd =
                   new nl.saxion.e6.recondition.api.v1.model.RuleDefinition();
-              apiRd.setName(source.getName());
+              apiRd.setName(source.getDisplayName());
               return apiRd;
             });
 
