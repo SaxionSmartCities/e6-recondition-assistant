@@ -263,7 +263,7 @@ class ConfigurationServiceTest {
     cv.setId(100L);
 
     ConfigurationPayload cachedPayload = new ConfigurationPayload();
-    cachedPayload.setPayloadJson("{}");
+    cachedPayload.setPayload("{}");
 
     when(configurationVersionDao.findEffective(
             deviceType, organization, ConfigSetScopeType.ORGANIZATION))
@@ -276,7 +276,7 @@ class ConfigurationServiceTest {
 
     // Assert
     assertNotNull(result);
-    assertEquals("{}", result.getPayloadJson());
+    assertEquals("{}", result.getPayload());
     verify(configurationPayloadDao, times(1)).find(100L);
     verify(configurationPayloadDao, never()).save(any());
   }
@@ -308,7 +308,7 @@ class ConfigurationServiceTest {
 
     // Assert
     assertNotNull(result);
-    assertNotNull(result.getPayloadJson());
+    assertNotNull(result.getPayload());
     verify(configurationPayloadDao, times(1)).find(100L);
     verify(configurationPayloadDao, times(1)).save(any());
   }

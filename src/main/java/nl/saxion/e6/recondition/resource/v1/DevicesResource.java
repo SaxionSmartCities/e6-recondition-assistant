@@ -33,7 +33,7 @@ public class DevicesResource implements DevicesApi {
 
       var domPayload =
           configurationService.getEffectiveConfigurationPayload(deviceType, organization);
-      var apiPayload = domPayload.getPayloadJson();
+      var apiPayload = domPayload.getPayload();
       return Response.ok(apiPayload).build();
     } catch (NotFoundException e) {
       logger.warn("Configuration not found: {}", e.getMessage());

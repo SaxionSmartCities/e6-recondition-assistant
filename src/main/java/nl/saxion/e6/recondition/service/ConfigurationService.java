@@ -141,7 +141,7 @@ public class ConfigurationService {
 
       payload = new ConfigurationPayload();
       payload.setConfigurationVersion(targetVersion);
-      payload.setPayloadJson(json);
+      payload.setPayload(json);
       payload.setSchemaVersion("1.0.0"); // TODO: Configurable schema version
       payload.setChecksum(calculateChecksum(json));
 

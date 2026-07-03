@@ -11,6 +11,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
+import org.hibernate.Length;
 
 /** Stores the actual content of a configuration version as a JSON payload. */
 @Entity
@@ -36,8 +37,8 @@ public class ConfigurationPayload extends AbstractIdentifiable<Long> implements 
   private ConfigurationVersion configurationVersion;
 
   /** The actual configuration data stored in JSON format. */
-  @Column(name = "payload_json", nullable = false, columnDefinition = "jsonb")
-  private String payloadJson;
+  @Column(name = "payload", nullable = false, length = Length.LOB_DEFAULT)
+  private String payload;
 
   /** The version of the JSON schema used for the payload. */
   @Column(name = "schema_version", nullable = false)
@@ -66,12 +67,12 @@ public class ConfigurationPayload extends AbstractIdentifiable<Long> implements 
     this.id = configurationVersion.getId();
   }
 
-  public String getPayloadJson() {
-    return payloadJson;
+  public String getPayload() {
+    return payload;
   }
 
-  public void setPayloadJson(String payloadJson) {
-    this.payloadJson = payloadJson;
+  public void setPayload(String payloadJson) {
+    this.payload = payloadJson;
   }
 
   public String getSchemaVersion() {
