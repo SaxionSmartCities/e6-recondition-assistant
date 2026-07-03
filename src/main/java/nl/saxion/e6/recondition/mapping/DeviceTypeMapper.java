@@ -22,7 +22,7 @@ public interface DeviceTypeMapper {
   @Mapping(
       target = "deviceFamily",
       source = "deviceFamily",
-      qualifiedBy = { DeviceFamilyMapperQualifier.class, Shallow.class})
+      qualifiedBy = {DeviceFamilyMapperQualifier.class, Shallow.class})
   nl.saxion.e6.recondition.api.v1.model.DeviceType map(DeviceType source);
 
   @Shallow
