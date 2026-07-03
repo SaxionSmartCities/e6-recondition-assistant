@@ -23,6 +23,7 @@ import nl.saxion.e6.recondition.domain.DeviceType;
 import nl.saxion.e6.recondition.domain.Organization;
 import nl.saxion.e6.recondition.domain.OverrideModeType;
 import nl.saxion.e6.recondition.domain.RuleDefinition;
+import nl.saxion.e6.recondition.mapping.ConfigurationVersionMapper;
 import nl.saxion.e6.recondition.repository.ConfigurationPayloadDao;
 import nl.saxion.e6.recondition.repository.ConfigurationVersionDao;
 import org.junit.jupiter.api.BeforeEach;
@@ -39,8 +40,8 @@ class ConfigurationServiceTest {
   @Spy private ObjectMapper objectMapper = new ObjectMapper();
 
   @Mock private ConfigurationVersionDao configurationVersionDao;
-
   @Mock private ConfigurationPayloadDao configurationPayloadDao;
+  @Mock private ConfigurationVersionMapper configurationVersionMapper;
 
   @InjectMocks private ConfigurationService configurationService;
 
@@ -301,6 +302,8 @@ class ConfigurationServiceTest {
     when(configurationVersionDao.findEffective(deviceType, null, ConfigSetScopeType.GLOBAL))
         .thenReturn(Optional.empty());
     when(configurationPayloadDao.find(100L)).thenReturn(Optional.empty());
+    when(configurationVersionMapper.mapEffectiveConfiguration(any()))
+        .thenReturn(new nl.saxion.e6.recondition.api.v1.model.ConfigurationVersion());
 
     // Act
     ConfigurationPayload result =

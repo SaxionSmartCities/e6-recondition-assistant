@@ -43,9 +43,8 @@ class DevicesResourceTest {
     user.setOrganization(organization);
 
     ConfigurationPayload domPayload = new ConfigurationPayload();
-    nl.saxion.e6.recondition.api.v1.model.ConfigurationVersion apiEffConf =
-        new nl.saxion.e6.recondition.api.v1.model.ConfigurationVersion();
-
+    String jsonConfig = "The JSON configuration";
+    domPayload.setPayload(jsonConfig);
     when(deviceTypeDao.find(deviceTypeId)).thenReturn(Optional.of(deviceType));
     when(securityIdentity.getRealUser()).thenReturn(user);
     when(configurationService.getEffectiveConfigurationPayload(deviceType, organization))
@@ -57,7 +56,7 @@ class DevicesResourceTest {
     // Assert
     assertEquals(Response.Status.OK.getStatusCode(), response.getStatus());
     assertNotNull(response.getEntity());
-    assertEquals(apiEffConf, response.getEntity());
+    assertEquals(jsonConfig, response.getEntity());
   }
 
   @Test

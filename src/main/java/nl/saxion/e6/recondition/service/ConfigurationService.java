@@ -128,9 +128,9 @@ public class ConfigurationService {
 
     // 2. Check cache
     ConfigurationPayload payload = configurationPayloadDao.find(targetVersion.getId()).orElse(null);
-    //    if (payload != null) {
-    //      return payload;
-    //    }
+    if (payload != null) {
+      return payload;
+    }
 
     // 3. Calculate if not cached
     ConfigurationVersion effectiveVersion =
@@ -146,7 +146,7 @@ public class ConfigurationService {
       payload.setSchemaVersion("1.0.0"); // TODO: Configurable schema version
       payload.setChecksum(calculateChecksum(json));
 
-      //      configurationPayloadDao.save(payload);
+      configurationPayloadDao.save(payload);
       return payload;
     } catch (JsonProcessingException e) {
       log.error("Failed to serialize effective configuration", e);
