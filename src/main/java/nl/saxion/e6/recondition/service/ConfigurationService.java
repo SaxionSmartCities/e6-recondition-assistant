@@ -4,8 +4,6 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import jakarta.annotation.Resource;
-import jakarta.ejb.SessionContext;
 import jakarta.ejb.Stateless;
 import jakarta.inject.Inject;
 import jakarta.validation.ConstraintViolationException;
@@ -32,6 +30,7 @@ import nl.saxion.e6.recondition.domain.OverrideModeType;
 import nl.saxion.e6.recondition.domain.RuleDefinition;
 import nl.saxion.e6.recondition.exceptions.NotFoundException;
 import nl.saxion.e6.recondition.filter.ConfigurationVersionFilter;
+import nl.saxion.e6.recondition.mapping.ConfigurationVersionMapper;
 import nl.saxion.e6.recondition.repository.ConfigurationPayloadDao;
 import nl.saxion.e6.recondition.repository.ConfigurationVersionDao;
 import nl.saxion.e6.recondition.utils.Cursor;
@@ -57,13 +56,12 @@ public class ConfigurationService {
 
   @Inject private Validator validator;
 
-  @Resource protected SessionContext sessionContext;
-
   @Inject private ConfigurationVersionDao configurationVersionDao;
 
   @Inject private ConfigurationPayloadDao configurationPayloadDao;
 
   @Inject private ObjectMapper objectMapper;
+  @Inject private ConfigurationVersionMapper configurationVersionMapper;
 
   /**
    * Lists the ConfigurationVersions according the filter criteria.
@@ -138,7 +136,8 @@ public class ConfigurationService {
         createEffectiveConfigurationVersion(deviceType, organization);
 
     try {
-      String json = objectMapper.writeValueAsString(effectiveVersion);
+      var apiCv = configurationVersionMapper.mapEffectiveConfiguration(effectiveVersion);
+      String json = objectMapper.writeValueAsString(apiCv);
 
       payload = new ConfigurationPayload();
       payload.setConfigurationVersion(targetVersion);

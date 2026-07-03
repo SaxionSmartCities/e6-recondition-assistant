@@ -74,7 +74,6 @@ paths:
       description: >-
         Retrieves the merged, effective configuration (rules and metadata) for a specific device type,
         taking into account the global base and any organization-specific overrides.
-        The result is often cached as a `ConfigurationPayload`.
       operationId: getEffectiveConfiguration
       parameters:
         - name: deviceTypeId
@@ -86,11 +85,11 @@ paths:
             format: int64
       responses:
         '200':
-          description: Successful response containing the effective configuration payload.
+          description: Successful response containing the effective configuration version.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ConfigurationPayload'
+                $ref: '#/components/schemas/ConfigurationVersion'
         '404':
           description: Device type not found or no published configuration available.
 components:
@@ -395,20 +394,6 @@ components:
           type: string
         publishedAt:
           format: date-time
-          type: string
-    ConfigurationPayload:
-      title: Actual content of a configuration version
-      type: object
-      properties:
-        id:
-          format: int64
-          type: integer
-        payloadJson:
-          type: string
-          description: JSON string containing the merged configuration data.
-        schemaVersion:
-          type: string
-        checksum:
           type: string
   securitySchemes:
     Bearer-only:

@@ -14,12 +14,17 @@ import org.mapstruct.ReportingPolicy;
 @Mapper(
     unmappedSourcePolicy = ReportingPolicy.IGNORE,
     unmappedTargetPolicy = ReportingPolicy.WARN,
-    uses = {UserMapper.class, AuditMapper.class, JavaTimeMapper.class})
+    uses = {UserMapper.class, AuditMapper.class})
 @RuleDefinitionMapperQualifier
 public interface RuleDefinitionMapper {
 
-  @Mapping(target = "id", source = "id")
   @Mapping(target = "audit", source = "audit", qualifiedBy = AuditMapperQualifier.class)
-  @Mapping(target = "sortOrder", ignore = true)
   nl.saxion.e6.recondition.api.v1.model.RuleDefinition map(RuleDefinition source);
+
+  @Mapping(target = "audit", ignore = true)
+  @Mapping(target = "deviceFamily", ignore = true)
+  @Mapping(target = "global", ignore = true)
+  @Mapping(target = "organization", ignore = true)
+  @Mapping(target = "sortOrder", ignore = true)
+  nl.saxion.e6.recondition.api.v1.model.RuleDefinition mapShallow(RuleDefinition source);
 }

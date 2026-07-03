@@ -7,8 +7,9 @@ import java.util.stream.Collectors;
 import nl.saxion.e6.recondition.domain.ConfigSectionDefinition;
 import nl.saxion.e6.recondition.domain.ConfigSectionRule;
 import nl.saxion.e6.recondition.domain.ConfigurationSection;
-import nl.saxion.e6.recondition.mapping.annotations.AuditMapperQualifier;
 import nl.saxion.e6.recondition.mapping.annotations.ConfigurationSectionMapperQualifier;
+import nl.saxion.e6.recondition.mapping.annotations.OrganizationMapperQualifier;
+import nl.saxion.e6.recondition.mapping.annotations.Shallow;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.ReportingPolicy;
@@ -20,16 +21,27 @@ import org.mapstruct.ReportingPolicy;
 @Mapper(
     unmappedSourcePolicy = ReportingPolicy.IGNORE,
     unmappedTargetPolicy = ReportingPolicy.WARN,
-    uses = {UserMapper.class, AuditMapper.class, RuleDefinitionMapper.class, JavaTimeMapper.class})
+    uses = {
+      UserMapper.class,
+      AuditMapper.class,
+      RuleDefinitionMapper.class,
+      JavaTimeMapper.class,
+      OrganizationMapper.class
+    })
 @ConfigurationSectionMapperQualifier
 public abstract class ConfigurationSectionMapper {
 
-  @Mapping(target = "audit", source = "audit", qualifiedBy = AuditMapperQualifier.class)
-  @Mapping(target = "rules", source = "rules")
+  @Mapping(target = "audit", ignore = true)
+  @Mapping(target = "removeRulesItem", ignore = true)
   public abstract nl.saxion.e6.recondition.api.v1.model.ConfigurationSection map(
       ConfigurationSection source);
 
-  @Mapping(target = "audit", source = "audit", qualifiedBy = AuditMapperQualifier.class)
+  //  @Mapping(target = "audit", source = "audit", qualifiedBy = AuditMapperQualifier.class)
+  @Mapping(target = "audit", ignore = true)
+  @Mapping(
+      target = "organization",
+      source = "organization",
+      qualifiedBy = {OrganizationMapperQualifier.class, Shallow.class})
   public abstract nl.saxion.e6.recondition.api.v1.model.ConfigSectionDefinition map(
       ConfigSectionDefinition source);
 
@@ -45,7 +57,7 @@ public abstract class ConfigurationSectionMapper {
         .map(
             link -> {
               nl.saxion.e6.recondition.api.v1.model.RuleDefinition apiRule =
-                  ruleDefinitionMapper.map(link.getRuleDefinition());
+                  ruleDefinitionMapper.mapShallow(link.getRuleDefinition());
               apiRule.setSortOrder(link.getSortOrder());
               return apiRule;
             })

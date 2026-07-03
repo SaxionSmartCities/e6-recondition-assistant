@@ -3,6 +3,11 @@ package nl.saxion.e6.recondition.mapping;
 import nl.saxion.e6.recondition.domain.ConfigurationSet;
 import nl.saxion.e6.recondition.mapping.annotations.AuditMapperQualifier;
 import nl.saxion.e6.recondition.mapping.annotations.ConfigurationSetMapperQualifier;
+import nl.saxion.e6.recondition.mapping.annotations.Deep;
+import nl.saxion.e6.recondition.mapping.annotations.DeviceTypeMapperQualifier;
+import nl.saxion.e6.recondition.mapping.annotations.EffectiveConfiguration;
+import nl.saxion.e6.recondition.mapping.annotations.OrganizationMapperQualifier;
+import nl.saxion.e6.recondition.mapping.annotations.Shallow;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.ReportingPolicy;
@@ -14,10 +19,32 @@ import org.mapstruct.ReportingPolicy;
 @Mapper(
     unmappedSourcePolicy = ReportingPolicy.IGNORE,
     unmappedTargetPolicy = ReportingPolicy.WARN,
-    uses = {UserMapper.class, AuditMapper.class, JavaTimeMapper.class})
+    uses = {
+      UserMapper.class,
+      AuditMapper.class,
+      JavaTimeMapper.class,
+      DeviceTypeMapper.class,
+      OrganizationMapper.class
+    })
 @ConfigurationSetMapperQualifier
 public interface ConfigurationSetMapper {
 
+  @Deep
   @Mapping(target = "audit", source = "audit", qualifiedBy = AuditMapperQualifier.class)
+  @Mapping(
+      target = "deviceType",
+      source = "deviceType",
+      qualifiedBy = {DeviceTypeMapperQualifier.class, Shallow.class})
+  @Mapping(
+      target = "organization",
+      source = "organization",
+      qualifiedBy = {OrganizationMapperQualifier.class, Shallow.class})
   nl.saxion.e6.recondition.api.v1.model.ConfigurationSet map(ConfigurationSet source);
+
+  @EffectiveConfiguration
+  @Mapping(target = "audit", ignore = true)
+  @Mapping(target = "deviceType", source = "deviceType", qualifiedBy = Shallow.class)
+  @Mapping(target = "organization", source = "organization", qualifiedBy = Shallow.class)
+  nl.saxion.e6.recondition.api.v1.model.ConfigurationSet mapEffectiveConfiguration(
+      ConfigurationSet source);
 }

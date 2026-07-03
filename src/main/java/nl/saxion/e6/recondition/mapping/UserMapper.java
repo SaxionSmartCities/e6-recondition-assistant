@@ -1,6 +1,8 @@
 package nl.saxion.e6.recondition.mapping;
 
 import nl.saxion.e6.recondition.domain.User;
+import nl.saxion.e6.recondition.mapping.annotations.Deep;
+import nl.saxion.e6.recondition.mapping.annotations.Shallow;
 import nl.saxion.e6.recondition.mapping.annotations.UserMapperQualifier;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
@@ -20,16 +22,17 @@ import org.mapstruct.ReportingPolicy;
 public interface UserMapper {
 
   // DOM --> API
+  @Deep
   @Mapping(target = "removeRolesItem", ignore = true)
   nl.saxion.e6.recondition.api.v1.model.User map(User source);
 
-  // API --> DOM
-  //  @Mapping(target = "id", ignore = true)
-  //  @Mapping(target = "issuer", ignore = true)
-  //  @Mapping(target = "subject", ignore = true)
-  //  @Mapping(target = "displayName", ignore = true)
-  //  @Mapping(target = "organization", ignore = true)
-  //  @Mapping(target = "status", ignore = true)
-  //  @Mapping(target = "roles", ignore = true)
-  //  User map(nl.saxion.e6.recondition.api.v1.model.User source);
+  @Shallow
+  @Mapping(target = "id", ignore = true)
+  @Mapping(target = "displayName", ignore = true)
+  @Mapping(target = "issuer", ignore = true)
+  @Mapping(target = "removeRolesItem", ignore = true)
+  @Mapping(target = "roles", ignore = true)
+  @Mapping(target = "subject", ignore = true)
+  @Mapping(target = "status", ignore = true)
+  nl.saxion.e6.recondition.api.v1.model.User mapShallow(User source);
 }

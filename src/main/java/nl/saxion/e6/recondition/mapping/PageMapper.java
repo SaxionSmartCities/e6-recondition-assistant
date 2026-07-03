@@ -1,6 +1,7 @@
 package nl.saxion.e6.recondition.mapping;
 
 import nl.saxion.e6.recondition.domain.User;
+import nl.saxion.e6.recondition.mapping.annotations.Deep;
 import nl.saxion.e6.recondition.mapping.annotations.UserMapperQualifier;
 import nl.saxion.e6.recondition.utils.PagedResult;
 import org.mapstruct.Mapper;
@@ -23,7 +24,7 @@ public interface PageMapper {
   @Mapping(
       target = "data",
       source = "data",
-      qualifiedBy = {UserMapperQualifier.class})
+      qualifiedBy = {UserMapperQualifier.class, Deep.class})
   @Mapping(target = "removeDataItem", ignore = true)
   nl.saxion.e6.recondition.api.v1.model.Page mapUserPage(PagedResult<User> source);
 }
