@@ -69,7 +69,14 @@ idea {
         generatedSourceDirs += file('build/generated/sources/openapi')
     }
 }
-
+compileJava {
+    options.compilerArgs += [
+//            '-Amapstruct.suppressGeneratorTimestamp=true',
+//            '-Amapstruct.suppressGeneratorVersionInfoComment=true',
+//            '-Amapstruct.verbose=true'
+            '-Amapstruct.defaultComponentModel=jakarta-cdi'
+    ]
+}
 tasks.named('test') {
     useJUnitPlatform()
     finalizedBy jacocoTestReport
