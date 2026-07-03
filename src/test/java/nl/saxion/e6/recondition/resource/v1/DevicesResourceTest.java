@@ -11,7 +11,6 @@ import nl.saxion.e6.recondition.domain.DeviceType;
 import nl.saxion.e6.recondition.domain.Organization;
 import nl.saxion.e6.recondition.domain.User;
 import nl.saxion.e6.recondition.exceptions.NotFoundException;
-import nl.saxion.e6.recondition.mapping.ConfigurationPayloadMapper;
 import nl.saxion.e6.recondition.repository.DeviceTypeDao;
 import nl.saxion.e6.recondition.security.SecurityIdentity;
 import nl.saxion.e6.recondition.service.ConfigurationService;
@@ -28,7 +27,6 @@ class DevicesResourceTest {
   @Mock private DeviceTypeDao deviceTypeDao;
   @Mock private ConfigurationService configurationService;
   @Mock private SecurityIdentity securityIdentity;
-  @Mock private ConfigurationPayloadMapper payloadMapper;
   @Mock private Logger logger;
 
   @InjectMocks private DevicesResource devicesResource;
@@ -45,14 +43,13 @@ class DevicesResourceTest {
     user.setOrganization(organization);
 
     ConfigurationPayload domPayload = new ConfigurationPayload();
-    nl.saxion.e6.recondition.api.v1.model.ConfigurationPayload apiPayload =
-        new nl.saxion.e6.recondition.api.v1.model.ConfigurationPayload();
+    nl.saxion.e6.recondition.api.v1.model.ConfigurationVersion apiEffConf =
+        new nl.saxion.e6.recondition.api.v1.model.ConfigurationVersion();
 
     when(deviceTypeDao.find(deviceTypeId)).thenReturn(Optional.of(deviceType));
     when(securityIdentity.getRealUser()).thenReturn(user);
     when(configurationService.getEffectiveConfigurationPayload(deviceType, organization))
         .thenReturn(domPayload);
-    when(payloadMapper.map(domPayload)).thenReturn(apiPayload);
 
     // Act
     Response response = devicesResource.getEffectiveConfiguration(deviceTypeId);
@@ -60,7 +57,7 @@ class DevicesResourceTest {
     // Assert
     assertEquals(Response.Status.OK.getStatusCode(), response.getStatus());
     assertNotNull(response.getEntity());
-    assertEquals(apiPayload, response.getEntity());
+    assertEquals(apiEffConf, response.getEntity());
   }
 
   @Test

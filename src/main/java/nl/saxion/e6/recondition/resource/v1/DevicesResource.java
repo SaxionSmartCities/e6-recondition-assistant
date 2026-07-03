@@ -6,7 +6,6 @@ import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.Response.Status;
 import nl.saxion.e6.recondition.api.v1.DevicesApi;
 import nl.saxion.e6.recondition.exceptions.NotFoundException;
-import nl.saxion.e6.recondition.mapping.ConfigurationPayloadMapper;
 import nl.saxion.e6.recondition.repository.DeviceTypeDao;
 import nl.saxion.e6.recondition.security.SecurityIdentity;
 import nl.saxion.e6.recondition.service.ConfigurationService;
@@ -18,7 +17,6 @@ public class DevicesResource implements DevicesApi {
   @Inject private DeviceTypeDao deviceTypeDao;
   @Inject private ConfigurationService configurationService;
   @Inject private SecurityIdentity securityIdentity;
-  @Inject private ConfigurationPayloadMapper payloadMapper;
   @Inject private Logger logger;
 
   @Override
@@ -35,8 +33,7 @@ public class DevicesResource implements DevicesApi {
 
       var domPayload =
           configurationService.getEffectiveConfigurationPayload(deviceType, organization);
-      var apiPayload = payloadMapper.map(domPayload);
-
+      var apiPayload = domPayload.getPayloadJson();
       return Response.ok(apiPayload).build();
     } catch (NotFoundException e) {
       logger.warn("Configuration not found: {}", e.getMessage());
