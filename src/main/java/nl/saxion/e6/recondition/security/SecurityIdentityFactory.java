@@ -35,8 +35,8 @@ public class SecurityIdentityFactory {
         throw new ForbiddenException("User is disabled:" + dbUser.toString());
       }
       si.setRealUser(dbUser);
-      securityIdentityHolder.setSecurityIdentity(si);
     }
+    securityIdentityHolder.setSecurityIdentity(si);
     return si;
   }
 
