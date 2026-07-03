@@ -16,6 +16,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 import jakarta.persistence.UniqueConstraint;
 import jakarta.persistence.Version;
 import java.time.Instant;
@@ -109,6 +110,12 @@ public class ConfigurationVersion extends AbstractIdentifiable<Long> implements 
   /** List of configuration sections belonging to this version. */
   @OneToMany(mappedBy = "configurationVersion")
   private List<ConfigurationSection> configurationSections = new ArrayList<>();
+
+  /**
+   * For effective configurations only: List of configuration versions that are the source of this
+   * effective version.
+   */
+  @Transient private List<ConfigurationVersion> sourceConfigurations;
 
   public Long getId() {
     return id;
@@ -226,5 +233,16 @@ public class ConfigurationVersion extends AbstractIdentifiable<Long> implements 
 
   public void setConfigurationSections(List<ConfigurationSection> configurationSections) {
     this.configurationSections = configurationSections;
+  }
+
+  public List<ConfigurationVersion> getSourceConfigurations() {
+    if (sourceConfigurations == null) {
+      sourceConfigurations = new ArrayList<>();
+    }
+    return sourceConfigurations;
+  }
+
+  public void setSourceConfigurations(List<ConfigurationVersion> sourceConfigurations) {
+    this.sourceConfigurations = sourceConfigurations;
   }
 }

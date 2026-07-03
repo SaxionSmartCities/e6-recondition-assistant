@@ -8,6 +8,7 @@ import nl.saxion.e6.recondition.mapping.annotations.DeviceTypeMapperQualifier;
 import nl.saxion.e6.recondition.mapping.annotations.EffectiveConfiguration;
 import nl.saxion.e6.recondition.mapping.annotations.OrganizationMapperQualifier;
 import nl.saxion.e6.recondition.mapping.annotations.Shallow;
+import nl.saxion.e6.recondition.mapping.annotations.TraceConfiguration;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.ReportingPolicy;
@@ -44,7 +45,16 @@ public interface ConfigurationSetMapper {
   @EffectiveConfiguration
   @Mapping(target = "audit", ignore = true)
   @Mapping(target = "deviceType", source = "deviceType", qualifiedBy = Shallow.class)
-  @Mapping(target = "organization", source = "organization", qualifiedBy = Shallow.class)
+  @Mapping(target = "id", ignore = true)
+  @Mapping(target = "organization", ignore = true)
+  @Mapping(target = "scopeType", ignore = true)
   nl.saxion.e6.recondition.api.v1.model.ConfigurationSet mapEffectiveConfiguration(
+      ConfigurationSet source);
+
+  @TraceConfiguration
+  @Mapping(target = "audit", ignore = true)
+  @Mapping(target = "deviceType", ignore = true)
+  @Mapping(target = "organization", source = "organization", qualifiedBy = Shallow.class)
+  nl.saxion.e6.recondition.api.v1.model.ConfigurationSet mapTraceConfiguration(
       ConfigurationSet source);
 }

@@ -36,6 +36,7 @@ import nl.saxion.e6.recondition.repository.ConfigurationVersionDao;
 import nl.saxion.e6.recondition.utils.Cursor;
 import nl.saxion.e6.recondition.utils.Logging;
 import nl.saxion.e6.recondition.utils.PagedResult;
+import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 
 /**
@@ -127,9 +128,9 @@ public class ConfigurationService {
 
     // 2. Check cache
     ConfigurationPayload payload = configurationPayloadDao.find(targetVersion.getId()).orElse(null);
-    if (payload != null) {
-      return payload;
-    }
+    //    if (payload != null) {
+    //      return payload;
+    //    }
 
     // 3. Calculate if not cached
     ConfigurationVersion effectiveVersion =
@@ -145,7 +146,7 @@ public class ConfigurationService {
       payload.setSchemaVersion("1.0.0"); // TODO: Configurable schema version
       payload.setChecksum(calculateChecksum(json));
 
-      configurationPayloadDao.save(payload);
+      //      configurationPayloadDao.save(payload);
       return payload;
     } catch (JsonProcessingException e) {
       log.error("Failed to serialize effective configuration", e);
@@ -189,6 +190,7 @@ public class ConfigurationService {
               deviceType, organization, ConfigSetScopeType.ORGANIZATION));
     }
     var cvEff = cvs.removeFirst();
+    cvEff.getSourceConfigurations().addFirst(cvEff);
     while (!cvs.isEmpty()) {
       var cv = cvs.removeFirst();
       cvEff = mergeConfiguration(cvEff, cv);
@@ -208,11 +210,16 @@ public class ConfigurationService {
       ConfigurationVersion cvCurr, ConfigurationVersion cv) {
     // 1. Create a new effective version container
     ConfigurationVersion cvEff = new ConfigurationVersion();
+    cvEff.getSourceConfigurations().addAll(cvCurr.getSourceConfigurations());
+    cvEff.getSourceConfigurations().addFirst(cv);
     cvEff.setConfigurationSet(cv.getConfigurationSet());
     cvEff.setStatus(
         ConfigVersionStateType.PUBLISHED); // Perhaps use a different logic for effective version
     cvEff.setVersionNumber(cv.getVersionNumber()); // Or some other logic for effective version
-
+    cvEff.setIncludedVariants(
+        StringUtils.defaultIfBlank(cv.getIncludedVariants(), cvCurr.getIncludedVariants()));
+    cvEff.setExcludedVariants(
+        StringUtils.defaultIfBlank(cv.getExcludedVariants(), cvCurr.getExcludedVariants()));
     // Map base sections by name for easy lookup
     Map<String, ConfigurationSection> baseSections = new HashMap<>();
     for (ConfigurationSection section : cvCurr.getConfigurationSections()) {

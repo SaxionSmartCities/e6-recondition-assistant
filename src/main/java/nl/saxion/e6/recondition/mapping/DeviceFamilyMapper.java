@@ -1,6 +1,7 @@
 package nl.saxion.e6.recondition.mapping;
 
 import nl.saxion.e6.recondition.domain.DeviceFamily;
+import nl.saxion.e6.recondition.mapping.annotations.Deep;
 import nl.saxion.e6.recondition.mapping.annotations.DeviceFamilyMapperQualifier;
 import nl.saxion.e6.recondition.mapping.annotations.Shallow;
 import org.mapstruct.Mapper;
@@ -15,6 +16,7 @@ import org.mapstruct.ReportingPolicy;
 @DeviceFamilyMapperQualifier
 public interface DeviceFamilyMapper {
 
+  @Deep
   nl.saxion.e6.recondition.api.v1.model.DeviceFamily map(DeviceFamily source);
 
   @Shallow

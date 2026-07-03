@@ -34,7 +34,9 @@ public class ConfigurationVersionDao extends AbstractDao<ConfigurationVersion, L
       DeviceType deviceType, Organization organization, ConfigSetScopeType scopeType) {
     var q =
         "select cv from ConfigurationVersion cv where cv.configurationSet.deviceType = :deviceType and "
-            + "cv.configurationSet.organization = :organization and cv.configurationSet.scopeType = :scopeType";
+            + "((:organization is not null and cv.configurationSet.organization = :organization) or "
+            + "(:organization is null and cv.configurationSet.organization is null)) and "
+            + "cv.configurationSet.scopeType = :scopeType";
     var tq = em.createQuery(q, ConfigurationVersion.class);
     tq.setParameter("deviceType", deviceType);
     tq.setParameter("organization", organization);

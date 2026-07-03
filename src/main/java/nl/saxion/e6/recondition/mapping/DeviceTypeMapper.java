@@ -1,6 +1,7 @@
 package nl.saxion.e6.recondition.mapping;
 
 import nl.saxion.e6.recondition.domain.DeviceType;
+import nl.saxion.e6.recondition.mapping.annotations.DeviceFamilyMapperQualifier;
 import nl.saxion.e6.recondition.mapping.annotations.DeviceTypeMapperQualifier;
 import nl.saxion.e6.recondition.mapping.annotations.Shallow;
 import org.mapstruct.Mapper;
@@ -18,11 +19,14 @@ import org.mapstruct.ReportingPolicy;
 @DeviceTypeMapperQualifier
 public interface DeviceTypeMapper {
 
-  @Mapping(target = "deviceFamily", source = "deviceFamily")
+  @Mapping(
+      target = "deviceFamily",
+      source = "deviceFamily",
+      qualifiedBy = { DeviceFamilyMapperQualifier.class, Shallow.class})
   nl.saxion.e6.recondition.api.v1.model.DeviceType map(DeviceType source);
 
   @Shallow
   @Mapping(target = "serviceHubUrn", ignore = true)
-  @Mapping(target = "deviceFamily", source = "deviceFamily", qualifiedBy = Shallow.class)
+  @Mapping(target = "deviceFamily", ignore = true)
   nl.saxion.e6.recondition.api.v1.model.DeviceType mapShallow(DeviceType source);
 }

@@ -395,6 +395,11 @@ components:
         publishedAt:
           format: date-time
           type: string
+        sourceConfigurations:
+          type: array
+          description: List of source configurations that were used to create this configuration version
+          items:
+            $ref: '#/components/schemas/ConfigurationVersion'
   securitySchemes:
     Bearer-only:
       openIdConnectUrl: 'https://care2repair.eu/.well-known/openid-configuration'
