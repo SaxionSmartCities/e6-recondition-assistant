@@ -59,7 +59,7 @@ class ConfigurationSectionMapperTest {
               RuleDefinition source = invocation.getArgument(0);
               nl.saxion.e6.recondition.api.v1.model.RuleDefinition apiRd =
                   new nl.saxion.e6.recondition.api.v1.model.RuleDefinition();
-              apiRd.setName(source.getDisplayName());
+              apiRd.setDisplayName(source.getDisplayName());
               return apiRd;
             });
 
@@ -69,11 +69,11 @@ class ConfigurationSectionMapperTest {
 
     // Assert
     assertEquals(3, result.size());
-    assertEquals("Rule 2", result.get(0).getName());
+    assertEquals("Rule 2", result.get(0).getDisplayName());
     assertEquals(5, result.get(0).getSortOrder());
-    assertEquals("Rule 3", result.get(1).getName());
+    assertEquals("Rule 3", result.get(1).getDisplayName());
     assertEquals(7, result.get(1).getSortOrder());
-    assertEquals("Rule 1", result.get(2).getName());
+    assertEquals("Rule 1", result.get(2).getDisplayName());
     assertEquals(10, result.get(2).getSortOrder());
   }
 }
