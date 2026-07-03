@@ -124,17 +124,8 @@ openApiValidate {
     recommend = true
 }
 
-subprojects {
-    tasks.withType(Test).tap {
-        configureEach {
-            def mockitoAgent = configurations.testRuntimeClasspath.find {
-                it.name.contains('mockito-core')
-            }
-            if (mockitoAgent) {
-                jvmArgs "-javaagent:${mockitoAgent.absolutePath}"
-            }
-        }
-    }
+tasks.withType(Test).configureEach {
+    jvmArgs "-javaagent:${configurations.testRuntimeClasspath.find { it.name.contains('mockito-core') }.absolutePath}"
 }
 
 // JaCoCo Configuration
