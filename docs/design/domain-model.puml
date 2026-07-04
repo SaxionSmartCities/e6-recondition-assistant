@@ -37,7 +37,7 @@ set separator none
     String categoryEu6
     String categoryEu10
     Boolean standard
-    Set<RuleDefinition> ruleDefinitions
+    Set<Rule> Rules
     Set<DeviceType> deviceTypes
   }
 
@@ -124,7 +124,7 @@ set separator none
     ConfigurationVersion configurationVersion
     MediaAsset mediaAsset
     ConfigSectionDefinition sectionDefinition
-    RuleDefinition ruleDefinition
+    Rule Rule
     Audit audit
   }
 
@@ -136,10 +136,10 @@ set separator none
     Audit audit
   }
 
-  class RuleDefinitionMediaAsset {
-    RuleDefinitionMediaAssetId id
+  class RuleMediaAsset {
+    RuleMediaAssetId id
     String usageRole
-    RuleDefinition ruleDefinition
+    Rule Rule
     MediaAsset mediaAsset
     Audit audit
   }
@@ -153,7 +153,7 @@ set separator none
     OffsetDateTime createdAt
   }
 
-  class RuleDefinition {
+  class Rule {
     Long id
     int record_version
     String ruleKey
@@ -177,13 +177,13 @@ set separator none
     ConfigSectionRuleId id
     Integer sortOrder
     ConfigurationSection configurationSection
-    RuleDefinition ruleDefinition
+    Rule Rule
     Audit audit
   }
 
   class ConfigSectionRuleId << (R,orchid) record >> {
     Long configurationSectionId
-    Long ruleDefinitionId
+    Long RuleId
   }
 
   class ConfigurationMediaAssetId << (R,orchid) record >> {
@@ -191,8 +191,8 @@ set separator none
     Long mediaAssetId
   }
 
-  class RuleDefinitionMediaAssetId << (R,orchid) record >> {
-    Long ruleDefinitionId
+  class RuleMediaAssetId << (R,orchid) record >> {
+    Long RuleId
     Long mediaAssetId
   }
 
@@ -262,10 +262,10 @@ set separator none
   ConfigurationPayload ..|> Auditable
   ConfigurationMediaAsset --|> AbstractIdentifiable
   ConfigurationMediaAsset ..|> Auditable
-  RuleDefinitionMediaAsset --|> AbstractIdentifiable
-  RuleDefinitionMediaAsset ..|> Auditable
-  RuleDefinition --|> AbstractIdentifiable
-  RuleDefinition ..|> Auditable
+  RuleMediaAsset --|> AbstractIdentifiable
+  RuleMediaAsset ..|> Auditable
+  Rule --|> AbstractIdentifiable
+  Rule ..|> Auditable
   ConfigSectionRule --|> AbstractIdentifiable
   ConfigSectionRule ..|> Auditable
   ApprovalRule --|> AbstractIdentifiable
@@ -299,27 +299,27 @@ set separator none
   ConfigurationMediaAsset "0..*" --> "1" ConfigurationVersion : configurationVersion
   ConfigurationMediaAsset "0..*" --> "1" MediaAsset : mediaAsset
   ConfigurationMediaAsset "0..*" --> "1" ConfigSectionDefinition : sectionDefinition
-  ConfigurationMediaAsset "0..*" --> "0..1" RuleDefinition : ruleDefinition
+  ConfigurationMediaAsset "0..*" --> "0..1" Rule : Rule
   ConfigurationMediaAsset "0..*" --> "1" Audit : audit
 
   ConfigSectionDefinition "0..*" --> "1" RuleType : ruleType
   ConfigSectionDefinition "0..*" --> "0..1" Organization : organization
   ConfigSectionDefinition "0..*" --> "1" Audit : audit
 
-  RuleDefinitionMediaAsset "0..*" --> "1" RuleDefinition : ruleDefinition
-  RuleDefinitionMediaAsset "0..*" --> "1" MediaAsset : mediaAsset
-  RuleDefinitionMediaAsset "0..*" --> "1" Audit : audit
+  RuleMediaAsset "0..*" --> "1" Rule : Rule
+  RuleMediaAsset "0..*" --> "1" MediaAsset : mediaAsset
+  RuleMediaAsset "0..*" --> "1" Audit : audit
 
   ConfigSectionRule "0..*" --> "1" ConfigurationSection : configurationSection
-  ConfigSectionRule "0..*" --> "1" RuleDefinition : ruleDefinition
+  ConfigSectionRule "0..*" --> "1" Rule : Rule
   ConfigSectionRule "0..*" --> "1" Audit : audit
 
-  RuleDefinition "0..*" --> "1" RuleType : ruleType
-  RuleDefinition "0..*" --> "0..1" Organization : organization
-  RuleDefinition "0..*" --> "0..1" DeviceFamily : deviceFamily
-  RuleDefinition "0..*" --> "1" Audit : audit
+  Rule "0..*" --> "1" RuleType : ruleType
+  Rule "0..*" --> "0..1" Organization : organization
+  Rule "0..*" --> "0..1" DeviceFamily : deviceFamily
+  Rule "0..*" --> "1" Audit : audit
 
-  DeviceFamily "1" o-- "0..*" RuleDefinition : ruleDefinitions
+  DeviceFamily "1" o-- "0..*" Rule : Rules
   DeviceFamily "1" o-- "0..*" DeviceType : deviceTypes
 
   ApprovalRule "0..*" --> "0..1" Organization : organization
@@ -336,7 +336,7 @@ set separator none
 
   ConfigSectionRule "0..*" --> "1" ConfigSectionRuleId : id
   ConfigurationMediaAsset "0..*" --> "1" ConfigurationMediaAssetId : id
-  RuleDefinitionMediaAsset "0..*" --> "1" RuleDefinitionMediaAssetId : id
+  RuleMediaAsset "0..*" --> "1" RuleMediaAssetId : id
 
   'Auditable ()-- ConfigurationVersion
 

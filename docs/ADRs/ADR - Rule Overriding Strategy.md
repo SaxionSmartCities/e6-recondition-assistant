@@ -4,9 +4,9 @@
 Proposed
 
 ## Context
-The system uses a layered configuration model where a "Global Base Configuration" can be overridden by "Organization-specific" or "Site-specific" configurations. A key component of these configurations is the set of `RuleDefinitions` (Safety Gates, Inspection Points, etc.) applied to a device family.
+The system uses a layered configuration model where a "Global Base Configuration" can be overridden by "Organization-specific" or "Site-specific" configurations. A key component of these configurations is the set of `Rules` (Safety Gates, Inspection Points, etc.) applied to a device family.
 
-Currently, `ConfigurationVersion` links directly to `RuleDefinitions` via `ConfigVersionRule`. However, the model also includes `ConfigurationSection`, which defines logical groupings (e.g., 'safety', 'inspection') and specifies an `override_mode` (e.g., `INHERIT`, `REPLACE`, `MERGE`). 
+Currently, `ConfigurationVersion` links directly to `Rules` via `ConfigVersionRule`. However, the model also includes `ConfigurationSection`, which defines logical groupings (e.g., 'safety', 'inspection') and specifies an `override_mode` (e.g., `INHERIT`, `REPLACE`, `MERGE`). 
 
 The challenge is deciding where to anchor the relationship between rules and the configuration to best support the tiered override requirements.
 
@@ -40,7 +40,7 @@ Rules are associated with a specific `ConfigurationSection`. `ConfigurationSecti
     -   **Management Overhead**: Creating a new version requires cloning section records to maintain the parent-child relationship and structural metadata.
 
 ## Decision
-We decided to move towards **linking RuleDefinitions to ConfigurationSection** (Option 2).
+We decided to move towards **linking Rules to ConfigurationSection** (Option 2).
 
 ## Justification
 1.  **Alignment with Section Semantics**: The `ConfigurationSection` was designed to be the unit of overriding. By placing rules inside sections, we make the `override_mode` (INHERIT, REPLACE, MERGE) meaningful and actionable for rules.
@@ -49,7 +49,7 @@ We decided to move towards **linking RuleDefinitions to ConfigurationSection** (
 4.  **Multi-layer Support**: This approach allows an Organization to keep the Global "Safety" rules (`INHERIT`) while providing their own "Additional Inspections" (`APPEND` or `MERGE`), which is a primary requirement for the layered model.
 
 ## Consequences
--   **Schema Change**: `ConfigSectionRule` links `ConfigurationSection` and `RuleDefinition`.
+-   **Schema Change**: `ConfigSectionRule` links `ConfigurationSection` and `Rule`.
 -   **Resolution Engine**: The engine must now group by `sectionKey` and apply the `override_mode` logic specifically to the collection of rules within that key.
 -   **UI Update**: The configuration editor must be updated to show rules nested within sections.
 -   **Migration**: Existing rule links must be mapped to their appropriate sections based on `RuleType` or metadata.

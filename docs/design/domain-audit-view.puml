@@ -22,11 +22,11 @@ show Auditable members
 restore ConfigurationVersion
 restore ConfigurationSection
 restore ConfigurationPayload
-restore RuleDefinition
+restore Rule
 restore ConfigSectionRule
 restore ConfigurationSet
 restore ConfigurationMediaAsset
-restore RuleDefinitionMediaAsset
+restore RuleMediaAsset
 restore ConfigSectionDefinition
 restore Organization
 

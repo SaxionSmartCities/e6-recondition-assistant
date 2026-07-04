@@ -8,7 +8,7 @@ Following the analysis of the domain model and architectural requirements, we ha
 
 | Attribute | Entity | Data Type | Meaning |
 | :--- | :--- | :--- | :--- |
-| **`ruleType`** | `RuleDefinition` | `RuleType` (Enum) | Defines the **intrinsic identity** of a business rule. |
+| **`ruleType`** | `Rule` | `RuleType` (Enum) | Defines the **intrinsic identity** of a business rule. |
 | **`ruleType`** | `ConfigSectionDefinition` | `RuleType` (Enum) | Defines the **allowed content type** for sections of this definition. |
 | **`definition`** | `ConfigurationSection` | `ConfigSectionDefinition` | Links a section to its formal definition (name and rule type). |
 
@@ -16,7 +16,7 @@ Following the analysis of the domain model and architectural requirements, we ha
 
 ## 2. Formalized Relationship
 
-`ConfigSectionDefinition` acts as the formal bridge between the container (`ConfigurationSection`) and the content (`RuleDefinition`).
+`ConfigSectionDefinition` acts as the formal bridge between the container (`ConfigurationSection`) and the content (`Rule`).
 
 *   **Complementary Roles**: `ConfigSectionDefinition` defines the "template", while `ConfigurationSection` is the "instance" within a configuration version.
 *   **The Filtering Anchor**: In the GUI, `ConfigurationSection.definition.ruleType` acts as the filter criteria. If a section's definition specifies `SAFETY_GATE`, the application only allows rules of type `SAFETY_GATE`.

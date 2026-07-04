@@ -22,7 +22,7 @@ import nl.saxion.e6.recondition.domain.ConfigurationVersion;
 import nl.saxion.e6.recondition.domain.DeviceType;
 import nl.saxion.e6.recondition.domain.Organization;
 import nl.saxion.e6.recondition.domain.OverrideModeType;
-import nl.saxion.e6.recondition.domain.RuleDefinition;
+import nl.saxion.e6.recondition.domain.Rule;
 import nl.saxion.e6.recondition.mapping.ConfigurationVersionMapper;
 import nl.saxion.e6.recondition.repository.ConfigurationPayloadDao;
 import nl.saxion.e6.recondition.repository.ConfigurationVersionDao;
@@ -127,24 +127,24 @@ class ConfigurationServiceTest {
     ConfigSectionDefinition def = new ConfigSectionDefinition();
     def.setSectionKey("test-section");
 
-    RuleDefinition ruleDef = new RuleDefinition();
+    Rule ruleDef = new Rule();
     ruleDef.setRuleKey("rule-1");
     ruleDef.setMetadata("{\"a\": 1, \"b\": 2}");
 
     ConfigSectionRule baseRule = new ConfigSectionRule();
-    baseRule.setRuleDefinition(ruleDef);
+    baseRule.setRule(ruleDef);
 
     ConfigurationSection baseSection = new ConfigurationSection();
     baseSection.setSectionDefinition(def);
     baseSection.setRules(List.of(baseRule));
     baseVersion.setConfigurationSections(List.of(baseSection));
 
-    RuleDefinition overrideRuleDef = new RuleDefinition();
+    Rule overrideRuleDef = new Rule();
     overrideRuleDef.setRuleKey("rule-1");
     overrideRuleDef.setMetadata("{\"b\": 3, \"c\": 4}");
 
     ConfigSectionRule overrideRule = new ConfigSectionRule();
-    overrideRule.setRuleDefinition(overrideRuleDef);
+    overrideRule.setRule(overrideRuleDef);
 
     ConfigurationSection overrideSection = new ConfigurationSection();
     overrideSection.setSectionDefinition(def);
@@ -165,7 +165,7 @@ class ConfigurationServiceTest {
     assertNotNull(result);
     ConfigurationSection resultSection = result.getConfigurationSections().get(0);
     ConfigSectionRule resultRule = resultSection.getRules().get(0);
-    String metadata = resultRule.getRuleDefinition().getMetadata();
+    String metadata = resultRule.getRule().getMetadata();
     assertTrue(metadata.contains("\"a\":1"));
     assertTrue(metadata.contains("\"b\":3"));
     assertTrue(metadata.contains("\"c\":4"));
@@ -177,10 +177,10 @@ class ConfigurationServiceTest {
     ConfigSectionDefinition def = new ConfigSectionDefinition();
     def.setSectionKey("test-section");
 
-    RuleDefinition rule1 = new RuleDefinition();
+    Rule rule1 = new Rule();
     rule1.setRuleKey("rule-1");
     ConfigSectionRule baseRule1 = new ConfigSectionRule();
-    baseRule1.setRuleDefinition(rule1);
+    baseRule1.setRule(rule1);
     baseRule1.setSortOrder(1);
 
     ConfigurationSection baseSection = new ConfigurationSection();
@@ -188,10 +188,10 @@ class ConfigurationServiceTest {
     baseSection.setRules(List.of(baseRule1));
     baseVersion.setConfigurationSections(List.of(baseSection));
 
-    RuleDefinition rule2 = new RuleDefinition();
+    Rule rule2 = new Rule();
     rule2.setRuleKey("rule-2");
     ConfigSectionRule overrideRule2 = new ConfigSectionRule();
-    overrideRule2.setRuleDefinition(rule2);
+    overrideRule2.setRule(rule2);
     overrideRule2.setSortOrder(2);
 
     ConfigurationSection overrideSection = new ConfigurationSection();
@@ -213,8 +213,8 @@ class ConfigurationServiceTest {
     assertNotNull(result);
     ConfigurationSection resultSection = result.getConfigurationSections().get(0);
     assertEquals(2, resultSection.getRules().size());
-    assertEquals("rule-1", resultSection.getRules().get(0).getRuleDefinition().getRuleKey());
-    assertEquals("rule-2", resultSection.getRules().get(1).getRuleDefinition().getRuleKey());
+    assertEquals("rule-1", resultSection.getRules().get(0).getRule().getRuleKey());
+    assertEquals("rule-2", resultSection.getRules().get(1).getRule().getRuleKey());
   }
 
   @Test

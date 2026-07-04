@@ -30,9 +30,9 @@ public class ConfigSectionRule extends AbstractIdentifiable<ConfigSectionRuleId>
 
   /** The rule definition being linked. */
   @ManyToOne(fetch = FetchType.LAZY)
-  @MapsId("ruleDefinitionId")
-  @JoinColumn(name = "rule_definition_id", foreignKey = @ForeignKey(name = "fk_cs_rule_definition"))
-  private RuleDefinition ruleDefinition;
+  @MapsId("ruleId")
+  @JoinColumn(name = "rule_id", foreignKey = @ForeignKey(name = "fk_cs_rule"))
+  private Rule rule;
 
   /** The order in which the rule should be presented. */
   @Column(name = "sort_order")
@@ -54,12 +54,12 @@ public class ConfigSectionRule extends AbstractIdentifiable<ConfigSectionRuleId>
     this.configurationSection = configurationSection;
   }
 
-  public RuleDefinition getRuleDefinition() {
-    return ruleDefinition;
+  public Rule getRule() {
+    return rule;
   }
 
-  public void setRuleDefinition(RuleDefinition ruleDefinition) {
-    this.ruleDefinition = ruleDefinition;
+  public void setRule(Rule rule) {
+    this.rule = rule;
   }
 
   public Integer getSortOrder() {

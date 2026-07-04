@@ -79,7 +79,7 @@ classDiagram
         String name
         RuleType ruleType
     }
-    class RuleDefinition {
+    class Rule {
         String ruleKey
         RuleType ruleType
         String content
@@ -89,7 +89,7 @@ classDiagram
     ConfigurationSet "1" -- "0..*" ConfigurationVersion
     ConfigurationVersion "1" -- "0..*" ConfigurationSection
     ConfigurationSection "0..*" -- "1" ConfigSectionDefinition
-    ConfigurationSection "1" -- "0..*" RuleDefinition : via ConfigSectionRule
-    RuleDefinition "0..*" -- "0..*" DeviceFamily : Scoping
+    ConfigurationSection "1" -- "0..*" Rule : via ConfigSectionRule
+    Rule "0..*" -- "0..*" DeviceFamily : Scoping
 ```
 

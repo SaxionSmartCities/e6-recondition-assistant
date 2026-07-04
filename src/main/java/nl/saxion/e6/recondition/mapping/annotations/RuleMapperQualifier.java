@@ -11,4 +11,4 @@ import org.mapstruct.Qualifier;
 @Qualifier
 @Retention(CLASS)
 @Target({TYPE, METHOD})
-public @interface RuleDefinitionMapperQualifier {}
+public @interface RuleMapperQualifier {}

@@ -29,7 +29,7 @@ remove ConfigSectionDefinition
 show Organization
 show User
 show DeviceFamily
-show RuleDefinition
+show Rule
 show MediaAsset
 show ApprovalRule
 

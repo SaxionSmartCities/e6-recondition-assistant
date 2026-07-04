@@ -52,8 +52,8 @@ public class ConfigurationMediaAsset extends AbstractIdentifiable<ConfigurationM
    * section.
    */
   @ManyToOne(fetch = FetchType.LAZY)
-  @JoinColumn(name = "rule_definition_id", foreignKey = @ForeignKey(name = "fk_config_media_rule"))
-  private RuleDefinition ruleDefinition;
+  @JoinColumn(name = "rule_id", foreignKey = @ForeignKey(name = "fk_config_media_rule"))
+  private Rule rule;
 
   /** The role or purpose of this media asset in the section (e.g., 'INSTRUCTION', 'REFERENCE'). */
   @Column(name = "usage_role", nullable = false)
@@ -91,12 +91,12 @@ public class ConfigurationMediaAsset extends AbstractIdentifiable<ConfigurationM
     this.mediaAsset = mediaAsset;
   }
 
-  public RuleDefinition getRuleDefinition() {
-    return ruleDefinition;
+  public Rule getRule() {
+    return rule;
   }
 
-  public void setRuleDefinition(RuleDefinition ruleDefinition) {
-    this.ruleDefinition = ruleDefinition;
+  public void setRule(Rule rule) {
+    this.rule = rule;
   }
 
   public String getUsageRole() {

@@ -54,14 +54,14 @@ This document outlines the technical tasks required to implement the Guided Reco
     - Ensure surrogate keys and optimistic locking.
     - *Link: [DP 2.1], [US-11.2]*
 - [x] **Task 2.1.1b: Many-to-Many Refactoring for Rules**
-    - Refactor `DeviceFamily` and `RuleDefinition` relationship to a first-class `DeviceFamilyRule` entity with embedded composite key.
+    - Refactor `DeviceFamily` and `Rule` relationship to a first-class `DeviceFamilyRule` entity with embedded composite key.
 - [x] **Task 2.1.1c: Make DeviceFamilyRule Auditable**
     - Implement `Auditable` interface and add `Audit` field to `DeviceFamilyRule`.
 - [x] **Task 2.1.1d: Add ConfigSectionRule to API Spec**
     - Add `ConfigSectionRule` model to `reconditioner-api-v1.yaml`.
     - Include `rules` array in `ConfigurationSection` in the API.
     - Implement mapping logic between domain and API models.
-    - Added `RuleDefinitionMapper` for dedicated `RuleDefinition` mapping.
+    - Added `RuleMapper` for dedicated `Rule` mapping.
     - *Link: [US-11.2]*
 - [ ] **Task 2.1.2: JSONB Mapping for ConfigurationPayload**
     - Implement the Jackson mapping and Hibernate JSONB type for the flexible `ConfigurationPayload`.

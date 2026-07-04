@@ -251,7 +251,7 @@ components:
         modifiedBy:
           $ref: '#/components/schemas/User'
           description: Reference to the modifier of the record.
-    RuleDefinition:
+    Rule:
       title: Definition of a business rule
       type: object
       properties:
@@ -357,7 +357,7 @@ components:
         rules:
           type: array
           items:
-            $ref: '#/components/schemas/RuleDefinition'
+            $ref: '#/components/schemas/Rule'
     ConfigurationVersion:
       title: Specific version of a configuration set
       type: object

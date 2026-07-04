@@ -16,20 +16,20 @@ import jakarta.persistence.Table;
  * distinguised by their usage role.
  */
 @Entity
-@Table(name = "rule_definition_media_reference")
-public class RuleDefinitionMediaAsset extends AbstractIdentifiable<RuleDefinitionMediaAssetId> {
+@Table(name = "rule_media_reference")
+public class RuleMediaAsset extends AbstractIdentifiable<RuleMediaAssetId> {
 
   /** Unique identifier for the media reference. */
-  @EmbeddedId private RuleDefinitionMediaAssetId id;
+  @EmbeddedId private RuleMediaAssetId id;
 
   /** The rule definition this media reference belongs to. */
-  @MapsId("ruleDefinitionId")
+  @MapsId("ruleId")
   @ManyToOne(fetch = FetchType.LAZY, optional = false)
   @JoinColumn(
-      name = "rule_definition_id",
+      name = "rule_id",
       nullable = false,
       foreignKey = @ForeignKey(name = "fk_rule_media_rule"))
-  private RuleDefinition ruleDefinition;
+  private Rule rule;
 
   /** The media asset being referenced. */
   @MapsId("mediaAssetId")
@@ -44,11 +44,11 @@ public class RuleDefinitionMediaAsset extends AbstractIdentifiable<RuleDefinitio
   @Column(name = "usage_role", nullable = false)
   private String usageRole;
 
-  public RuleDefinitionMediaAssetId getId() {
+  public RuleMediaAssetId getId() {
     return id;
   }
 
-  public void setId(RuleDefinitionMediaAssetId id) {
+  public void setId(RuleMediaAssetId id) {
     this.id = id;
   }
 
@@ -60,12 +60,12 @@ public class RuleDefinitionMediaAsset extends AbstractIdentifiable<RuleDefinitio
     this.mediaAsset = mediaAsset;
   }
 
-  public RuleDefinition getRuleDefinition() {
-    return ruleDefinition;
+  public Rule getRule() {
+    return rule;
   }
 
-  public void setRuleDefinition(RuleDefinition ruleDefinition) {
-    this.ruleDefinition = ruleDefinition;
+  public void setRule(Rule rule) {
+    this.rule = rule;
   }
 
   public String getUsageRole() {

@@ -27,7 +27,7 @@ Media references are defined at the version level.
     - **High Redundancy**: A universal rule used by 40 families requires 40 identical media reference records.
     - **Maintenance Burden**: Replacing a single safety video requires updates across dozens of configuration versions.
 
-### 2. Proposed Model: Media linked to RuleDefinition
+### 2. Proposed Model: Media linked to Rule
 Media references are defined directly on the shared rule.
 
 - **Pros**:
@@ -41,7 +41,7 @@ Media references are defined directly on the shared rule.
 ## Decision: Hybrid Approach (Proposed)
 We propose a **Hybrid Model** that leverages the strengths of both approaches.
 
-1. **Default Media on RuleDefinition**: Add support for default media assets directly on the `RuleDefinition`. This covers the 80% of cases where instructions are universal.
+1. **Default Media on Rule**: Add support for default media assets directly on the `Rule`. This covers the 80% of cases where instructions are universal.
 2. **Optional Overrides on ConfigurationMediaReference**: Maintain the `ConfigurationMediaReference` entity but make it optional. It will be used only when a specific `ConfigurationVersion` requires a different or additional visual aid that differs from the rule's default.
 
 ### Justification

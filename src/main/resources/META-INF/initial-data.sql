@@ -56,7 +56,7 @@ INSERT INTO public.organization(
 VALUES (1, 1, now(), 1, now(), 1, 'Saxion', 'saxion.nl', 'Saxion University of Applied Science', 'ACTIVE');
 UPDATE public.app_user SET organization_id = 1 where organization_id is NULL;
 
-INSERT INTO public.rule_definition (id, record_version, created_at, created_by, modified_at, modified_by,
+INSERT INTO public.rule (id, record_version, created_at, created_by, modified_at, modified_by,
                                     rule_key, rule_type, display_name,
                                     description, global, metadata, organization_id, device_family_id)
 VALUES  (1, 1, now(), 1, now(), 1,
@@ -77,22 +77,22 @@ VALUES  (1, 1, now(), 1, now(), 1,
         (6, 1, now(), 1,now(), 1,
         'wheels', 'INSPECTION_POINT', 'Wheels (Rotation)',
         'Instructions for wheels inspection', TRUE, '{"photo_required": true}', NULL, NULL),
-       (7, 1, now(), 1,now(), 1,
+        (7, 1, now(), 1,now(), 1,
         'buttons', 'INSPECTION_POINT', 'Buttons / Switch',
         'Instructions for buttons inspection', TRUE, '{"photo_required": true}', NULL, NULL),
-       (8, 1, now(), 1,now(), 1,
+        (8, 1, now(), 1,now(), 1,
         'hose', 'INSPECTION_POINT', 'Hose / Nozzle (Tears/Blockages)',
         'Instructions for hose inspection', TRUE, '{"photo_required": true}', NULL, 204),
-       (9, 1, now(), 1,now(), 1,
+        (9, 1, now(), 1,now(), 1,
         'clean_container', 'APPROVED_ACTION', 'Clean dust container',
         'Details on cleaning', TRUE, NULL, NULL, 204),
-       (10, 1, now(), 1,now(), 1,
+        (10, 1, now(), 1,now(), 1,
         'clear_blockage', 'APPROVED_ACTION', 'Clear hose and nozzle blockages',
         'Details on clearing blockages', TRUE, NULL, NULL, 204),
-       (11, 1, now(), 1, now(), 1,
+        (11, 1, now(), 1, now(), 1,
         'replace_filter', 'APPROVED_ACTION', 'Replace filter (pre-approved type only)',
         'Details on filter replacement', TRUE, NULL, NULL, 204),
-       (12, 1, now(), 1,now(), 1,
+        (12, 1, now(), 1,now(), 1,
         'clean_brush', 'APPROVED_ACTION', 'Remove wrapped debris from brush roll (manual)',
         'Details on brush cleaning', TRUE, NULL, NULL, 204);
 
@@ -129,7 +129,7 @@ VALUES (1, 1, now(), 1, now(), 1, 1, 'safety-gate', 'LOCKED', TRUE, 10),
        (2, 1, now(), 1, now(), 1, 1, 'visual-inspection', 'APPEND', TRUE, 20),
        (3, 1, now(), 1, now(), 1, 1, 'corrective-actions', 'APPEND', TRUE, 30);
 
-INSERT INTO public.config_section_rule (configuration_section_id, rule_definition_id, sort_order)
+INSERT INTO public.config_section_rule (configuration_section_id, rule_id, sort_order)
 VALUES (1, 1, 10),
        (1, 2, 20),
        (1, 3, 30),
@@ -144,7 +144,7 @@ VALUES (1, 1, 10),
 
 -- Now create an organization-specific configuration set.
 -- Add rule to inspect serial number tag and check with recorded one.
-INSERT INTO public.rule_definition (id, record_version, created_at, created_by, modified_at, modified_by,
+INSERT INTO public.rule (id, record_version, created_at, created_by, modified_at, modified_by,
                                     rule_key, rule_type, display_name,
                                     description, global, metadata, organization_id, device_family_id)
 VALUES (13, 1, now(), 1, now(), 1,
@@ -170,7 +170,7 @@ INSERT INTO public.configuration_section (id, record_version, created_at, create
 VALUES (4, 1, now(), 1, now(), 1, 2, 'visual-inspection', 'APPEND', TRUE, 20),
        (5, 1, now(), 1, now(), 1, 2, 'corrective-actions', 'REPLACE', TRUE, 30);
 
-INSERT INTO public.config_section_rule (configuration_section_id, rule_definition_id, sort_order)
+INSERT INTO public.config_section_rule (configuration_section_id, rule_id, sort_order)
 VALUES (4, 13, 5),
        (5, 9, 10),
        (5, 10, 20),

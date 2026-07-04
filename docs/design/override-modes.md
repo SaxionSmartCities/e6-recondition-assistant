@@ -27,7 +27,7 @@ A `ConfigurationSection` defines how its content (metadata and rules) should be 
 - **Use Case**: Localized "Welcome" screens, specific regional certifications, or workflows that differ fundamentally from the global standard.
 
 ## 3. MERGE Mode
-`MERGE` is intended for **structured data**, specifically the `metadata` (JSONB) field in `RuleDefinition`.
+`MERGE` is intended for **structured data**, specifically the `metadata` (JSONB) field in `Rule`.
 - **Logic**: It performs a **deep-merge** of fields. If a key exists in both the base and the override, the **organization's value takes precedence**. Attributes present in the base but missing in the override are preserved.
 - **Example**:
     - **Base**: `{"title": "Check Cable", "photo_required": false, "timeout": 30}`
@@ -37,7 +37,7 @@ A `ConfigurationSection` defines how its content (metadata and rules) should be 
 
 ## 4. APPEND Mode
 `APPEND` is designed for **collections or lists**, specifically managing the list of active rules within a `ConfigurationSection`.
-- **Logic**: The engine **concatenates** the organization-specific rules to the base list. To avoid duplicates, it uses the stable `ruleKey` (defined in `RuleDefinition`) for **deduplication**.
+- **Logic**: The engine **concatenates** the organization-specific rules to the base list. To avoid duplicates, it uses the stable `ruleKey` (defined in `Rule`) for **deduplication**.
 - **Deduplication Detail**: If an item with the same `ruleKey` exists in both layers, the organization's version (e.g., its `sortOrder` or specific link properties) updates or replaces the base version's position/link within the list.
 - **Example**:
     - **Base Rules**: `[RuleA, RuleB]`

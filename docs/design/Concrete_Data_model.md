@@ -84,7 +84,7 @@ Version statuses can include:
 
 To prevent data duplication and allow cross-family reuse, rule content is stored in definition tables.
 
-### `rule_definition`
+### `rule`
 Stores the actual content of a business rule (safety gate, inspection point, or approved action).
 
 Fields:
@@ -99,9 +99,9 @@ Fields:
 - `created_at`
 - `updated_at`
 
-### `rule_definition_media`
+### `rule_media`
 Join table for default media assets linked to rule definitions.
-- `rule_definition_id`
+- `rule_id`
 - `media_asset_id`
 
 ## Rule-to-Family Assignments (Scoping)
@@ -110,7 +110,7 @@ Many-to-many relationships to define which non-global rules belong to which devi
 
 ### `rule_device_family`
 Links rules to device families.
-- `rule_definition_id`
+- `rule_id`
 - `device_family_id`
 
 ## Rule Assignments (Join Tables)
@@ -122,7 +122,7 @@ Links a configuration version to its rules.
 
 Fields:
 - `configuration_version_id`
-- `rule_definition_id`
+- `rule_id`
 - `sort_order`
 - `is_local_override` (boolean)
 
@@ -205,7 +205,7 @@ Fields:
 - `configuration_version_id`
 - `section_key`
 - `media_asset_id`
-- `rule_definition_id` (nullable, specifies the rule being overridden)
+- `rule_id` (nullable, specifies the rule being overridden)
 - `usage_role`
 
 ## Media Resolution Logic (Hybrid Approach)
@@ -213,10 +213,10 @@ Fields:
 To minimize maintenance while allowing flexibility, media is resolved as follows:
 
 1. **Version Override**: Check `configuration_media_reference` for the current `configuration_version_id`, 
-   `section_key`, and (if applicable) `rule_definition_id`.
-2. **Rule Default**: If no override exists, check `rule_definition_media` for the `rule_definition_id`.
+   `section_key`, and (if applicable) `rule_id`.
+2. **Rule Default**: If no override exists, check `rule_media` for the `rule_id`.
 3. **Section Default**: If no rule-specific media exists, check `configuration_media_reference` for the 
-   `configuration_version_id` and `section_key` where `rule_definition_id` is null.
+   `configuration_version_id` and `section_key` where `rule_id` is null.
 
 ## User and role tables
 

@@ -27,7 +27,7 @@ import nl.saxion.e6.recondition.domain.ConfigurationVersion;
 import nl.saxion.e6.recondition.domain.DeviceType;
 import nl.saxion.e6.recondition.domain.Organization;
 import nl.saxion.e6.recondition.domain.OverrideModeType;
-import nl.saxion.e6.recondition.domain.RuleDefinition;
+import nl.saxion.e6.recondition.domain.Rule;
 import nl.saxion.e6.recondition.exceptions.NotFoundException;
 import nl.saxion.e6.recondition.filter.ConfigurationVersionFilter;
 import nl.saxion.e6.recondition.mapping.ConfigurationVersionMapper;
@@ -297,7 +297,7 @@ public class ConfigurationService {
   private ConfigSectionRule cloneRule(ConfigSectionRule source, ConfigurationSection parent) {
     ConfigSectionRule target = new ConfigSectionRule();
     target.setConfigurationSection(parent);
-    target.setRuleDefinition(source.getRuleDefinition());
+    target.setRule(source.getRule());
     target.setSortOrder(source.getSortOrder());
     return target;
   }
@@ -309,29 +309,29 @@ public class ConfigurationService {
     // Merge rules - for MERGE mode, we apply it to rule metadata if rules match
     Map<String, ConfigSectionRule> baseRules = new HashMap<>();
     for (ConfigSectionRule rule : target.getRules()) {
-      baseRules.put(rule.getRuleDefinition().getRuleKey(), rule);
+      baseRules.put(rule.getRule().getRuleKey(), rule);
     }
 
     for (ConfigSectionRule overrideRule : override.getRules()) {
-      String key = overrideRule.getRuleDefinition().getRuleKey();
+      String key = overrideRule.getRule().getRuleKey();
       ConfigSectionRule baseRule = baseRules.get(key);
 
       if (baseRule != null) {
         // Deep merge rule metadata
         String mergedMetadata =
             deepMergeMetadata(
-                baseRule.getRuleDefinition().getMetadata(),
-                overrideRule.getRuleDefinition().getMetadata());
+                baseRule.getRule().getMetadata(),
+                overrideRule.getRule().getMetadata());
 
         // We need a way to store this merged metadata.
-        // In this model, RuleDefinition is shared. If we change it, it affects everyone.
+        // In this model, Rule is shared. If we change it, it affects everyone.
         // The design doc says "resolve rules... Update/Add/Remove".
-        // If we want per-version metadata overrides, we might need a new RuleDefinition or a
+        // If we want per-version metadata overrides, we might need a new Rule or a
         // different table.
         // However, pseudo-code is allowed.
-        RuleDefinition effectiveRuleDef = cloneRuleDefinition(baseRule.getRuleDefinition());
+        Rule effectiveRuleDef = cloneRuleEntity(baseRule.getRule());
         effectiveRuleDef.setMetadata(mergedMetadata);
-        baseRule.setRuleDefinition(effectiveRuleDef);
+        baseRule.setRule(effectiveRuleDef);
       } else {
         // Rule not in base, add it
         target.getRules().add(cloneRule(overrideRule, target));
@@ -347,11 +347,11 @@ public class ConfigurationService {
 
     Map<String, ConfigSectionRule> baseRules = new HashMap<>();
     for (ConfigSectionRule rule : target.getRules()) {
-      baseRules.put(rule.getRuleDefinition().getRuleKey(), rule);
+      baseRules.put(rule.getRule().getRuleKey(), rule);
     }
 
     for (ConfigSectionRule overrideRule : override.getRules()) {
-      String key = overrideRule.getRuleDefinition().getRuleKey();
+      String key = overrideRule.getRule().getRuleKey();
       if (baseRules.containsKey(key)) {
         // Update existing rule (e.g. sort order or other link properties)
         ConfigSectionRule baseRule = baseRules.get(key);
@@ -370,8 +370,8 @@ public class ConfigurationService {
     return target;
   }
 
-  private RuleDefinition cloneRuleDefinition(RuleDefinition source) {
-    RuleDefinition target = new RuleDefinition();
+  private Rule cloneRuleEntity(Rule source) {
+    Rule target = new Rule();
     target.setRuleKey(source.getRuleKey());
     target.setRuleType(source.getRuleType());
     target.setDisplayName(source.getDisplayName());

@@ -24,7 +24,7 @@ import org.mapstruct.ReportingPolicy;
     uses = {
       UserMapper.class,
       AuditMapper.class,
-      RuleDefinitionMapper.class,
+      RuleMapper.class,
       JavaTimeMapper.class,
       OrganizationMapper.class
     })
@@ -35,6 +35,7 @@ public abstract class ConfigurationSectionMapper {
   @Mapping(target = "overrideMode", ignore = true)
   @Mapping(target = "removeRulesItem", ignore = true)
   @Mapping(target = "required", ignore = true)
+  @Mapping(target = "rules", ignore = true)
   public abstract nl.saxion.e6.recondition.api.v1.model.ConfigurationSection map(
       ConfigurationSection source);
 
@@ -47,9 +48,9 @@ public abstract class ConfigurationSectionMapper {
   public abstract nl.saxion.e6.recondition.api.v1.model.ConfigSectionDefinition map(
       ConfigSectionDefinition source);
 
-  @Inject protected RuleDefinitionMapper ruleDefinitionMapper;
+  @Inject protected RuleMapper ruleMapper;
 
-  protected List<nl.saxion.e6.recondition.api.v1.model.RuleDefinition> mapRules(
+  protected List<nl.saxion.e6.recondition.api.v1.model.Rule> mapRules(
       List<ConfigSectionRule> rules) {
     if (rules == null) {
       return null;
@@ -58,8 +59,8 @@ public abstract class ConfigurationSectionMapper {
         .sorted(Comparator.comparing(ConfigSectionRule::getSortOrder))
         .map(
             link -> {
-              nl.saxion.e6.recondition.api.v1.model.RuleDefinition apiRule =
-                  ruleDefinitionMapper.mapShallow(link.getRuleDefinition());
+              nl.saxion.e6.recondition.api.v1.model.Rule apiRule =
+                  ruleMapper.mapShallow(link.getRule());
               apiRule.setSortOrder(link.getSortOrder());
               return apiRule;
             })

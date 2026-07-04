@@ -23,16 +23,13 @@ import jakarta.persistence.Version;
  * families.
  */
 @Entity
-@Table(name = "rule_definition")
+@Table(name = "rule")
 @EntityListeners(AuditListener.class)
-public class RuleDefinition extends AbstractIdentifiable<Long> implements Auditable {
+public class Rule extends AbstractIdentifiable<Long> implements Auditable {
 
   @Id
-  @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "rule_definition_id_seq")
-  @SequenceGenerator(
-      name = "rule_definition_id_seq",
-      sequenceName = "rule_definition_id_seq",
-      allocationSize = 1)
+  @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "rule_id_seq")
+  @SequenceGenerator(name = "rule_id_seq", sequenceName = "rule_id_seq", allocationSize = 1)
   private Long id;
 
   /** Version of the record, maintained to detect concurrent updates. */
@@ -69,16 +66,12 @@ public class RuleDefinition extends AbstractIdentifiable<Long> implements Audita
 
   /** The organization that owns this proprietary rule, if not global. */
   @ManyToOne(fetch = FetchType.LAZY)
-  @JoinColumn(
-      name = "organization_id",
-      foreignKey = @ForeignKey(name = "fk_rule_definition_organization"))
+  @JoinColumn(name = "organization_id", foreignKey = @ForeignKey(name = "fk_rule_organization"))
   private Organization organization;
 
   /** The device family associated with this rule. */
   @ManyToOne(fetch = FetchType.LAZY, optional = true)
-  @JoinColumn(
-      name = "device_family_id",
-      foreignKey = @ForeignKey(name = "fk_rule_definition_device_family"))
+  @JoinColumn(name = "device_family_id", foreignKey = @ForeignKey(name = "fk_rule_device_family"))
   private DeviceFamily deviceFamily;
 
   public Long getId() {

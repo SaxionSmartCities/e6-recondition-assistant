@@ -146,7 +146,7 @@ CREATE TABLE configuration_media_reference (
 -- 6. Shared Rule Repository (Definitions)
 -- ---
 
-CREATE TABLE rule_definition (
+CREATE TABLE rule (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     rule_key text NOT NULL,
     rule_type text NOT NULL CHECK (rule_type IN ('SAFETY_GATE', 'INSPECTION_POINT', 'APPROVED_ACTION')),
@@ -164,9 +164,9 @@ CREATE TABLE rule_definition (
 -- ---
 
 CREATE TABLE rule_device_family (
-    rule_definition_id bigint REFERENCES rule_definition(id) ON DELETE CASCADE,
+    rule_id bigint REFERENCES rule(id) ON DELETE CASCADE,
     device_family_id bigint REFERENCES device_family(id) ON DELETE CASCADE,
-    PRIMARY KEY (rule_definition_id, device_family_id)
+    PRIMARY KEY (rule_id, device_family_id)
 );
 
 -- ---
@@ -175,10 +175,10 @@ CREATE TABLE rule_device_family (
 
 CREATE TABLE config_version_rule (
     configuration_version_id bigint REFERENCES configuration_version(id) ON DELETE CASCADE,
-    rule_definition_id bigint REFERENCES rule_definition(id) ON DELETE CASCADE,
+    rule_id bigint REFERENCES rule(id) ON DELETE CASCADE,
     sort_order integer DEFAULT 0,
     is_local_override boolean DEFAULT false,
-    PRIMARY KEY (configuration_version_id, rule_definition_id)
+    PRIMARY KEY (configuration_version_id, rule_id)
 );
 
 -- ---
@@ -244,7 +244,7 @@ VALUES
 (1, 'approved_actions', 'WORKFLOW', 'APPEND', 30);
 
 -- 7. Populate Shared Rule Repository (Definitions)
-INSERT INTO rule_definition (rule_key, rule_type, name, description, metadata, is_global)
+INSERT INTO rule (rule_key, rule_type, name, description, metadata, is_global)
 VALUES 
 ('power_cable', 'SAFETY_GATE', 'Is the power cable, plug, or battery connector damaged?', NULL, '{"risk_action": "LOCK_JOB"}', true),
 ('burnt_smell', 'SAFETY_GATE', 'Are there signs of burning, melting, or strong burnt smell?', NULL, '{"risk_action": "LOCK_JOB"}', true),
@@ -260,12 +260,12 @@ VALUES
 ('clean_brush', 'APPROVED_ACTION', 'Remove wrapped debris from brush roll (manual)', 'Details on brush cleaning', NULL, true);
 
 -- 8. Assign Rules to Device Family (Scoping)
-INSERT INTO rule_device_family (rule_definition_id, device_family_id)
-SELECT id, 1 FROM rule_definition;
+INSERT INTO rule_device_family (rule_id, device_family_id)
+SELECT id, 1 FROM rule;
 
 -- 9. Link Rules to Version 1 (Join Tables)
-INSERT INTO config_version_rule (configuration_version_id, rule_definition_id, sort_order)
-SELECT 1, id, row_number() OVER () * 10 FROM rule_definition;
+INSERT INTO config_version_rule (configuration_version_id, rule_id, sort_order)
+SELECT 1, id, row_number() OVER () * 10 FROM rule;
 ```
 
 ### Example 2: Organization-Specific Override (Eco-Repair Shop)
@@ -296,30 +296,30 @@ VALUES
 
 -- 5. Add Extra Rule (Definition and Join)
 -- First create a new definition (could be proprietary to this org)
-INSERT INTO rule_definition (rule_key, rule_type, name, description, metadata, is_global, organization_id)
+INSERT INTO rule (rule_key, rule_type, name, description, metadata, is_global, organization_id)
 VALUES ('serial_number', 'INSPECTION_POINT', 'Validate and Photo Serial Number Tag', NULL, '{"photo_required": true}', false, 2);
 
 -- Link it to the device family
-INSERT INTO rule_device_family (rule_definition_id, device_family_id)
+INSERT INTO rule_device_family (rule_id, device_family_id)
 VALUES (lastval(), 1);
 
 -- Join it to the version
-INSERT INTO config_version_rule (configuration_version_id, rule_definition_id, sort_order)
+INSERT INTO config_version_rule (configuration_version_id, rule_id, sort_order)
 VALUES (2, lastval(), 100);
 
 -- 6. Redefine Rules (REPLACE mode)
 -- Here we link to existing global definitions
-INSERT INTO config_version_rule (configuration_version_id, rule_definition_id, sort_order)
-SELECT 2, id, 10 FROM rule_definition WHERE rule_key = 'clean_container';
+INSERT INTO config_version_rule (configuration_version_id, rule_id, sort_order)
+SELECT 2, id, 10 FROM rule WHERE rule_key = 'clean_container';
 
-INSERT INTO config_version_rule (configuration_version_id, rule_definition_id, sort_order)
-SELECT 2, id, 20 FROM rule_definition WHERE rule_key = 'clear_blockage';
+INSERT INTO config_version_rule (configuration_version_id, rule_id, sort_order)
+SELECT 2, id, 20 FROM rule WHERE rule_key = 'clear_blockage';
 
-INSERT INTO config_version_rule (configuration_version_id, rule_definition_id, sort_order)
-SELECT 2, id, 30 FROM rule_definition WHERE rule_key = 'replace_filter';
+INSERT INTO config_version_rule (configuration_version_id, rule_id, sort_order)
+SELECT 2, id, 30 FROM rule WHERE rule_key = 'replace_filter';
 
-INSERT INTO config_version_rule (configuration_version_id, rule_definition_id, sort_order)
-SELECT 2, id, 40 FROM rule_definition WHERE rule_key = 'clean_brush';
+INSERT INTO config_version_rule (configuration_version_id, rule_id, sort_order)
+SELECT 2, id, 40 FROM rule WHERE rule_key = 'clean_brush';
 ```
 
 ## 3. Override Resolution logic
