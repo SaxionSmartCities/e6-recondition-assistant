@@ -104,6 +104,10 @@ public class ConfigurationVersion extends AbstractIdentifiable<Long> implements 
   @Convert(converter = JsonNodeConverter.class)
   private Map<String, Object> metadata;
 
+  /** The version of the metadata schema used for this configuration. */
+  @Column(name = "schema_version")
+  private String schemaVersion;
+
   /** Audit information for the configuration version. */
   @Embedded private Audit audit;
 
@@ -147,6 +151,14 @@ public class ConfigurationVersion extends AbstractIdentifiable<Long> implements 
 
   public void setStatus(ConfigVersionStateType status) {
     this.status = status;
+  }
+
+  public String getSchemaVersion() {
+    return schemaVersion;
+  }
+
+  public void setSchemaVersion(String schemaVersion) {
+    this.schemaVersion = schemaVersion;
   }
 
   public Instant getEffectiveFrom() {

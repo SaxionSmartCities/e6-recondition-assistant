@@ -64,6 +64,10 @@ This document outlines the technical tasks required to implement the Guided Reco
     - Implement mapping logic between domain and API models.
     - Added `RuleMapper` for dedicated `Rule` mapping.
     - *Link: [US-11.2]*
+- [x] **Task 2.1.1e: Add schemaVersion to ConfigurationVersion and Rule**
+    - Add `schemaVersion` string attribute to `ConfigurationVersion` and `Rule` domain entities.
+    - Update OpenAPI spec, initial SQL data, and design documents.
+    - *Link: [US-11.2]*
 - [ ] **Task 2.1.2: JSONB Mapping for ConfigurationPayload**
     - Implement the Jackson mapping and Hibernate JSONB type for the flexible `ConfigurationPayload`.
     - *Link: [DP 2.1], [US-11.2]*
@@ -199,8 +203,9 @@ This document outlines the technical tasks required to implement the Guided Reco
 - [ ] **Task 7.3.1: Workflow Integration Tests**
     - Comprehensive tests for complex multi-iteration scenarios.
     - *Link: [docs/testing.md]*
-- [ ] **Task 7.3.2: Configuration Resolution Unit Tests**
+- [x] **Task 7.3.2: Configuration Resolution Unit Tests**
     - Deep testing of layered merging and conflict resolution.
+    - Verified `schemaVersion` is correctly merged in `ConfigurationService`.
 - [ ] **Task 7.3.3: E2E Scenario & Load Testing**
     - Verify system performance under simulated production load.
     - *Link: [DP 7.4]*

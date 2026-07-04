@@ -61,6 +61,10 @@ public class Rule extends AbstractIdentifiable<Long> implements Auditable {
   @Convert(converter = JsonNodeConverter.class)
   private Map<String, Object> metadata;
 
+  /** The version of the metadata schema used for this rule. */
+  @Column(name = "schema_version")
+  private String schemaVersion;
+
   /** Whether this rule is global and implicitly linked to all device families. */
   @Column(name = "global")
   private boolean global = false;
@@ -100,6 +104,14 @@ public class Rule extends AbstractIdentifiable<Long> implements Auditable {
 
   public void setRuleType(RuleType ruleType) {
     this.ruleType = ruleType;
+  }
+
+  public String getSchemaVersion() {
+    return schemaVersion;
+  }
+
+  public void setSchemaVersion(String schemaVersion) {
+    this.schemaVersion = schemaVersion;
   }
 
   public String getDisplayName() {

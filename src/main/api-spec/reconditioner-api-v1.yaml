@@ -264,6 +264,8 @@ components:
           type: string
         ruleType:
           $ref: '#/components/schemas/RuleType'
+        schemaVersion:
+          type: string
         displayName:
           type: string
         description:
@@ -375,6 +377,8 @@ components:
           type: integer
         status:
           $ref: '#/components/schemas/ConfigVersionState'
+        schemaVersion:
+          type: string
         effectiveFrom:
           format: date-time
           type: string

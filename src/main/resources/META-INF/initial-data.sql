@@ -58,43 +58,43 @@ UPDATE public.app_user SET organization_id = 1 where organization_id is NULL;
 
 INSERT INTO public.rule (id, record_version, created_at, created_by, modified_at, modified_by,
                                     rule_key, rule_type, display_name,
-                                    description, global, metadata, organization_id, device_family_id)
+                                    description, global, metadata, schema_version, organization_id, device_family_id)
 VALUES  (1, 1, now(), 1, now(), 1,
         'power_cable', 'SAFETY_GATE', 'Is the power cable, plug, or battery connector damaged?',
-        NULL, TRUE, '{"risk_action": "LOCK_JOB"}', NULL, NULL),
+        NULL, TRUE, '{"risk_action": "LOCK_JOB"}', '1.0.0', NULL, NULL),
         (2, 1, now(), 1, now(), 1,
         'burnt_smell', 'SAFETY_GATE', 'Are there signs of burning, melting, or strong burnt smell?',
-        NULL, TRUE, '{"risk_action": "LOCK_JOB"}', NULL, NULL),
+        NULL, TRUE, '{"risk_action": "LOCK_JOB"}', '1.0.0', NULL, NULL),
         (3, 1, now(), 1, now(), 1,
         'leaking_battery', 'SAFETY_GATE', 'Is the battery swollen, leaking, or cracked?',
-        NULL, TRUE, '{"risk_action": "LOCK_JOB"}', NULL, NULL),
+        NULL, TRUE, '{"risk_action": "LOCK_JOB"}', '1.0.0', NULL, NULL),
         (4, 1, now(), 1, now(), 1,
         'liquid_inside', 'SAFETY_GATE', 'Is liquid visible inside the dust compartment or motor area?',
-        NULL, TRUE, '{"risk_action": "LOCK_JOB"}', NULL, NULL),
+        NULL, TRUE, '{"risk_action": "LOCK_JOB"}', '1.0.0', NULL, NULL),
         (5, 1, now(), 1, now(),1,
         'housing', 'INSPECTION_POINT', 'Housing (Cracks/Seams)',
-        'Instructions for housing inspection', TRUE, '{"photo_required": true}', NULL, NULL),
+        'Instructions for housing inspection', TRUE, '{"photo_required": true}', '1.0.0', NULL, NULL),
         (6, 1, now(), 1,now(), 1,
         'wheels', 'INSPECTION_POINT', 'Wheels (Rotation)',
-        'Instructions for wheels inspection', TRUE, '{"photo_required": true}', NULL, NULL),
+        'Instructions for wheels inspection', TRUE, '{"photo_required": true}', '1.0.0', NULL, NULL),
         (7, 1, now(), 1,now(), 1,
         'buttons', 'INSPECTION_POINT', 'Buttons / Switch',
-        'Instructions for buttons inspection', TRUE, '{"photo_required": true}', NULL, NULL),
+        'Instructions for buttons inspection', TRUE, '{"photo_required": true}', '1.0.0', NULL, NULL),
         (8, 1, now(), 1,now(), 1,
         'hose', 'INSPECTION_POINT', 'Hose / Nozzle (Tears/Blockages)',
-        'Instructions for hose inspection', TRUE, '{"photo_required": true}', NULL, 204),
+        'Instructions for hose inspection', TRUE, '{"photo_required": true}', '1.0.0', NULL, 204),
         (9, 1, now(), 1,now(), 1,
         'clean_container', 'APPROVED_ACTION', 'Clean dust container',
-        'Details on cleaning', TRUE, NULL, NULL, 204),
+        'Details on cleaning', TRUE, NULL, NULL, NULL, 204),
         (10, 1, now(), 1,now(), 1,
         'clear_blockage', 'APPROVED_ACTION', 'Clear hose and nozzle blockages',
-        'Details on clearing blockages', TRUE, NULL, NULL, 204),
+        'Details on clearing blockages', TRUE, NULL, NULL, NULL, 204),
         (11, 1, now(), 1, now(), 1,
         'replace_filter', 'APPROVED_ACTION', 'Replace filter (pre-approved type only)',
-        'Details on filter replacement', TRUE, NULL, NULL, 204),
+        'Details on filter replacement', TRUE, NULL, NULL, NULL, 204),
         (12, 1, now(), 1,now(), 1,
         'clean_brush', 'APPROVED_ACTION', 'Remove wrapped debris from brush roll (manual)',
-        'Details on brush cleaning', TRUE, NULL, NULL, 204);
+        'Details on brush cleaning', TRUE, NULL, NULL, NULL, 204);
 
 INSERT INTO public.config_section_definition (section_key, display_name, record_version, rule_type, created_at, created_by, modified_at, modified_by, organization_id)
 VALUES ('initial-evidence', 'Initial Evidence', 1, 'INSPECTION_POINT', now(), 1, now(), 1, NULL),
@@ -115,7 +115,7 @@ VALUES (1, now(), 1, now(), 1,
 
 INSERT INTO public.configuration_version (id, record_version, created_at, created_by, modified_at, modified_by,
                                           version_number, configuration_set_id, published_at, status, change_summary,
-                                          metadata)
+                                          metadata, schema_version)
 VALUES (1, 1, now(), 1, now(), 1,
         1, 1, now(), 'PUBLISHED', 'Initial version',
         '{
@@ -132,7 +132,7 @@ VALUES (1, 1, now(), 1, now(), 1,
     {"code": "C", "label": "Limited Functionality"},
     {"code": "REJECT", "label": "Safety or functional failure"}
   ]
-}');
+}', '1.0.0');
 
 
 INSERT INTO public.configuration_section (id, record_version, created_at, created_by, modified_at, modified_by,
@@ -158,10 +158,10 @@ VALUES (1, 1, 10),
 -- Add rule to inspect serial number tag and check with recorded one.
 INSERT INTO public.rule (id, record_version, created_at, created_by, modified_at, modified_by,
                                     rule_key, rule_type, display_name,
-                                    description, global, metadata, organization_id, device_family_id)
+                                    description, global, metadata, schema_version, organization_id, device_family_id)
 VALUES (13, 1, now(), 1, now(), 1,
         'serial_number', 'INSPECTION_POINT', 'Validate and Photo Serial Number Tag',
-        NULL, FALSE, '{"photo_required": true}', 1 , NULL);
+        NULL, FALSE, '{"photo_required": true}', '1.0.0', 1 , NULL);
 
 INSERT INTO public.configuration_set (id, created_at, created_by, modified_at, modified_by,
                                       display_name, scope_type, organization_id, device_type_id)
@@ -170,7 +170,7 @@ VALUES (2, now(), 1, now(), 1,
 
 INSERT INTO public.configuration_version (id, record_version, created_at, created_by, modified_at, modified_by,
                                           version_number, configuration_set_id, published_at, status, change_summary,
-                                          metadata)
+                                          metadata, schema_version)
 VALUES (2, 1, now(), 1, now(), 1,
         1, 2, now(), 'PUBLISHED',
         'Saxion override: Added Serial Number check and restricted filter replacement.',
@@ -181,7 +181,7 @@ VALUES (2, 1, now(), 1, now(), 1,
     {"code": "C", "label": "Limited Functionality"},
     {"code": "REJECT", "label": "Safety or functional failure"}
   ]
-}');
+}', '1.0.0');
 INSERT INTO public.configuration_section (id, record_version, created_at, created_by, modified_at, modified_by,
                                           configuration_version_id, section_definition, override_mode, required, sort_order)
 VALUES (4, 1, now(), 1, now(), 1, 2, 'visual-inspection', 'APPEND', TRUE, 20),

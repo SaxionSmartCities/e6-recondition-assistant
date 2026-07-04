@@ -36,7 +36,6 @@ import nl.saxion.e6.recondition.repository.ConfigurationVersionDao;
 import nl.saxion.e6.recondition.utils.Cursor;
 import nl.saxion.e6.recondition.utils.Logging;
 import nl.saxion.e6.recondition.utils.PagedResult;
-import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 
 /**
@@ -216,6 +215,7 @@ public class ConfigurationService {
     cvEff.setStatus(
         ConfigVersionStateType.PUBLISHED); // Perhaps use a different logic for effective version
     cvEff.setVersionNumber(cv.getVersionNumber()); // Or some other logic for effective version
+    cvEff.setSchemaVersion(cv.getSchemaVersion());
 
     // Merge version-level metadata
     cvEff.setMetadata(deepMergeMetadata(cvCurr.getMetadata(), cv.getMetadata()));
@@ -374,6 +374,7 @@ public class ConfigurationService {
     target.setRuleKey(source.getRuleKey());
     target.setRuleType(source.getRuleType());
     target.setDisplayName(source.getDisplayName());
+    target.setSchemaVersion(source.getSchemaVersion());
     target.setDescription(source.getDescription());
     if (source.getMetadata() != null) {
       target.setMetadata(new HashMap<>(source.getMetadata()));

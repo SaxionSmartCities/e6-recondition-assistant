@@ -69,6 +69,7 @@ class ConfigurationServiceTest {
     ConfigurationSection overrideSection = new ConfigurationSection();
     overrideSection.setSectionDefinition(def);
     overrideSection.setOverrideMode(OverrideModeType.INHERIT);
+    overrideVersion.setSchemaVersion("1.2.3");
     overrideVersion.setConfigurationSections(List.of(overrideSection));
 
     // Act
@@ -82,6 +83,7 @@ class ConfigurationServiceTest {
 
     // Assert
     assertNotNull(result);
+    assertEquals("1.2.3", result.getSchemaVersion());
     assertEquals(1, result.getConfigurationSections().size());
     ConfigurationSection resultSection = result.getConfigurationSections().get(0);
     assertEquals("test-section", resultSection.getSectionDefinition().getSectionKey());
@@ -129,6 +131,7 @@ class ConfigurationServiceTest {
 
     Rule ruleDef = new Rule();
     ruleDef.setRuleKey("rule-1");
+    ruleDef.setSchemaVersion("1.0.0");
     ruleDef.setMetadata(Map.of("a", 1, "b", 2));
 
     ConfigSectionRule baseRule = new ConfigSectionRule();
@@ -166,6 +169,7 @@ class ConfigurationServiceTest {
     ConfigurationSection resultSection = result.getConfigurationSections().get(0);
     ConfigSectionRule resultRule = resultSection.getRules().get(0);
     Map<String, Object> metadata = resultRule.getRule().getMetadata();
+    assertEquals("1.0.0", resultRule.getRule().getSchemaVersion());
     assertEquals(1, metadata.get("a"));
     assertEquals(3, metadata.get("b"));
     assertEquals(4, metadata.get("c"));
