@@ -60,6 +60,7 @@ public interface ConfigurationVersionMapper {
   @Mapping(target = "removeConfigurationSectionsItem", ignore = true)
   @Mapping(target = "removeSourceConfigurationsItem", ignore = true)
   @Mapping(target = "status", ignore = true)
+  @Mapping(target = "removeMetadataItem", ignore = true)
   @Mapping(
       target = "sourceConfigurations",
       source = "sourceConfigurations",

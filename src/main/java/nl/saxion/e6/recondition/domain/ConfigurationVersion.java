@@ -1,6 +1,7 @@
 package nl.saxion.e6.recondition.domain;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EntityListeners;
@@ -22,6 +23,8 @@ import jakarta.persistence.Version;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import nl.saxion.e6.recondition.domain.support.JsonNodeConverter;
 
 /**
  * Immutable version record for a configuration set. Acts as a manifest that links to specific rule
@@ -103,6 +106,11 @@ public class ConfigurationVersion extends AbstractIdentifiable<Long> implements 
   /** Informative string about excluded variants in this group. */
   @Column(name = "excluded_variants")
   private String excludedVariants;
+
+  /** Optional JSON metadata for type-specific properties. */
+  @Column(name = "metadata", columnDefinition = "jsonb")
+  @Convert(converter = JsonNodeConverter.class)
+  private Map<String, Object> metadata;
 
   /** Audit information for the configuration version. */
   @Embedded private Audit audit;
@@ -211,6 +219,14 @@ public class ConfigurationVersion extends AbstractIdentifiable<Long> implements 
 
   public void setExcludedVariants(String excludedVariants) {
     this.excludedVariants = excludedVariants;
+  }
+
+  public Map<String, Object> getMetadata() {
+    return metadata;
+  }
+
+  public void setMetadata(Map<String, Object> metadata) {
+    this.metadata = metadata;
   }
 
   @Override

@@ -220,6 +220,10 @@ public class ConfigurationService {
         StringUtils.defaultIfBlank(cv.getIncludedVariants(), cvCurr.getIncludedVariants()));
     cvEff.setExcludedVariants(
         StringUtils.defaultIfBlank(cv.getExcludedVariants(), cvCurr.getExcludedVariants()));
+
+    // Merge version-level metadata
+    cvEff.setMetadata(deepMergeMetadata(cvCurr.getMetadata(), cv.getMetadata()));
+
     // Map base sections by name for easy lookup
     Map<String, ConfigurationSection> baseSections = new HashMap<>();
     for (ConfigurationSection section : cvCurr.getConfigurationSections()) {

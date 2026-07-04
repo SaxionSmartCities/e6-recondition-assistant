@@ -387,6 +387,14 @@ components:
           type: string
         excludedVariants:
           type: string
+        metadata:
+          type: object
+          additionalProperties: true
+          example:
+            family_id: "1"
+            included_variants: [ "Bagged", "Bagless", "Corded Stick", "Cordless Stick (removable battery)" ]
+            excluded_variants: [ "Robot", "Central", "Industrial" ]
+          description: JSON metadata for type-specific properties.
         configurationSet:
           $ref: '#/components/schemas/ConfigurationSet'
         configurationSections:

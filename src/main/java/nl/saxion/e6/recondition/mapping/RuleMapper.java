@@ -10,10 +10,7 @@ import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.ReportingPolicy;
 
-/**
- * This mapper defines the mapping from the domain Rule to the API Rule as
- * defined by OpenAPI.
- */
+/** This mapper defines the mapping from the domain Rule to the API Rule as defined by OpenAPI. */
 @Mapper(
     unmappedSourcePolicy = ReportingPolicy.IGNORE,
     unmappedTargetPolicy = ReportingPolicy.WARN,
@@ -28,6 +25,7 @@ public interface RuleMapper {
       source = "organization",
       qualifiedBy = {OrganizationMapperQualifier.class, Shallow.class})
   @Mapping(target = "sortOrder", ignore = true)
+  @Mapping(target = "removeMetadataItem", ignore = true)
   nl.saxion.e6.recondition.api.v1.model.Rule map(Rule source);
 
   @Shallow
@@ -36,5 +34,6 @@ public interface RuleMapper {
   @Mapping(target = "global", ignore = true)
   @Mapping(target = "organization", ignore = true)
   @Mapping(target = "sortOrder", ignore = true)
+  @Mapping(target = "removeMetadataItem", ignore = true)
   nl.saxion.e6.recondition.api.v1.model.Rule mapShallow(Rule source);
 }
