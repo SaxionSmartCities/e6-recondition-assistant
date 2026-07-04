@@ -35,7 +35,6 @@ public abstract class ConfigurationSectionMapper {
   @Mapping(target = "overrideMode", ignore = true)
   @Mapping(target = "removeRulesItem", ignore = true)
   @Mapping(target = "required", ignore = true)
-  @Mapping(target = "rules", ignore = true)
   public abstract nl.saxion.e6.recondition.api.v1.model.ConfigurationSection map(
       ConfigurationSection source);
 

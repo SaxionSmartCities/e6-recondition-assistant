@@ -1,6 +1,7 @@
 package nl.saxion.e6.recondition.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -8,7 +9,6 @@ import jakarta.ejb.Stateless;
 import jakarta.inject.Inject;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Validator;
-import java.io.IOException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
@@ -318,10 +318,9 @@ public class ConfigurationService {
 
       if (baseRule != null) {
         // Deep merge rule metadata
-        String mergedMetadata =
+        Map<String, Object> mergedMetadata =
             deepMergeMetadata(
-                baseRule.getRule().getMetadata(),
-                overrideRule.getRule().getMetadata());
+                baseRule.getRule().getMetadata(), overrideRule.getRule().getMetadata());
 
         // We need a way to store this merged metadata.
         // In this model, Rule is shared. If we change it, it affects everyone.
@@ -376,29 +375,36 @@ public class ConfigurationService {
     target.setRuleType(source.getRuleType());
     target.setDisplayName(source.getDisplayName());
     target.setDescription(source.getDescription());
-    target.setMetadata(source.getMetadata());
+    if (source.getMetadata() != null) {
+      target.setMetadata(new HashMap<>(source.getMetadata()));
+    }
     target.setGlobal(source.isGlobal());
     target.setOrganization(source.getOrganization());
     target.setDeviceFamily(source.getDeviceFamily());
     return target;
   }
 
-  private String deepMergeMetadata(String baseJson, String overrideJson) {
-    if (overrideJson == null || overrideJson.isBlank()) return baseJson;
-    if (baseJson == null || baseJson.isBlank()) return overrideJson;
+  private Map<String, Object> deepMergeMetadata(
+      Map<String, Object> base, Map<String, Object> override) {
+    if (override == null || override.isEmpty()) {
+      return base != null ? new HashMap<>(base) : new HashMap<>();
+    }
+    if (base == null || base.isEmpty()) {
+      return new HashMap<>(override);
+    }
 
     try {
-      JsonNode baseNode = objectMapper.readTree(baseJson);
-      JsonNode overrideNode = objectMapper.readTree(overrideJson);
+      JsonNode baseNode = objectMapper.valueToTree(base);
+      JsonNode overrideNode = objectMapper.valueToTree(override);
 
       if (baseNode.isObject() && overrideNode.isObject()) {
         mergeNodes((ObjectNode) baseNode, overrideNode);
-        return objectMapper.writeValueAsString(baseNode);
+        return objectMapper.convertValue(baseNode, new TypeReference<Map<String, Object>>() {});
       }
-    } catch (IOException e) {
-      log.error("Failed to merge metadata JSON", e);
+    } catch (IllegalArgumentException e) {
+      log.error("Failed to merge metadata", e);
     }
-    return overrideJson; // Fallback to override if merge fails
+    return new HashMap<>(override); // Fallback to override if merge fails
   }
 
   private void mergeNodes(ObjectNode mainNode, JsonNode updateNode) {

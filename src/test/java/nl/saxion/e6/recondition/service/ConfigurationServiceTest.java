@@ -2,7 +2,6 @@ package nl.saxion.e6.recondition.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -12,6 +11,7 @@ import static org.mockito.Mockito.when;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.lang.reflect.Method;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import nl.saxion.e6.recondition.domain.ConfigSectionDefinition;
 import nl.saxion.e6.recondition.domain.ConfigSectionRule;
@@ -129,7 +129,7 @@ class ConfigurationServiceTest {
 
     Rule ruleDef = new Rule();
     ruleDef.setRuleKey("rule-1");
-    ruleDef.setMetadata("{\"a\": 1, \"b\": 2}");
+    ruleDef.setMetadata(Map.of("a", 1, "b", 2));
 
     ConfigSectionRule baseRule = new ConfigSectionRule();
     baseRule.setRule(ruleDef);
@@ -141,7 +141,7 @@ class ConfigurationServiceTest {
 
     Rule overrideRuleDef = new Rule();
     overrideRuleDef.setRuleKey("rule-1");
-    overrideRuleDef.setMetadata("{\"b\": 3, \"c\": 4}");
+    overrideRuleDef.setMetadata(Map.of("b", 3, "c", 4));
 
     ConfigSectionRule overrideRule = new ConfigSectionRule();
     overrideRule.setRule(overrideRuleDef);
@@ -165,10 +165,10 @@ class ConfigurationServiceTest {
     assertNotNull(result);
     ConfigurationSection resultSection = result.getConfigurationSections().get(0);
     ConfigSectionRule resultRule = resultSection.getRules().get(0);
-    String metadata = resultRule.getRule().getMetadata();
-    assertTrue(metadata.contains("\"a\":1"));
-    assertTrue(metadata.contains("\"b\":3"));
-    assertTrue(metadata.contains("\"c\":4"));
+    Map<String, Object> metadata = resultRule.getRule().getMetadata();
+    assertEquals(1, metadata.get("a"));
+    assertEquals(3, metadata.get("b"));
+    assertEquals(4, metadata.get("c"));
   }
 
   @Test

@@ -1,6 +1,7 @@
 package nl.saxion.e6.recondition.domain;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EntityListeners;
@@ -16,6 +17,8 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
+import java.util.Map;
+import nl.saxion.e6.recondition.domain.support.JsonNodeConverter;
 
 /**
  * Stores the definition of a business rule for a specific section (e.g., Safety Gate, Inspection
@@ -55,7 +58,8 @@ public class Rule extends AbstractIdentifiable<Long> implements Auditable {
 
   /** Optional JSON metadata for type-specific properties (e.g., risk_action, photo_required). */
   @Column(name = "metadata", columnDefinition = "jsonb")
-  private String metadata;
+  @Convert(converter = JsonNodeConverter.class)
+  private Map<String, Object> metadata;
 
   /** Whether this rule is global and implicitly linked to all device families. */
   @Column(name = "global")
@@ -114,11 +118,11 @@ public class Rule extends AbstractIdentifiable<Long> implements Auditable {
     this.description = description;
   }
 
-  public String getMetadata() {
+  public Map<String, Object> getMetadata() {
     return metadata;
   }
 
-  public void setMetadata(String metadata) {
+  public void setMetadata(Map<String, Object> metadata) {
     this.metadata = metadata;
   }
 

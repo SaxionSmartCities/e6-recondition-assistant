@@ -269,7 +269,11 @@ components:
         description:
           type: string
         metadata:
-          type: string
+          type: object
+          additionalProperties: true
+          example:
+            risk_action: "LOCK_JOB"
+            photo_required: true
           description: JSON metadata for type-specific properties.
         global:
           type: boolean
