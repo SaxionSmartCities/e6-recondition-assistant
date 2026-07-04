@@ -115,15 +115,10 @@ VALUES (1, now(), 1, now(), 1,
 
 INSERT INTO public.configuration_version (id, record_version, created_at, created_by, modified_at, modified_by,
                                           version_number, configuration_set_id, published_at, status, change_summary,
-                                          included_variants,
-                                          excluded_variants,
                                           metadata)
 VALUES (1, 1, now(), 1, now(), 1,
         1, 1, now(), 'PUBLISHED', 'Initial version',
-        'Bagged and bagless canister types',
-        'Stick, Handheld, Robot, Central, Industrial, Water, Carpet',
         '{
-          "family_id": "1",
           "included_variants": ["Bagged", "Bagless", "Corded Stick", "Cordless Stick (removable battery)"],
           "excluded_variants": ["Robot", "Central", "Industrial"],
 
@@ -175,14 +170,10 @@ VALUES (2, now(), 1, now(), 1,
 
 INSERT INTO public.configuration_version (id, record_version, created_at, created_by, modified_at, modified_by,
                                           version_number, configuration_set_id, published_at, status, change_summary,
-                                          included_variants,
-                                          excluded_variants,
                                           metadata)
 VALUES (2, 1, now(), 1, now(), 1,
         1, 2, now(), 'PUBLISHED',
         'Saxion override: Added Serial Number check and restricted filter replacement.',
-        'Bagged and bagless canister types',
-        'Stick, Handheld, Robot, Central, Industrial, Water, Carpet',
         '{
   "classification_rules": [
     {"code": "A", "label": "Reconditioned - Fully Functional"},

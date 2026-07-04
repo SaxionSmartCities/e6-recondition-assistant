@@ -73,8 +73,6 @@ set separator none
     OffsetDateTime approvedAt
     OffsetDateTime publishedAt
     String changeSummary
-    String includedVariants
-    String excludedVariants
     ConfigurationSet configurationSet
     ConfigVersionStateType status
     User approvedBy

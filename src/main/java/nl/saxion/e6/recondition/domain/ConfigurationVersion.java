@@ -99,14 +99,6 @@ public class ConfigurationVersion extends AbstractIdentifiable<Long> implements 
   @Column(name = "change_summary")
   private String changeSummary;
 
-  /** Informative string about included variants in this group. */
-  @Column(name = "included_variants")
-  private String includedVariants;
-
-  /** Informative string about excluded variants in this group. */
-  @Column(name = "excluded_variants")
-  private String excludedVariants;
-
   /** Optional JSON metadata for type-specific properties. */
   @Column(name = "metadata", columnDefinition = "jsonb")
   @Convert(converter = JsonNodeConverter.class)
@@ -203,22 +195,6 @@ public class ConfigurationVersion extends AbstractIdentifiable<Long> implements 
 
   public void setChangeSummary(String changeSummary) {
     this.changeSummary = changeSummary;
-  }
-
-  public String getIncludedVariants() {
-    return includedVariants;
-  }
-
-  public void setIncludedVariants(String includedVariants) {
-    this.includedVariants = includedVariants;
-  }
-
-  public String getExcludedVariants() {
-    return excludedVariants;
-  }
-
-  public void setExcludedVariants(String excludedVariants) {
-    this.excludedVariants = excludedVariants;
   }
 
   public Map<String, Object> getMetadata() {

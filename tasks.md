@@ -52,6 +52,7 @@ This document outlines the technical tasks required to implement the Guided Reco
 - [x] **Task 2.1.1: Config Domain Implementation (JPA)**
     - Implement entities for `DeviceFamily`, `ConfigurationVersion`, and join tables.
     - Ensure surrogate keys and optimistic locking.
+    - Removed `includedVariants` and `excludedVariants` from `ConfigurationVersion`.
     - *Link: [DP 2.1], [US-11.2]*
 - [x] **Task 2.1.1b: Many-to-Many Refactoring for Rules**
     - Refactor `DeviceFamily` and `Rule` relationship to a first-class `DeviceFamilyRule` entity with embedded composite key.

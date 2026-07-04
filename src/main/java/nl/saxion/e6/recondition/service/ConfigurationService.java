@@ -216,10 +216,6 @@ public class ConfigurationService {
     cvEff.setStatus(
         ConfigVersionStateType.PUBLISHED); // Perhaps use a different logic for effective version
     cvEff.setVersionNumber(cv.getVersionNumber()); // Or some other logic for effective version
-    cvEff.setIncludedVariants(
-        StringUtils.defaultIfBlank(cv.getIncludedVariants(), cvCurr.getIncludedVariants()));
-    cvEff.setExcludedVariants(
-        StringUtils.defaultIfBlank(cv.getExcludedVariants(), cvCurr.getExcludedVariants()));
 
     // Merge version-level metadata
     cvEff.setMetadata(deepMergeMetadata(cvCurr.getMetadata(), cv.getMetadata()));
