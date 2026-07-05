@@ -67,24 +67,35 @@ public class UserDaoIT {
   private EntityManager em;
 
   @Inject private UserTransaction utx;
-  private User caller;
 
   @BeforeEach
   void setUp() throws Exception {
     utx.begin();
     em.joinTransaction();
-    User user = new User();
-    user.setIssuer("https://auth.test.com");
-    user.setSubject("test-subject");
-    user.setEmail("test@test.com");
-    user.setDisplayName("Test User");
-    user.setStatus(UserStatusType.ACTIVE);
-    em.persist(user);
-    em.flush();
+    Optional<User> foundUserOpt =
+        userDao.findByIssuerSubject(
+            User.USER_ORGANIZATION, "https://auth.test.com", "test-subject");
+    if (foundUserOpt.isEmpty()) {
+      User user = new User();
+      user.setIssuer("https://auth.test.com");
+      user.setSubject("test-subject");
+      user.setEmail("test@test.com");
+      user.setDisplayName("Test User");
+      user.setStatus(UserStatusType.ACTIVE);
+      em.persist(user);
+      MockSecurityIdentityProducer.setCaller(user);
 
-    caller = user;
-    MockSecurityIdentityProducer.setCaller(user);
-    System.out.println("Caller set");
+      Organization org = new Organization();
+      org.setCode("TESTORG");
+      org.setDisplayName("Test Organization");
+      org.setEmailDomain("test.com");
+      org.setStatus(OrgStatusType.ACTIVE);
+      em.persist(org);
+      user.setOrganization(org);
+
+      em.flush();
+      em.clear(); // Clear persistence context to ensure we fetch from DB
+    }
   }
 
   @AfterEach
@@ -96,23 +107,6 @@ public class UserDaoIT {
 
   @Test
   void testFindByIssuerSubject_WithOrganizationGraph() {
-    System.out.println("Start testFindByIssuerSubject_WithOrganizationGraph");
-
-    // Arrange
-    Organization org = new Organization();
-    org.setCode("TESTORG");
-    org.setDisplayName("Test Organization");
-    org.setEmailDomain("test.com");
-    org.setStatus(OrgStatusType.ACTIVE);
-    em.persist(org);
-
-    User user = em.find(User.class, caller.getId());
-    System.out.println("User found: " + user.getId());
-    user.setOrganization(org);
-
-    em.flush();
-    em.clear(); // Clear persistence context to ensure we fetch from DB
-
     // Act
     Optional<User> foundUserOpt =
         userDao.findByIssuerSubject(
@@ -133,5 +127,100 @@ public class UserDaoIT {
     //    userDao
     //            .loadGraph(user.getId(), User.USER_ORGANIZATION)
     //            .orElseThrow(() -> new NotFoundException("No such user: " + user.getId()));
+  }
+
+  @Test
+  void testFindByIssuerSubject_WithOrganizationSubgraph() {
+    // Act
+    Optional<User> foundUserOpt =
+        userDao.findByIssuerSubject(
+            User.USER_ORGANIZATION_SUBGRAPH, "https://auth.test.com", "test-subject");
+    // Assert
+    assertTrue(foundUserOpt.isPresent());
+    User foundUser = foundUserOpt.get();
+    assertEquals("test-subject", foundUser.getSubject());
+
+    // Check if organization is fetched
+    assertNotNull(foundUser.getOrganization());
+    assertTrue(
+        Hibernate.isInitialized(foundUser.getOrganization()),
+        "Organization should be initialized by the entity graph");
+    assertEquals("TESTORG", foundUser.getOrganization().getCode());
+  }
+
+  private User lookupUser() {
+    Optional<User> foundUserOpt =
+        userDao.findByIssuerSubject(User.DEFAULT_GRAPH, "https://auth.test.com", "test-subject");
+    assertTrue(foundUserOpt.isPresent());
+    em.clear();
+    return foundUserOpt.get();
+  }
+
+  @Test
+  void testLoadUserGraph() {
+    // Act
+    User user = lookupUser();
+    Optional<User> foundUserOpt = userDao.loadGraph(user.getId(), User.USER_ORGANIZATION);
+    // Assert
+    assertTrue(foundUserOpt.isPresent());
+    User foundUser = foundUserOpt.get();
+    assertEquals("test-subject", foundUser.getSubject());
+
+    // Check if organization is fetched
+    assertNotNull(foundUser.getOrganization());
+    assertTrue(
+        Hibernate.isInitialized(foundUser.getOrganization()),
+        "Organization should be initialized by loading entity graph");
+  }
+
+  @Test
+  void testLoadUserSubgraph() {
+    // Act
+    User user = lookupUser();
+    Optional<User> foundUserOpt = userDao.loadGraph(user.getId(), User.USER_ORGANIZATION_SUBGRAPH);
+    // Assert
+    assertTrue(foundUserOpt.isPresent());
+    User foundUser = foundUserOpt.get();
+    assertEquals("test-subject", foundUser.getSubject());
+
+    // Check if organization is fetched
+    assertNotNull(foundUser.getOrganization());
+    assertTrue(
+        Hibernate.isInitialized(foundUser.getOrganization()),
+        "Organization should be initialized by loading entity subgraph");
+  }
+
+  @Test
+  void testFetchUserGraph() {
+    // Act
+    User user = lookupUser();
+    Optional<User> foundUserOpt = userDao.fetchGraph(user.getId(), User.USER_ORGANIZATION);
+    // Assert
+    assertTrue(foundUserOpt.isPresent());
+    User foundUser = foundUserOpt.get();
+    assertEquals("test-subject", foundUser.getSubject());
+
+    // Check if organization is fetched
+    assertNotNull(foundUser.getOrganization());
+    assertTrue(
+        Hibernate.isInitialized(foundUser.getOrganization()),
+        "Organization should be initialized by fetching entity graph");
+  }
+
+  @Test
+  void testFetchUserSubgraph() {
+    // Act
+    User user = lookupUser();
+    Optional<User> foundUserOpt = userDao.fetchGraph(user.getId(), User.USER_ORGANIZATION_SUBGRAPH);
+    // Assert
+    assertTrue(foundUserOpt.isPresent());
+    User foundUser = foundUserOpt.get();
+    assertEquals("test-subject", foundUser.getSubject());
+
+    // Check if organization is fetched
+    assertNotNull(foundUser.getOrganization());
+    assertTrue(
+        Hibernate.isInitialized(foundUser.getOrganization()),
+        "Organization should be initialized by fetching entity subgraph");
   }
 }
