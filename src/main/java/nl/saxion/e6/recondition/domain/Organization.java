@@ -20,7 +20,7 @@ import jakarta.persistence.Version;
 @Entity
 @Table(name = "organization")
 @EntityListeners(AuditListener.class)
-public class Organization extends AbstractIdentifiable<Long> {
+public class Organization extends AbstractIdentifiable<Long> implements Auditable {
 
   /** Unique identifier for the organization. */
   @Id

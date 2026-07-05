@@ -15,6 +15,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.NamedAttributeNode;
 import jakarta.persistence.NamedEntityGraph;
+import jakarta.persistence.NamedSubgraph;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
@@ -28,6 +29,16 @@ import java.util.Set;
  */
 @NamedEntityGraph(name = User.DEFAULT_GRAPH)
 @NamedEntityGraph(
+    name = User.USER_ORGANIZATION_SUBGRAPH,
+    attributeNodes = {
+      @NamedAttributeNode(value = "organization", subgraph = "subgraph.user.organization")
+    },
+    subgraphs = {
+      @NamedSubgraph(
+          name = "subgraph.user.organization",
+          attributeNodes = {@NamedAttributeNode(value = "displayName")})
+    })
+ @NamedEntityGraph(
     name = User.USER_ORGANIZATION,
     attributeNodes = {@NamedAttributeNode(value = "organization")})
 @Entity
@@ -40,6 +51,7 @@ import java.util.Set;
 public class User extends AbstractIdentifiable<Long> {
   public static final String DEFAULT_GRAPH = "user-default-graph";
   public static final String USER_ORGANIZATION = "user-organization-graph";
+  public static final String USER_ORGANIZATION_SUBGRAPH = "user-organization-subgraph";
 
   /** Unique identifier for the user. */
   @Id

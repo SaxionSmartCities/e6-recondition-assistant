@@ -9,6 +9,7 @@ import nl.saxion.e6.recondition.exceptions.NotFoundException;
 import nl.saxion.e6.recondition.repository.DeviceTypeDao;
 import nl.saxion.e6.recondition.security.SecurityIdentity;
 import nl.saxion.e6.recondition.service.ConfigurationService;
+import org.hibernate.Hibernate;
 import org.slf4j.Logger;
 
 @RequestScoped
@@ -30,7 +31,7 @@ public class DevicesResource implements DevicesApi {
 
       var user = securityIdentity.getRealUser();
       var organization = (user != null) ? user.getOrganization() : null;
-
+      logger.debug("Organization initialized? {}", Hibernate.isInitialized(organization));
       var domPayload =
           configurationService.getEffectiveConfigurationPayload(deviceType, organization);
       var apiPayload = domPayload.getPayload();

@@ -19,10 +19,11 @@ public class AuditListener {
    * Sets modification and creation date and auditor on the target object in case it implements
    * {@link Auditable} on persist events.
    *
-   * @param auditable
+   * @param entity
    */
   @PrePersist
-  public void touchForCreate(Auditable auditable) {
+  public void touchForCreate(Object entity) {
+    Auditable auditable = (Auditable) entity;
     Audit audit = auditable.getAudit();
     if (audit == null) {
       audit = new Audit();
@@ -41,10 +42,11 @@ public class AuditListener {
    * Sets modification and creation date and auditor on the target object in case it implements
    * {@link Auditable} on update events.
    *
-   * @param auditable
+   * @param entity
    */
   @PreUpdate
-  public void touchForUpdate(Auditable auditable) {
+  public void touchForUpdate(Object entity) {
+    Auditable auditable = (Auditable) entity;
     Audit audit = auditable.getAudit();
     audit.setModifiedAt(Instant.now());
     audit.setModifiedBy(getCurrentUser());

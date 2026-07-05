@@ -20,6 +20,7 @@ java {
 
 repositories {
     mavenCentral()
+    maven { url = 'https://repo.gradle.org/gradle/libs-releases' }
 }
 
 dependencies {
@@ -58,6 +59,14 @@ dependencies {
     // Weld JUnit for CDI testing
     testImplementation 'org.jboss.weld:weld-junit5:4.0.3.Final'
 
+    // Arquillian
+    testImplementation platform("org.jboss.arquillian:arquillian-bom:${arquillianVersion}")
+    testImplementation 'org.jboss.arquillian.junit5:arquillian-junit5-container'
+    // ShrinkWrap Resolver to easily pull Gradle dependencies into your test archives
+    testImplementation 'org.jboss.shrinkwrap.resolver:shrinkwrap-resolver-bom:3.2.1'
+    testImplementation "org.jboss.shrinkwrap.resolver:shrinkwrap-resolver-gradle-depchain:3.3.3"
+    testRuntimeOnly "org.wildfly.arquillian:wildfly-arquillian-container-managed:${wildflyArquillianVersion}"
+
     annotationProcessor "org.hibernate.orm:hibernate-processor:7.3.8.Final"
     annotationProcessor "org.mapstruct:mapstruct-processor:${mapstructVersion}"
 
@@ -79,6 +88,10 @@ compileJava {
 }
 tasks.named('test') {
     useJUnitPlatform()
+    // Pass container home directory and configuration files to the test JVM
+    // Enable debugging and pause the JVM until the debugger attaches
+//    jvmArgs '-agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=5005'
+    systemProperty "jbossHome", System.getProperty("jbossHome", "${jbossHome}")
     finalizedBy jacocoTestReport
 }
 
@@ -126,6 +139,11 @@ openApiValidate {
 
 tasks.withType(Test).configureEach {
     jvmArgs "-javaagent:${configurations.testRuntimeClasspath.find { it.name.contains('mockito-core') }.absolutePath}"
+    
+    // Pass jbossHome to Arquillian tests if provided via -PjbossHome
+    if (project.hasProperty('jbossHome')) {
+        systemProperty 'jbossHome', project.getProperty('jbossHome')
+    }
 }
 
 // JaCoCo Configuration

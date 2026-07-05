@@ -102,7 +102,8 @@ public class UserService {
     // user.getManagedIdentity());
     //    	}
     try {
-      return userDao.merge(user);
+      userDao.merge(user);
+      return user;
     } catch (IllegalArgumentException ex) {
       throw new NotFoundException("No such user: " + user.getId());
     }
