@@ -88,11 +88,24 @@ compileJava {
 }
 tasks.named('test') {
     useJUnitPlatform()
+    // Exclude integration tests
+    exclude '**/*IT.class'
     // Pass container home directory and configuration files to the test JVM
     // Enable debugging and pause the JVM until the debugger attaches
 //    jvmArgs '-agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=5005'
     systemProperty "jbossHome", System.getProperty("jbossHome", "${jbossHome}")
     finalizedBy jacocoTestReport
+}
+
+tasks.register('integrationTest', Test) {
+    group = 'verification'
+    description = 'Runs integration tests.'
+
+    useJUnitPlatform()
+    // Only include integration tests
+    include '**/*IT.class'
+
+    shouldRunAfter tasks.named('test')
 }
 
 tasks.named('war') {
@@ -152,7 +165,8 @@ jacoco {
 }
 
 jacocoTestReport {
-    dependsOn test
+    dependsOn test, integrationTest
+    executionData(test, integrationTest)
     reports {
         xml.required = true
         html.required = true
@@ -254,7 +268,7 @@ spotless {
 
 // Task to run all quality checks
 tasks.register('qualityCheck') {
-    dependsOn 'spotlessCheck', 'checkstyleMain', 'checkstyleTest', 'spotbugsMain', 'test', 'jacocoTestReport'
+    dependsOn 'spotlessCheck', 'checkstyleMain', 'checkstyleTest', 'spotbugsMain', 'test', 'integrationTest', 'jacocoTestReport'
 }
 
 // Make build depend on quality checks
