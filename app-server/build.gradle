@@ -17,7 +17,7 @@ dependencies {
 
     implementation 'org.apache.commons:commons-lang3:3.19.0'
     implementation "org.mapstruct:mapstruct:${mapstructVersion}"
-    implementation 'io.swagger:swagger-annotations:1.6.14'
+    implementation 'io.swagger:swagger-annotations:1.6.16'
     implementation("org.openapitools:jackson-databind-nullable:0.2.10")
     implementation "io.temporal:temporal-sdk:${temporalVersion}"
 
