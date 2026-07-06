@@ -1,11 +1,9 @@
 plugins {
     id 'java'
-    id 'war'
     id 'checkstyle'
     id 'com.github.spotbugs' version '6.4.8'
     id 'com.diffplug.spotless' version '8.1.0'
     id 'jacoco'
-    id "org.openapi.generator" version "7.23.0"
 }
 apply plugin: 'idea'
 
@@ -18,147 +16,23 @@ java {
     }
 }
 
-repositories {
-    mavenCentral()
-    maven { url = 'https://repo.gradle.org/gradle/libs-releases' }
+allprojects {
+    repositories {
+        mavenCentral()
+        maven { url = 'https://repo.gradle.org/gradle/libs-releases' }
+    }
 }
 
-dependencies {
-    // Jakarta EE 11 API
-    providedCompile 'jakarta.platform:jakarta.jakartaee-api:11.0.0'
-    
-    // MicroProfile Config API
-    providedCompile 'org.eclipse.microprofile.config:microprofile-config-api:3.1.1'
-    // MicroProfile JWT API
-    providedCompile 'org.eclipse.microprofile.jwt:microprofile-jwt-auth-api:2.1'
-    implementation 'org.apache.commons:commons-lang3:3.19.0'
-    implementation "org.mapstruct:mapstruct:${mapstructVersion}"
-    providedCompile 'org.hibernate.orm:hibernate-core:7.3.8.Final'
-    implementation 'io.swagger:swagger-annotations:1.6.14'
-    implementation("org.openapitools:jackson-databind-nullable:0.2.10")
-    providedCompile('com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.21.3')
-    // REST Client Implementation for testing
-    testRuntimeOnly 'org.glassfish.jersey.core:jersey-client:3.1.9'
-    testRuntimeOnly 'org.glassfish.jersey.inject:jersey-hk2:3.1.9'
-
-    // Temporal SDK
-    implementation "io.temporal:temporal-sdk:${temporalVersion}"
-    testImplementation "io.temporal:temporal-testing:${temporalVersion}"
-
-    //Wildfly 40
-    // Source: https://mvnrepository.com/artifact/org.wildfly.bom/wildfly-ee-with-tools
-    providedCompile("org.wildfly.bom:wildfly-ee-with-tools:40.0.0.Final")
-//    implementation('org.jboss.resteasy:resteasy-stats:7.0.2.Final')
-
-    // Testing
-    testImplementation 'org.junit.jupiter:junit-jupiter:5.11.3'
-    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
-    testImplementation 'org.mockito:mockito-core:5.14.2'
-    testImplementation 'org.mockito:mockito-junit-jupiter:5.14.2'
-    
-    // Weld JUnit for CDI testing
-    testImplementation 'org.jboss.weld:weld-junit5:4.0.3.Final'
-
-    // Arquillian
-    testImplementation platform("org.jboss.arquillian:arquillian-bom:${arquillianVersion}")
-    testImplementation 'org.jboss.arquillian.junit5:arquillian-junit5-container'
-    // ShrinkWrap Resolver to easily pull Gradle dependencies into your test archives
-    testImplementation 'org.jboss.shrinkwrap.resolver:shrinkwrap-resolver-bom:3.2.1'
-    testImplementation "org.jboss.shrinkwrap.resolver:shrinkwrap-resolver-gradle-depchain:3.3.3"
-    testRuntimeOnly "org.wildfly.arquillian:wildfly-arquillian-container-managed:${wildflyArquillianVersion}"
-
-    annotationProcessor "org.hibernate.orm:hibernate-processor:7.3.8.Final"
-    annotationProcessor "org.mapstruct:mapstruct-processor:${mapstructVersion}"
-
-}
-sourceSets.main.java.srcDir new File(buildDir, 'generated/sources/openapi')
 idea {
     module {
         // Marks the already(!) added srcDir as "generated"
         generatedSourceDirs += file('build/generated/sources/openapi')
     }
 }
-compileJava {
-    options.compilerArgs += [
-//            '-Amapstruct.suppressGeneratorTimestamp=true',
-//            '-Amapstruct.suppressGeneratorVersionInfoComment=true',
-//            '-Amapstruct.verbose=true'
-            '-Amapstruct.defaultComponentModel=jakarta-cdi'
-    ]
-}
-tasks.named('test') {
-    useJUnitPlatform()
-    // Exclude integration tests
-    exclude '**/*IT.class'
-}
 
-tasks.register('integrationTest', Test) {
-    group = 'verification'
-    description = 'Runs integration tests.'
-
-    testClassesDirs = sourceSets.test.output.classesDirs
-    classpath = sourceSets.test.runtimeClasspath
-
-    useJUnitPlatform()
-    // Only include integration tests
-    include '**/*IT.class'
-    // Pass container home directory and configuration files to the test JVM
-    // Enable debugging and pause the JVM until the debugger attaches
-//    jvmArgs '-agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=5005'
-    systemProperty "jbossHome", System.getProperty("jbossHome", "${jbossHome}")
-//    finalizedBy jacocoIntegrationTestReport
-
-    shouldRunAfter tasks.named('test')
-}
-
-tasks.named('war') {
-    archiveFileName = 'ra.war'
-}
-
-// This does not work
-//tasks.register('explodedWar') {
-//    dependsOn war
-//    into 'war_exploded'
-//    from project.zipTree(war.archiveFile)
-//}
-//
-openApiGenerate {
-    generatorName = 'jaxrs-spec'
-    inputSpec = '/src/main/api-spec/reconditioner-api-v1.yaml'
-    outputDir = layout.buildDirectory.dir('generated')
-    modelPackage = 'nl.saxion.e6.recondition.api.v1.model'
-    apiPackage = 'nl.saxion.e6.recondition.api.v1'
-    generateApiTests = false
-    generateModelTests = false
-    generateModelDocumentation = true
-    configOptions['dateLibrary'] = 'java8'
-    configOptions['interfaceOnly'] = 'true'
-    configOptions['generatePom'] = 'false'
-    configOptions['java8'] = 'true'
-    configOptions['openApiSpecFileLocation'] = '/openapi/src/main/resources/META-INF/reconditioner-api-v1.yaml'
-    configOptions['returnResponse'] = 'true'
-    configOptions['sortParamsByRequiredFlag'] = 'false'
-    configOptions['sourceFolder'] = '/sources/openapi'
-    configOptions['useBeanValidation'] = 'false'
-    configOptions['useJakartaEe'] = 'true'
-    configOptions['useJsonbAnnotations'] = 'true'
-    configOptions['useSwaggerAnnotations'] = 'true'
-    configOptions['withXml'] = 'false'
-}
-
-compileJava.dependsOn tasks.openApiGenerate
-
-openApiValidate {
-    inputSpec = '/src/main/api-spec/reconditioner-api.yaml'
-    recommend = true
-}
-
-tasks.withType(Test).configureEach {
-    jvmArgs "-javaagent:${configurations.testRuntimeClasspath.find { it.name.contains('mockito-core') }.absolutePath}"
-    
-    // Pass jbossHome to Arquillian tests if provided via -PjbossHome
-    if (project.hasProperty('jbossHome')) {
-        systemProperty 'jbossHome', project.getProperty('jbossHome')
+subprojects {
+    tasks.withType(Test).configureEach {
+        jvmArgs "-javaagent:${configurations.testRuntimeClasspath.find { it.name.contains('mockito-core') }.absolutePath}"
     }
 }
 
@@ -305,39 +179,3 @@ tasks.named('build') {
     dependsOn 'qualityCheck'
 }
 
-// Task to run HTTP Worker
-tasks.register('runHttpWorker', JavaExec) {
-    group = 'application'
-    description = 'Run the HTTP Workflow Worker'
-    classpath = sourceSets.main.runtimeClasspath
-    mainClass = 'com.example.temporal.workflows.http.HttpWorker'
-    javaLauncher = javaToolchains.launcherFor {
-        languageVersion = JavaLanguageVersion.of(21)
-    }
-}
-
-// Task to run Crawler Worker
-tasks.register('runCrawlerWorker', JavaExec) {
-    group = 'application'
-    description = 'Run the Crawler Workflow Worker'
-    classpath = sourceSets.main.runtimeClasspath
-    mainClass = 'com.example.temporal.workflows.crawler.CrawlerWorker'
-    javaLauncher = javaToolchains.launcherFor {
-        languageVersion = JavaLanguageVersion.of(21)
-    }
-}
-
-// Task to clean and compile (runs annotation processors)
-tasks.register('rebuild') {
-    group = 'build'
-    description = 'Performs a clean and compileJava to ensure all annotation processors run.'
-    dependsOn 'clean', 'openApiGenerate', 'compileJava'
-}
-
-tasks.named('compileJava') {
-    mustRunAfter 'clean'
-}
-
-tasks.named('openApiGenerate') {
-    mustRunAfter 'clean'
-}
