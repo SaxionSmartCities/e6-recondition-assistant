@@ -1,0 +1,28 @@
+plugins {
+    id 'application'
+}
+
+dependencies {
+    implementation project(':common')
+    implementation 'jakarta.platform:jakarta.jakartaee-api:11.0.0'
+    implementation "io.temporal:temporal-sdk:${temporalVersion}"
+
+    // Testing
+    testImplementation testFixtures(project(':common'))
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.11.3'
+    testImplementation 'org.mockito:mockito-core:5.14.2'
+    testImplementation 'org.mockito:mockito-junit-jupiter:5.14.2'
+    testImplementation "io.temporal:temporal-testing:${temporalVersion}"
+    testImplementation 'org.jboss.weld:weld-junit5:4.0.3.Final'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    testRuntimeOnly 'org.glassfish.jersey.core:jersey-client:3.1.9'
+    testRuntimeOnly 'org.glassfish.jersey.inject:jersey-hk2:3.1.9'
+}
+
+application {
+    mainClass = 'nl.saxion.e6.reconditioner.workflow.ReconditionerWorker'
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+}
