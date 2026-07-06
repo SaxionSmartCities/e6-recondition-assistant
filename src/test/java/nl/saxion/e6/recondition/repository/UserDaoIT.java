@@ -14,7 +14,6 @@ import nl.saxion.e6.recondition.domain.OrgStatusType;
 import nl.saxion.e6.recondition.domain.Organization;
 import nl.saxion.e6.recondition.domain.User;
 import nl.saxion.e6.recondition.domain.UserStatusType;
-import nl.saxion.e6.recondition.domain.support.JpaInjectHelper;
 import nl.saxion.e6.recondition.domain.support.JsonNodeConverter;
 import nl.saxion.e6.recondition.filter.BaseFilter;
 import nl.saxion.e6.recondition.filter.SortDirection;
@@ -52,8 +51,7 @@ public class UserDaoIT {
         .addClasses(AbstractDao.class, UserDao.class)
         .addClasses(BaseFilter.class, SortDirection.class, UserFilter.class)
         .addClasses(Cursor.class, PagedResult.class)
-        .addClasses(
-            SecurityIdentity.class, JpaInjectHelper.class, MockSecurityIdentityProducer.class)
+        .addClasses(SecurityIdentity.class, MockSecurityIdentityProducer.class)
         .addClasses(UserDaoIT.class)
         .addClass(Resources.class)
         .addAsResource("persistence-test.xml", "META-INF/persistence.xml")

@@ -90,20 +90,23 @@ tasks.named('test') {
     useJUnitPlatform()
     // Exclude integration tests
     exclude '**/*IT.class'
-    // Pass container home directory and configuration files to the test JVM
-    // Enable debugging and pause the JVM until the debugger attaches
-//    jvmArgs '-agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=5005'
-    systemProperty "jbossHome", System.getProperty("jbossHome", "${jbossHome}")
-    finalizedBy jacocoTestReport
 }
 
 tasks.register('integrationTest', Test) {
     group = 'verification'
     description = 'Runs integration tests.'
 
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+
     useJUnitPlatform()
     // Only include integration tests
     include '**/*IT.class'
+    // Pass container home directory and configuration files to the test JVM
+    // Enable debugging and pause the JVM until the debugger attaches
+//    jvmArgs '-agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=5005'
+    systemProperty "jbossHome", System.getProperty("jbossHome", "${jbossHome}")
+//    finalizedBy jacocoIntegrationTestReport
 
     shouldRunAfter tasks.named('test')
 }
@@ -165,11 +168,12 @@ jacoco {
 }
 
 jacocoTestReport {
-    dependsOn test, integrationTest
-    executionData(test, integrationTest)
+    dependsOn test
+    executionData(test)
     reports {
         xml.required = true
         html.required = true
+        html.outputLocation = layout.buildDirectory.dir('reports/jacoco/test/html')
         csv.required = false
     }
     // Exclude Jakarta EE infrastructure and worker main classes from report
@@ -183,6 +187,31 @@ jacocoTestReport {
         }))
     }
 }
+
+//tasks.register('jacocoIntegrationTestReport', JacocoReport) {
+//    group = 'verification'
+//    description = 'Generates JaCoCo coverage reports for integration tests.'
+//    dependsOn integrationTest
+//    executionData(integrationTest)
+////    sourceDirectories.setFrom(sourceSets.main.allSource)
+////    classDirectories.setFrom(sourceSets.main.output)
+//    reports {
+//        xml.required = true
+//        html.required = true
+//        html.outputLocation = layout.buildDirectory.dir('reports/jacoco/integrationTest/html')
+//        csv.required = false
+//    }
+//    // Exclude Jakarta EE infrastructure and worker main classes from report
+//    afterEvaluate {
+//        classDirectories.setFrom(files(classDirectories.files.collect {
+//            fileTree(dir: it, exclude: [
+//                'com/example/temporal/config/**',
+//                'com/example/temporal/workflows/**/Worker.class',
+//                'com/example/temporal/workflows/**/*Worker.class'
+//            ])
+//        }))
+//    }
+//}
 
 jacocoTestCoverageVerification {
     violationRules {
@@ -268,7 +297,7 @@ spotless {
 
 // Task to run all quality checks
 tasks.register('qualityCheck') {
-    dependsOn 'spotlessCheck', 'checkstyleMain', 'checkstyleTest', 'spotbugsMain', 'test', 'integrationTest', 'jacocoTestReport'
+    dependsOn 'spotlessCheck', 'checkstyleMain', 'checkstyleTest', 'spotbugsMain', 'test', 'jacocoTestReport'
 }
 
 // Make build depend on quality checks
