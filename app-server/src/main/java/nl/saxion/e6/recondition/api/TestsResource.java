@@ -1,5 +1,6 @@
 package nl.saxion.e6.recondition.api;
 
+import jakarta.annotation.security.PermitAll;
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.BadRequestException;
@@ -15,6 +16,7 @@ import org.slf4j.Logger;
 
 @Path("/tests")
 @RequestScoped
+@PermitAll
 // @Logging
 public class TestsResource {
   @Inject private Logger log;

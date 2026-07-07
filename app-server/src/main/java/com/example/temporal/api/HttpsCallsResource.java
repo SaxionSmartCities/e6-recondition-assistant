@@ -5,6 +5,7 @@ import com.example.temporal.workflows.http.HttpWorkflowInput;
 import com.example.temporal.workflows.http.HttpWorkflowOutput;
 import io.temporal.client.WorkflowClient;
 import io.temporal.client.WorkflowOptions;
+import jakarta.annotation.security.PermitAll;
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
@@ -21,6 +22,7 @@ import java.util.UUID;
 @Path("/https-calls")
 @Produces(MediaType.APPLICATION_JSON)
 @RequestScoped
+@PermitAll
 public class HttpsCallsResource {
   public static final String TASK_QUEUE = "http-task-queue";
 
