@@ -1,7 +1,5 @@
 package com.example.temporal.workflows.http;
 
-import jakarta.enterprise.context.ApplicationScoped;
-import jakarta.inject.Inject;
 import jakarta.ws.rs.client.Client;
 import jakarta.ws.rs.client.ClientBuilder;
 import jakarta.ws.rs.core.Response;
@@ -9,7 +7,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /** Implementation of HTTP activities using Jakarta REST Client. */
-@ApplicationScoped
 public class HttpActivitiesImpl implements HttpActivities {
 
   private static final Logger logger = LoggerFactory.getLogger(HttpActivitiesImpl.class);
@@ -26,7 +23,6 @@ public class HttpActivitiesImpl implements HttpActivities {
    *
    * @param client The Client to use for HTTP requests
    */
-  @Inject
   public HttpActivitiesImpl(Client client) {
     this.client = client;
   }

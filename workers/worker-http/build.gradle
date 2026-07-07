@@ -4,8 +4,12 @@ plugins {
 
 dependencies {
     implementation project(':common')
-    implementation 'jakarta.platform:jakarta.jakartaee-api:11.0.0'
-    
+//    implementation 'jakarta.platform:jakarta.jakartaee-api:11.0.0'
+    implementation 'org.jboss.resteasy:resteasy-client:7.0.2.Final'
+    implementation 'org.slf4j:slf4j-api:2.0.18'
+// Source: https://mvnrepository.com/artifact/org.slf4j/slf4j-reload4j
+    implementation 'org.slf4j:slf4j-reload4j:2.0.18'
+
     // Testing
     testImplementation testFixtures(project(':common'))
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.3'
@@ -20,6 +24,7 @@ dependencies {
 
 application {
     mainClass = 'com.example.temporal.workflows.http.HttpWorker'
+    applicationDefaultJvmArgs = ['-Dlog4j.configuration=log4j.properties']
 }
 
 tasks.named('test') {
