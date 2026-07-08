@@ -18,7 +18,8 @@ import io.temporal.worker.WorkerFactory;
 public class HttpWorker {
 
   public static final String TASK_QUEUE = "http-task-queue";
-  private static final String TEMPORAL_SERVICE_ADDRESS = "localhost:7233";
+  private static final String TEMPORAL_SERVICE_ADDRESS =
+          System.getenv().getOrDefault("TEMPORAL_ADDRESS", "localhost:7233");
   private static final String NAMESPACE = "default";
 
   public static void main(String[] args) {

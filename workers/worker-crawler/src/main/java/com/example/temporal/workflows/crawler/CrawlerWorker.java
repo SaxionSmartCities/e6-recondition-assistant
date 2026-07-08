@@ -19,7 +19,8 @@ import io.temporal.worker.WorkerOptions;
 public class CrawlerWorker {
 
   public static final String TASK_QUEUE = "crawler-task-queue";
-  private static final String TEMPORAL_SERVICE_ADDRESS = "localhost:7233";
+  private static final String TEMPORAL_SERVICE_ADDRESS =
+          System.getenv().getOrDefault("TEMPORAL_ADDRESS", "localhost:7233");
   private static final String NAMESPACE = "default";
   private static final int MAX_CONCURRENT_ACTIVITIES = 16;
 
