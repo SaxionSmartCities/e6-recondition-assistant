@@ -30,17 +30,12 @@ dependencies {
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
     testRuntimeOnly 'org.jboss.resteasy:resteasy-core:6.2.12.Final'
     testRuntimeOnly 'org.jboss.resteasy:resteasy-client:6.2.12.Final'
+    testRuntimeOnly 'org.hibernate.validator:hibernate-validator:9.0.0.CR1'
+    testRuntimeOnly 'org.glassfish.expressly:expressly:5.0.0'
     testImplementation 'org.mockito:mockito-core:5.14.2'
     testImplementation 'org.mockito:mockito-junit-jupiter:5.14.2'
     testImplementation 'org.jboss.weld:weld-junit5:4.0.3.Final'
     testImplementation "io.temporal:temporal-testing:${temporalVersion}"
-    // Arquillian
-    testImplementation platform("org.jboss.arquillian:arquillian-bom:${arquillianVersion}")
-    testImplementation 'org.jboss.arquillian.junit5:arquillian-junit5-container'
-    // ShrinkWrap Resolver to easily pull Gradle dependencies into your test archives
-    testImplementation 'org.jboss.shrinkwrap.resolver:shrinkwrap-resolver-bom:3.2.1'
-    testImplementation "org.jboss.shrinkwrap.resolver:shrinkwrap-resolver-gradle-depchain:3.3.3"
-    testRuntimeOnly "org.wildfly.arquillian:wildfly-arquillian-container-managed:${wildflyArquillianVersion}"
 }
 
 sourceSets.main.java.srcDir new File(buildDir, 'generated/sources/openapi')
@@ -86,32 +81,6 @@ compileJava {
 
 tasks.named('test') {
     useJUnitPlatform()
-    // Exclude integration tests
-    exclude '**/*IT.class'
-}
-
-tasks.register('integrationTest', Test) {
-    group = 'verification'
-    description = 'Runs integration tests.'
-
-    testClassesDirs = sourceSets.test.output.classesDirs
-    classpath = sourceSets.test.runtimeClasspath
-
-    useJUnitPlatform()
-    // Only include integration tests
-    include '**/*IT.class'
-    // Pass container home directory and configuration files to the test JVM
-    // Enable debugging and pause the JVM until the debugger attaches
-
-    // Pass jbossHome to Arquillian tests if provided via -PjbossHome
-//    if (project.hasProperty('jbossHome')) {
-//        systemProperty 'jbossHome', project.getProperty('jbossHome')
-//    }
-//    jvmArgs '-agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=5005'
-    systemProperty "jbossHome", System.getProperty("jbossHome", "${jbossHome}")
-//    finalizedBy jacocoIntegrationTestReport
-
-    shouldRunAfter tasks.named('test')
 }
 
 

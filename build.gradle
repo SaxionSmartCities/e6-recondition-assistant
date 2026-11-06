@@ -32,7 +32,10 @@ idea {
 
 subprojects {
     tasks.withType(Test).configureEach {
-        jvmArgs "-javaagent:${configurations.testRuntimeClasspath.find { it.name.contains('mockito-core') }.absolutePath}"
+        def mockitoJar = configurations.testRuntimeClasspath.find { it.name.contains('mockito-core') }
+        if (mockitoJar) {
+            jvmArgs "-javaagent:${mockitoJar.absolutePath}"
+        }
     }
 }
 

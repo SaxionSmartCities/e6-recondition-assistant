@@ -14,6 +14,11 @@ This document outlines the technical tasks required to implement the Guided Reco
     - Add Arquillian BOM and dependencies to `build.gradle`.
     - Configure `arquillian.xml` for WildFly managed container.
     - Implement a sample Arquillian test to verify the setup.
+- [x] **Task 1.1.1c: Arquillian Removal and Lightweight Testing Migration**
+    - Remove Arquillian and ShrinkWrap dependencies and `arquillian.xml` container configuration.
+    - Migrate CDI injection testing to `weld-junit5` (`CdiInjectionTest.java`).
+    - Replace Arquillian DAO integration tests with Mockito unit testing (`UserDaoTest.java`).
+    - *Link: [DP 1.1], [US-11.1]*
 - [x] **Task 1.1.2: PostgreSQL Database Provisioning**
     - Set up a PostgreSQL 16+ instance.
     - Create the database schema including tables for Users (Identity), Organizations.
@@ -28,6 +33,11 @@ This document outlines the technical tasks required to implement the Guided Reco
     - Configure PostgreSQL DataSource in WildFly.
     - Set up CDI (beans.xml) and Jakarta REST (RestApplication.java) with @LoginConfig.
     - *Link: [DP 1.1]*
+- [x] **Task 1.1.4b: EJB to CDI Migration and Exception Refactoring**
+    - Migrate `ConfigurationService` and `UserService` from `@Stateless` EJBs to `@ApplicationScoped` and `@Transactional` CDI beans.
+    - Refactor caller security inspection to Jakarta EE `SecurityContext` and `SecurityIdentity`.
+    - Decouple `BusinessException` from EJB `@ApplicationException` and introduce `TransactionalExceptionMapper`.
+    - *Link: [DP 1.1], [US-11.1]*
 - [x] **Task 1.1.5: Temporal Server Integration**
     - Implement `TemporalConfig.java` and `TemporalWorkerManager`.
     - *Link: [DP 1.1]*

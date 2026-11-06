@@ -1,31 +1,34 @@
 package nl.saxion.e6.recondition.service;
 
-import jakarta.annotation.Resource;
-import jakarta.ejb.SessionContext;
-import jakarta.ejb.Stateless;
+import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import jakarta.security.enterprise.SecurityContext;
+import jakarta.transaction.Transactional;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Validator;
 import java.util.List;
 import java.util.Optional;
 import nl.saxion.e6.recondition.domain.User;
 import nl.saxion.e6.recondition.exceptions.BadRequestException;
+import nl.saxion.e6.recondition.exceptions.BusinessException;
 import nl.saxion.e6.recondition.exceptions.NotFoundException;
 import nl.saxion.e6.recondition.filter.UserFilter;
 import nl.saxion.e6.recondition.repository.UserDao;
+import nl.saxion.e6.recondition.security.SecurityIdentity;
 import nl.saxion.e6.recondition.utils.Cursor;
 import nl.saxion.e6.recondition.utils.Logging;
 import nl.saxion.e6.recondition.utils.PagedResult;
 import org.slf4j.Logger;
 
 /**
- * Stateless bean for the management of the ledger.
+ * Service bean for the management of users.
  *
  * <p>TODO: Security
  *
  * @author Jaap Reitsma
  */
-@Stateless
+@ApplicationScoped
+@Transactional(rollbackOn = BusinessException.class)
 @Logging
 public class UserService {
   public static final Integer MAX_RESULTS = 10;
@@ -36,7 +39,9 @@ public class UserService {
 
   @Inject private Validator validator;
 
-  @Resource protected SessionContext sessionContext;
+  @Inject private SecurityContext securityContext;
+
+  @Inject private SecurityIdentity securityIdentity;
 
   @Inject private UserDao userDao;
 

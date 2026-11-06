@@ -1,8 +1,9 @@
 package nl.saxion.e6.recondition.jaxrs;
 
-import jakarta.ejb.EJBAccessException;
-import jakarta.ejb.EJBException;
+import jakarta.inject.Inject;
 import jakarta.persistence.OptimisticLockException;
+import jakarta.transaction.TransactionalException;
+import jakarta.validation.ConstraintViolationException;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
@@ -10,35 +11,37 @@ import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 import java.util.List;
 import nl.saxion.e6.recondition.utils.ExceptionUtil;
+import org.slf4j.Logger;
 
 /**
- * JAX-RS Exception mapper for building a customized error page in case of an EJBException.
+ * JAX-RS Exception mapper for building a customized error page in case of a
+ * TransactionalException.
  *
  * @author Jaap.Reitsma
  */
 @Provider
-public class EJBExceptionMapper implements ExceptionMapper<EJBException> {
+public class TransactionalExceptionMapper implements ExceptionMapper<TransactionalException> {
+
+  @Inject private Logger log;
 
   /** Capture the cause of the exception and generate a proper HTTP status. */
-  @SuppressWarnings("resource")
   @Override
-  public Response toResponse(EJBException e) {
+  public Response toResponse(TransactionalException e) {
     Response rsp = null;
     Throwable dspExc = e.getCause() != null ? e.getCause() : e;
-    /**
-     * Translate some EJB Exception to a different status. Otherwise it is always an internal server
-     * error. Web page will not disclose details, only the log page contain the exception trace. EJB
-     * Exceptions are logged by the application server, don't log them again.
-     */
-    Response.Status status = null;
-    if (dspExc instanceof EJBAccessException || dspExc instanceof SecurityException) {
+    Response.StatusType status = null;
+    if (dspExc instanceof SecurityException) {
       status = Response.Status.FORBIDDEN;
     } else if (dspExc instanceof WebApplicationException) {
       status = ((WebApplicationException) dspExc).getResponse().getStatusInfo().toEnum();
+    } else if (dspExc instanceof ConstraintViolationException) {
+      status = Response.Status.BAD_REQUEST;
     } else {
       List<Throwable> causes = ExceptionUtil.listCauses(e);
-      if (causes.stream().filter(t -> t instanceof OptimisticLockException).findAny().isPresent()) {
+      if (causes.stream().anyMatch(t -> t instanceof OptimisticLockException)) {
         status = Response.Status.CONFLICT;
+      } else if (causes.stream().anyMatch(t -> t instanceof ConstraintViolationException)) {
+        status = Response.Status.BAD_REQUEST;
       } else {
         status = Response.Status.INTERNAL_SERVER_ERROR;
       }
@@ -46,6 +49,10 @@ public class EJBExceptionMapper implements ExceptionMapper<EJBException> {
     String[] msgs = ExceptionUtil.unwindExceptionMessage(null, dspExc);
     ErrorResponse err = new ErrorResponse(status, String.join(" - ", msgs));
     rsp = Response.status(status).type(MediaType.APPLICATION_JSON).entity(err).build();
+    String[] excs = ExceptionUtil.unwindException(null, e);
+    if (log != null) {
+      log.error(String.join("\n\tCaused by: ", excs));
+    }
     return rsp;
   }
 }

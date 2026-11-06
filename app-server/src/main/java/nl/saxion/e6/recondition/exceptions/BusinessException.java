@@ -1,6 +1,5 @@
 package nl.saxion.e6.recondition.exceptions;
 
-import jakarta.ejb.ApplicationException;
 import java.io.Serial;
 
 /**
@@ -8,7 +7,6 @@ import java.io.Serial;
  *
  * @author Jaap.Reitsma
  */
-@ApplicationException(rollback = true)
 public class BusinessException extends Exception {
   /** Serial version UID. */
   @Serial private static final long serialVersionUID = 3405463788177828830L;

@@ -5,8 +5,9 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import jakarta.ejb.Stateless;
+import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import jakarta.transaction.Transactional;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Validator;
 import java.security.MessageDigest;
@@ -28,6 +29,7 @@ import nl.saxion.e6.recondition.domain.DeviceType;
 import nl.saxion.e6.recondition.domain.Organization;
 import nl.saxion.e6.recondition.domain.OverrideModeType;
 import nl.saxion.e6.recondition.domain.Rule;
+import nl.saxion.e6.recondition.exceptions.BusinessException;
 import nl.saxion.e6.recondition.exceptions.NotFoundException;
 import nl.saxion.e6.recondition.filter.ConfigurationVersionFilter;
 import nl.saxion.e6.recondition.mapping.ConfigurationVersionMapper;
@@ -39,13 +41,14 @@ import nl.saxion.e6.recondition.utils.PagedResult;
 import org.slf4j.Logger;
 
 /**
- * Stateless bean for the management of the ledger.
+ * Service bean for the management of the ledger.
  *
  * <p>TODO: Security
  *
  * @author Jaap Reitsma
  */
-@Stateless
+@ApplicationScoped
+@Transactional(rollbackOn = BusinessException.class)
 @Logging
 public class ConfigurationService {
   public static final Integer MAX_RESULTS = 100;
