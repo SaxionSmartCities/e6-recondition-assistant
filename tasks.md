@@ -47,13 +47,17 @@ This document outlines the technical tasks required to implement the Guided Reco
     - *Link: [DP 1.5]*
 
 ### 1.2 Basic Intake (End-to-End)
-- [ ] **Task 1.2.1: Minimal ReconditionerWorkflow**
-    - Implement `ReconditionerWorkflowImpl` with Device Category Selection (UNU-key) and the Intake step.
+- [x] **Task 1.2.1: Minimal ReconditionerWorkflow**
+    - Implement `ReconditionerWorkflowImpl` with dynamic state machine and synchronous `@UpdateMethod` steering.
     - *Link: [DP 1.3], [US-2.1], [US-3.1]*
-- [ ] **Task 1.2.2: Basic Intake Activities & Asset Store**
+- [x] **Task 1.2.2: Basic Intake Activities & Asset Store**
     - `recordAuditTrail`: Persist workflow transitions.
-    - `storeAsset`: Initial local file-system based storage for "as received" photos.
+    - `storeMediaAssetReference`: Media asset reference registration.
+    - `loadEffectiveConfiguration`: Effective configuration retrieval from app-server.
     - *Link: [DP 1.1], [DP 1.3], [US-11.1], [US-2.2]*
+- [x] **Task 1.2.4: Jobs REST API Endpoints**
+    - Implement `JobsResource` in `app-server` supporting `POST /jobs`, `POST /jobs/{jobId}/actions`, `GET /jobs/{jobId}/current-action`, `GET /jobs/{jobId}/status`, and `POST /jobs/{jobId}/escalation/resolve`.
+    - *Link: [DP 1.3], [US-1.1], [US-2.1]*
 - [ ] **Task 1.2.3: Job Intake UI**
     - Login page/redirect to OIDC provider.
     - Screen for Device ID entry and "As Received" photo.
@@ -109,11 +113,11 @@ This document outlines the technical tasks required to implement the Guided Reco
 - [ ] **Task 3.1.2: Eligibility Decision Tree Logic**
     - Implement the "Ineligible" hard-stop logic in the workflow.
     - *Link: [DP 3.1], [US-2.3]*
-- [ ] **Task 3.1.3: Safety Gate Workflow Logic**
+- [x] **Task 3.1.3: Safety Gate Workflow Logic**
     - Add safety screening to `ReconditionerWorkflow`.
     - Implement automatic "Hard Stop" locking and failure escalation rules.
     - *Link: [DP 3.4], [US-4.1], [US-4.2], [US-8.1]*
-- [ ] **Task 3.1.4: Visual Inspection Workflow Logic**
+- [x] **Task 3.1.4: Visual Inspection Workflow Logic**
     - Add guided external inspection steps to workflow.
     - *Link: [DP 3.5], [US-5.1]*
 
@@ -129,18 +133,18 @@ This document outlines the technical tasks required to implement the Guided Reco
 *Focus: Interactive testing, fixing, and evidence capture.*
 
 ### 4.1 Testing & Actions
-- [ ] **Task 4.1.1: Functional Test Workflow Logic**
+- [x] **Task 4.1.1: Functional Test Workflow Logic**
     - Add scripted basic function tests to workflow.
     - *Link: [DP 4.1], [US-6.1], [US-6.2]*
-- [ ] **Task 4.1.2: Guided Corrective Actions**
+- [x] **Task 4.1.2: Guided Corrective Actions**
     - Add logic for approved corrective actions (cleaning, etc.).
     - *Link: [DP 4.2], [US-7.1]*
-- [ ] **Task 4.1.3: Finishing & Classification**
+- [x] **Task 4.1.3: Finishing & Classification**
     - Implement mandatory finishing checklist and auto-classification.
     - *Link: [DP 4.4], [US-9.1], [US-10.1], [US-10.2]*
 
 ### 4.2 Media & Evidence Enhancement
-- [ ] **Task 4.2.1: Media Metadata Processing Activity**
+- [x] **Task 4.2.1: Media Metadata Processing Activity**
     - Handle uploaded photo references in workflow.
     - *Link: [DP 4.3], [US-5.2], [US-9.2]*
 - [ ] **Task 4.2.2: Camera Integration UI**
@@ -162,8 +166,8 @@ This document outlines the technical tasks required to implement the Guided Reco
 - [ ] **Task 5.2.1: Supervisor Dashboard**
     - List view of escalated/locked jobs and review interface.
     - *Link: [DP 5.2], [US-8.2]*
-- [ ] **Task 5.2.2: Supervisor Override Module**
-    - Logic for "Unlock" with justification.
+- [x] **Task 5.2.2: Supervisor Override Module**
+    - Logic for "Unlock", "Retry", and "Scrap" with mandatory justification in workflow and REST endpoints.
     - *Link: [DP 5.2], [US-8.3]*
 - [ ] **Task 5.2.3: Audit & Performance Dashboards**
     - Immutable audit viewer and quality metrics.

@@ -1,0 +1,29 @@
+package nl.saxion.e6.reconditioner.workflow;
+
+import java.util.List;
+
+/**
+ * Action instruction returned to the frontend to steer the reconditioning process.
+ *
+ * @param jobId Unique identifier of the job
+ * @param stepKey Step identifier (e.g., initial-evidence, safety-gate, visual-inspection)
+ * @param displayName Human-readable step title
+ * @param instructionText Detailed operator instruction
+ * @param stepType Type of step (e.g., PHOTO, CHECKLIST, QUESTION_YES_NO, MULTI_CHOICE, ACTION_CONFIRM)
+ * @param required Whether completing this step is required to proceed
+ * @param photoRequired Whether photo evidence is mandatory for this step
+ * @param rules List of rule prompts or questions to answer
+ * @param status Current job status
+ * @param completionMessage Optional message if the step or job has completed
+ */
+public record StepAction(
+    String jobId,
+    String stepKey,
+    String displayName,
+    String instructionText,
+    String stepType,
+    boolean required,
+    boolean photoRequired,
+    List<StepRulePrompt> rules,
+    JobStatus status,
+    String completionMessage) {}

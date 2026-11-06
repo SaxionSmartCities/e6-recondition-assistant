@@ -1,10 +1,19 @@
 package nl.saxion.e6.reconditioner.workflow;
 
 /**
- * Output data from the HTTP workflow.
+ * Output data produced when a Reconditioner workflow completes or terminates.
  *
- * @param responseText The response body as text
- * @param url The URL that was fetched
- * @param statusCode The HTTP status code
+ * @param jobId Unique identifier of the job
+ * @param finalStatus Final status of the job (COMPLETED, SCRAPPED, FAILED)
+ * @param finalGrade Assigned classification grade or null if failed/scrapped
+ * @param startTimeMillis Start timestamp in epoch milliseconds
+ * @param endTimeMillis End timestamp in epoch milliseconds
+ * @param totalStepsCompleted Number of steps successfully processed
  */
-public record ReconditionerWorkflowOutput(String responseText, String url, int statusCode) {}
+public record ReconditionerWorkflowOutput(
+    String jobId,
+    String finalStatus,
+    String finalGrade,
+    long startTimeMillis,
+    long endTimeMillis,
+    int totalStepsCompleted) {}

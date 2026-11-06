@@ -92,6 +92,137 @@ paths:
                 $ref: '#/components/schemas/ConfigurationVersion'
         '404':
           description: Device type not found or no published configuration available.
+  /jobs:
+    post:
+      summary: Start a new reconditioning job
+      description: Initiates a new reconditioning job workflow for a specific device and returns the first step action.
+      operationId: startJob
+      requestBody:
+        description: Device details to start the job.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartJobRequest'
+        required: true
+      responses:
+        '201':
+          description: Job started successfully. Returns the initial step action.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StepAction'
+        '400':
+          description: Invalid request parameters.
+        '404':
+          description: Device type not found or no configuration available.
+  '/jobs/{jobId}/actions':
+    post:
+      summary: Submit action and advance workflow step
+      description: Submits operator observations, answers, or photo evidence for the current step and returns the computed next action.
+      operationId: submitStepAction
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          description: Unique identifier of the reconditioning job.
+          schema:
+            type: string
+        - name: idempotencyKey
+          in: header
+          required: false
+          description: Optional idempotency key for safely retrying action submissions.
+          schema:
+            type: string
+      requestBody:
+        description: Step completion data.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StepSubmission'
+        required: true
+      responses:
+        '200':
+          description: Step submitted successfully. Returns the next step action.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StepAction'
+        '400':
+          description: Invalid submission data.
+        '404':
+          description: Job not found.
+  '/jobs/{jobId}/current-action':
+    get:
+      summary: Get the current active step action
+      description: Queries the workflow state to retrieve the current step action without mutating state.
+      operationId: getCurrentAction
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          description: Unique identifier of the reconditioning job.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Current step action.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StepAction'
+        '404':
+          description: Job not found.
+  '/jobs/{jobId}/status':
+    get:
+      summary: Get overall job status and progress
+      description: Queries the overall lifecycle status and summary of the reconditioning job.
+      operationId: getJobStatus
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          description: Unique identifier of the reconditioning job.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Job status details.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobStatusInfo'
+        '404':
+          description: Job not found.
+  '/jobs/{jobId}/escalation/resolve':
+    post:
+      summary: Resolve escalation or safety lock
+      description: Allows a supervisor to provide an override decision (unlock, retry, scrap) with mandatory justification.
+      operationId: resolveEscalation
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          description: Unique identifier of the reconditioning job.
+          schema:
+            type: string
+      requestBody:
+        description: Supervisor decision and justification.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EscalationResolution'
+        required: true
+      responses:
+        '200':
+          description: Escalation resolved successfully. Returns the updated step action.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StepAction'
+        '400':
+          description: Invalid resolution payload.
+        '404':
+          description: Job not found.
 components:
   schemas:
     User:
@@ -412,6 +543,134 @@ components:
           description: List of source configurations that were used to create this configuration version
           items:
             $ref: '#/components/schemas/ConfigurationVersion'
+    StartJobRequest:
+      title: Request to start a new reconditioning job
+      type: object
+      required:
+        - deviceTypeId
+        - deviceIdentifier
+      properties:
+        deviceTypeId:
+          format: int64
+          type: integer
+          description: ID of the device type to recondition.
+        deviceIdentifier:
+          type: string
+          description: Unique device identifier (serial number or barcode).
+    JobStatus:
+      title: Lifecycle status of a reconditioning job
+      type: string
+      enum:
+        - INITIALIZING
+        - IN_PROGRESS
+        - AWAITING_SUPERVISOR
+        - COMPLETED
+        - FAILED
+        - SCRAPPED
+    StepRulePrompt:
+      title: Rule prompt presented in a step
+      type: object
+      required:
+        - ruleKey
+        - promptText
+      properties:
+        ruleKey:
+          type: string
+        ruleType:
+          type: string
+        promptText:
+          type: string
+        description:
+          type: string
+        metadata:
+          type: object
+          additionalProperties: true
+    StepAction:
+      title: Action for the frontend operator to execute
+      type: object
+      required:
+        - jobId
+        - stepKey
+        - status
+      properties:
+        jobId:
+          type: string
+        stepKey:
+          type: string
+        displayName:
+          type: string
+        instructionText:
+          type: string
+        stepType:
+          type: string
+        required:
+          type: boolean
+        photoRequired:
+          type: boolean
+        rules:
+          type: array
+          items:
+            $ref: '#/components/schemas/StepRulePrompt'
+        status:
+          $ref: '#/components/schemas/JobStatus'
+        completionMessage:
+          type: string
+    StepSubmission:
+      title: Operator submission for completing a step
+      type: object
+      required:
+        - stepKey
+      properties:
+        stepKey:
+          type: string
+        operatorId:
+          format: int64
+          type: integer
+        answers:
+          type: object
+          additionalProperties: true
+        assetReferences:
+          type: array
+          items:
+            type: string
+        operatorNotes:
+          type: string
+    EscalationResolution:
+      title: Supervisor decision to resolve a locked or escalated job
+      type: object
+      required:
+        - decision
+        - justificationText
+      properties:
+        supervisorId:
+          format: int64
+          type: integer
+        decision:
+          type: string
+          enum:
+            - UNLOCK_AND_PROCEED
+            - RETRY_STEP
+            - SCRAP_DEVICE
+        justificationText:
+          type: string
+    JobStatusInfo:
+      title: Overall status summary of a job
+      type: object
+      required:
+        - jobId
+        - status
+      properties:
+        jobId:
+          type: string
+        status:
+          $ref: '#/components/schemas/JobStatus'
+        currentStepKey:
+          type: string
+        totalStepsCompleted:
+          format: int32
+          type: integer
+        finalGrade:
+          type: string
   securitySchemes:
     Bearer-only:
       openIdConnectUrl: 'https://care2repair.eu/.well-known/openid-configuration'
