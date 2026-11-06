@@ -42,7 +42,7 @@ sourceSets.main.java.srcDir new File(buildDir, 'generated/sources/openapi')
 
 openApiGenerate {
     generatorName = 'jaxrs-spec'
-    inputSpec = "/src/main/api-spec/reconditioner-api-v1.yaml"
+    inputSpec = "$projectDir/src/main/api-spec/reconditioner-api-v1.yaml"
     outputDir = layout.buildDirectory.dir('generated')
     modelPackage = 'nl.saxion.e6.recondition.api.v1.model'
     apiPackage = 'nl.saxion.e6.recondition.api.v1'
@@ -65,7 +65,7 @@ openApiGenerate {
 }
 
 openApiValidate {
-    inputSpec = '/src/main/api-spec/reconditioner-api-v1.yaml'
+    inputSpec = '$projectDir/src/main/api-spec/reconditioner-api-v1.yaml'
     recommend = true
 }
 
