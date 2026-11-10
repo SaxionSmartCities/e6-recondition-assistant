@@ -4,7 +4,7 @@ updates:
   - package-ecosystem: "gradle"
     directory: "/"
     schedule:
-      interval: "weekly"
+      interval: "monthly"
       day: "monday"
       time: "09:00"
     open-pull-requests-limit: 10
@@ -21,11 +21,6 @@ updates:
       temporal:
         patterns:
           - "io.temporal:*"
-      # Group Spring Boot updates
-      spring-boot:
-        patterns:
-          - "org.springframework.boot:*"
-          - "org.springframework:*"
       # Group code quality tools
       code-quality:
         patterns:
@@ -37,13 +32,12 @@ updates:
         patterns:
           - "org.junit.jupiter:*"
           - "org.mockito:*"
-          - "org.springframework.boot:spring-boot-starter-test"
 
   # GitHub Actions
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
-      interval: "weekly"
+      interval: "monthly"
       day: "monday"
       time: "09:00"
     open-pull-requests-limit: 5
