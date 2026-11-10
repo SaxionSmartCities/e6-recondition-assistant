@@ -16,7 +16,7 @@ dependencies {
     testImplementation 'org.jboss.weld:weld-junit5:4.0.3.Final'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
     testRuntimeOnly 'org.glassfish.jersey.core:jersey-client:3.1.9'
-    testRuntimeOnly 'org.glassfish.jersey.inject:jersey-hk2:3.1.9'
+    testRuntimeOnly 'org.glassfish.jersey.inject:jersey-hk2:4.0.3'
 }
 
 application {
