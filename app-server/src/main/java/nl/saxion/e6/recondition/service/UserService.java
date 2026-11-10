@@ -8,11 +8,14 @@ import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Validator;
 import java.util.List;
 import java.util.Optional;
+
+import nl.saxion.e6.recondition.domain.Organization;
 import nl.saxion.e6.recondition.domain.User;
 import nl.saxion.e6.recondition.exceptions.BadRequestException;
 import nl.saxion.e6.recondition.exceptions.BusinessException;
 import nl.saxion.e6.recondition.exceptions.NotFoundException;
 import nl.saxion.e6.recondition.filter.UserFilter;
+import nl.saxion.e6.recondition.repository.OrganizationDao;
 import nl.saxion.e6.recondition.repository.UserDao;
 import nl.saxion.e6.recondition.security.SecurityIdentity;
 import nl.saxion.e6.recondition.utils.Cursor;
@@ -39,16 +42,22 @@ public class UserService {
 
   @Inject private Validator validator;
 
-  @Inject private SecurityContext securityContext;
-
   @Inject private SecurityIdentity securityIdentity;
 
   @Inject private UserDao userDao;
+  @Inject private OrganizationDao organizationDao;
 
-  //    private boolean isAllowed(String targetedManagedIdentity) {
-  //    	return sessionContext.isCallerInRole("admin") || Objects.equals(targetedManagedIdentity,
-  // sessionContext.getCallerPrincipal().getName());
-  //    }
+  public Optional<Organization> getOrganizationByManagedId(String managedId) {
+    return organizationDao.findByManagedId(managedId);
+  }
+
+  public Organization createOrganization(Organization organization) throws BadRequestException {
+    if (organization == null || organization.getManagedId() == null || organization.getManagedId().isBlank()) {
+      throw new BadRequestException("Organization must have a valid managedId");
+    }
+    return organizationDao.save(organization);
+  }
+
 
   public Optional<User> getUserByIssuerSubject(String graphName, String issuer, String subject) {
     return userDao.findByIssuerSubject(graphName, issuer, subject);
@@ -88,9 +97,15 @@ public class UserService {
     if (user.isAnonymous()) {
       throw new BadRequestException("Cannot create an anonymous user");
     }
-    //    	if (!isAllowed(user.getManagedIdentity())) {
-    //    		throw new SecurityException("You are not allowed to create some other user");
-    //    	}
+    if (user.getOrganization() == null) {
+      throw new BadRequestException("Cannot create a user without an organization");
+    }
+    var orgOpt = organizationDao.findByManagedId(user.getOrganization().getManagedId());
+    if (orgOpt.isEmpty()) {
+      user.setOrganization(createOrganization(user.getOrganization()));
+    } else {
+      user.setOrganization(orgOpt.get());
+    }
     userDao.save(user);
     return user;
   }
@@ -102,10 +117,6 @@ public class UserService {
    * @throws NotFoundException If the user does not exist
    */
   public User updateUser(User user) throws NotFoundException {
-    //    	if (!isAllowed(user.getManagedIdentity())) {
-    //    		throw new SecurityException("You are not allowed to change the attributes of user " +
-    // user.getManagedIdentity());
-    //    	}
     try {
       userDao.merge(user);
       return user;

@@ -47,14 +47,15 @@ WHERE device_type.display_name = flattened_categories.name
 DROP TABLE IF EXISTS flattened_categories;
 DROP TABLE IF EXISTS service_hub_category;
 
+INSERT INTO public.organization(
+    id, record_version, code, email_domain, display_name, status, managed_id)
+VALUES (1, 1, 'Saxion', 'saxion.nl', 'Saxion University of Applied Science', 'ACTIVE', 'mid-saxion');
+SELECT setval('organization_id_seq', COALESCE((SELECT MAX(id) FROM organization), 1));
+
 INSERT INTO public.app_user(
     id, organization_id, display_name, email, issuer, status, subject)
-VALUES (1, null, 'Jaap Reitsma', 'j.reitsma@saxion.nl', 'https://care2repair.eu', 'ACTIVE', '13');
-
-INSERT INTO public.organization(
-    id, record_version, created_at, created_by, modified_at, modified_by, code, email_domain, display_name, status)
-VALUES (1, 1, now(), 1, now(), 1, 'Saxion', 'saxion.nl', 'Saxion University of Applied Science', 'ACTIVE');
-UPDATE public.app_user SET organization_id = 1 where organization_id is NULL;
+VALUES (1, 1, 'Jaap Reitsma', 'j.reitsma@saxion.nl', 'https://care2repair.eu', 'ACTIVE', '13');
+SELECT setval('user_id_seq', COALESCE((SELECT MAX(id) FROM app_user), 1));
 
 INSERT INTO public.rule (id, record_version, created_at, created_by, modified_at, modified_by,
                                     rule_key, rule_type, display_name,

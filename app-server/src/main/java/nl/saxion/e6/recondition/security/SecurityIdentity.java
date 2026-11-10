@@ -1,9 +1,9 @@
 package nl.saxion.e6.recondition.security;
 
-import java.security.Principal;
 import nl.saxion.e6.recondition.domain.User;
-import nl.saxion.e6.recondition.domain.UserStatusType;
 import org.eclipse.microprofile.jwt.JsonWebToken;
+
+import java.security.Principal;
 
 public interface SecurityIdentity {
 
@@ -38,32 +38,5 @@ public interface SecurityIdentity {
    */
   boolean isAnonymous();
 
-  /**
-   * Creates a Netmobiel User object from a Keycloak Access Token.
-   *
-   * @param token the token
-   * @return The user object or null if no token is available.
-   */
-  default User createUserFromToken(JsonWebToken token) {
-    User user = null;
-    if (token != null) {
-      user = new User();
-      user.setStatus(UserStatusType.ACTIVE);
-      user.setIssuer(token.getIssuer());
-      user.setSubject(token.getSubject());
-      user.setEmail(token.getClaim("email"));
-      if (user.getSubject() == null) {
-        user.setSubject("anonymous");
-      }
-    }
-    return user;
-  }
-
-  //	default User equalizeUser(User u) {
-  //		if (!Objects.equals(u.getEmail(), getToken().getEmail())) {
-  //			u.setEmail(getToken().getEmail());
-  //		}
-  //		return u;
-  //	}
 
 }

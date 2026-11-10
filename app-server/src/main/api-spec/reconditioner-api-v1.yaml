@@ -225,6 +225,35 @@ paths:
           description: Job not found.
 components:
   schemas:
+    OrgStatus:
+      title: Status of an organization
+      type: string
+      enum:
+        - ACTIVE
+        - INACTIVE
+    Organization:
+      title: Tenant or organization using the application
+      type: object
+      properties:
+        id:
+          format: int64
+          type: integer
+        displayName:
+          type: string
+        code:
+          type: string
+        emailDomain:
+          type: string
+        managedId:
+          type: string
+        status:
+          $ref: '#/components/schemas/OrgStatus'
+    UserStatus:
+      title: Status of a user account
+      type: string
+      enum:
+        - ACTIVE
+        - DISABLED
     User:
       title: Root Type for User
       description: The user that can create and modify records.
@@ -416,33 +445,6 @@ components:
           $ref: '#/components/schemas/DeviceFamily'
         sortOrder:
           type: integer
-    Organization:
-      title: Tenant or organization using the application
-      type: object
-      properties:
-        id:
-          format: int64
-          type: integer
-        displayName:
-          type: string
-        code:
-          type: string
-        emailDomain:
-          type: string
-        status:
-          $ref: '#/components/schemas/OrgStatus'
-    OrgStatus:
-      title: Status of an organization
-      type: string
-      enum:
-        - ACTIVE
-        - INACTIVE
-    UserStatus:
-      title: Status of a user account
-      type: string
-      enum:
-        - ACTIVE
-        - DISABLED
     ConfigurationSet:
       title: Container for configuration versions
       type: object

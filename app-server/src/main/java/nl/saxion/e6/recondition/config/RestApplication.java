@@ -6,8 +6,6 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.ApplicationPath;
 import jakarta.ws.rs.core.Application;
-import java.util.HashSet;
-import java.util.Set;
 import nl.saxion.e6.recondition.api.TestsResource;
 import nl.saxion.e6.recondition.jaxrs.BusinessExceptionMapper;
 import nl.saxion.e6.recondition.jaxrs.Jackson2ObjectMapperContextResolver;
@@ -19,8 +17,12 @@ import nl.saxion.e6.recondition.jaxrs.TransactionalExceptionMapper;
 import nl.saxion.e6.recondition.jaxrs.WebApplicationExceptionMapper;
 import nl.saxion.e6.recondition.resource.v1.DevicesResource;
 import nl.saxion.e6.recondition.resource.v1.UsersResource;
+import nl.saxion.e6.recondition.security.SecurityIdentityFilter;
 import org.eclipse.microprofile.auth.LoginConfig;
 import org.slf4j.Logger;
+
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * A class extending {@link Application} and annotated with @ApplicationPath is the Jakarta approach
@@ -58,7 +60,10 @@ public class RestApplication extends Application {
     resources.add(DevicesResource.class);
 
     resources.add(HttpsCallsResource.class);
+
     resources.add(TestsResource.class);
+
+    resources.add(SecurityIdentityFilter.class);
     resources.add(Jackson2ObjectMapperContextResolver.class);
     resources.add(OffsetDateTimeParamConverterProvider.class);
     resources.add(WebApplicationExceptionMapper.class);

@@ -18,7 +18,7 @@ public interface OrganizationMapper {
   nl.saxion.e6.recondition.api.v1.model.Organization map(Organization source);
 
   @Shallow
-  @Mapping(target = "code", ignore = true)
+  @Mapping(target = "code")
   @Mapping(target = "emailDomain", ignore = true)
   @Mapping(target = "status", ignore = true)
   nl.saxion.e6.recondition.api.v1.model.Organization mapShallow(Organization source);
