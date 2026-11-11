@@ -1,6 +1,8 @@
 import '@testing-library/jest-dom/vitest';
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
+import enTranslation from '../../public/locales/en/translation.json';
+import nlTranslation from '../../public/locales/nl/translation.json';
 
 Object.defineProperty(window, 'matchMedia', {
   writable: true,
@@ -16,6 +18,15 @@ Object.defineProperty(window, 'matchMedia', {
   }),
 });
 
+class MockResizeObserver {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+
+window.ResizeObserver = window.ResizeObserver || MockResizeObserver;
+globalThis.ResizeObserver = globalThis.ResizeObserver || MockResizeObserver;
+
 // Configure i18n for tests
 if (!i18n.isInitialized) {
   i18n.use(initReactI18next).init({
@@ -23,36 +34,10 @@ if (!i18n.isInitialized) {
     fallbackLng: 'en',
     resources: {
       en: {
-        translation: {
-          applicationName: 'Reconditioning Assistant',
-          menuHome: 'Home',
-          menuSessions: 'Sessions',
-          menuPrompts: 'Prompts',
-          logIn: 'Log In',
-          logOut: 'Log Out',
-          openUserMenu: 'Open user menu',
-          areYouSure: 'Are you sure?',
-          confirm: 'Confirm',
-          cancel: 'Cancel',
-          busy: 'Processing...',
-          logo: 'Logo',
-        },
+        translation: enTranslation,
       },
       nl: {
-        translation: {
-          applicationName: 'Reconditioning Assistant',
-          menuHome: 'Start',
-          menuSessions: 'Sessies',
-          menuPrompts: 'Prompts',
-          logIn: 'Inloggen',
-          logOut: 'Uitloggen',
-          openUserMenu: 'Open gebruikersmenu',
-          areYouSure: 'Weet u het zeker?',
-          confirm: 'Bevestigen',
-          cancel: 'Annuleren',
-          busy: 'Bezig...',
-          logo: 'Logo',
-        },
+        translation: nlTranslation,
       },
     },
     interpolation: {

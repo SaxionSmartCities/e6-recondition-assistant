@@ -143,5 +143,100 @@
   "waitingForAnswer": "Please wait, waiting for answer...",
   "warnPromptCannotBeChanged": "This prompt is in use by existing conversations and cannot be changed.",
   "YesActiveForNewChats": "Yes (Active for new chats)",
-  "yourName": "You"
+  "yourName": "You",
+  "landing": {
+    "heroTitle": "Standardized, Traceable & Guided Reconditioning",
+    "heroSubtitle": "Empowering repair operators and technicians with role-adaptive workflow guidance, safety hard-stops, and traceable quality verification.",
+    "heroLoginCta": "Sign In via Keycloak IAM",
+    "heroGuestNotice": "Authenticate to access station workflows, technical diagnostics, and escalation queues.",
+    "features": {
+      "guidedWorkflows": "Guided Workflows",
+      "guidedWorkflowsDesc": "Step-by-step non-technical guidance preventing human error",
+      "safetyFirst": "Safety Hard-Stops",
+      "safetyFirstDesc": "Deterministic safety gating with supervisor escalation protocols",
+      "traceability": "Full Traceability",
+      "traceabilityDesc": "Immutable audit trails for circular economy certification"
+    },
+    "stationHeader": {
+      "greeting": "Welcome back, {{name}}",
+      "facility": "Facility",
+      "station": "Station",
+      "perspective": "Perspective"
+    },
+    "roles": {
+      "operator": "Operator",
+      "technician": "Technician",
+      "supervisor": "Supervisor",
+      "admin": "Administrator"
+    },
+    "kpi": {
+      "activeJobs": "Active Jobs",
+      "completedToday": "Completed Today",
+      "escalationsPending": "Escalations Pending",
+      "firstPassYield": "First-Pass Yield",
+      "avgCycleTime": "Avg Cycle Time"
+    },
+    "actions": {
+      "scanIntake": "Scan / Intake Device",
+      "scanIntakeDesc": "Barcode intake and automatic UNU-category classification",
+      "resumeJob": "Resume In-Progress",
+      "resumeJobDesc": "Continue active station workflow without interruption",
+      "techQueue": "Technical Diagnostics Queue",
+      "techQueueDesc": "Hardware repairs, component replacements & test benches",
+      "supervisorReview": "Escalation & Hard-Stops",
+      "supervisorReviewDesc": "Urgent safety override approvals and scrap resolutions",
+      "configurations": "Configuration Rules",
+      "configurationsDesc": "Inspect layered JSON workflow parameters & safety limits"
+    },
+    "queues": {
+      "tabActive": "Station Jobs ({{count}})",
+      "tabEscalations": "Escalations & Hard-Stops ({{count}})",
+      "tabCompleted": "Recently Completed ({{count}})",
+      "searchPlaceholder": "Search by Job ID, Device Barcode, or UNU Category...",
+      "jobId": "Job ID",
+      "device": "Device / Barcode",
+      "category": "UNU Category",
+      "section": "Current Section",
+      "status": "Status",
+      "operator": "Operator",
+      "elapsed": "Elapsed",
+      "actions": "Actions",
+      "reason": "Escalation Reason",
+      "severity": "Severity",
+      "actionResume": "Resume",
+      "actionDiagnose": "Diagnose",
+      "actionReview": "Review & Resolve",
+      "actionView": "View Details",
+      "emptyActive": "No active jobs at this station. Click 'Scan / Intake Device' to begin a new guided workflow.",
+      "emptyEscalations": "No pending escalations. All safety gates and technical checks are clear.",
+      "emptyCompleted": "No completed jobs recorded yet today."
+    },
+    "intake": {
+      "title": "Quick Device Intake",
+      "barcodeLabel": "Device Serial Number / Barcode",
+      "barcodePlaceholder": "Scan barcode or type serial number (e.g. DEV-VAC-9021)...",
+      "barcodeHelp": "Focus here and scan using your barcode scanner or keyboard",
+      "categoryLabel": "UNU Key / Appliance Category",
+      "categoryPlaceholder": "Select UNU category...",
+      "notesLabel": "Intake Notes (Optional)",
+      "notesPlaceholder": "Visible defects, missing accessories, customer comments...",
+      "startWorkflow": "Start Guided Workflow",
+      "requiredField": "This field is required",
+      "successNotification": "Intake Job {{jobId}} successfully created!"
+    },
+    "escalationModal": {
+      "title": "Supervisor Escalation Review",
+      "jobDetails": "Job Details",
+      "failureReason": "Triggered Hard-Stop / Defect Reason",
+      "decisionLabel": "Resolution Decision",
+      "unlockResume": "Unlock & Resume Workflow (Override Hard-Stop)",
+      "routeTech": "Route to Technical Repair Workbench",
+      "scrap": "Scrap & Route to Material Recycling",
+      "justificationLabel": "Mandatory Justification / Safety Override Rationale",
+      "justificationPlaceholder": "Document technical reasoning, replacement part verification, or safety risk sign-off...",
+      "justificationRequired": "A written justification is mandatory for audit and compliance.",
+      "submit": "Confirm & Apply Resolution",
+      "successNotification": "Escalation for {{jobId}} resolved."
+    }
+  }
 }

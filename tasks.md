@@ -229,9 +229,9 @@ This document outlines the technical tasks required to implement the Guided Reco
 *Focus: UX enhancements, governance, and final hardening.*
 
 ### 7.1 Visual Assistance & UX
-- [ ] **Task 7.1.1: Visual Category Gallery**
-    - Implement image-based selection for device categories.
-    - *Link: [DP 7.1], [US-3.3]*
+- [x] **Task 7.1.1: Visual Category Gallery & Landing Page Command Center**
+    - Implement role-adaptive landing page with Mantine UI 7, KPI stats, quick actions, and tabbed work queues.
+    - *Link: [DP 7.1], [US-LP-1], [US-LP-2], [US-LP-3], [US-LP-4], [US-LP-6], [US-LP-7], [US-LP-8]*
 - [ ] **Task 7.1.2: Visual Reference Library**
     - Side-by-side comparison UI for component condition examples.
     - *Link: [DP 7.1], [US-7.3]*
@@ -240,8 +240,8 @@ This document outlines the technical tasks required to implement the Guided Reco
 - [ ] **Task 7.2.1: Configuration Approval Workflow**
     - Implement Draft/Pending/Published states and role-based publishing logic.
     - *Link: [DP 7.2], [US-11.5]*
-- [ ] **Task 7.2.2: Multi-Language Infrastructure**
-    - Set up i18n for UI strings and multi-language configuration content.
+- [x] **Task 7.2.2: Multi-Language Infrastructure**
+    - Set up i18n for UI strings and multi-language configuration content (`en` / `nl`).
     - *Link: [DP 7.2], [US-11.7]*
 
 ### 7.3 Final Hardening

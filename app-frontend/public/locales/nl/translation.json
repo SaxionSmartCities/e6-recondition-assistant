@@ -143,5 +143,100 @@
   "waitingForAnswer": "Even geduld, wachten op antwoord...",
   "warnPromptCannotBeChanged": "Deze prompt is in gebruik bij bestaande gesprekken en kan niet worden gewijzigd.",
   "YesActiveForNewChats": "Ja (Actief voor nieuwe chats)",
-  "yourName": "Jij"
+  "yourName": "Jij",
+  "landing": {
+    "heroTitle": "Gestandaardiseerde, Traceerbare & Begeleide Revisie",
+    "heroSubtitle": "Ondersteuning voor operators en technici met rol-adaptieve werkstroombegeleiding, veiligheidsstops en traceerbare kwaliteitsborging.",
+    "heroLoginCta": "Inloggen via Keycloak IAM",
+    "heroGuestNotice": "Authenticeer om toegang te krijgen tot stationwerkstromen, technische diagnostiek en escalatiewachtrijen.",
+    "features": {
+      "guidedWorkflows": "Begeleide Werkstromen",
+      "guidedWorkflowsDesc": "Stap-voor-stap niet-technische begeleiding om menselijke fouten te voorkomen",
+      "safetyFirst": "Veiligheidsstops",
+      "safetyFirstDesc": "Deterministische veiligheidspoorten met supervisor escalatieprotocollen",
+      "traceability": "Volledige Traceerbaarheid",
+      "traceabilityDesc": "Onveranderlijke audit-trails voor certificering binnen de circulaire economie"
+    },
+    "stationHeader": {
+      "greeting": "Welkom terug, {{name}}",
+      "facility": "Locatie",
+      "station": "Werkstation",
+      "perspective": "Perspectief"
+    },
+    "roles": {
+      "operator": "Operator",
+      "technician": "Technicus",
+      "supervisor": "Supervisor",
+      "admin": "Beheerder"
+    },
+    "kpi": {
+      "activeJobs": "Actieve Werkorders",
+      "completedToday": "Vandaag Voltooid",
+      "escalationsPending": "Openstaande Escalaties",
+      "firstPassYield": "First-Pass Rendement",
+      "avgCycleTime": "Gem. Doorlooptijd"
+    },
+    "actions": {
+      "scanIntake": "Apparaat Scannen / Innemen",
+      "scanIntakeDesc": "Barcode-inname en automatische UNU-categorie classificatie",
+      "resumeJob": "Hervat Actieve Taak",
+      "resumeJobDesc": "Ga direct verder met de lopende werkstroom van het station",
+      "techQueue": "Technische Diagnose Wachtrij",
+      "techQueueDesc": "Hardware-reparaties, componentvervanging & testbanken",
+      "supervisorReview": "Escalaties & Veiligheidsstops",
+      "supervisorReviewDesc": "Dringende goedkeuringen voor veiligheidsoverrides en afkeur-besluiten",
+      "configurations": "Configuratieregels",
+      "configurationsDesc": "Bekijk gelaagde JSON-werkstroomparameters & veiligheidslimieten"
+    },
+    "queues": {
+      "tabActive": "Station Werkorders ({{count}})",
+      "tabEscalations": "Escalaties & Veiligheidsstops ({{count}})",
+      "tabCompleted": "Recent Voltooid ({{count}})",
+      "searchPlaceholder": "Zoek op Werkorder ID, Barcode of UNU-categorie...",
+      "jobId": "Werkorder ID",
+      "device": "Apparaat / Barcode",
+      "category": "UNU-categorie",
+      "section": "Huidige Sectie",
+      "status": "Status",
+      "operator": "Operator",
+      "elapsed": "Verstreken",
+      "actions": "Acties",
+      "reason": "Escalatiereden",
+      "severity": "Ernst",
+      "actionResume": "Hervatten",
+      "actionDiagnose": "Diagnose",
+      "actionReview": "Beoordelen & Oplossen",
+      "actionView": "Details Bekijken",
+      "emptyActive": "Geen actieve werkorders op dit station. Klik op 'Apparaat Scannen / Innemen' om te starten.",
+      "emptyEscalations": "Geen openstaande escalaties. Alle veiligheidspoorten zijn vrijgegeven.",
+      "emptyCompleted": "Vandaag nog geen voltooide werkorders geregistreerd."
+    },
+    "intake": {
+      "title": "Snelle Apparaat Inname",
+      "barcodeLabel": "Serienummer / Barcode van Apparaat",
+      "barcodePlaceholder": "Scan barcode of typ serienummer (bijv. DEV-VAC-9021)...",
+      "barcodeHelp": "Selecteer dit veld en scan met de barcodescanner of het toetsenbord",
+      "categoryLabel": "UNU-sleutel / Apparaatcategorie",
+      "categoryPlaceholder": "Selecteer UNU-categorie...",
+      "notesLabel": "Inname Notities (Optioneel)",
+      "notesPlaceholder": "Zichtbare defecten, ontbrekende accessoires, opmerkingen klant...",
+      "startWorkflow": "Start Begeleide Werkstroom",
+      "requiredField": "Dit veld is verplicht",
+      "successNotification": "Werkorder {{jobId}} succesvol aangemaakt!"
+    },
+    "escalationModal": {
+      "title": "Supervisor Escalatiebeoordeling",
+      "jobDetails": "Werkorderdetails",
+      "failureReason": "Geactiveerde Veiligheidsstop / Defectreden",
+      "decisionLabel": "Besluit tot Oplossing",
+      "unlockResume": "Ontgrendelen & Werkstroom Hervatten (Override Veiligheidsstop)",
+      "routeTech": "Doorsturen naar Technische Reparatiewerkbank",
+      "scrap": "Afkeuren & Doorsturen naar Materiaalrecycling",
+      "justificationLabel": "Verplichte Verantwoording / Veiligheidsoverride Motivatie",
+      "justificationPlaceholder": "Documenteer technische onderbouwing, verificatie van vervangende onderdelen of veiligheidsrisico-akkoord...",
+      "justificationRequired": "Een schriftelijke verantwoording is verplicht voor audit en compliance.",
+      "submit": "Bevestigen & Besluit Toepassen",
+      "successNotification": "Escalatie voor {{jobId}} opgelost."
+    }
+  }
 }
