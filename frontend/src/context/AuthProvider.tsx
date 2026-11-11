@@ -14,7 +14,7 @@ interface RawOrganizationClaim {
   };
 }
 
-export function extractOrganizationData(
+function extractOrganizationData(
   claim?: RawOrganizationClaim | null,
 ): OrganizationData | null {
   if (!claim || typeof claim !== 'object') {
@@ -42,7 +42,7 @@ interface RawRealmAccessClaim {
 }
 const ROLES: string[] = ['operator', 'technician', 'supervisor', 'administrator'];
 
-export function extractRealmRoles(claim?: RawRealmAccessClaim | null): string[] {
+function extractRealmRoles(claim?: RawRealmAccessClaim | null): string[] {
   if (!claim || typeof claim !== 'object' || !Array.isArray(claim.roles)) {
     return [];
   }
