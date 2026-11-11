@@ -1,0 +1,182 @@
+@use '../../../styles/variables' as *;
+@use '../../../styles/mixins' as *;
+
+.header {
+  flex: 0 0 auto;
+  padding: $spacing-sm $spacing-xl;
+  background: $card-color;
+  border-bottom: 1px solid $border-color;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: sticky;
+  top: 0;
+  z-index: 100;
+
+  &__brand {
+    display: flex;
+    align-items: center;
+    gap: $spacing-base;
+  }
+
+  &__title {
+    font-family: $font;
+    color: $primary-color;
+    font-weight: $font-weight-bold;
+    font-size: $font-size-3xl;
+    margin: 0;
+  }
+
+  &__nav {
+    display: flex;
+    align-items: center;
+    gap: $spacing-sm;
+  }
+
+  &__nav-link {
+    text-decoration: none;
+    color: $muted-text;
+    font-weight: $font-weight-semibold;
+    font-size: $font-size-base;
+    padding: $spacing-sm $spacing-base;
+    border-radius: $radius-md;
+    @include interactive-transition;
+
+    &:hover {
+      color: $primary-color;
+      background-color: $soft-accent;
+    }
+
+    &--active {
+      color: $primary-color;
+      background-color: rgba($primary-color, 0.12);
+      font-weight: $font-weight-bold;
+    }
+  }
+
+  &__actions {
+    display: flex;
+    align-items: center;
+    gap: 1.125rem;
+
+    .profile-menu {
+      position: relative;
+    }
+
+    .profile-button {
+      @include button-reset;
+      background: transparent;
+    }
+
+    .profile-placeholder {
+      width: 40px;
+      height: 40px;
+
+      border-radius: $radius-circle;
+
+      background: $border-color;
+      color: $text-color;
+
+      display: flex;
+      align-items: center;
+      justify-content: center;
+
+      font-weight: 700;
+      font-size: 16px;
+
+      cursor: pointer;
+      transition: 0.2s ease;
+
+      &:hover {
+        transform: scale(1.08);
+        background: $border-color;
+      }
+    }
+
+    .profile-dropdown {
+      position: absolute;
+      top: 54px;
+      right: 0;
+      width: 230px;
+      padding: 16px;
+      background: $card-color;
+      border: 1px solid $border-color;
+      border-radius: $radius-card;
+      box-shadow: $shadow-popover;
+      z-index: 50;
+    }
+
+    .profile-name {
+      margin: 0;
+      font-weight: 700;
+      color: $text-color;
+    }
+
+    .profile-email {
+      margin: 6px 0 14px;
+      font-size: 14px;
+      color: $muted-text;
+      word-break: break-word;
+    }
+
+    .profile-link {
+      width: 100%;
+      padding: 10px 12px;
+      margin-bottom: 8px;
+      border: none;
+      border-radius: $radius-lg;
+      background: $background-color;
+      color: $text-color;
+      cursor: pointer;
+      text-align: left;
+      font-size: 15px;
+      transition: 0.2s ease;
+
+      &:hover {
+        background: $soft-accent;
+        color: $primary-color;
+      }
+    }
+
+    .login-button,
+    .logout-button {
+      width: 100%;
+      padding: 10px 12px;
+      border: none;
+      border-radius: $radius-lg;
+      background: $background-color;
+      color: $text-color;
+      cursor: pointer;
+      text-align: left;
+      font-size: 15px;
+      transition: 0.2s ease;
+    }
+
+    .login-button:hover {
+      background: $soft-accent;
+      color: $primary-color;
+    }
+
+    .logout-button:hover {
+      background: $danger-bg;
+      color: $danger-color;
+    }
+  }
+
+  @include respond-to('sm') {
+    padding: $spacing-xs $spacing-md;
+
+    &__title {
+      font-size: $font-size-xl;
+    }
+
+    &__brand {
+      gap: $spacing-sm;
+    }
+
+    &__nav-link {
+      padding: $spacing-xs $spacing-sm;
+      font-size: $font-size-sm;
+    }
+  }
+}

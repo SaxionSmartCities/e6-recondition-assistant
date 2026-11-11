@@ -1,0 +1,8 @@
+@use './styles/variables' as *;
+@use './styles/mixins' as *;
+
+.App {
+  @include full-viewport-height();
+  display: flex;
+  flex-direction: column;
+}

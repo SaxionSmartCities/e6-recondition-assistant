@@ -1,0 +1,323 @@
+@use './variables' as *;
+
+// Viewport and layout
+@mixin full-viewport-height {
+  height: 100%;
+  width: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+@mixin center-content {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+@mixin page-shell {
+  min-height: 100vh;
+  background:
+    radial-gradient(circle at 15% 30%, rgba($primary-color, 0.08), transparent 30%),
+    radial-gradient(circle at 85% 40%, rgba($primary-color, 0.08), transparent 30%), $soft-accent;
+}
+
+// Responsive media queries
+@mixin respond-to($breakpoint) {
+  @if $breakpoint == 'sm' {
+    @media (max-width: $breakpoint-sm) {
+      @content;
+    }
+  } @else if $breakpoint == 'md' {
+    @media (max-width: $breakpoint-md) {
+      @content;
+    }
+  } @else if $breakpoint == 'lg' {
+    @media (max-width: $breakpoint-lg) {
+      @content;
+    }
+  } @else if $breakpoint == 'xl' {
+    @media (max-width: $breakpoint-xl) {
+      @content;
+    }
+  } @else if $breakpoint == '2xl' {
+    @media (max-width: $breakpoint-2xl) {
+      @content;
+    }
+  } @else {
+    @media (max-width: $breakpoint) {
+      @content;
+    }
+  }
+}
+
+// Cards and surfaces
+@mixin surface-card(
+  $padding: $spacing-xl,
+  $radius: $radius-card,
+  $shadow: $shadow-card,
+  $border: 1.5px solid $border-color
+) {
+  background: $card-color;
+  border-radius: $radius;
+  padding: $padding;
+  box-shadow: $shadow;
+
+  @if $border != null {
+    border: $border;
+  }
+}
+
+@mixin container-card($padding: $spacing-xl, $radius: $radius-card) {
+  @include surface-card(
+    $padding: $padding,
+    $radius: $radius,
+    $shadow: $shadow-card,
+    $border: 1.5px solid $border-color
+  );
+}
+
+@mixin auth-card($width, $padding) {
+  width: $width;
+  padding: $padding;
+  background: rgba($card-color, 0.82);
+  border: 1px solid rgba($card-color, 0.5);
+  border-radius: $radius-card;
+  backdrop-filter: blur(20px);
+  box-sizing: border-box;
+  box-shadow: $shadow-primary;
+}
+
+@mixin admin-panel($padding: null, $overflow: null) {
+  background: $card-color;
+  border-radius: $radius-card;
+  border: 1.5px solid $border-color;
+  box-shadow: $shadow-sm;
+
+  @if $padding != null {
+    padding: $padding;
+  }
+
+  @if $overflow != null {
+    overflow: $overflow;
+  }
+}
+
+// Modal dialogs and backdrops
+@mixin modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background-color: $overlay-scrim;
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  padding: $spacing-base;
+  animation: fadeIn $transition-base;
+}
+
+@mixin modal-dialog($max-width: 30rem, $padding: $spacing-2xl) {
+  @include surface-card($padding: $padding, $shadow: $shadow-modal, $border: null);
+  width: 100%;
+  max-width: $max-width;
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-base;
+  animation: scaleIn $transition-base;
+}
+
+// Typography presets
+@mixin text-heading-xl {
+  font-size: $font-size-5xl;
+  font-weight: $font-weight-extrabold;
+  line-height: $line-height-snug;
+  color: $text-color;
+}
+
+@mixin text-heading-lg {
+  font-size: $font-size-3xl;
+  font-weight: $font-weight-bold;
+  line-height: $line-height-snug;
+  color: $text-color;
+}
+
+@mixin text-heading-md {
+  font-size: $font-size-xl;
+  font-weight: $font-weight-bold;
+  line-height: $line-height-snug;
+  color: $text-color;
+}
+
+@mixin text-body {
+  font-size: $font-size-base;
+  color: $text-color;
+  line-height: $line-height-base;
+}
+
+@mixin text-caption {
+  font-size: $font-size-xs;
+  color: $muted-text;
+  line-height: $line-height-base;
+}
+
+@mixin text-code {
+  font-family: monospace;
+  font-size: $font-size-xs;
+}
+
+@mixin text-truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// Interactive states & controls
+@mixin button-reset {
+  border: none;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+  font: inherit;
+}
+
+@mixin focus-ring {
+  outline: none;
+  border-color: $focus-color;
+  box-shadow: $focus-ring;
+}
+
+@mixin focus-state {
+  outline: none;
+  border-color: $focus-color;
+  box-shadow: $focus-ring;
+}
+
+@mixin interactive-transition(
+  $properties: (
+    background-color,
+    border-color,
+    box-shadow,
+    transform,
+    color,
+  )
+) {
+  transition-property: $properties;
+  transition-duration: $transition-duration-base;
+  transition-timing-function: $transition-timing-base;
+}
+
+@mixin form-control($height: 3rem, $padding: 0 1.125rem, $border-width: 1.5px) {
+  width: 100%;
+  height: $height;
+  border: $border-width solid $border-color;
+  border-radius: $radius-lg;
+  padding: $padding;
+  font-size: $font-size-md;
+  background: $card-color;
+  color: $text-color;
+  box-shadow: $shadow-subtle;
+  box-sizing: border-box;
+  transition:
+    border-color $transition-base,
+    box-shadow $transition-base;
+
+  &:focus {
+    @include focus-ring;
+  }
+}
+
+@mixin pill($bg, $color, $padding: $spacing-2xs $spacing-sm) {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  border-radius: $radius-pill;
+  padding: $padding;
+  background: $bg;
+  color: $color;
+  font-weight: $font-weight-bold;
+  font-size: $font-size-xs;
+}
+
+@mixin icon-button($size: 2.5rem, $radius: $radius-lg) {
+  width: $size;
+  height: $size;
+  border: none;
+  border-radius: $radius;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all $transition-base;
+}
+
+@mixin responsive-stack($breakpoint: $breakpoint-md) {
+  @media (max-width: $breakpoint) {
+    grid-template-columns: 1fr;
+  }
+}
+
+@mixin custom-scrollbar {
+  &::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  &::-webkit-scrollbar-thumb {
+    background: $slate-300;
+    border-radius: $radius-pill;
+  }
+  &::-webkit-scrollbar-thumb:hover {
+    background: $slate-400;
+  }
+}
+
+// Styling for React data tables
+@mixin custom-data-table {
+  .rdt_Table {
+    background-color: transparent;
+  }
+
+  .rdt_TableHeader {
+    font-size: $font-size-lg;
+    font-weight: $font-weight-bold;
+    color: $text-color;
+    padding: 0 $spacing-base;
+  }
+
+  .rdt_TableHeadRow {
+    background-color: $slate-50;
+    border-top: 1px solid $border-color;
+    border-bottom: 1.5px solid $slate-300;
+    min-height: 48px;
+  }
+
+  .rdt_TableCol {
+    font-size: $font-size-sm;
+    font-weight: $font-weight-bold;
+    color: $slate-600;
+    padding: 0 $spacing-base;
+  }
+
+  .rdt_TableRow {
+    font-size: $font-size-sm;
+    color: $slate-800;
+    min-height: 52px;
+    cursor: pointer;
+    border-bottom: 1px solid $slate-100;
+
+    &:hover {
+      background-color: rgba(0, 156, 130, 0.06);
+      border-bottom-color: $border-color;
+      outline: none;
+    }
+  }
+
+  .rdt_Pagination {
+    font-size: $font-size-xs;
+    color: $slate-500;
+    border-top: 1px solid $border-color;
+    min-height: 48px;
+  }
+}
