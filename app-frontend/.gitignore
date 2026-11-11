@@ -42,3 +42,5 @@ __screenshots__/
 # System files
 .DS_Store
 Thumbs.db
+/tsconfig.app.tsbuildinfo
+/tsconfig.node.tsbuildinfo
