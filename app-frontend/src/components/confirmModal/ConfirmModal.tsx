@@ -1,7 +1,7 @@
 import React from 'react';
 import Button, { ButtonProps } from '../button/Button';
-import './ConfirmModal.scss';
 import { useTranslation } from 'react-i18next';
+import { Modal, Text, Group } from '@mantine/core';
 
 export interface ConfirmModalProps {
   open: boolean;
@@ -34,29 +34,41 @@ const ConfirmModal: React.FC<ConfirmModalProps> = ({
 }) => {
   const { t } = useTranslation();
 
-  if (!open) return null;
-
   const displayTitle = title ?? t('areYouSure');
   const displayConfirmLabel = confirmLabel ?? t('confirm');
   const displayCancelLabel = cancelLabel ?? t('cancel');
   const displayBusyText = busyText ?? t('busy');
 
   return (
-    <div className="confirm-modal" onClick={onCancel}>
-      <div className="confirm-modal__dialog" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
-        <h2 className="confirm-modal__title">{displayTitle}</h2>
-        {message && <p className="confirm-modal__message">{message}</p>}
+    <Modal
+      opened={open}
+      onClose={onCancel}
+      title={<Text fw={700} size="lg" c="slate.9">{displayTitle}</Text>}
+      centered
+      radius="md"
+      padding="lg"
+      withCloseButton={!busy}
+    >
+      {message && (
+        <Text size="sm" c="slate.6" mb="lg" className="leading-relaxed">
+          {message}
+        </Text>
+      )}
 
-        <div className="confirm-modal__actions">
-          <button type="button" className="confirm-modal__cancel" onClick={onCancel} disabled={busy}>
-            {displayCancelLabel}
-          </button>
-          <Button variant={confirmVariant} onClick={onConfirm} disabled={busy}>
-            {busy ? displayBusyText : displayConfirmLabel}
-          </Button>
-        </div>
-      </div>
-    </div>
+      <Group justify="flex-end" gap="sm" mt="md">
+        <button
+          type="button"
+          className="h-10 px-5 border border-slate-200 rounded-md bg-white text-slate-900 text-[15px] font-bold cursor-pointer hover:bg-slate-50 disabled:opacity-60 disabled:cursor-not-allowed transition-colors duration-200"
+          onClick={onCancel}
+          disabled={busy}
+        >
+          {displayCancelLabel}
+        </button>
+        <Button variant={confirmVariant} onClick={onConfirm} disabled={busy}>
+          {busy ? displayBusyText : displayConfirmLabel}
+        </Button>
+      </Group>
+    </Modal>
   );
 };
 

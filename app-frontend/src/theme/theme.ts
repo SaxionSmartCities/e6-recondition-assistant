@@ -1,31 +1,94 @@
-import { createTheme } from '@mantine/core';
+import { createTheme, MantineColorsTuple } from '@mantine/core';
+
+export const brand: MantineColorsTuple = [
+  '#eef4ff',
+  '#dbe7fe',
+  '#b9d1fd',
+  '#85b3fc',
+  '#5b93fa',
+  '#467ff7', // primary base ($primary-color)
+  '#2a64ea',
+  '#1d4ecc',
+  '#183ea5',
+  '#183584',
+];
+
+export const secondary: MantineColorsTuple = [
+  '#fffde7',
+  '#fff9c4',
+  '#fff59d',
+  '#fff176',
+  '#ffee58',
+  '#f5c400', // secondary base ($secondary-color)
+  '#f57f17',
+  '#e65100',
+  '#bf360c',
+  '#8d2500',
+];
+
+export const tertiary: MantineColorsTuple = [
+  '#f0f9fc',
+  '#def2f8',
+  '#c2e7f3',
+  '#9fd8ec',
+  '#85cee4', // tertiary base ($tertiary-color)
+  '#5ebad7',
+  '#3ea0c1',
+  '#2f82a0',
+  '#2b6a82',
+  '#27586d',
+];
+
+export const slate: MantineColorsTuple = [
+  '#f8fafc',
+  '#f1f5f9',
+  '#e2e8f0',
+  '#cbd5e1',
+  '#94a3b8',
+  '#64748b',
+  '#475569',
+  '#334155',
+  '#1e293b',
+  '#0f172a',
+];
+
+export const danger: MantineColorsTuple = [
+  '#fef2f2',
+  '#fee2e2',
+  '#fecaca',
+  '#fca5a5',
+  '#f87171',
+  '#db0651',
+  '#dc2626',
+  '#b91c1c',
+  '#991b1b',
+  '#7f1d1d',
+];
+
+export const warning: MantineColorsTuple = [
+  '#fffbeb',
+  '#fef3c7',
+  '#fde68a',
+  '#fcd34d',
+  '#fbbf24',
+  '#f59e0b',
+  '#d97706',
+  '#b45309',
+  '#92400e',
+  '#78350f',
+];
 
 export const theme = createTheme({
-  primaryColor: 'customgreen',
+  primaryColor: 'brand',
+  fontFamily: "'Poppins', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif",
   colors: {
-    customgreen: [
-      '#6e9922',
-      '#e6f4d7',
-      '#cce9af',
-      '#b3df87',
-      '#99d45f',
-      '#6e9922',
-      '#6e9922',
-      '#4f6c18',
-      '#3f5513',
-      '#2f3f0e',
-    ],
-    customPurple: [
-      '#FAF5FF',
-      '#F3E8FF',
-      '#E9D5FF',
-      '#D8B4FE',
-      '#C084FC',
-      '#A855F7',
-      '#9333EA',
-      '#7E22CE',
-      '#6B21A8',
-      '#581C87',
-    ],
+    brand,
+    secondary,
+    tertiary,
+    slate,
+    danger,
+    warning,
   },
+  defaultRadius: 'md',
+  cursorType: 'pointer',
 });

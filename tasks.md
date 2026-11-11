@@ -2,6 +2,12 @@
 
 This document outlines the technical tasks required to implement the Guided Reconditioning Application, organized by **Agile Iterations** and linked to the [Development Plan](development-plan.md) and [User Stories](docs/requirements/User_Stories.md).
 
+### Working with this Checklist
+- Mark tasks as `[x]` when completed and verify corresponding tests/checks pass.
+- Keep iteration phases intact; add new subtasks under the relevant iteration/section if needed.
+- Ensure every new or modified task is linked to a user story (`[US-*]`) and development plan item (`[DP-*]`).
+- Maintain consistent Markdown formatting and indentation matching the existing style.
+
 ## Iteration 1: Walking Skeleton & Foundation
 *Focus: Establishing the foundation and the first end-to-end trace.*
 
@@ -62,6 +68,27 @@ This document outlines the technical tasks required to implement the Guided Reco
     - Login page/redirect to OIDC provider.
     - Screen for Device ID entry and "As Received" photo.
     - *Link: [DP 1.5], [US-1.1], [US-2.1], [US-2.2]*
+
+### 1.3 Frontend Design System & Theming Migration (Mantine & Tailwind)
+- [x] **Task 1.3.1: Mantine 7 Theme & Tailwind CSS v4 Token Synchronization**
+    - Configure Mantine 7 `theme.ts` with 10-shade tuples for brand, secondary, tertiary, slate neutrals, and alert colors.
+    - Set up `src/index.css` with `@import "tailwindcss";` and `@theme` definitions matching Mantine design tokens.
+    - Align `main.tsx` styling imports with proper CSS cascading and layer ordering.
+    - *Link: [DP-FE-1], [US-FE-1]*
+- [x] **Task 1.3.2: Layout and Navigation Component Migration**
+    - Migrate `AppLayout.tsx`, `Header.tsx`, `Logo.tsx`, and `LanguageSwitcher.tsx` to Mantine components and Tailwind utility classes.
+    - Eliminate component-level SASS stylesheets (`AppLayout.scss`, `Header.scss`, `Logo.scss`, `LanguageSwitcher.scss`).
+    - *Link: [DP-FE-2], [US-FE-1], [US-FE-2]*
+- [x] **Task 1.3.3: UI Primitives & Page Component Migration**
+    - Refactor `Button.tsx` and `ConfirmModal.tsx` to wrap Mantine primitives with custom styling and props backward-compatibility.
+    - Update `LandingPage.tsx` and `App.tsx` layout structure.
+    - Add unit tests for `Button`, `ConfirmModal`, and `LanguageSwitcher` in Vitest.
+    - *Link: [DP-FE-3], [US-FE-1], [US-FE-2]*
+- [x] **Task 1.3.4: SASS Deprecation & Build Pipeline Cleanup**
+    - Remove all legacy `.scss` stylesheets in `src/styles/` and component directories.
+    - Uninstall `sass` and `postcss-cli` from `package.json`.
+    - Verify clean build, lint, and test execution.
+    - *Link: [DP-FE-4], [US-FE-2], [US-FE-3]*
 
 ## Iteration 2: Core Persistence & Basic Config
 *Focus: Establishing the robust configuration storage and basic retrieval.*

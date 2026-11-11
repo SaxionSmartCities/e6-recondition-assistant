@@ -1,10 +1,10 @@
 import React, { Suspense } from 'react';
 import App from './App';
 import { createRoot } from 'react-dom/client';
-import './assets/css/tailwind.css';
+import '@mantine/core/styles.css';
+import './index.css';
 import './assets/css/custom.css';
-import './styles/main.scss';
-import './styles/sidebar-colors.css';
+import './assets/css/sidebar-colors.css';
 import { MantineProvider } from '@mantine/core';
 import { theme } from './theme/theme';
 import './i18n'; // <-- Initialize i18n configuration here
@@ -15,9 +15,9 @@ if (container) {
   root.render(
     <React.StrictMode>
       <MantineProvider theme={theme} defaultColorScheme="auto">
-      <Suspense fallback={<div>Loading...</div>}>
-        <App />
-      </Suspense>
+        <Suspense fallback={<div>Loading...</div>}>
+          <App />
+        </Suspense>
       </MantineProvider>
     </React.StrictMode>,
   );

@@ -1,5 +1,5 @@
-import './Button.scss';
 import React from 'react';
+import { Button as MantineButton, ButtonProps as MantineButtonProps } from '@mantine/core';
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   children: React.ReactNode;
@@ -12,6 +12,14 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
   className?: string;
 }
 
+const variantColorMap: Record<string, string> = {
+  primary: 'brand',
+  secondary: 'secondary',
+  tertiary: 'tertiary',
+  danger: 'danger',
+  other: 'secondary',
+};
+
 function Button({
   children,
   type = 'button',
@@ -23,21 +31,25 @@ function Button({
   className = '',
   ...rest
 }: ButtonProps) {
-  const cssVisible = hidden ? 'hidden' : '';
-  const classes = [
-    'button',
-    `button--${variant}`,
-    `button--${size}`,
-    cssVisible,
-    className,
-  ]
-    .filter(Boolean)
-    .join(' ');
+  if (hidden) {
+    return null;
+  }
+
+  const mantineSize = size === 'sm' ? 'sm' : size === 'lg' ? 'lg' : 'md';
+  const color = variantColorMap[variant] || 'brand';
 
   return (
-    <button type={type} className={classes} onClick={onClick} disabled={disabled} {...rest}>
+    <MantineButton
+      type={type}
+      color={color}
+      size={mantineSize}
+      disabled={disabled}
+      onClick={onClick}
+      className={`font-sans font-semibold transition-all duration-200 ${variant === 'secondary' ? 'text-slate-600' : ''} ${className}`}
+      {...(rest as MantineButtonProps)}
+    >
       {children}
-    </button>
+    </MantineButton>
   );
 }
 
