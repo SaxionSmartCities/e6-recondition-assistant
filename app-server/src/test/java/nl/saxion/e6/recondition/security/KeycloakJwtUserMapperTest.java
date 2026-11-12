@@ -1,0 +1,187 @@
+package nl.saxion.e6.recondition.security;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import jakarta.json.Json;
+import jakarta.json.JsonObject;
+import java.util.Set;
+import nl.saxion.e6.recondition.domain.Organization;
+import nl.saxion.e6.recondition.domain.User;
+import org.eclipse.microprofile.jwt.JsonWebToken;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+class KeycloakJwtUserMapperTest {
+
+  private KeycloakJwtUserMapper mapper;
+
+  @BeforeEach
+  void setUp() {
+    mapper = new KeycloakJwtUserMapper();
+  }
+
+  @Test
+  void testMapToUser_NullToken() {
+    assertNull(mapper.mapToUser(null));
+  }
+
+  @Test
+  void testMapToUser_WithRealmAndResourceRoles_FiltersUnknownRoles() {
+    JsonWebToken token = mock(JsonWebToken.class);
+    when(token.getIssuer()).thenReturn("https://auth.example.com/realms/test");
+    when(token.getSubject()).thenReturn("user-123");
+    when(token.getClaim("email")).thenReturn("user@example.com");
+
+    JsonObject realmAccess =
+        Json.createObjectBuilder()
+            .add(
+                "roles",
+                Json.createArrayBuilder()
+                    .add("operator")
+                    .add("offline_access")
+                    .add("default-roles-test")
+                    .build())
+            .build();
+
+    JsonObject resourceAccess =
+        Json.createObjectBuilder()
+            .add(
+                "account",
+                Json.createObjectBuilder()
+                    .add(
+                        "roles",
+                        Json.createArrayBuilder()
+                            .add("manage-account")
+                            .add("manage-account-links")
+                            .add("view-profile")
+                            .build())
+                    .build())
+            .add(
+                "recondition-app",
+                Json.createObjectBuilder()
+                    .add(
+                        "roles",
+                        Json.createArrayBuilder()
+                            .add("technician")
+                            .add("supervisor")
+                            .add("custom-unknown-role")
+                            .build())
+                    .build())
+            .build();
+
+    when(token.getClaim("realm_access")).thenReturn(realmAccess);
+    when(token.getClaim("resource_access")).thenReturn(resourceAccess);
+
+    User user = mapper.mapToUser(token);
+    assertNotNull(user);
+    assertEquals("user-123", user.getSubject());
+    assertEquals("user@example.com", user.getEmail());
+
+    Set<String> roles = user.getRoles();
+    assertEquals(Set.of("operator", "technician", "supervisor"), roles);
+    assertFalse(roles.contains("manage-account"));
+    assertFalse(roles.contains("view-profile"));
+    assertFalse(roles.contains("offline_access"));
+  }
+
+  @Test
+  void testMapToUser_WithUnknownResourceRolesOnly_ReturnsEmptyRoles() {
+    JsonWebToken token = mock(JsonWebToken.class);
+    when(token.getSubject()).thenReturn("user-456");
+
+    JsonObject resourceAccess =
+        Json.createObjectBuilder()
+            .add(
+                "account",
+                Json.createObjectBuilder()
+                    .add(
+                        "roles",
+                        Json.createArrayBuilder()
+                            .add("manage-account")
+                            .add("manage-account-links")
+                            .add("view-profile")
+                            .build())
+                    .build())
+            .build();
+
+    when(token.getClaim("resource_access")).thenReturn(resourceAccess);
+
+    User user = mapper.mapToUser(token);
+    assertNotNull(user);
+    assertTrue(user.getRoles().isEmpty());
+  }
+
+  @Test
+  void testMapToUser_WithAdministratorRoleInResourceAccess() {
+    JsonWebToken token = mock(JsonWebToken.class);
+    when(token.getSubject()).thenReturn("admin-user");
+
+    JsonObject resourceAccess =
+        Json.createObjectBuilder()
+            .add(
+                "recondition-service",
+                Json.createObjectBuilder()
+                    .add("roles", Json.createArrayBuilder().add("administrator").build())
+                    .build())
+            .build();
+
+    when(token.getClaim("resource_access")).thenReturn(resourceAccess);
+
+    User user = mapper.mapToUser(token);
+    assertNotNull(user);
+    assertEquals(Set.of("administrator"), user.getRoles());
+  }
+
+  @Test
+  void testMapToUser_WithOrganization() {
+    JsonWebToken token = mock(JsonWebToken.class);
+    when(token.getSubject()).thenReturn("user-org");
+
+    JsonObject orgClaim =
+        Json.createObjectBuilder()
+            .add(
+                "saxion",
+                Json.createObjectBuilder()
+                    .add("id", "org-id-1")
+                    .add("domain", "saxion.nl")
+                    .add("displayName", Json.createArrayBuilder().add("Saxion University").build())
+                    .build())
+            .build();
+
+    when(token.getClaim("organization")).thenReturn(orgClaim);
+
+    User user = mapper.mapToUser(token);
+    assertNotNull(user);
+    assertNotNull(user.getOrganization());
+    assertEquals("saxion", user.getOrganization().getCode());
+    assertEquals("Saxion University", user.getOrganization().getDisplayName());
+    assertEquals("org-id-1", user.getOrganization().getManagedId());
+    assertEquals("saxion.nl", user.getOrganization().getEmailDomain());
+  }
+
+  @Test
+  void testExtractOrganization_NullAndEmpty() {
+    assertNull(mapper.extractOrganization(null));
+
+    JsonWebToken token = mock(JsonWebToken.class);
+    when(token.getClaim("organization")).thenReturn(null);
+    when(token.getClaim("organizations")).thenReturn(null);
+    assertNull(mapper.extractOrganization(token));
+  }
+
+  @Test
+  void testExtractRealmRoles_NullToken() {
+    assertTrue(mapper.extractRealmRoles(null).isEmpty());
+  }
+
+  @Test
+  void testExtractResourceRoles_NullToken() {
+    assertTrue(mapper.extractResourceRoles(null).isEmpty());
+  }
+}

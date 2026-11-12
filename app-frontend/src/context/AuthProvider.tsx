@@ -40,6 +40,13 @@ function extractOrganizationData(
 interface RawRealmAccessClaim {
   roles?: string[];
 }
+
+interface RawResourceAccessClaim {
+  [resource: string]: {
+    roles?: string[];
+  };
+}
+
 const ROLES: string[] = ['operator', 'technician', 'supervisor', 'administrator'];
 
 function extractRealmRoles(claim?: RawRealmAccessClaim | null): string[] {
@@ -49,6 +56,23 @@ function extractRealmRoles(claim?: RawRealmAccessClaim | null): string[] {
   return claim.roles
     .filter((role): role is string => typeof role === 'string')
     .filter(role => ROLES.includes(role));
+}
+
+function extractResourceRoles(claim?: RawResourceAccessClaim | null): string[] {
+  if (!claim || typeof claim !== 'object') {
+    return [];
+  }
+  const extractedRoles: string[] = [];
+  for (const resource of Object.values(claim)) {
+    if (resource && typeof resource === 'object' && Array.isArray(resource.roles)) {
+      for (const role of resource.roles) {
+        if (typeof role === 'string' && ROLES.includes(role) && !extractedRoles.includes(role)) {
+          extractedRoles.push(role);
+        }
+      }
+    }
+  }
+  return extractedRoles;
 }
 
 export interface AuthProviderProps {
@@ -66,7 +90,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
     const claims = kc.tokenParsed as Record<string, unknown>;
 
     const realmAccessClaim = claims.realm_access as RawRealmAccessClaim | undefined;
-    const roles = extractRealmRoles(realmAccessClaim);
+    const resourceAccessClaim = claims.resource_access as RawResourceAccessClaim | undefined;
+    const realmRoles = extractRealmRoles(realmAccessClaim);
+    const resourceRoles = extractResourceRoles(resourceAccessClaim);
+    const roles = Array.from(new Set([...realmRoles, ...resourceRoles]));
 
     const userData: UserData = {
       managedId: claims.sub as string,
@@ -211,4 +238,5 @@ export function AuthProvider({ children }: AuthProviderProps) {
   return <AuthContext value={contextValue}>{children}</AuthContext>;
 }
 
+export { extractOrganizationData, extractRealmRoles, extractResourceRoles };
 export default AuthProvider;

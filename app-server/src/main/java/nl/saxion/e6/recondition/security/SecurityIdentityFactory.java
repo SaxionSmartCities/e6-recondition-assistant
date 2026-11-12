@@ -3,6 +3,7 @@ package nl.saxion.e6.recondition.security;
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.ForbiddenException;
+import java.util.Objects;
 import nl.saxion.e6.recondition.domain.User;
 import nl.saxion.e6.recondition.domain.UserStatusType;
 import nl.saxion.e6.recondition.exceptions.BadRequestException;
@@ -11,46 +12,50 @@ import nl.saxion.e6.recondition.service.UserService;
 import org.eclipse.microprofile.jwt.JsonWebToken;
 import org.slf4j.Logger;
 
-import java.util.Objects;
-
 @RequestScoped
 public class SecurityIdentityFactory {
 
-  //  private final JsonWebToken token;
   @Inject private JsonWebToken token;
   @Inject private Logger logger;
   @Inject private UserService userService;
+  @Inject private KeycloakJwtUserMapper userMapper;
   @Inject private SecurityIdentityHolder securityIdentityHolder;
 
   public void createSecurityIdentity() {
     if (token == null || token.getName() == null || "anonymous".equals(token.getName())) {
       securityIdentityHolder.setSecurityIdentity(AnonymousSecurityIdentity.INSTANCE);
-    } else {
-      var asi = new AppSecurityIdentity(token);
-      var tokenUser = asi.getRealUser();
-      if (tokenUser != null && !asi.isAnonymous()) {
-        var dbUserOpt = userService.getUserByIssuerSubject(
-                User.USER_ORGANIZATION, tokenUser.getIssuer(), tokenUser.getSubject());
-
-        if (dbUserOpt.isEmpty()) {
-          // Just-in-time creation for new users
-          var createdUser = createUser(tokenUser);
-          asi.setRealUser(createdUser);
-        } else {
-          var dbUser = dbUserOpt.get();
-          if (dbUser.getStatus() == UserStatusType.DISABLED) {
-            throw new ForbiddenException("User is disabled: " + dbUser);
-          }
-
-          // Synchronize mutable attributes only when changes occur
-          if (syncAttributesIfChanged(dbUser, tokenUser)) {
-            dbUser = updateUser(dbUser);
-          }
-          asi.setRealUser(dbUser);
-        }
-      }
-      securityIdentityHolder.setSecurityIdentity(asi);
+      return;
     }
+
+    User tokenUser = userMapper.mapToUser(token);
+    User authenticatedUser = reconcileUser(tokenUser);
+
+    AppSecurityIdentity identity = new AppSecurityIdentity(token, authenticatedUser);
+    securityIdentityHolder.setSecurityIdentity(identity);
+  }
+
+  public User reconcileUser(User tokenUser) {
+    if (tokenUser == null) {
+      return null;
+    }
+
+    var dbUserOpt =
+        userService.getUserByIssuerSubject(
+            User.USER_ORGANIZATION, tokenUser.getIssuer(), tokenUser.getSubject());
+
+    if (dbUserOpt.isEmpty()) {
+      return createUser(tokenUser);
+    }
+
+    User dbUser = dbUserOpt.get();
+    if (dbUser.getStatus() == UserStatusType.DISABLED) {
+      throw new ForbiddenException("User is disabled: " + dbUser);
+    }
+
+    if (syncAttributesIfChanged(dbUser, tokenUser)) {
+      dbUser = updateUser(dbUser);
+    }
+    return dbUser;
   }
 
   private boolean syncAttributesIfChanged(User dbUser, User tokenUser) {
@@ -67,7 +72,9 @@ public class SecurityIdentityFactory {
       dbUser.setRoles(tokenUser.getRoles());
       changed = true;
     }
-    if (tokenUser.getOrganization() != null && dbUser.getOrganization().isSame(tokenUser.getOrganization())) {
+    if (tokenUser.getOrganization() != null
+        && dbUser.getOrganization() != null
+        && dbUser.getOrganization().isSame(tokenUser.getOrganization())) {
       tokenUser.getOrganization().setId(dbUser.getOrganization().getId());
       dbUser.setOrganization(tokenUser.getOrganization());
       changed = true;

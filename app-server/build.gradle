@@ -32,6 +32,7 @@ dependencies {
     testRuntimeOnly 'org.jboss.resteasy:resteasy-client:6.2.12.Final'
     testRuntimeOnly 'org.hibernate.validator:hibernate-validator:9.0.0.CR1'
     testRuntimeOnly 'org.glassfish.expressly:expressly:5.0.0'
+    testRuntimeOnly 'org.eclipse.parsson:parsson:1.1.7'
     testImplementation 'org.mockito:mockito-core:5.14.2'
     testImplementation 'org.mockito:mockito-junit-jupiter:5.14.2'
     testImplementation 'org.jboss.weld:weld-junit5:4.0.3.Final'
