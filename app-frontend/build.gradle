@@ -25,7 +25,6 @@ tasks.register('npmBuild', NpmTask) {
   inputs.file('tsconfig.app.json')
   inputs.file('tsconfig.node.json')
   inputs.file('vite.config.ts')
-  inputs.file('postcss.config.cjs')
 
   outputs.dir('dist')
 }
