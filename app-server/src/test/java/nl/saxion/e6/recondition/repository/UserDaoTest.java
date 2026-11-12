@@ -1,25 +1,10 @@
 package nl.saxion.e6.recondition.repository;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyMap;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
-
 import jakarta.persistence.EntityGraph;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.PersistenceUnitUtil;
 import jakarta.persistence.TypedQuery;
-import jakarta.persistence.EntityManagerFactory;
-import java.util.Collections;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
 import nl.saxion.e6.recondition.domain.Organization;
 import nl.saxion.e6.recondition.domain.User;
 import org.hibernate.graph.GraphSemantic;
@@ -29,6 +14,21 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class UserDaoTest {
@@ -42,11 +42,10 @@ class UserDaoTest {
   @InjectMocks private UserDao userDao;
 
   private User testUser;
-  private Organization testOrg;
 
-  @BeforeEach
+    @BeforeEach
   void setUp() {
-    testOrg = new Organization();
+    Organization testOrg = new Organization();
     testOrg.setId(10L);
     testOrg.setCode("TESTORG");
     testOrg.setDisplayName("Test Organization");
@@ -64,7 +63,7 @@ class UserDaoTest {
   void testFindByIssuerSubject_Success() {
     String queryStr = "select u from User u where u.issuer = :issuer and u.subject = :subject";
     when(em.createQuery(queryStr, User.class)).thenReturn(typedQuery);
-    when(em.getEntityGraph(User.USER_ORGANIZATION)).thenReturn((EntityGraph) entityGraph);
+    doReturn(entityGraph).when(em).getEntityGraph(User.USER_ORGANIZATION);
     when(typedQuery.getResultList()).thenReturn(List.of(testUser));
 
     Optional<User> result =
@@ -83,7 +82,7 @@ class UserDaoTest {
   void testFindByIssuerSubject_Empty() {
     String queryStr = "select u from User u where u.issuer = :issuer and u.subject = :subject";
     when(em.createQuery(queryStr, User.class)).thenReturn(typedQuery);
-    when(em.getEntityGraph(User.USER_ORGANIZATION)).thenReturn((EntityGraph) entityGraph);
+    doReturn(entityGraph).when(em).getEntityGraph(User.USER_ORGANIZATION);
     when(typedQuery.getResultList()).thenReturn(Collections.emptyList());
 
     Optional<User> result =
@@ -99,7 +98,7 @@ class UserDaoTest {
     User secondUser = new User();
     secondUser.setId(2L);
     when(em.createQuery(queryStr, User.class)).thenReturn(typedQuery);
-    when(em.getEntityGraph(User.USER_ORGANIZATION)).thenReturn((EntityGraph) entityGraph);
+    doReturn(entityGraph).when(em).getEntityGraph(User.USER_ORGANIZATION);
     when(typedQuery.getResultList()).thenReturn(List.of(testUser, secondUser));
 
     assertThrows(
@@ -111,7 +110,7 @@ class UserDaoTest {
 
   @Test
   void testLoadGraph() {
-    when(em.getEntityGraph(User.USER_ORGANIZATION)).thenReturn((EntityGraph) entityGraph);
+    doReturn(entityGraph).when(em).getEntityGraph(User.USER_ORGANIZATION);
     when(em.find(eq(User.class), eq(1L), anyMap())).thenReturn(testUser);
 
     Optional<User> result = userDao.loadGraph(1L, User.USER_ORGANIZATION);
@@ -123,7 +122,7 @@ class UserDaoTest {
 
   @Test
   void testFetchGraph() {
-    when(em.getEntityGraph(User.USER_ORGANIZATION_SUBGRAPH)).thenReturn((EntityGraph) entityGraph);
+    doReturn(entityGraph).when(em).getEntityGraph(User.USER_ORGANIZATION_SUBGRAPH);
     when(em.find(eq(User.class), eq(1L), anyMap())).thenReturn(testUser);
 
     Optional<User> result = userDao.fetchGraph(1L, User.USER_ORGANIZATION_SUBGRAPH);
