@@ -403,14 +403,12 @@ components:
           type: string
         createdBy:
           $ref: '#/components/schemas/User'
-          description: Reference to the creator of the record.
         modifiedAt:
           format: date-time
           description: Timestamp when the record was modified.
           type: string
         modifiedBy:
           $ref: '#/components/schemas/User'
-          description: Reference to the modifier of the record.
     Rule:
       title: Definition of a business rule
       type: object
