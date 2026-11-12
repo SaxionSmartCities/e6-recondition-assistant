@@ -1,6 +1,7 @@
 plugins {
   id 'base'
   id 'com.github.node-gradle.node' version '7.1.0'
+  id 'org.openapi.generator' version '7.27.0'
 }
 
 node {
@@ -10,8 +11,26 @@ node {
   download = true
 }
 
+openApiGenerate {
+  generatorName = 'typescript-axios'
+  inputSpec = "$projectDir/../app-server/src/main/api-spec/reconditioner-api-v1.yaml"
+  outputDir = layout.buildDirectory.dir('generated')
+  modelPackage = 'model'
+  apiPackage = 'api'
+  configOptions['withSeparateModelsAndApi'] = 'true'
+}
+
+openApiValidate {
+  inputSpec = '$projectDir/../app-server/src/main/api-spec/reconditioner-api-v1.yaml'
+  recommend = true
+}
+
 // 1. Build task (runs: npm run build -> tsc -b && vite build)
 tasks.register('npmBuild', NpmTask) {
+  dependsOn tasks.named('openApiGenerate')
+// Register generated dir as input for Gradle cache tracking
+  inputs.dir(layout.buildDirectory.dir('generated'))
+
   dependsOn tasks.named('npmInstall')
   args = ['run', 'build']
 
@@ -31,6 +50,7 @@ tasks.register('npmBuild', NpmTask) {
 
 // 2. Unit test task (runs: npm run test -> vitest run)
 tasks.register('npmTest', NpmTask) {
+  dependsOn tasks.named('openApiGenerate')
   dependsOn tasks.named('npmInstall')
   args = ['run', 'test']
 
@@ -45,12 +65,14 @@ tasks.register('npmTest', NpmTask) {
 
 // 3. Lint task (runs: npm run lint -> eslint .)
 tasks.register('npmLint', NpmTask) {
+  dependsOn tasks.named('openApiGenerate')
   dependsOn tasks.named('npmInstall')
   args = ['run', 'lint']
 
   inputs.dir('src')
   inputs.file('eslint.config.js')
   inputs.file('package.json')
+  inputs.file('package-lock.json')
 
   outputs.upToDateWhen { false }
 }
@@ -69,3 +91,4 @@ tasks.named('check') {
 tasks.named('clean') {
   delete 'dist'
 }
+

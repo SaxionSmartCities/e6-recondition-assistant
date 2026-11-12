@@ -6,6 +6,12 @@ import eslintReact from '@eslint-react/eslint-plugin';
 
 export default defineConfig([
   {
+    ignores: [
+      'dist/**',
+      'build/**',
+      'node_modules/**',
+      '*.config.*',
+    ],
     files: ['**/*.{ts,tsx}'],
     extends: [
       eslint.configs.recommended,
