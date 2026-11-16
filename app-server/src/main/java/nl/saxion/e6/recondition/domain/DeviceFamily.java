@@ -8,6 +8,7 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+
 import java.util.HashSet;
 import java.util.Set;
 
@@ -63,6 +64,14 @@ public class DeviceFamily extends AbstractIdentifiable<Long> {
   /** Set of device types belonging to this family. */
   @OneToMany(mappedBy = "deviceFamily", fetch = FetchType.LAZY)
   private Set<DeviceType> deviceTypes = new HashSet<>();
+
+  public DeviceFamily() {
+  }
+
+  public DeviceFamily(Integer id) {
+    super();
+    this.id = Long.valueOf(id);
+  }
 
   public Long getId() {
     return id;

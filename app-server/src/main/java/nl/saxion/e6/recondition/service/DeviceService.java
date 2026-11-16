@@ -58,7 +58,7 @@ public class DeviceService implements Serializable {
         return deviceFamilyDao.listEuCategories(useEu10, standardOnly);
     }
 
-    public PagedResult<DeviceFamily> getDeviceCategories(String graphName, DeviceFamilyFilter filter, Cursor cursor) {
+    public PagedResult<DeviceFamily> getDeviceFamilies(String graphName, DeviceFamilyFilter filter, Cursor cursor) {
         cursor.validate(MAX_RESULTS, 0);
         var constraintViolations = validator.validate(filter);
         if (!constraintViolations.isEmpty()) {
@@ -74,7 +74,7 @@ public class DeviceService implements Serializable {
     }
 
     public Optional<DeviceType> findDeviceType(Long id) {
-        return deviceTypeDao.loadGraph(id, DeviceType.DEFAULT_GRAPH);
+        return deviceTypeDao.loadGraph(id, DeviceType.DEVICE_FAMILY);
     }
 
     public List<DeviceType> searchDeviceType(String contains) {

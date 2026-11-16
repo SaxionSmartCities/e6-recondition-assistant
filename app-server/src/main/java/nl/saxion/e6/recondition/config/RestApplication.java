@@ -15,6 +15,7 @@ import nl.saxion.e6.recondition.jaxrs.ProcessingExceptionMapper;
 import nl.saxion.e6.recondition.jaxrs.SecurityExceptionMapper;
 import nl.saxion.e6.recondition.jaxrs.TransactionalExceptionMapper;
 import nl.saxion.e6.recondition.jaxrs.WebApplicationExceptionMapper;
+import nl.saxion.e6.recondition.resource.v1.DeviceFamiliesResource;
 import nl.saxion.e6.recondition.resource.v1.DeviceTypesResource;
 import nl.saxion.e6.recondition.resource.v1.UsersResource;
 import nl.saxion.e6.recondition.security.SecurityIdentityFilter;
@@ -58,6 +59,7 @@ public class RestApplication extends Application {
     Set<Class<?>> resources = new HashSet<>();
     resources.add(UsersResource.class);
     resources.add(DeviceTypesResource.class);
+    resources.add(DeviceFamiliesResource.class);
 
     resources.add(HttpsCallsResource.class);
 

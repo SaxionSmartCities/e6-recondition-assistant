@@ -17,6 +17,8 @@ servers:
     description: Local development environment
   - url: https://api.care2repair.eu/api/v1
     description: Production environment
+security:
+  - Bearer-only: [ ]
 paths:
   /users:
     summary: Path used to manage the list of users.
@@ -75,6 +77,122 @@ paths:
           type: string
         in: path
         required: true
+  /deviceFamilies:
+    summary: Path used to manage and search device families.
+    description: REST endpoint used to search and list device families.
+    get:
+      summary: Search and list device families
+      description: Retrieves a list of device families matching filter criteria.
+      security: []
+      operationId: searchDeviceFamilies
+      parameters:
+        - name: categoryEu6
+          in: query
+          required: false
+          description: Filter by EU6 category.
+          schema:
+            type: string
+        - name: categoryEu10
+          in: query
+          required: false
+          description: Filter by EU10 category.
+          schema:
+            type: string
+        - name: standardOnly
+          in: query
+          required: false
+          description: Filter to only include standard categories.
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: Successful response - returns an array of `DeviceFamily` entities.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DeviceFamily'
+  '/deviceFamilies/{deviceFamilyId}':
+    summary: Path used to manage a single device family.
+    description: REST endpoint used to retrieve a single device family by its ID.
+    get:
+      summary: Get a Device Family
+      description: Gets the details of a single instance of a `DeviceFamily`.
+      security: []
+      operationId: getDeviceFamily
+      parameters:
+        - name: deviceFamilyId
+          in: path
+          required: true
+          description: Unique identifier of the device family (UNU-key).
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Successful response - returns a single `DeviceFamily`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceFamily'
+        '404':
+          description: Device family not found.
+  /deviceTypes:
+    summary: Path used to manage and search device types.
+    description: REST endpoint used to search and list device types.
+    get:
+      summary: Search and list device types
+      description: Retrieves a list of device types matching search criteria.
+      security: []
+      operationId: searchDeviceTypes
+      parameters:
+        - name: search
+          in: query
+          required: false
+          description: Search term to filter device types by display name.
+          schema:
+            type: string
+        - name: familyId
+          in: query
+          required: false
+          description: Filter by device family id (unu-key).
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Successful response - returns an array of `DeviceType` entities.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DeviceType'
+  '/deviceTypes/{deviceTypeId}':
+    summary: Path used to manage a single device type.
+    description: REST endpoint used to retrieve a single device type by its ID.
+    get:
+      summary: Get a Device Type
+      description: Gets the details of a single instance of a `DeviceType`.
+      security: []
+      operationId: getDeviceType
+      parameters:
+        - name: deviceTypeId
+          in: path
+          required: true
+          description: Unique identifier of the device type.
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Successful response - returns a single `DeviceType`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceType'
+        '404':
+          description: Device type not found.
   '/deviceTypes/{deviceTypeId}/effective-configuration':
     get:
       summary: Get Effective Configuration for a Device Type
@@ -231,6 +349,11 @@ paths:
         '404':
           description: Job not found.
 components:
+  securitySchemes:
+    Bearer-only:
+      openIdConnectUrl: 'https://care2repair.eu/.well-known/openid-configuration'
+      type: openIdConnect
+      description: You need an access token from the Care2Repair Identity Server for access.
   schemas:
     OrgStatus:
       title: Status of an organization
@@ -678,10 +801,3 @@ components:
           type: integer
         finalGrade:
           type: string
-  securitySchemes:
-    Bearer-only:
-      openIdConnectUrl: 'https://care2repair.eu/.well-known/openid-configuration'
-      type: openIdConnect
-      description: You need an access token from the Care2Repair Identity Server for access.
-security:
-  - Bearer-only: [ ]

@@ -48,6 +48,9 @@ public class DeviceTypeDao extends AbstractDao<DeviceType, Long> {
     var cq = hcb.createQuery(getPrimaryKeyClass());
     var root = cq.from(getPersistentClass());
     var predicates = new ArrayList<Predicate>();
+    if (filter.getSearch() != null) {
+      predicates.add(hcb.ilike(root.get(DeviceType_.displayName), "%" + filter.getSearch() + "%"));
+    }
     if (filter.getDeviceFamily() != null) {
       predicates.add(hcb.equal(root.get(DeviceType_.deviceFamily), filter.getDeviceFamily()));
     }

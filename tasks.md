@@ -122,6 +122,11 @@ This document outlines the technical tasks required to implement the Guided Reco
     - *Link: [DP 2.2], [US-11.2]*
 
 ### 2.2 Basic Config API & UI Shell
+- [x] **Task 2.2.0: Device Types and Device Families Search & Retrieval REST Endpoints**
+    - Add endpoints for search and retrieval of `deviceTypes` and `deviceFamilies` in `reconditioner-api-v1.yaml`.
+    - Generate OpenAPI interfaces (`DeviceTypesApi`, `DeviceFamiliesApi`) and update MapStruct mappers (`DeviceTypeMapper`, `DeviceFamilyMapper`).
+    - Implement search and get endpoints in `DeviceTypesResource` and new `DeviceFamiliesResource`, and register in `RestApplication`.
+    - *Link: [DP 2.3], [US-11.2]*
 - [ ] **Task 2.2.1: Configuration REST Endpoints**
     - `GET /api/config/versions/{id}` and `POST /api/config/versions`.
     - *Link: [DP 2.3], [US-11.2]*

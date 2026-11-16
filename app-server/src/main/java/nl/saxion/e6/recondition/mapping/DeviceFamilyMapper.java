@@ -1,5 +1,6 @@
 package nl.saxion.e6.recondition.mapping;
 
+import java.util.List;
 import nl.saxion.e6.recondition.domain.DeviceFamily;
 import nl.saxion.e6.recondition.mapping.annotations.Deep;
 import nl.saxion.e6.recondition.mapping.annotations.DeviceFamilyMapperQualifier;
@@ -18,6 +19,8 @@ public interface DeviceFamilyMapper {
 
   @Deep
   nl.saxion.e6.recondition.api.v1.model.DeviceFamily map(DeviceFamily source);
+
+  List<nl.saxion.e6.recondition.api.v1.model.DeviceFamily> mapList(List<DeviceFamily> source);
 
   @Shallow
   @Mapping(target = "explanation", ignore = true)

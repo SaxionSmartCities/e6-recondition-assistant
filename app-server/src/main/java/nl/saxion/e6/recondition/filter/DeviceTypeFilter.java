@@ -5,6 +5,7 @@ import nl.saxion.e6.recondition.domain.DeviceFamily;
 public class DeviceTypeFilter extends BaseFilter {
 
     private DeviceFamily deviceFamily;
+    private String search;
 
     public DeviceTypeFilter() {
     }
@@ -25,9 +26,22 @@ public class DeviceTypeFilter extends BaseFilter {
         this.deviceFamily = deviceFamily;
     }
 
+    public String getSearch() {
+        return search;
+    }
+
+    public void setSearch(String search) {
+        this.search = search;
+    }
+
     @Override
     public String toString() {
         var builder = new StringBuilder();
+        if (search != null) {
+            builder.append("q=");
+            builder.append(search);
+            builder.append(" ");
+        }
         if (deviceFamily != null) {
             builder.append("dc=");
             builder.append(deviceFamily);

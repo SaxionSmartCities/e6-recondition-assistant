@@ -1,24 +1,77 @@
 package nl.saxion.e6.recondition.resource.v1;
 
+import jakarta.annotation.security.PermitAll;
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.Response.Status;
 import nl.saxion.e6.recondition.api.v1.DeviceTypesApi;
+import nl.saxion.e6.recondition.domain.DeviceFamily;
+import nl.saxion.e6.recondition.domain.DeviceType;
 import nl.saxion.e6.recondition.exceptions.NotFoundException;
+import nl.saxion.e6.recondition.filter.DeviceTypeFilter;
+import nl.saxion.e6.recondition.mapping.DeviceTypeMapper;
 import nl.saxion.e6.recondition.repository.DeviceTypeDao;
 import nl.saxion.e6.recondition.security.SecurityIdentity;
 import nl.saxion.e6.recondition.service.ConfigurationService;
+import nl.saxion.e6.recondition.service.DeviceService;
+import nl.saxion.e6.recondition.utils.Cursor;
 import org.hibernate.Hibernate;
 import org.slf4j.Logger;
+
+import java.util.Collections;
+import java.util.List;
 
 @RequestScoped
 public class DeviceTypesResource implements DeviceTypesApi {
 
   @Inject private DeviceTypeDao deviceTypeDao;
+  @Inject private DeviceService deviceService;
+  @Inject private DeviceTypeMapper deviceTypeMapper;
   @Inject private ConfigurationService configurationService;
   @Inject private SecurityIdentity securityIdentity;
   @Inject private Logger logger;
+
+  @PermitAll
+  @Override
+  public Response getDeviceType(Long deviceTypeId) {
+    logger.debug("Getting device type id {}", deviceTypeId);
+    try {
+      var deviceTypeOpt = deviceService.findDeviceType(deviceTypeId);
+      if (deviceTypeOpt.isEmpty()) {
+        logger.warn("Device type not found: {}", deviceTypeId);
+        return Response.status(Status.NOT_FOUND).build();
+      }
+      return Response.ok(deviceTypeMapper.map(deviceTypeOpt.get())).build();
+    } catch (Exception e) {
+      logger.error("Error retrieving device type with id {}", deviceTypeId, e);
+      return Response.status(Status.INTERNAL_SERVER_ERROR).build();
+    }
+  }
+
+  @PermitAll
+  @Override
+  public Response searchDeviceTypes(String search, Integer familyId) {
+    logger.debug("Searching device types with query {} and family id {}", search, familyId);
+    try {
+      var filter = new DeviceTypeFilter();
+      if (familyId != null) {
+        filter.setDeviceFamily(new DeviceFamily(familyId));
+      }
+      List<DeviceType> results;
+      if (search != null && !search.isBlank()) {
+        filter.setSearch(search);
+      }
+      var paged =
+          deviceService.getDeviceTypes(
+              DeviceType.DEFAULT_GRAPH, filter, new Cursor());
+      results = paged.getData() != null ? paged.getData() : Collections.emptyList();
+      return Response.ok(deviceTypeMapper.mapList(results)).build();
+    } catch (Exception e) {
+      logger.error("Error searching device types", e);
+      return Response.status(Status.INTERNAL_SERVER_ERROR).build();
+    }
+  }
 
   @Override
   public Response getEffectiveConfiguration(Long deviceTypeId) {
