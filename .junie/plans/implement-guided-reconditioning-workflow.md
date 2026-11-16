@@ -61,7 +61,7 @@ The frontend interacts with the system purely via REST APIs:
 # Technical Design
 
 ### Current Implementation
-- `app-server`: Jakarta EE 11 / WildFly 40 application server. Contains `ConfigurationService` which merges base and organization configurations and caches them as `ConfigurationPayload` (`JSONB`). `DevicesResource` provides `GET /devices/{deviceTypeId}/effective-configuration`. `TemporalConfig` produces `WorkflowClient` and `WorkflowServiceStubs`.
+- `app-server`: Jakarta EE 11 / WildFly 40 application server. Contains `ConfigurationService` which merges base and organization configurations and caches them as `ConfigurationPayload` (`JSONB`). `DeviceTypesResource` provides `GET /devices/{deviceTypeId}/effective-configuration`. `TemporalConfig` produces `WorkflowClient` and `WorkflowServiceStubs`.
 - `common`: Contains workflow and activity interfaces for sample workflows (HTTP, Crawler) and initial reconditioner skeleton (`ReconditionerWorkflow`, `ReconditionerActivities`).
 - `workers/worker-reconditioner`: Contains skeleton `ReconditionerWorkflowImpl` with placeholder step methods and `ReconditionerActivitiesImpl`.
 - Domain Model: PostgreSQL tables exist for `configuration_version`, `configuration_section`, `config_section_definition`, `rule`, `config_section_rule`, and `device_type`.

@@ -15,7 +15,7 @@ import nl.saxion.e6.recondition.jaxrs.ProcessingExceptionMapper;
 import nl.saxion.e6.recondition.jaxrs.SecurityExceptionMapper;
 import nl.saxion.e6.recondition.jaxrs.TransactionalExceptionMapper;
 import nl.saxion.e6.recondition.jaxrs.WebApplicationExceptionMapper;
-import nl.saxion.e6.recondition.resource.v1.DevicesResource;
+import nl.saxion.e6.recondition.resource.v1.DeviceTypesResource;
 import nl.saxion.e6.recondition.resource.v1.UsersResource;
 import nl.saxion.e6.recondition.security.SecurityIdentityFilter;
 import org.eclipse.microprofile.auth.LoginConfig;
@@ -57,7 +57,7 @@ public class RestApplication extends Application {
   public Set<Class<?>> getClasses() {
     Set<Class<?>> resources = new HashSet<>();
     resources.add(UsersResource.class);
-    resources.add(DevicesResource.class);
+    resources.add(DeviceTypesResource.class);
 
     resources.add(HttpsCallsResource.class);
 

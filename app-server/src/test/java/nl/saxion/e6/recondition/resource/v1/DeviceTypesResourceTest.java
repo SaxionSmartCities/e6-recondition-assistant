@@ -22,14 +22,14 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.slf4j.Logger;
 
 @ExtendWith(MockitoExtension.class)
-class DevicesResourceTest {
+class DeviceTypesResourceTest {
 
   @Mock private DeviceTypeDao deviceTypeDao;
   @Mock private ConfigurationService configurationService;
   @Mock private SecurityIdentity securityIdentity;
   @Mock private Logger logger;
 
-  @InjectMocks private DevicesResource devicesResource;
+  @InjectMocks private DeviceTypesResource devicesResource;
 
   @Test
   void testGetEffectiveConfiguration_Success() throws NotFoundException {

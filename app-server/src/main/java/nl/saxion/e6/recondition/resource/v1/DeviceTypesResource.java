@@ -4,7 +4,7 @@ import jakarta.enterprise.context.RequestScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.Response.Status;
-import nl.saxion.e6.recondition.api.v1.DevicesApi;
+import nl.saxion.e6.recondition.api.v1.DeviceTypesApi;
 import nl.saxion.e6.recondition.exceptions.NotFoundException;
 import nl.saxion.e6.recondition.repository.DeviceTypeDao;
 import nl.saxion.e6.recondition.security.SecurityIdentity;
@@ -13,7 +13,7 @@ import org.hibernate.Hibernate;
 import org.slf4j.Logger;
 
 @RequestScoped
-public class DevicesResource implements DevicesApi {
+public class DeviceTypesResource implements DeviceTypesApi {
 
   @Inject private DeviceTypeDao deviceTypeDao;
   @Inject private ConfigurationService configurationService;

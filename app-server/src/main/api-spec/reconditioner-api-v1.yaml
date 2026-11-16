@@ -10,6 +10,13 @@ info:
   license:
     name: MIT License
     url: 'https://opensource.org/licenses/MIT'
+servers:
+  - url: /api/v1
+    description: Relative base path for API version 1
+  - url: http://localhost:8080/api/v1
+    description: Local development environment
+  - url: https://api.care2repair.eu/api/v1
+    description: Production environment
 paths:
   /users:
     summary: Path used to manage the list of users.
@@ -68,7 +75,7 @@ paths:
           type: string
         in: path
         required: true
-  '/devices/{deviceTypeId}/effective-configuration':
+  '/deviceTypes/{deviceTypeId}/effective-configuration':
     get:
       summary: Get Effective Configuration for a Device Type
       description: >-

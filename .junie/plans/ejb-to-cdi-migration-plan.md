@@ -168,7 +168,7 @@ Decouple exception classes and JAX-RS exception mappers from EJB-specific types.
   - Remove or retire `EJBExceptionMapper.java`.
 - Update `RestApplication.java`:
   - Replace `resources.add(EJBExceptionMapper.class)` with `resources.add(TransactionalExceptionMapper.class)`.
-- Verify JAX-RS response handling and test with `DevicesResourceTest.java` and API integration tests.
+- Verify JAX-RS response handling and test with `DeviceTypesResourceTest.java` and API integration tests.
 
 ### ✓ Step 3: Validation, Testing, and Task Checklist Documentation
 Validate the migrated CDI beans with test suites and update task tracking documentation according to guidelines.
