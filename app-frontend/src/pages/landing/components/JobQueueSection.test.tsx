@@ -3,7 +3,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { theme } from '../../../theme/theme';
 import JobQueueSection from './JobQueueSection';
-import type { JobQueueItem, EscalationQueueItem } from '../../../models/landing';
+import { EscalationQueueItem, JobQueueItem } from '@api/model';
 
 const renderWithTheme = (ui: React.ReactElement) => {
   return render(<MantineProvider theme={theme}>{ui}</MantineProvider>);

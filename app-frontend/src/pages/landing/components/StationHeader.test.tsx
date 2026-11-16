@@ -3,7 +3,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { theme } from '../../../theme/theme';
 import StationHeader from './StationHeader';
-import User from '../../../models/user';
+import OidcUser from '../../../models/oidc-user';
 
 const renderWithTheme = (ui: React.ReactElement) => {
   return render(<MantineProvider theme={theme}>{ui}</MantineProvider>);
@@ -11,7 +11,7 @@ const renderWithTheme = (ui: React.ReactElement) => {
 
 describe('StationHeader', () => {
   it('renders user greeting, initials, and station details', () => {
-    const user = new User({
+    const user = new OidcUser({
       name: 'Alex Operator',
       email: 'alex@recondition.org',
       roles: ['operator'],
@@ -36,7 +36,7 @@ describe('StationHeader', () => {
   });
 
   it('allows supervisors to switch perspective', () => {
-    const supervisor = new User({
+    const supervisor = new OidcUser({
       name: 'Elena Supervisor',
       email: 'elena@recondition.org',
       roles: ['supervisor', 'operator'],

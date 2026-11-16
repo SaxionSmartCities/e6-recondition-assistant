@@ -7,9 +7,6 @@ import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../context/useAuth';
 import type {
   RolePerspective,
-  ShopKpiStats,
-  JobQueueItem,
-  EscalationQueueItem,
   UNUCategoryOption,
   IntakeJobRequest,
   EscalationResolutionRequest,
@@ -22,6 +19,7 @@ import QuickActionGrid from './components/QuickActionGrid';
 import JobQueueSection from './components/JobQueueSection';
 import QuickIntakeModal from './components/QuickIntakeModal';
 import EscalationQuickActionModal from './components/EscalationQuickActionModal';
+import { EscalationQueueItem, JobQueueItem, ShopKpiStats } from '@api/model';
 
 export const LandingPage: React.FC = () => {
   const { t } = useTranslation();

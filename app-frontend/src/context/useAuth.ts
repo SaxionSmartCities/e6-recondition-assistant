@@ -1,10 +1,10 @@
 import { createContext, use } from 'react';
 import type Keycloak from 'keycloak-js';
 import type { KeycloakLoginOptions, KeycloakLogoutOptions, KeycloakRegisterOptions } from 'keycloak-js';
-import type { User } from '../models/user';
+import type { OidcUser } from '../models/oidc-user';
 
 export interface AuthContextType {
-  user: User | null;
+  user: OidcUser | null;
   login: (options?: KeycloakLoginOptions) => Promise<void>;
   register: (options?: KeycloakRegisterOptions) => Promise<void>;
   logout: (options?: KeycloakLogoutOptions) => Promise<void>;

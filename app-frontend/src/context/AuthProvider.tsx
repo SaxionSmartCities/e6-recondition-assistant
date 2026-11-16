@@ -3,7 +3,8 @@ import type Keycloak from 'keycloak-js';
 import type { KeycloakLoginOptions, KeycloakLogoutOptions, KeycloakRegisterOptions } from 'keycloak-js';
 import { keycloak } from '../lib/keycloak';
 import { AuthContext, type AuthContextType } from './useAuth';
-import User, { OrganizationData, type UserData } from '../models/user';
+import OidcUser, { OidcUserData } from '../models/oidc-user';
+import { OidcOrganizationData } from '../models/oidc-organization';
 import { authConfig } from '../config/auth.config';
 
 interface RawOrganizationClaim {
@@ -16,7 +17,7 @@ interface RawOrganizationClaim {
 
 function extractOrganizationData(
   claim?: RawOrganizationClaim | null,
-): OrganizationData | null {
+): OidcOrganizationData | null {
   if (!claim || typeof claim !== 'object') {
     return null;
   }
@@ -80,12 +81,12 @@ export interface AuthProviderProps {
 }
 
 export function AuthProvider({ children }: AuthProviderProps) {
-  const [user, setUser] = useState<User | null>(null);
+  const [user, setUser] = useState<OidcUser | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
   const [initialized, setInitialized] = useState<boolean>(false);
   const initPromiseRef = useRef<Promise<boolean> | null>(null);
 
-  const extractUserData = useCallback((kc: Keycloak): { userData: UserData, orgData: OrganizationData } | null => {
+  const extractUserData = useCallback((kc: Keycloak): { userData: OidcUserData, orgData: OidcOrganizationData } | null => {
     if (!kc.authenticated || !kc.tokenParsed) return null;
     const claims = kc.tokenParsed as Record<string, unknown>;
 
@@ -95,7 +96,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     const resourceRoles = extractResourceRoles(resourceAccessClaim);
     const roles = Array.from(new Set([...realmRoles, ...resourceRoles]));
 
-    const userData: UserData = {
+    const userData: OidcUserData = {
       managedId: claims.sub as string,
       email: (claims.email as string | null) || '',
       name: claims.name as string | null,
@@ -104,7 +105,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     const orgClaim = (claims.organization || claims.organizations) as
       | RawOrganizationClaim
       | undefined;
-    const orgData: OrganizationData = extractOrganizationData(orgClaim) ?? {};
+    const orgData: OidcOrganizationData = extractOrganizationData(orgClaim) ?? {};
 
     return {userData, orgData };
   }, []);
@@ -127,7 +128,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
         if (authenticated && keycloak.token) {
           const result = extractUserData(keycloak);
-          setUser(result ? new User(result.userData, result.orgData) : null);
+          setUser(result ? new OidcUser(result.userData, result.orgData) : null);
         } else {
           setUser(null);
         }
@@ -137,7 +138,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
             const refreshed = await keycloak.updateToken(30);
             if (refreshed && keycloak.token) {
               const result = extractUserData(keycloak);
-              setUser(result ? new User(result.userData, result.orgData) : null);
+              setUser(result ? new OidcUser(result.userData, result.orgData) : null);
             }
           } catch (err: unknown) {
             console.error('Keycloak refresh error:', err);
@@ -213,7 +214,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     const refreshed = await keycloak.updateToken(minValidity);
     if (refreshed && keycloak.token) {
       const result = extractUserData(keycloak);
-      setUser(result ? new User(result.userData, result.orgData) : null);
+      setUser(result ? new OidcUser(result.userData, result.orgData) : null);
     }
   }, [extractUserData]);
 

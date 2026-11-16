@@ -8,12 +8,11 @@ import {
 } from '@heroicons/react/24/outline';
 import { useTranslation } from 'react-i18next';
 import type {
-  JobQueueItem,
-  EscalationQueueItem,
   RolePerspective,
 } from '../../../models/landing';
 import ActiveJobsTable from './ActiveJobsTable';
 import EscalationsTable from './EscalationsTable';
+import { EscalationQueueItem, JobQueueItem } from '@api/model';
 
 export interface JobQueueSectionProps {
   activeJobs: JobQueueItem[];
@@ -68,10 +67,10 @@ export const JobQueueSection: React.FC<JobQueueSectionProps> = ({
     return activeJobs.filter(
       (j) =>
         j.jobId.toLowerCase().includes(q) ||
-        j.deviceId.toLowerCase().includes(q) ||
-        j.unuCategoryName.toLowerCase().includes(q) ||
-        j.currentSection.toLowerCase().includes(q) ||
-        j.assignedOperator.toLowerCase().includes(q),
+        j.deviceId?.toLowerCase().includes(q) ||
+        j.unuCategoryName?.toLowerCase().includes(q) ||
+        j.currentSection?.toLowerCase().includes(q) ||
+        j.assignedOperator?.toLowerCase().includes(q),
     );
   }, [activeJobs, searchQuery]);
 
@@ -81,10 +80,10 @@ export const JobQueueSection: React.FC<JobQueueSectionProps> = ({
     return escalations.filter(
       (e) =>
         e.jobId.toLowerCase().includes(q) ||
-        e.deviceId.toLowerCase().includes(q) ||
-        e.unuCategoryName.toLowerCase().includes(q) ||
+        e.deviceId?.toLowerCase().includes(q) ||
+        e.unuCategoryName?.toLowerCase().includes(q) ||
         e.escalationReason.toLowerCase().includes(q) ||
-        e.assignedOperator.toLowerCase().includes(q),
+        e.assignedOperator?.toLowerCase().includes(q),
     );
   }, [escalations, searchQuery]);
 
@@ -94,9 +93,9 @@ export const JobQueueSection: React.FC<JobQueueSectionProps> = ({
     return completedJobs.filter(
       (j) =>
         j.jobId.toLowerCase().includes(q) ||
-        j.deviceId.toLowerCase().includes(q) ||
-        j.unuCategoryName.toLowerCase().includes(q) ||
-        j.assignedOperator.toLowerCase().includes(q),
+        j.deviceId?.toLowerCase().includes(q) ||
+        j.unuCategoryName?.toLowerCase().includes(q) ||
+        j.assignedOperator?.toLowerCase().includes(q),
     );
   }, [completedJobs, searchQuery]);
 

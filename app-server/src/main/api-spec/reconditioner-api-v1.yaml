@@ -225,6 +225,56 @@ paths:
           description: Invalid request parameters.
         '404':
           description: Device type not found or no configuration available.
+    get:
+      summary: List and search reconditioning jobs
+      description: Returns a paginated list of job queue items matching status or operator filters.
+      operationId: listJobs
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/JobStatus'
+        - name: assignedOperator
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+        - name: size
+          in: query
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Paginated job list.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Page'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/JobQueueItem'
+  /jobs/escalations:
+    get:
+      summary: List escalated jobs requiring supervisor or technician review
+      operationId: listEscalations
+      responses:
+        '200':
+          description: List of escalations.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/EscalationQueueItem'
   '/jobs/{jobId}/actions':
     post:
       summary: Submit action and advance workflow step
@@ -333,6 +383,18 @@ paths:
           description: Invalid resolution payload.
         '404':
           description: Job not found.
+  /dashboard/kpi:
+    get:
+      summary: Get shop floor KPI statistics
+      description: Returns operational metrics for the current facility/shift.
+      operationId: getShopKpiStats
+      responses:
+        '200':
+          description: KPI statistics.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShopKpiStats'
 components:
   securitySchemes:
     Bearer-only:
@@ -658,6 +720,110 @@ components:
           description: List of source configurations that were used to create this configuration version
           items:
             $ref: '#/components/schemas/ConfigurationVersion'
+    RiskLevel:
+      title: Risk severity level
+      type: string
+      enum:
+        - LOW
+        - MEDIUM
+        - HIGH
+        - CRITICAL
+    EscalationDecision:
+      title: Decision taken on an escalated job
+      type: string
+      enum:
+        - UNLOCK_AND_PROCEED
+        - ROUTE_TECHNICIAN
+        - RETRY_STEP
+        - SCRAP_DEVICE
+    JobQueueItem:
+      title: Summary of a job for dashboard queues
+      type: object
+      required:
+        - jobId
+        - deviceIdentifier
+        - status
+        - startedAt
+        - lastUpdated
+      properties:
+        jobId:
+          type: string
+        deviceId:
+          type: string
+          description: Unique device identifier/serial number.
+        deviceTypeId:
+          format: int64
+          type: integer
+        deviceTypeName:
+          type: string
+        unuCategory:
+          type: string
+        unuCategoryName:
+          type: string
+        currentSection:
+          type: string
+        status:
+          $ref: '#/components/schemas/JobStatus'
+        assignedOperator:
+          type: string
+        startedAt:
+          format: date-time
+          type: string
+        lastUpdated:
+          format: date-time
+          type: string
+        thumbnailUrl:
+          type: string
+        elapsedMinutes:
+          type: integer
+
+    EscalationQueueItem:
+      title: Escalated job requiring review
+      allOf:
+        - $ref: '#/components/schemas/JobQueueItem'
+        - $ref: '#/components/schemas/EscalationDetails'
+
+    EscalationDetails:
+      title: Escalation details. Details of a job that has been escalated for review. Note - Do no specify as anonymous type.
+      type: object
+      required:
+        - escalationReason
+        - escalatedAt
+      properties:
+        escalationReason:
+          type: string
+        escalatedAt:
+          format: date-time
+          type: string
+        failedRuleId:
+          type: string
+        severity:
+          $ref: '#/components/schemas/RiskLevel'
+        evidencePhotoUrl:
+          type: string
+
+    ShopKpiStats:
+      title: Shop floor operational KPI statistics
+      type: object
+      required:
+        - activeJobsCount
+        - completedTodayCount
+        - escalationsPendingCount
+        - firstPassYieldPercentage
+        - averageCycleTimeMinutes
+      properties:
+        activeJobsCount:
+          type: integer
+        completedTodayCount:
+          type: integer
+        escalationsPendingCount:
+          type: integer
+        firstPassYieldPercentage:
+          type: number
+          format: float
+        averageCycleTimeMinutes:
+          type: number
+          format: float
     StartJobRequest:
       title: Request to start a new reconditioning job
       type: object
@@ -676,12 +842,16 @@ components:
       title: Lifecycle status of a reconditioning job
       type: string
       enum:
-        - INITIALIZING
+        - INTAKE
         - IN_PROGRESS
-        - AWAITING_SUPERVISOR
+        - SAFETY_GATE
+        - ESCALATED
+        - TECH_REVIEW
         - COMPLETED
-        - FAILED
         - SCRAPPED
+        - INITIALIZING
+        - AWAITING_SUPERVISOR
+        - FAILED
     StepRulePrompt:
       title: Rule prompt presented in a step
       type: object
@@ -761,11 +931,7 @@ components:
           format: int64
           type: integer
         decision:
-          type: string
-          enum:
-            - UNLOCK_AND_PROCEED
-            - RETRY_STEP
-            - SCRAP_DEVICE
+          $ref: '#/components/schemas/EscalationDecision'
         justificationText:
           type: string
     JobStatusInfo:

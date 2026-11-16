@@ -18,6 +18,10 @@ openApiGenerate {
   modelPackage = 'model'
   apiPackage = 'api'
   configOptions['withSeparateModelsAndApi'] = 'true'
+  // Allof appears a tricky business. Now solved with explicit types as opposed to anonymous.
+  //  inlineSchemaOptions = [
+  //    'REFACTOR_ALLOF_INLINE_SCHEMAS': 'true'
+  //  ]
 }
 
 openApiValidate {

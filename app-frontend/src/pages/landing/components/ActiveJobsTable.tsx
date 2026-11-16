@@ -2,7 +2,7 @@ import React from 'react';
 import { Table, Badge, Button, Group, Text, Paper, Tooltip } from '@mantine/core';
 import { PlayIcon, ArrowTopRightOnSquareIcon, ClockIcon } from '@heroicons/react/24/outline';
 import { useTranslation } from 'react-i18next';
-import type { JobQueueItem, JobStatusType } from '../../../models/landing';
+import { JobQueueItem, JobStatus } from '@api/model';
 
 export interface ActiveJobsTableProps {
   jobs: JobQueueItem[];
@@ -19,7 +19,7 @@ export const ActiveJobsTable: React.FC<ActiveJobsTableProps> = ({
 }) => {
   const { t } = useTranslation();
 
-  const statusColorMap: Record<JobStatusType, string> = {
+  const statusColorMap: Record<JobStatus, string> = {
     INTAKE: 'cyan',
     IN_PROGRESS: 'brand',
     SAFETY_GATE: 'warning',
@@ -27,6 +27,9 @@ export const ActiveJobsTable: React.FC<ActiveJobsTableProps> = ({
     TECH_REVIEW: 'secondary',
     COMPLETED: 'teal',
     SCRAPPED: 'gray',
+    FAILED: 'danger',
+    INITIALIZING : 'cyan',
+    AWAITING_SUPERVISOR: 'secondary'
   };
 
   if (jobs.length === 0) {

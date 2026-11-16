@@ -7,7 +7,7 @@ import {
   ChartBarIcon,
 } from '@heroicons/react/24/outline';
 import { useTranslation } from 'react-i18next';
-import type { ShopKpiStats } from '../../../models/landing';
+import { ShopKpiStats } from '@api/model';
 
 export interface KpiStatsGridProps {
   stats: ShopKpiStats | null;

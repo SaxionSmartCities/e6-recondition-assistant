@@ -1,8 +1,13 @@
-import axios, { type AxiosInstance, type InternalAxiosRequestConfig, type AxiosResponse } from 'axios';
+import axios, {
+  type AxiosInstance,
+  type AxiosResponse,
+  type InternalAxiosRequestConfig,
+} from 'axios';
 import keycloak from '../lib/keycloak';
-import User from '../models/user';
+import { User } from '@api/model/user';
 
-const BACKEND_URL: string = (import.meta.env.VITE_BACKEND_API_URL as string) || 'http://localhost:4010';
+const BACKEND_URL: string =
+  (import.meta.env.VITE_BACKEND_API_URL as string) || 'http://localhost:4010';
 
 // Axios instance all app requests should use
 export const api: AxiosInstance = axios.create({
@@ -58,7 +63,5 @@ function extractData<T>(response: unknown): T {
 
 export const whoAmI = (): Promise<User> =>
   api.get('/api/v1/users/me').then((r) => {
-    const data = extractData<unknown>(r.data);
-    return data instanceof User ? data : new User(data as ConstructorParameters<typeof User>[0])
+    return extractData<User>(r.data);
   });
-

@@ -58,7 +58,7 @@ export const QuickIntakeModal: React.FC<QuickIntakeModalProps> = ({
 
   const selectedCategoryOption = categories.find((c) => c.code === unuCategory);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.SubmitEvent) => {
     e.preventDefault();
     setError(null);
 

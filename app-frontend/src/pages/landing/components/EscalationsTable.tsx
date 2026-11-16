@@ -2,7 +2,7 @@ import React from 'react';
 import { Table, Badge, Button, Group, Text, Paper, Tooltip, Stack } from '@mantine/core';
 import { ShieldExclamationIcon, ClockIcon } from '@heroicons/react/24/outline';
 import { useTranslation } from 'react-i18next';
-import type { EscalationQueueItem, RiskLevel } from '../../../models/landing';
+import { EscalationQueueItem, RiskLevel } from '@api/model';
 
 export interface EscalationsTableProps {
   escalations: EscalationQueueItem[];

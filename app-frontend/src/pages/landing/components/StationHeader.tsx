@@ -3,10 +3,10 @@ import { Paper, Group, Stack, Avatar, Title, Text, Badge } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import type { RolePerspective } from '../../../models/landing';
 import RolePerspectiveSelector from './RolePerspectiveSelector';
-import type User from '../../../models/user';
+import type OidcUser from '../../../models/oidc-user';
 
 export interface StationHeaderProps {
-  user: User | null;
+  user: OidcUser | null;
   currentPerspective: RolePerspective;
   onPerspectiveChange: (perspective: RolePerspective) => void;
   facilityName?: string;

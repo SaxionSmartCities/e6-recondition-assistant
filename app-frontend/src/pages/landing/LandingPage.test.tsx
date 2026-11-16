@@ -5,7 +5,7 @@ import { MantineProvider } from '@mantine/core';
 import type Keycloak from 'keycloak-js';
 import { theme } from '../../theme/theme';
 import LandingPage from './LandingPage';
-import User from '../../models/user';
+import OidcUser from '../../models/oidc-user';
 import * as AuthModule from '../../context/useAuth';
 import { jobsService } from '../../services/jobs.service';
 
@@ -58,7 +58,7 @@ describe('LandingPage Integration', () => {
   });
 
   it('renders operator dashboard when logged in as operator', async () => {
-    const operatorUser = new User({
+    const operatorUser = new OidcUser({
       name: 'Maria Operator',
       email: 'maria@recondition.org',
       roles: ['operator'],
@@ -91,7 +91,7 @@ describe('LandingPage Integration', () => {
   });
 
   it('renders supervisor dashboard with escalation priority when logged in as supervisor', async () => {
-    const supervisorUser = new User({
+    const supervisorUser = new OidcUser({
       name: 'Elena Supervisor',
       email: 'elena@recondition.org',
       roles: ['supervisor', 'operator'],
@@ -122,7 +122,7 @@ describe('LandingPage Integration', () => {
   });
 
   it('opens quick intake modal when scan intake action is clicked', async () => {
-    const operatorUser = new User({
+    const operatorUser = new OidcUser({
       name: 'Maria Operator',
       email: 'maria@recondition.org',
       roles: ['operator'],

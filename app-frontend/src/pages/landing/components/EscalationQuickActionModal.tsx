@@ -16,11 +16,8 @@ import {
   ExclamationCircleIcon,
 } from '@heroicons/react/24/outline';
 import { useTranslation } from 'react-i18next';
-import type {
-  EscalationQueueItem,
-  EscalationDecision,
-  EscalationResolutionRequest,
-} from '../../../models/landing';
+import type { EscalationResolutionRequest } from '../../../models/landing';
+import { EscalationDecision, EscalationQueueItem } from '@api/model';
 
 export interface EscalationQuickActionModalProps {
   opened: boolean;
@@ -41,13 +38,13 @@ export const EscalationQuickActionModal: React.FC<EscalationQuickActionModalProp
 }) => {
   const { t } = useTranslation();
 
-  const [decision, setDecision] = useState<EscalationDecision>('UNLOCK_RESUME');
+  const [decision, setDecision] = useState<EscalationDecision>('UNLOCK_AND_PROCEED');
   const [justification, setJustification] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const resetState = () => {
-    setDecision('UNLOCK_RESUME');
+    setDecision('UNLOCK_AND_PROCEED');
     setJustification('');
     setError(null);
     setSubmitting(false);
@@ -169,7 +166,7 @@ export const EscalationQuickActionModal: React.FC<EscalationQuickActionModalProp
           >
             <Stack gap="xs" mt="xs">
               <Radio
-                value="UNLOCK_RESUME"
+                value="UNLOCK_AND_PROCEED"
                 label={t(
                   'landing.escalationModal.unlockResume',
                   'Unlock & Resume Workflow (Override Hard-Stop)',
@@ -219,7 +216,7 @@ export const EscalationQuickActionModal: React.FC<EscalationQuickActionModalProp
             </Button>
             <Button
               type="submit"
-              color={decision === 'SCRAP_RECYCLE' ? 'danger' : 'brand'}
+              color={decision === 'SCRAP_DEVICE' ? 'danger' : 'brand'}
               radius="md"
               loading={submitting || loading}
             >

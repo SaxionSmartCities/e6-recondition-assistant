@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { theme } from '../../../theme/theme';
 import KpiStatsGrid from './KpiStatsGrid';
-import type { ShopKpiStats } from '../../../models/landing';
+import { ShopKpiStats } from '@api/model';
 
 const renderWithTheme = (ui: React.ReactElement) => {
   return render(<MantineProvider theme={theme}>{ui}</MantineProvider>);

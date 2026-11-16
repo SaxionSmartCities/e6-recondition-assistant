@@ -69,7 +69,7 @@ describe('JobsService', () => {
 
     const result = await jobsService.resolveEscalation({
       jobId: targetJob.jobId,
-      decision: 'UNLOCK_RESUME',
+      decision: 'UNLOCK_AND_PROCEED',
       justification: 'Insulation verified with tertiary multimeter; clear of defect.',
       supervisorId: 'sup_elena',
     });
@@ -91,7 +91,7 @@ describe('JobsService', () => {
 
     const result = await jobsService.resolveEscalation({
       jobId: targetJob.jobId,
-      decision: 'SCRAP_RECYCLE',
+      decision: 'SCRAP_DEVICE',
       justification: 'Severe mechanical damage beyond repair threshold.',
       supervisorId: 'sup_elena',
     });
