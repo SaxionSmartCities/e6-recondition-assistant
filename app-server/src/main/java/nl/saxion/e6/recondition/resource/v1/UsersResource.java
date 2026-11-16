@@ -63,6 +63,6 @@ public class UsersResource implements UsersApi {
 
   @Override
   public Response updateUser(String userId, User user) {
-    throw new UnsupportedOperationException("updateUser() is nNot implemented");
+    throw new UnsupportedOperationException("updateUser() is not implemented");
   }
 }

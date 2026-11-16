@@ -24,7 +24,7 @@ paths:
     summary: Path used to manage the list of users.
     description: >-
       The REST endpoint/path used to list and create zero or more `User` entities.  This path contains a
-      `GET` and `POST` operation to perform the list and create tasks, respectively.
+      `GET` operation to perform the list task.
     get:
       responses:
         '200':
@@ -41,9 +41,8 @@ paths:
   '/users/{userId}':
     summary: Path used to manage a single User.
     description: >-
-      The REST endpoint/path used to get, update, and delete single instances of an `User`.  This path
-      contains `GET` and `PUT` operations used to perform the get and update tasks,
-      respectively.
+      The REST endpoint/path used to get a single instance of an `User`.  This path
+      contains `GET` operation used to perform the get task.
     get:
       responses:
         '200':
@@ -55,20 +54,6 @@ paths:
       operationId: getUser
       summary: Get a User
       description: Gets the details of a single instance of a `User`.
-    put:
-      requestBody:
-        description: Updated `User` information.
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/User'
-        required: true
-      responses:
-        '202':
-          description: Successful response.
-      operationId: updateUser
-      summary: Update a User
-      description: Updates an existing `User`.
     parameters:
       -
         name: userId
