@@ -14,7 +14,7 @@ import type {
   IntakeJobRequest,
   EscalationResolutionRequest,
 } from '../../models/landing';
-import { landingService } from '../../services/landing.service';
+import { jobsService } from '../../services/jobs.service';
 import LandingHero from './components/LandingHero';
 import StationHeader from './components/StationHeader';
 import KpiStatsGrid from './components/KpiStatsGrid';
@@ -68,11 +68,11 @@ export const LandingPage: React.FC = () => {
       setDataError(null);
 
       const [kpi, active, esc, completed, cats] = await Promise.all([
-        landingService.getKpiStats(token),
-        landingService.getActiveJobs(token),
-        landingService.getEscalations(token),
-        landingService.getRecentCompleted(token),
-        landingService.getUNUCategories(),
+        jobsService.getKpiStats(token),
+        jobsService.getActiveJobs(token),
+        jobsService.getEscalations(token),
+        jobsService.getRecentCompleted(token),
+        jobsService.getUNUCategories(),
       ]);
 
       setKpiStats(kpi);
@@ -130,7 +130,7 @@ export const LandingPage: React.FC = () => {
   };
 
   const handleCreateIntakeJob = async (request: IntakeJobRequest) => {
-    const res = await landingService.createIntakeJob(
+    const res = await jobsService.createIntakeJob(
       {
         ...request,
         operatorId: user?.name || user?.email || undefined,
@@ -155,7 +155,7 @@ export const LandingPage: React.FC = () => {
   };
 
   const handleResolveEscalation = async (request: EscalationResolutionRequest) => {
-    await landingService.resolveEscalation(
+    await jobsService.resolveEscalation(
       {
         ...request,
         supervisorId: user?.name || user?.email || 'supervisor',

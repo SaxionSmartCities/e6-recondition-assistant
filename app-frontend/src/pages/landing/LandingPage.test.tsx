@@ -7,7 +7,7 @@ import { theme } from '../../theme/theme';
 import LandingPage from './LandingPage';
 import User from '../../models/user';
 import * as AuthModule from '../../context/useAuth';
-import { landingService } from '../../services/landing.service';
+import { jobsService } from '../../services/jobs.service';
 
 const mockNavigate = vi.fn();
 vi.mock('react-router-dom', async () => {
@@ -31,7 +31,7 @@ const renderLandingPage = () => {
 describe('LandingPage Integration', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    landingService.resetMockData();
+    jobsService.resetMockData();
   });
 
   it('renders LandingHero for unauthenticated visitors', () => {

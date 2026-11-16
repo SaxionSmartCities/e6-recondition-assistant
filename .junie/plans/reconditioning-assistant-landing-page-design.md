@@ -114,8 +114,8 @@ graph TD
     end
 
     subgraph "Data & Services Layer"
-        AuthenticatedDashboard -.-> LandingService[landing.service.ts / API Client]
-        LandingService -.-> RESTApi[app-server REST API: /api/v1/jobs]
+        AuthenticatedDashboard -.-> JobsService[jobs.service.ts / API Client]
+        JobsService -.-> RESTApi[app-server REST API: /api/v1/jobs]
     end
 ```
 
@@ -145,7 +145,7 @@ app-frontend/src/
 │   └── landing.ts                      # NEW: Queue items, KPI stats, UNU categories, role filters
 ├── services/
 │   ├── api.service.ts                  # Existing Axios instance
-│   └── landing.service.ts              # NEW: Landing page data fetching & mock fallbacks
+│   └── jobs.service.ts              # NEW: Landing page data fetching & mock fallbacks
 ├── pages/
 │   └── landing/
 │       ├── LandingPage.tsx             # REFACTORED: Main landing page coordinator
@@ -294,7 +294,7 @@ Set up foundational data contracts, TypeScript types, mock services, and interna
 - Create TypeScript models and interfaces in `src/models/landing.ts` (`JobQueueItem`, `EscalationQueueItem`, `ShopKpiStats`, `RolePerspective`).
 - Add REST client / mock service in `src/services/landing.service.ts` to fetch operator active jobs, supervisor escalation queue, and KPI metrics.
 - Update `public/locales/en/translation.json` and `public/locales/nl/translation.json` with localized strings for role titles, metrics, action buttons, table columns, and status badges.
-- Add unit tests for `landing.service.ts` and data parsing functions.
+- Add unit tests for `jobs.service.ts` and data parsing functions.
 
 ### ✓ Step 2: Implement Header, Role Perspective Selector, and KPI Statistics Grid
 Build reusable Mantine UI components for user greeting, station info, role perspective switcher, and operational KPI metric cards.

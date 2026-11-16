@@ -161,7 +161,7 @@ export const MOCK_RECENT_COMPLETED: JobQueueItem[] = [
   },
 ];
 
-export class LandingService {
+export class JobsService {
   private mockActiveJobs: JobQueueItem[] = [...MOCK_ACTIVE_JOBS];
   private mockEscalations: EscalationQueueItem[] = [...MOCK_ESCALATIONS];
   private mockCompleted: JobQueueItem[] = [...MOCK_RECENT_COMPLETED];
@@ -347,4 +347,4 @@ export class LandingService {
   }
 }
 
-export const landingService = new LandingService();
+export const jobsService = new JobsService();
