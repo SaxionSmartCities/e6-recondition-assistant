@@ -61,7 +61,6 @@ public class UsersResource implements UsersApi {
     return rsp;
   }
 
-  @Override
   public Response updateUser(String userId, User user) {
     throw new UnsupportedOperationException("updateUser() is not implemented");
   }

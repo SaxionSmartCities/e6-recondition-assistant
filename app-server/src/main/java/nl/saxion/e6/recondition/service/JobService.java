@@ -1,0 +1,275 @@
+package nl.saxion.e6.recondition.service;
+
+import io.temporal.api.enums.v1.WorkflowExecutionStatus;
+import io.temporal.client.WorkflowClient;
+import io.temporal.client.WorkflowExecutionMetadata;
+import io.temporal.client.WorkflowOptions;
+import io.temporal.common.SearchAttributes;
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.ws.rs.core.Response;
+import nl.saxion.e6.recondition.api.v1.model.EscalationQueueItem;
+import nl.saxion.e6.recondition.domain.DeviceType;
+import nl.saxion.e6.recondition.domain.EscalationSummary;
+import nl.saxion.e6.recondition.domain.JobExecutionStatus;
+import nl.saxion.e6.recondition.domain.JobSummary;
+import nl.saxion.e6.recondition.exceptions.CreateException;
+import nl.saxion.e6.recondition.exceptions.NotFoundException;
+import nl.saxion.e6.recondition.exceptions.SystemException;
+import nl.saxion.e6.recondition.filter.JobFilter;
+import nl.saxion.e6.recondition.security.SecurityIdentity;
+import nl.saxion.e6.recondition.utils.Cursor;
+import nl.saxion.e6.recondition.utils.PagedResult;
+import nl.saxion.e6.reconditioner.workflow.EscalationResolution;
+import nl.saxion.e6.reconditioner.workflow.JobSearchAttributes;
+import nl.saxion.e6.reconditioner.workflow.JobStatus;
+import nl.saxion.e6.reconditioner.workflow.JobStatusInfo;
+import nl.saxion.e6.reconditioner.workflow.ReconditionerWorkflow;
+import nl.saxion.e6.reconditioner.workflow.ReconditionerWorkflowInput;
+import nl.saxion.e6.reconditioner.workflow.StepAction;
+import nl.saxion.e6.reconditioner.workflow.StepSubmission;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
+import org.slf4j.Logger;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.UUID;
+import java.util.stream.Stream;
+
+
+@ApplicationScoped
+public class JobService {
+    @Inject
+    private Logger logger;
+    /*
+     * The caller must be authenticated to use this service.
+     */
+    @Inject
+    private SecurityIdentity securityIdentity;
+    @Inject
+    private DeviceService deviceService;
+    @Inject
+    private WorkflowClient workflowClient;
+
+    @ConfigProperty(name = "temporal.task-queue")
+    private String temporalTaskQueue;
+
+    /**
+     * Starts a new reconditioning workflow.
+     * Encapsulates WorkflowOptions, task queue, and stub execution.
+     */
+    public StepAction startJob(@NotNull Long deviceTypeId, @NotNull @NotBlank String deviceId) throws NotFoundException, CreateException {
+        if (logger.isDebugEnabled()) {
+            logger.debug("Starting reconditioning job for deviceTypeId: {} and deviceId: {}", deviceTypeId, deviceId);
+        }
+        DeviceType deviceType = deviceService.findDeviceType(deviceTypeId)
+                .orElseThrow(() -> new NotFoundException("Device type not found: " + deviceTypeId));
+        try {
+            var user = securityIdentity.getRealUser();
+            Long operatorId = user.getId();
+            Long organizationId = user.getOrganization().getId();
+            // FIXME The job id (or workflowId) should have a business meaning for deduplication
+            // FIXME Perhaps the client should create the job id
+            String jobId = "job-" + UUID.randomUUID();
+            //FIXME The configuration should be injected here somewhere
+            ReconditionerWorkflowInput workflowInput =
+                    new ReconditionerWorkflowInput(jobId, deviceTypeId, deviceId, operatorId, organizationId);
+            // Additional value available in the job listing (and for querying)
+            SearchAttributes searchValues = SearchAttributes.newBuilder()
+                    .set(JobSearchAttributes.JOB_STATUS, JobStatus.INITIALIZING.toString())
+                    .set(JobSearchAttributes.DEVICE_ID, deviceId)
+                    .set(JobSearchAttributes.DEVICE_TYPE_ID, deviceTypeId)
+                    .set(JobSearchAttributes.DEVICE_FAMILY, String.format("%04d", deviceType.getDeviceFamily().getId()))
+                    .set(JobSearchAttributes.OPERATOR_ID, operatorId)
+                    .set(JobSearchAttributes.ORGANIZATION_ID, organizationId)
+                    .build();
+            WorkflowOptions options = WorkflowOptions.newBuilder()
+                    .setTaskQueue(temporalTaskQueue)
+                    .setWorkflowId(jobId)
+                    .setTypedSearchAttributes(searchValues)
+                    .build();
+            ReconditionerWorkflow workflowStub =
+                    workflowClient.newWorkflowStub(ReconditionerWorkflow.class, options);
+
+            // Start workflow asynchronously
+            WorkflowClient.start(workflowStub::run, workflowInput);
+            return workflowStub.getCurrentAction();
+        } catch (Exception e) {
+            logger.error("Error starting reconditioning job", e);
+            throw new CreateException("Failed to create job", e);
+        }
+    }
+
+    public StepAction getCurrentStepAction (@NotBlank String jobId){
+        WorkflowOptions options = WorkflowOptions.newBuilder()
+                    .setTaskQueue(temporalTaskQueue)
+                    .setWorkflowId(jobId)
+                    .build();
+        ReconditionerWorkflow workflowStub =
+                workflowClient.newWorkflowStub(ReconditionerWorkflow.class, options);
+        return workflowStub.getCurrentAction();
+    }
+
+    /**
+     * Submits human-in-the-loop step execution via workflow signal.
+     */
+    public StepAction submitStepAction (@NotBlank String jobId, @NotNull StepSubmission submission){
+        ReconditionerWorkflow workflowStub =
+                workflowClient.newWorkflowStub(ReconditionerWorkflow.class, jobId);
+        return workflowStub.submitStepAction(submission);
+    }
+
+    /**
+     * Queries workflow execution for current state.
+     */
+    public JobStatusInfo getJobStatusInfo (@NotBlank String jobId){
+        ReconditionerWorkflow workflowStub =
+                workflowClient.newWorkflowStub(ReconditionerWorkflow.class, jobId);
+        JobStatus status = workflowStub.getJobStatus();
+        StepAction action = workflowStub.getCurrentAction();
+        return new JobStatusInfo(jobId, status, action != null ? action.stepKey() : null, 0, null);
+    }
+
+    public JobExecutionStatus mapExecutionStatus(WorkflowExecutionStatus temporalStatus) {
+        if (temporalStatus == null) {
+            return JobExecutionStatus.UNKNOWN;
+        }
+
+        return switch (temporalStatus) {
+            case WORKFLOW_EXECUTION_STATUS_RUNNING -> JobExecutionStatus.RUNNING;
+            case WORKFLOW_EXECUTION_STATUS_COMPLETED -> JobExecutionStatus.COMPLETED;
+            case WORKFLOW_EXECUTION_STATUS_FAILED -> JobExecutionStatus.FAILED;
+            case WORKFLOW_EXECUTION_STATUS_CANCELED -> JobExecutionStatus.CANCELED;
+            case WORKFLOW_EXECUTION_STATUS_TERMINATED -> JobExecutionStatus.TERMINATED;
+            case WORKFLOW_EXECUTION_STATUS_CONTINUED_AS_NEW -> JobExecutionStatus.CONTINUED_AS_NEW;
+            case WORKFLOW_EXECUTION_STATUS_TIMED_OUT -> JobExecutionStatus.TIMED_OUT;
+            case WORKFLOW_EXECUTION_STATUS_PAUSED -> JobExecutionStatus.PAUSED;
+            default -> JobExecutionStatus.UNSPECIFIED;
+        };
+    }
+
+    private JobSummary mapJobSummary(WorkflowExecutionMetadata meta) {
+        var js = new JobSummary();
+        js.setJobId(meta.getExecution().getWorkflowId());
+        js.setExecutionStatus(mapExecutionStatus(meta.getStatus()));
+        js.setStartTime(meta.getStartTime());
+        js.setExecuteTime(meta.getExecutionTime());
+        js.setCloseTime(meta.getCloseTime());
+        String jobStatus = meta.getTypedSearchAttributes()
+                .get(JobSearchAttributes.JOB_STATUS);
+        js.setJobStatus(jobStatus != null ? JobStatus.valueOf(jobStatus) : null);
+        js.setDeviceId(meta.getTypedSearchAttributes()
+                .get(JobSearchAttributes.DEVICE_ID));
+        js.setDeviceTypeId(meta.getTypedSearchAttributes()
+                .get(JobSearchAttributes.DEVICE_TYPE_ID));
+        js.setDeviceFamily(meta.getTypedSearchAttributes()
+                .get(JobSearchAttributes.DEVICE_FAMILY));
+        js.setOperatorId(meta.getTypedSearchAttributes()
+                .get(JobSearchAttributes.OPERATOR_ID));
+        js.setOrganizationId(meta.getTypedSearchAttributes()
+                .get(JobSearchAttributes.ORGANIZATION_ID));
+        return js;
+    }
+
+    private String buildQuery(JobFilter filter) {
+        StringBuilder queryBuilder = new StringBuilder(String.format("WorkflowType = '%s'", ReconditionerWorkflow.class.getSimpleName()));
+        if (filter.getExecutionStatus() != null) {
+            queryBuilder.append(" AND ExecutionStatus = '");
+            queryBuilder.append(filter.getExecutionStatus());
+            queryBuilder.append("'");
+        }
+        if (filter.getIncludeClosed() == null || !filter.getIncludeClosed()) {
+            queryBuilder.append(" AND CloseTime IS NULL ");
+        }
+        if (filter.getOperatorId() != null) {
+            queryBuilder.append(" AND OperatorId = '");
+            queryBuilder.append(filter.getOperatorId());
+            queryBuilder.append("'");
+        }
+        if (filter.getOrganizationId() != null) {
+            queryBuilder.append(" AND OrganizationId = '");
+            queryBuilder.append(filter.getOrganizationId());
+            queryBuilder.append("'");
+        }
+        if (filter.getEscalated() != null && filter.getEscalated()) {
+            queryBuilder.append(" AND JobStatus IN (");
+            Arrays.stream(JobStatus.getEscalatedValues()).forEach(status -> {
+                queryBuilder.append("'");
+                queryBuilder.append(status.name());
+                queryBuilder.append("',");
+            });
+            // Remove trailing comma
+            queryBuilder.setLength(queryBuilder.length() - 1);
+            queryBuilder.append(")");
+        }
+        return queryBuilder.toString();
+    }
+    /**
+     * Queries visibility store and aggregates workflow state into domain summaries.
+     */
+    public PagedResult<JobSummary> listJobs (@NotNull @Valid JobFilter filter, @NotNull Cursor cursor){
+        int pageIndex = cursor.getOffset();
+        int pageSize = cursor.getMaxResults();
+
+        try {
+            // Build visibility query based on filters
+            String query = buildQuery(filter);
+            long totalCount = workflowClient.countWorkflows(query).getCount();
+
+            if (totalCount == 0) {
+                return new PagedResult<>(null, cursor, totalCount);
+            }
+            // This method does not support an offset, we simulate it here, but actually evermore jobs are fetched first!
+            List<JobSummary> jobs = workflowClient.listExecutions(query)
+                    .skip((long) pageIndex * pageSize)
+                    .limit(pageSize)
+                    .map(this::mapJobSummary)
+                    .toList();
+            return new PagedResult<>(jobs, cursor, totalCount);
+            // Alternative: Low-Level gRPC Paging (Token-Based Pagination). That is for later to find out if ever necessary.
+        } catch (Exception e) {
+            throw new SystemException("Error retrieving job list", e);
+        }
+    }
+
+    private EscalationSummary mapEscalationSummary(JobSummary job, JobStatusInfo info) {
+        var es = new EscalationSummary(job);
+        es.setJobStatus(info.status());
+        // FIXME Need more information about the escalated job
+        return es;
+    }
+
+    public List<EscalationSummary> listEscalations (@NotNull @Valid JobFilter filter, @NotNull Cursor cursor) {
+        filter.setEscalated(true);
+        var jobs = listJobs(filter, cursor);
+        try {
+            return jobs.getData().stream()
+                    .map(job -> {
+                        var info = getJobStatusInfo(job.getJobId());
+                        return mapEscalationSummary(job, info);
+                    })
+                    .toList();
+        } catch (Exception e) {
+            throw new SystemException("Error retrieving escalation list", e);
+        }
+    }
+
+    /**
+     * Resolves a supervisor escalation for a blocked workflow.
+     */
+    public StepAction resolveEscalation (@NotBlank String jobId, @NotNull EscalationResolution resolution){
+        try {
+            ReconditionerWorkflow workflowStub =
+                    workflowClient.newWorkflowStub(ReconditionerWorkflow.class, jobId);
+            workflowStub.resolveEscalation(resolution);
+            return workflowStub.getCurrentAction();
+        } catch (Exception e) {
+            throw new SystemException("Error resolving escalation for job " + jobId, e);
+        }
+    }
+
+}

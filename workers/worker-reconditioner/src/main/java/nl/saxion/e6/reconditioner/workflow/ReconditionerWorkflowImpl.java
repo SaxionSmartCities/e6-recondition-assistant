@@ -40,6 +40,14 @@ public class ReconditionerWorkflowImpl implements ReconditionerWorkflow {
   private boolean inCorrectiveActionLoop = false;
   private String stepNeedingRetest = null;
 
+  //FIXME Status is not updated often enough
+  private void updateJobStatus(JobStatus newStatus) {
+    this.status = newStatus;
+    Workflow.upsertTypedSearchAttributes(
+            JobSearchAttributes.JOB_STATUS.valueSet(this.status.toString())
+    );
+  }
+
   @Override
   public ReconditionerWorkflowOutput run(ReconditionerWorkflowInput input) {
     long startTime = Workflow.currentTimeMillis();
@@ -60,7 +68,7 @@ public class ReconditionerWorkflowImpl implements ReconditionerWorkflow {
       this.sections = createDefaultSections();
     }
 
-    this.status = JobStatus.IN_PROGRESS;
+    updateJobStatus(JobStatus.IN_PROGRESS);
     this.currentSectionIndex = 0;
     this.currentAction = buildStepActionForSection(this.sections.get(0));
 

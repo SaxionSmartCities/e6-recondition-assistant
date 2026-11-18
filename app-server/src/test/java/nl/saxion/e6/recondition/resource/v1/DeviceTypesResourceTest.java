@@ -98,11 +98,13 @@ class DeviceTypesResourceTest {
     apiType.setId(1L);
     List<nl.saxion.e6.recondition.api.v1.model.DeviceType> apiList = List.of(apiType);
 
-    when(deviceService.searchDeviceType(search)).thenReturn(domainList);
+    PagedResult<DeviceType> pagedResult = new PagedResult<>(domainList, 10, 0, 1L);
+    when(deviceService.getDeviceTypes(eq(DeviceType.DEFAULT_GRAPH), any(), any()))
+        .thenReturn(pagedResult);
     when(deviceTypeMapper.mapList(domainList)).thenReturn(apiList);
 
     // Act
-    Response response = devicesResource.searchDeviceTypes(search);
+    Response response = devicesResource.searchDeviceTypes(search, null);
 
     // Assert
     assertEquals(Response.Status.OK.getStatusCode(), response.getStatus());
@@ -126,7 +128,7 @@ class DeviceTypesResourceTest {
     when(deviceTypeMapper.mapList(domainList)).thenReturn(apiList);
 
     // Act
-    Response response = devicesResource.searchDeviceTypes(null);
+    Response response = devicesResource.searchDeviceTypes(null, null);
 
     // Assert
     assertEquals(Response.Status.OK.getStatusCode(), response.getStatus());
@@ -136,10 +138,11 @@ class DeviceTypesResourceTest {
   @Test
   void testSearchDeviceTypes_InternalServerError() {
     // Arrange
-    when(deviceService.searchDeviceType("error")).thenThrow(new RuntimeException("DB error"));
+    when(deviceService.getDeviceTypes(eq(DeviceType.DEFAULT_GRAPH), any(), any()))
+        .thenThrow(new RuntimeException("DB error"));
 
     // Act
-    Response response = devicesResource.searchDeviceTypes("error");
+    Response response = devicesResource.searchDeviceTypes("error", null);
 
     // Assert
     assertEquals(Response.Status.INTERNAL_SERVER_ERROR.getStatusCode(), response.getStatus());

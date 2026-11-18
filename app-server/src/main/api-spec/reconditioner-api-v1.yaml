@@ -230,21 +230,40 @@ paths:
       description: Returns a paginated list of job queue items matching status or operator filters.
       operationId: listJobs
       parameters:
-        - name: status
+        - name: includeClosed
           in: query
           required: false
+          description: >-
+            Include closed jobs in the response. Default:: false
           schema:
-            $ref: '#/components/schemas/JobStatus'
+            type: boolean
         - name: assignedOperator
           in: query
           required: false
-          schema:
-            type: string
-        - name: page
-          in: query
+          description: >- 
+            Operator ID to filter jobs by. Default:: all operators.
           schema:
             type: integer
-        - name: size
+            format: int64
+        - name: organizationId
+          in: query
+          required: false
+          description: >-
+            Organization ID to filter jobs by. Default:: all organizations.
+          schema:
+            type: integer
+            format: int64
+        - name: offset
+          in: query
+          required: false
+          description: >-
+            Offset for pagination. Default:: 0
+          schema:
+            type: integer
+        - name: maxResults
+          required: false
+          description: >-
+            Maximum number of results to return. Default:: 100
           in: query
           schema:
             type: integer
@@ -264,8 +283,25 @@ paths:
                           $ref: '#/components/schemas/JobQueueItem'
   /jobs/escalations:
     get:
-      summary: List escalated jobs requiring supervisor or technician review
+      summary: List active (non-closed) escalated jobs requiring supervisor or technician review
       operationId: listEscalations
+      parameters:
+        - name: assignedOperator
+          in: query
+          required: false
+          description: >-
+            Operator ID to filter jobs by. Default:: all operators.
+          schema:
+            type: integer
+            format: int64
+        - name: organizationId
+          in: query
+          required: false
+          description: >-
+            Organization ID to filter jobs by. Default:: all organizations.
+          schema:
+            type: integer
+            format: int64
       responses:
         '200':
           description: List of escalations.

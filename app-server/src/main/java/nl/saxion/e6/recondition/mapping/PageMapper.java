@@ -1,7 +1,9 @@
 package nl.saxion.e6.recondition.mapping;
 
+import nl.saxion.e6.recondition.domain.JobSummary;
 import nl.saxion.e6.recondition.domain.User;
 import nl.saxion.e6.recondition.mapping.annotations.Deep;
+import nl.saxion.e6.recondition.mapping.annotations.JobSummaryMapperQualifier;
 import nl.saxion.e6.recondition.mapping.annotations.UserMapperQualifier;
 import nl.saxion.e6.recondition.utils.PagedResult;
 import org.mapstruct.Mapper;
@@ -17,7 +19,7 @@ import org.mapstruct.ReportingPolicy;
 @Mapper(
     unmappedSourcePolicy = ReportingPolicy.IGNORE,
     unmappedTargetPolicy = ReportingPolicy.WARN,
-    uses = {UserMapper.class, JavaTimeMapper.class})
+    uses = {UserMapper.class, JavaTimeMapper.class, JobSummaryMapper.class})
 public interface PageMapper {
   @Mapping(
       target = "data",
@@ -25,4 +27,11 @@ public interface PageMapper {
       qualifiedBy = {UserMapperQualifier.class, Deep.class})
   @Mapping(target = "removeDataItem", ignore = true)
   nl.saxion.e6.recondition.api.v1.model.Page mapUserPage(PagedResult<User> source);
+
+  @Mapping(
+          target = "data",
+          source = "data",
+          qualifiedBy = {JobSummaryMapperQualifier.class})
+  @Mapping(target = "removeDataItem", ignore = true)
+  nl.saxion.e6.recondition.api.v1.model.Page mapJobSummaryPage(PagedResult<JobSummary> source);
 }

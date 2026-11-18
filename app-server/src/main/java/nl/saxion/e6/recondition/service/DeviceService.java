@@ -1,12 +1,14 @@
 package nl.saxion.e6.recondition.service;
 
-import jakarta.ejb.Stateless;
+import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.persistence.NoResultException;
+import jakarta.transaction.Transactional;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Validator;
 import nl.saxion.e6.recondition.domain.DeviceFamily;
 import nl.saxion.e6.recondition.domain.DeviceType;
+import nl.saxion.e6.recondition.exceptions.BusinessException;
 import nl.saxion.e6.recondition.filter.DeviceFamilyFilter;
 import nl.saxion.e6.recondition.filter.DeviceTypeFilter;
 import nl.saxion.e6.recondition.repository.DeviceFamilyDao;
@@ -30,7 +32,8 @@ import java.util.Optional;
  *
  */
 
-@Stateless
+@ApplicationScoped
+@Transactional(rollbackOn = BusinessException.class)
 //@Logging
 public class DeviceService implements Serializable {
     @Serial
