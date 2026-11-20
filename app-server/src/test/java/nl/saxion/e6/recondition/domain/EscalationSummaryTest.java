@@ -27,7 +27,7 @@ class EscalationSummaryTest {
     summary.setDeviceId("DEV-333");
     summary.setDeviceTypeId(50L);
     summary.setDeviceFamily("05");
-    summary.setOperatorId(3L);
+    summary.setAssignedOperatorId(3L);
     summary.setOrganizationId(10L);
     summary.setEscalationReason("Battery damaged");
     summary.setEscalatedAt(now.plusSeconds(600));
@@ -44,7 +44,7 @@ class EscalationSummaryTest {
     assertEquals("DEV-333", summary.getDeviceId());
     assertEquals(50L, summary.getDeviceTypeId());
     assertEquals("05", summary.getDeviceFamily());
-    assertEquals(3L, summary.getOperatorId());
+    assertEquals(3L, summary.getAssignedOperatorId());
     assertEquals(10L, summary.getOrganizationId());
     assertEquals("Battery damaged", summary.getEscalationReason());
     assertEquals(now.plusSeconds(600), summary.getEscalatedAt());
@@ -66,7 +66,7 @@ class EscalationSummaryTest {
     job.setDeviceId("DEV-444");
     job.setDeviceTypeId(60L);
     job.setDeviceFamily("UNU-05");
-    job.setOperatorId(5L);
+    job.setAssignedOperatorId(5L);
     job.setOrganizationId(15L);
 
     EscalationSummary summary = new EscalationSummary(job);
@@ -80,7 +80,7 @@ class EscalationSummaryTest {
     assertEquals("DEV-444", summary.getDeviceId());
     assertEquals(60L, summary.getDeviceTypeId());
     assertEquals("UNU-05", summary.getDeviceFamily());
-    assertEquals(5L, summary.getOperatorId());
+    assertEquals(5L, summary.getAssignedOperatorId());
     assertEquals(15L, summary.getOrganizationId());
     assertNull(summary.getEscalationReason());
     assertNull(summary.getEscalatedAt());

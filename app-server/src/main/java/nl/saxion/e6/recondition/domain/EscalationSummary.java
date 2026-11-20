@@ -40,7 +40,7 @@ public class EscalationSummary extends JobSummary {
       this.deviceId = job.deviceId;
       this.deviceTypeId = job.deviceTypeId;
       this.deviceFamily = job.deviceFamily;
-      this.operatorId = job.operatorId;
+      this.assignedOperatorId = job.assignedOperatorId;
       this.organizationId = job.organizationId;
     }
   }

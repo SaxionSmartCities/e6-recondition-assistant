@@ -10,8 +10,6 @@ import jakarta.inject.Inject;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
-import jakarta.ws.rs.core.Response;
-import nl.saxion.e6.recondition.api.v1.model.EscalationQueueItem;
 import nl.saxion.e6.recondition.domain.DeviceType;
 import nl.saxion.e6.recondition.domain.EscalationSummary;
 import nl.saxion.e6.recondition.domain.JobExecutionStatus;
@@ -34,11 +32,9 @@ import nl.saxion.e6.reconditioner.workflow.StepSubmission;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.slf4j.Logger;
 
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
-import java.util.stream.Stream;
 
 
 @ApplicationScoped
@@ -168,7 +164,7 @@ public class JobService {
                 .get(JobSearchAttributes.DEVICE_TYPE_ID));
         js.setDeviceFamily(meta.getTypedSearchAttributes()
                 .get(JobSearchAttributes.DEVICE_FAMILY));
-        js.setOperatorId(meta.getTypedSearchAttributes()
+        js.setAssignedOperatorId(meta.getTypedSearchAttributes()
                 .get(JobSearchAttributes.OPERATOR_ID));
         js.setOrganizationId(meta.getTypedSearchAttributes()
                 .get(JobSearchAttributes.ORGANIZATION_ID));

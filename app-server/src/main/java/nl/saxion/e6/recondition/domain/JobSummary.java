@@ -5,7 +5,6 @@ import nl.saxion.e6.reconditioner.workflow.JobStatus;
 import java.io.Serial;
 import java.io.Serializable;
 import java.time.Instant;
-import java.util.Objects;
 import java.util.StringJoiner;
 
 /**
@@ -65,7 +64,7 @@ public class JobSummary implements Serializable {
     /**
      * ID of the operator.
      */
-    protected Long operatorId;
+    protected Long assignedOperatorId;
 
     /**
      * ID of the organization.
@@ -151,12 +150,12 @@ public class JobSummary implements Serializable {
         this.deviceFamily = deviceFamily;
     }
 
-    public Long getOperatorId() {
-        return operatorId;
+    public Long getAssignedOperatorId() {
+        return assignedOperatorId;
     }
 
-    public void setOperatorId(Long operatorId) {
-        this.operatorId = operatorId;
+    public void setAssignedOperatorId(Long assignedOperatorId) {
+        this.assignedOperatorId = assignedOperatorId;
     }
 
     public Long getOrganizationId() {

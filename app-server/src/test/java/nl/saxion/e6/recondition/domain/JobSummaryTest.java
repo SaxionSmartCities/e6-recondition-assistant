@@ -26,7 +26,7 @@ class JobSummaryTest {
     summary.setDeviceId("DEV-999");
     summary.setDeviceTypeId(10L);
     summary.setDeviceFamily("01");
-    summary.setOperatorId(1L);
+    summary.setAssignedOperatorId(1L);
     summary.setOrganizationId(2L);
 
     assertEquals("job-123", summary.getJobId());
@@ -38,7 +38,7 @@ class JobSummaryTest {
     assertEquals("DEV-999", summary.getDeviceId());
     assertEquals(10L, summary.getDeviceTypeId());
     assertEquals("01", summary.getDeviceFamily());
-    assertEquals(1L, summary.getOperatorId());
+    assertEquals(1L, summary.getAssignedOperatorId());
     assertEquals(2L, summary.getOrganizationId());
   }
 
