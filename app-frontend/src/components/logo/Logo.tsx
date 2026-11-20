@@ -1,5 +1,5 @@
 import { Link, LinkProps } from 'react-router-dom';
-import logo from '../../assets/logo-sc.jpg';
+import logo from '../../assets/img/E6_Logo2.svg';
 import { useTranslation } from 'react-i18next';
 
 interface LogoProps {
