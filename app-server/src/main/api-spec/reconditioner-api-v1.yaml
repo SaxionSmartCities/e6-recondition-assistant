@@ -434,9 +434,9 @@ paths:
 components:
   securitySchemes:
     Bearer-only:
-      openIdConnectUrl: 'https://care2repair.eu/.well-known/openid-configuration'
+      openIdConnectUrl: 'https://idm.data-ai-lab.nl/realms/recaf/.well-known/openid-configuration'
       type: openIdConnect
-      description: You need an access token from the Care2Repair Identity Server for access.
+      description: Reconditioning Assistant Keycloak server.
   schemas:
     OrgStatus:
       title: Status of an organization
