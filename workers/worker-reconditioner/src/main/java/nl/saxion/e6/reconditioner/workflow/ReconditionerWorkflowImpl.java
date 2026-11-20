@@ -50,6 +50,7 @@ public class ReconditionerWorkflowImpl implements ReconditionerWorkflow {
 
   @Override
   public ReconditionerWorkflowOutput run(ReconditionerWorkflowInput input) {
+    // Note: The JobService has already initialized the job search attributes.
     long startTime = Workflow.currentTimeMillis();
     this.jobId = input.jobId();
     this.operatorId = input.operatorId();

@@ -17,6 +17,8 @@ import io.temporal.client.WorkflowClient;
 import io.temporal.client.WorkflowExecutionAlreadyStarted;
 import io.temporal.client.WorkflowOptions;
 import io.temporal.client.WorkflowUpdateException;
+import io.temporal.api.enums.v1.IndexedValueType;
+import io.temporal.testing.TestEnvironmentOptions;
 import io.temporal.testing.TestWorkflowEnvironment;
 import io.temporal.worker.Worker;
 import java.util.ArrayList;
@@ -30,6 +32,8 @@ import org.junit.jupiter.api.Test;
 
 class ReconditionerWorkflowTest {
 
+  private static final String TASK_QUEUE = "reconditioner-workflow-test-queue";
+
   private TestWorkflowEnvironment testEnv;
   private Worker worker;
   private WorkflowClient client;
@@ -37,8 +41,29 @@ class ReconditionerWorkflowTest {
 
   @BeforeEach
   void setUp() {
-    testEnv = TestWorkflowEnvironment.newInstance();
-    worker = testEnv.newWorker(ReconditionerWorker.TASK_QUEUE);
+    TestEnvironmentOptions testEnvOptions =
+        TestEnvironmentOptions.newBuilder()
+            .registerSearchAttribute(
+                JobSearchAttributes.JOB_STATUS.getName(),
+                IndexedValueType.INDEXED_VALUE_TYPE_KEYWORD)
+            .registerSearchAttribute(
+                JobSearchAttributes.OPERATOR_ID.getName(),
+                IndexedValueType.INDEXED_VALUE_TYPE_INT)
+            .registerSearchAttribute(
+                JobSearchAttributes.ORGANIZATION_ID.getName(),
+                IndexedValueType.INDEXED_VALUE_TYPE_INT)
+            .registerSearchAttribute(
+                JobSearchAttributes.DEVICE_ID.getName(),
+                IndexedValueType.INDEXED_VALUE_TYPE_KEYWORD)
+            .registerSearchAttribute(
+                JobSearchAttributes.DEVICE_TYPE_ID.getName(),
+                IndexedValueType.INDEXED_VALUE_TYPE_INT)
+            .registerSearchAttribute(
+                JobSearchAttributes.DEVICE_FAMILY.getName(),
+                IndexedValueType.INDEXED_VALUE_TYPE_KEYWORD)
+            .build();
+    testEnv = TestWorkflowEnvironment.newInstance(testEnvOptions);
+    worker = testEnv.newWorker(TASK_QUEUE);
     worker.registerWorkflowImplementationTypes(ReconditionerWorkflowImpl.class);
     client = testEnv.getWorkflowClient();
 
@@ -48,7 +73,9 @@ class ReconditionerWorkflowTest {
 
   @AfterEach
   void tearDown() {
-    testEnv.close();
+    if (testEnv != null) {
+      testEnv.close();
+    }
   }
 
   private WorkflowConfig createTestWorkflowConfig() {
@@ -121,7 +148,7 @@ class ReconditionerWorkflowTest {
     ReconditionerWorkflow workflow =
         client.newWorkflowStub(
             ReconditionerWorkflow.class,
-            WorkflowOptions.newBuilder().setTaskQueue(ReconditionerWorker.TASK_QUEUE).build());
+            WorkflowOptions.newBuilder().setTaskQueue(TASK_QUEUE).build());
 
     ReconditionerWorkflowInput input =
         new ReconditionerWorkflowInput("job-happy-1", 1L, "SN-12345", 100L, 10L);
@@ -197,7 +224,7 @@ class ReconditionerWorkflowTest {
     ReconditionerWorkflow workflow =
         client.newWorkflowStub(
             ReconditionerWorkflow.class,
-            WorkflowOptions.newBuilder().setTaskQueue(ReconditionerWorker.TASK_QUEUE).build());
+            WorkflowOptions.newBuilder().setTaskQueue(TASK_QUEUE).build());
 
     ReconditionerWorkflowInput input =
         new ReconditionerWorkflowInput("job-safety-1", 1L, "SN-SAFETY", 100L, 10L);
@@ -240,7 +267,7 @@ class ReconditionerWorkflowTest {
     ReconditionerWorkflow workflow =
         client.newWorkflowStub(
             ReconditionerWorkflow.class,
-            WorkflowOptions.newBuilder().setTaskQueue(ReconditionerWorker.TASK_QUEUE).build());
+            WorkflowOptions.newBuilder().setTaskQueue(TASK_QUEUE).build());
 
     ReconditionerWorkflowInput input =
         new ReconditionerWorkflowInput("job-scrap-1", 1L, "SN-SCRAP", 100L, 10L);
@@ -277,7 +304,7 @@ class ReconditionerWorkflowTest {
     ReconditionerWorkflow workflow =
         client.newWorkflowStub(
             ReconditionerWorkflow.class,
-            WorkflowOptions.newBuilder().setTaskQueue(ReconditionerWorker.TASK_QUEUE).build());
+            WorkflowOptions.newBuilder().setTaskQueue(TASK_QUEUE).build());
 
     ReconditionerWorkflowInput input =
         new ReconditionerWorkflowInput("job-corrective-1", 1L, "SN-FIX", 100L, 10L);
@@ -327,7 +354,7 @@ class ReconditionerWorkflowTest {
     ReconditionerWorkflow workflow =
         client.newWorkflowStub(
             ReconditionerWorkflow.class,
-            WorkflowOptions.newBuilder().setTaskQueue(ReconditionerWorker.TASK_QUEUE).build());
+            WorkflowOptions.newBuilder().setTaskQueue(TASK_QUEUE).build());
 
     ReconditionerWorkflowInput input =
         new ReconditionerWorkflowInput("job-val-1", 1L, "SN-VAL", 100L, 10L);
@@ -353,7 +380,7 @@ class ReconditionerWorkflowTest {
     ReconditionerWorkflow workflow =
         client.newWorkflowStub(
             ReconditionerWorkflow.class,
-            WorkflowOptions.newBuilder().setTaskQueue(ReconditionerWorker.TASK_QUEUE).build());
+            WorkflowOptions.newBuilder().setTaskQueue(TASK_QUEUE).build());
 
     ReconditionerWorkflowInput input =
         new ReconditionerWorkflowInput("job-retry-1", 1L, "SN-RETRY", 100L, 10L);

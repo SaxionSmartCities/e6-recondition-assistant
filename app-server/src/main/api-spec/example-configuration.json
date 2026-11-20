@@ -1,0 +1,213 @@
+{
+  "id": 1,
+  "versionNumber": 1,
+  "schemaVersion": "1.0.0",
+  "metadata": {
+    "risk_profile": {
+      "hazards": [
+        "Mains voltage exposure",
+        "Fast-moving parts (motor/brush roll)"
+      ],
+      "risk_level": "Medium"
+    },
+    "excluded_variants": [
+      "Robot",
+      "Central",
+      "Industrial"
+    ],
+    "included_variants": [
+      "Bagged",
+      "Bagless",
+      "Corded Stick",
+      "Cordless Stick (removable battery)"
+    ],
+    "classification_rules": [
+      {
+        "code": "A",
+        "label": "Reconditioned - Fully Functional"
+      },
+      {
+        "code": "B",
+        "label": "Reconditioned - Cosmetic Wear"
+      },
+      {
+        "code": "C",
+        "label": "Limited Functionality"
+      },
+      {
+        "code": "REJECT",
+        "label": "Safety or functional failure"
+      }
+    ]
+  },
+  "configurationSet": {
+    "displayName": "Household vacuum cleaners",
+    "deviceType": {
+      "id": 164,
+      "displayName": "Vacuum cleaner"
+    }
+  },
+  "configurationSections": [
+    {
+      "id": 1,
+      "sectionDefinition": {
+        "sectionKey": "safety-gate",
+        "displayName": "Safety Gate",
+        "ruleType": "SAFETY_GATE"
+      },
+      "sortOrder": 10,
+      "rules": [
+        {
+          "id": 1,
+          "ruleKey": "power_cable",
+          "ruleType": "SAFETY_GATE",
+          "schemaVersion": "1.0.0",
+          "displayName": "Is the power cable, plug, or battery connector damaged?",
+          "metadata": {
+            "risk_action": "LOCK_JOB"
+          },
+          "sortOrder": 10
+        },
+        {
+          "id": 2,
+          "ruleKey": "burnt_smell",
+          "ruleType": "SAFETY_GATE",
+          "schemaVersion": "1.0.0",
+          "displayName": "Are there signs of burning, melting, or strong burnt smell?",
+          "metadata": {
+            "risk_action": "LOCK_JOB"
+          },
+          "sortOrder": 20
+        },
+        {
+          "id": 3,
+          "ruleKey": "leaking_battery",
+          "ruleType": "SAFETY_GATE",
+          "schemaVersion": "1.0.0",
+          "displayName": "Is the battery swollen, leaking, or cracked?",
+          "metadata": {
+            "risk_action": "LOCK_JOB"
+          },
+          "sortOrder": 30
+        },
+        {
+          "id": 4,
+          "ruleKey": "liquid_inside",
+          "ruleType": "SAFETY_GATE",
+          "schemaVersion": "1.0.0",
+          "displayName": "Is liquid visible inside the dust compartment or motor area?",
+          "metadata": {
+            "risk_action": "LOCK_JOB"
+          },
+          "sortOrder": 40
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "sectionDefinition": {
+        "sectionKey": "visual-inspection",
+        "displayName": "Visual Inspection",
+        "ruleType": "INSPECTION_POINT"
+      },
+      "sortOrder": 20,
+      "rules": [
+        {
+          "id": 5,
+          "ruleKey": "housing",
+          "ruleType": "INSPECTION_POINT",
+          "schemaVersion": "1.0.0",
+          "displayName": "Housing (Cracks/Seams)",
+          "description": "Instructions for housing inspection",
+          "metadata": {
+            "photo_required": true
+          },
+          "sortOrder": 10
+        },
+        {
+          "id": 6,
+          "ruleKey": "wheels",
+          "ruleType": "INSPECTION_POINT",
+          "schemaVersion": "1.0.0",
+          "displayName": "Wheels (Rotation)",
+          "description": "Instructions for wheels inspection",
+          "metadata": {
+            "photo_required": true
+          },
+          "sortOrder": 20
+        },
+        {
+          "id": 7,
+          "ruleKey": "buttons",
+          "ruleType": "INSPECTION_POINT",
+          "schemaVersion": "1.0.0",
+          "displayName": "Buttons / Switch",
+          "description": "Instructions for buttons inspection",
+          "metadata": {
+            "photo_required": true
+          },
+          "sortOrder": 30
+        },
+        {
+          "id": 8,
+          "ruleKey": "hose",
+          "ruleType": "INSPECTION_POINT",
+          "schemaVersion": "1.0.0",
+          "displayName": "Hose / Nozzle (Tears/Blockages)",
+          "description": "Instructions for hose inspection",
+          "metadata": {
+            "photo_required": true
+          },
+          "sortOrder": 40
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "sectionDefinition": {
+        "sectionKey": "corrective-actions",
+        "displayName": "Corrective Actions",
+        "ruleType": "APPROVED_ACTION"
+      },
+      "sortOrder": 30,
+      "rules": [
+        {
+          "id": 9,
+          "ruleKey": "clean_container",
+          "ruleType": "APPROVED_ACTION",
+          "displayName": "Clean dust container",
+          "description": "Details on cleaning",
+          "sortOrder": 10
+        },
+        {
+          "id": 10,
+          "ruleKey": "clear_blockage",
+          "ruleType": "APPROVED_ACTION",
+          "displayName": "Clear hose and nozzle blockages",
+          "description": "Details on clearing blockages",
+          "sortOrder": 20
+        },
+        {
+          "id": 12,
+          "ruleKey": "clean_brush",
+          "ruleType": "APPROVED_ACTION",
+          "displayName": "Remove wrapped debris from brush roll (manual)",
+          "description": "Details on brush cleaning",
+          "sortOrder": 40
+        }
+      ]
+    }
+  ],
+  "sourceConfigurations": [
+    {
+      "id": 1,
+      "versionNumber": 1,
+      "status": "PUBLISHED",
+      "configurationSet": {
+        "id": 1,
+        "displayName": "Household vacuum cleaners",
+        "scopeType": "GLOBAL"
+      }
+    }
+  ]
+}

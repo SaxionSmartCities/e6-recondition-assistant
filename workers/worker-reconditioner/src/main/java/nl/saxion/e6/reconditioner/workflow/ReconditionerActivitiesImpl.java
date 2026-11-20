@@ -1,70 +1,55 @@
 package nl.saxion.e6.reconditioner.workflow;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
-import jakarta.ws.rs.client.Client;
-import jakarta.ws.rs.client.ClientBuilder;
-import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.core.Response;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Comparator;
-import java.util.HashMap;
-import java.util.Iterator;
-import java.util.List;
-import java.util.Map;
+import nl.saxion.e6.recondition.api.ApiException;
+import nl.saxion.e6.recondition.api.v1.DefaultApi;
+import nl.saxion.e6.recondition.api.v1.model.ConfigurationVersion;
+import org.mapstruct.factory.Mappers;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Implementation of reconditioning activities using Jakarta REST Client and JSON mapping.
+ * Implementation of reconditioning activities using typed OpenAPI client and MapStruct mapping.
  */
 @ApplicationScoped
 public class ReconditionerActivitiesImpl implements ReconditionerActivities {
 
   private static final Logger logger = LoggerFactory.getLogger(ReconditionerActivitiesImpl.class);
 
-  private final Client client;
-  private final ObjectMapper objectMapper;
-  private final String appServerBaseUrl;
+  private final DefaultApi defaultApi;
+  private final WorkflowConfigMapper workflowConfigMapper;
 
   /**
-   * Default constructor initializing default REST client and ObjectMapper.
+   * Default constructor initializing default API client and mapper.
    */
   public ReconditionerActivitiesImpl() {
-    this(
-        ClientBuilder.newClient(),
-        new ObjectMapper(),
-        System.getenv().getOrDefault("APP_SERVER_URL", "http://localhost:8080/reconditioner/api/v1"));
+    this(createDefaultApi(), Mappers.getMapper(WorkflowConfigMapper.class));
+  }
+
+  private static DefaultApi createDefaultApi() {
+    nl.saxion.e6.reconditioner.client.ApiClientProducer producer =
+        new nl.saxion.e6.reconditioner.client.ApiClientProducer();
+    nl.saxion.e6.reconditioner.auth.KeycloakTokenService tokenService =
+        new nl.saxion.e6.reconditioner.auth.KeycloakTokenService();
+    nl.saxion.e6.recondition.api.ApiClient apiClient = producer.produceApiClient(tokenService);
+    return new DefaultApi(apiClient);
   }
 
   /**
-   * Constructor with injected Client.
+   * Constructor with injected DefaultApi and WorkflowConfigMapper.
    *
-   * @param client The Jakarta REST Client instance
+   * @param defaultApi The OpenAPI DefaultApi instance
+   * @param workflowConfigMapper The WorkflowConfigMapper instance
    */
   @Inject
-  public ReconditionerActivitiesImpl(Client client) {
-    this(
-        client,
-        new ObjectMapper(),
-        System.getenv().getOrDefault("APP_SERVER_URL", "http://localhost:8080/reconditioner/api/v1"));
-  }
-
-  /**
-   * Full constructor for testing and custom configuration.
-   *
-   * @param client The REST client
-   * @param objectMapper The Jackson object mapper
-   * @param appServerBaseUrl Base URL of the app-server REST API
-   */
   public ReconditionerActivitiesImpl(
-      Client client, ObjectMapper objectMapper, String appServerBaseUrl) {
-    this.client = client;
-    this.objectMapper = objectMapper;
-    this.appServerBaseUrl = appServerBaseUrl;
+      DefaultApi defaultApi, WorkflowConfigMapper workflowConfigMapper) {
+    this.defaultApi = defaultApi;
+    this.workflowConfigMapper =
+        workflowConfigMapper != null
+            ? workflowConfigMapper
+            : Mappers.getMapper(WorkflowConfigMapper.class);
   }
 
   @Override
@@ -78,31 +63,28 @@ public class ReconditionerActivitiesImpl implements ReconditionerActivities {
       throw new IllegalArgumentException("deviceTypeId must not be null");
     }
 
-    String endpoint = String.format("%s/devices/%d/effective-configuration", appServerBaseUrl, deviceTypeId);
-
-    try (Response response =
-        client.target(endpoint).request(MediaType.APPLICATION_JSON_TYPE).get()) {
-      if (response.getStatus() != 200) {
-        String errorBody = response.readEntity(String.class);
-        logger.error(
-            "Failed to load effective configuration from {}: HTTP {} - {}",
-            endpoint,
-            response.getStatus(),
-            errorBody);
+    try {
+      ConfigurationVersion apiModel = defaultApi.getEffectiveConfiguration(deviceTypeId);
+      if (apiModel == null) {
         throw new IllegalStateException(
-            "Failed to load effective configuration for deviceTypeId "
-                + deviceTypeId
-                + ": HTTP "
-                + response.getStatus());
+            "Received null configuration for deviceTypeId " + deviceTypeId);
       }
-
-      String json = response.readEntity(String.class);
-      return parseWorkflowConfig(json);
+      return workflowConfigMapper.toWorkflowConfig(apiModel);
+    } catch (ApiException e) {
+      logger.error(
+          "Failed to load effective configuration for deviceTypeId {}: HTTP {} - {}",
+          deviceTypeId,
+          e.getCode(),
+          e.getResponseBody());
+      throw new RuntimeException("Error loading configuration: " + e.getMessage(), e);
+    } catch (IllegalArgumentException | IllegalStateException e) {
+      throw e;
     } catch (Exception e) {
       logger.error(
-          "Error loading effective configuration for deviceTypeId {}: {}",
+          "Unexpected error loading effective configuration for deviceTypeId {}: {}",
           deviceTypeId,
-          e.getMessage());
+          e.getMessage(),
+          e);
       throw new RuntimeException("Error loading configuration: " + e.getMessage(), e);
     }
   }
@@ -128,84 +110,5 @@ public class ReconditionerActivitiesImpl implements ReconditionerActivities {
         stepKey,
         assetUri,
         mediaType);
-  }
-
-  /**
-   * Parses ConfigurationVersion JSON payload into structured WorkflowConfig.
-   *
-   * @param json JSON string of ConfigurationVersion
-   * @return Structured WorkflowConfig
-   */
-  public WorkflowConfig parseWorkflowConfig(String json) {
-    try {
-      JsonNode root = objectMapper.readTree(json);
-
-      Long versionId = root.hasNonNull("id") ? root.get("id").asLong() : 1L;
-      int versionNumber = root.hasNonNull("versionNumber") ? root.get("versionNumber").asInt() : 1;
-      String schemaVersion =
-          root.hasNonNull("schemaVersion") ? root.get("schemaVersion").asText() : "1.0.0";
-
-      List<WorkflowSectionConfig> sections = new ArrayList<>();
-      JsonNode sectionsNode = root.get("configurationSections");
-
-      if (sectionsNode != null && sectionsNode.isArray()) {
-        for (JsonNode secNode : sectionsNode) {
-          String sectionKey = "";
-          String displayName = "";
-          String ruleType = "";
-
-          JsonNode defNode = secNode.get("sectionDefinition");
-          if (defNode != null) {
-            sectionKey = defNode.hasNonNull("sectionKey") ? defNode.get("sectionKey").asText() : "";
-            displayName =
-                defNode.hasNonNull("displayName") ? defNode.get("displayName").asText() : sectionKey;
-            ruleType = defNode.hasNonNull("ruleType") ? defNode.get("ruleType").asText() : "";
-          }
-
-          boolean required =
-              !secNode.hasNonNull("required") || secNode.get("required").asBoolean(true);
-          int sortOrder = secNode.hasNonNull("sortOrder") ? secNode.get("sortOrder").asInt() : 0;
-
-          List<WorkflowRuleConfig> rules = new ArrayList<>();
-          JsonNode rulesNode = secNode.get("rules");
-          if (rulesNode != null && rulesNode.isArray()) {
-            for (JsonNode rNode : rulesNode) {
-              String ruleKey = rNode.hasNonNull("ruleKey") ? rNode.get("ruleKey").asText() : "";
-              String rType = rNode.hasNonNull("ruleType") ? rNode.get("ruleType").asText() : ruleType;
-              String rDisplayName =
-                  rNode.hasNonNull("displayName") ? rNode.get("displayName").asText() : ruleKey;
-              String rDescription =
-                  rNode.hasNonNull("description") ? rNode.get("description").asText() : "";
-
-              Map<String, Object> metadata = new HashMap<>();
-              JsonNode metaNode = rNode.get("metadata");
-              if (metaNode != null && metaNode.isObject()) {
-                Iterator<Map.Entry<String, JsonNode>> fields = metaNode.fields();
-                while (fields.hasNext()) {
-                  Map.Entry<String, JsonNode> field = fields.next();
-                  metadata.put(
-                      field.getKey(),
-                      objectMapper.treeToValue(field.getValue(), Object.class));
-                }
-              }
-
-              rules.add(
-                  new WorkflowRuleConfig(
-                      ruleKey, rType, rDisplayName, rDescription, metadata));
-            }
-          }
-
-          sections.add(
-              new WorkflowSectionConfig(
-                  sectionKey, displayName, ruleType, required, sortOrder, rules));
-        }
-      }
-
-      sections.sort(Comparator.comparingInt(WorkflowSectionConfig::sortOrder));
-      return new WorkflowConfig(versionId, versionNumber, schemaVersion, sections);
-    } catch (Exception e) {
-      logger.error("Error parsing configuration JSON: {}", e.getMessage(), e);
-      throw new IllegalArgumentException("Invalid configuration JSON: " + e.getMessage(), e);
-    }
   }
 }

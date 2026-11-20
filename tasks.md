@@ -64,6 +64,13 @@ This document outlines the technical tasks required to implement the Guided Reco
 - [x] **Task 1.2.4: Jobs REST API Endpoints**
     - Implement `JobsResource` in `app-server` supporting `POST /jobs`, `POST /jobs/{jobId}/actions`, `GET /jobs/{jobId}/current-action`, `GET /jobs/{jobId}/status`, and `POST /jobs/{jobId}/escalation/resolve`.
     - *Link: [DP 1.3], [US-1.1], [US-2.1]*
+- [x] **Task 1.2.5: Worker Reconditioner OpenAPI Client and Keycloak Integration**
+    - Transition `worker-reconditioner` from manual JSON parsing to OpenAPI typed client.
+    - Implement `KeycloakTokenService` for OAuth2 client credentials grant with token caching and proactive renewal.
+    - Implement `ApiClientProducer` with dynamic Bearer auth filter.
+    - Implement `WorkflowConfigMapper` with MapStruct and refactor `ReconditionerActivitiesImpl`.
+    - Integrate Weld CDI SE container bootstrap in `ReconditionerWorker` for automated dependency injection.
+    - *Link: [DP 1.2], [US-11.2]*
 - [ ] **Task 1.2.3: Job Intake UI**
     - Login page/redirect to OIDC provider.
     - Screen for Device ID entry and "As Received" photo.
