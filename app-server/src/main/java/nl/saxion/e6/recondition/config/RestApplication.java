@@ -17,6 +17,7 @@ import nl.saxion.e6.recondition.jaxrs.TransactionalExceptionMapper;
 import nl.saxion.e6.recondition.jaxrs.WebApplicationExceptionMapper;
 import nl.saxion.e6.recondition.resource.v1.DeviceFamiliesResource;
 import nl.saxion.e6.recondition.resource.v1.DeviceTypesResource;
+import nl.saxion.e6.recondition.resource.v1.JobsResource;
 import nl.saxion.e6.recondition.resource.v1.UsersResource;
 import nl.saxion.e6.recondition.security.SecurityIdentityFilter;
 import org.eclipse.microprofile.auth.LoginConfig;
@@ -57,12 +58,15 @@ public class RestApplication extends Application {
   @Override
   public Set<Class<?>> getClasses() {
     Set<Class<?>> resources = new HashSet<>();
-    resources.add(UsersResource.class);
-    resources.add(DeviceTypesResource.class);
     resources.add(DeviceFamiliesResource.class);
+    resources.add(DeviceTypesResource.class);
+    resources.add(JobsResource.class);
+    resources.add(UsersResource.class);
 
+    // Temporal test only
     resources.add(HttpsCallsResource.class);
 
+    // Test only
     resources.add(TestsResource.class);
 
     resources.add(SecurityIdentityFilter.class);
