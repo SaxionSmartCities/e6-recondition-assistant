@@ -83,9 +83,6 @@ export const KpiStatsGrid: React.FC<KpiStatsGridProps> = ({ stats, loading = fal
             <CheckCircleIcon className="w-5 h-5" />
           </ThemeIcon>
         </Group>
-        <Text size="xs" c="secondary.6" mt="xs" fw={500}>
-          +100% safety verified
-        </Text>
       </Paper>
 
       {/* 3. Escalations Pending */}

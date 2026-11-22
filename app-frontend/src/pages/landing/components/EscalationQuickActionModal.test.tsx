@@ -3,7 +3,7 @@ import { render, screen, fireEvent, act } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { theme } from '../../../theme/theme';
 import EscalationQuickActionModal from './EscalationQuickActionModal';
-import type { EscalationQueueItem } from '../../../models/landing';
+import type { EscalationQueueItem } from '@api/model';
 
 const renderWithTheme = (ui: React.ReactElement) => {
   return render(<MantineProvider theme={theme}>{ui}</MantineProvider>);
@@ -42,6 +42,14 @@ describe('EscalationQuickActionModal', () => {
     expect(screen.getByText(/Unlock & Resume Workflow/i)).toBeInTheDocument();
   });
 
+  it('does not invent severity or reason when the server omits them', () => {
+    renderWithTheme(
+      <EscalationQuickActionModal opened item={{ ...mockItem, severity: undefined, escalationReason: null as unknown as string }} onClose={vi.fn()} onSubmit={vi.fn()} />,
+    );
+    expect(screen.getByText('Severity unavailable')).toBeInTheDocument();
+    expect(screen.getByText('Reason unavailable')).toBeInTheDocument();
+  });
+
   it('validates mandatory justification before submitting', async () => {
     const handleSubmit = vi.fn();
 
@@ -75,7 +83,7 @@ describe('EscalationQuickActionModal', () => {
         item={mockItem}
         onClose={handleClose}
         onSubmit={handleSubmit}
-        supervisorId="sup_elena"
+        supervisorId={12}
       />,
     );
 
@@ -95,10 +103,10 @@ describe('EscalationQuickActionModal', () => {
 
     expect(handleSubmit).toHaveBeenCalledWith({
       jobId: 'JOB-2026-0884',
-      decision: 'UNLOCK_RESUME',
-      justification:
+      decision: 'UNLOCK_AND_PROCEED',
+      justificationText:
         'Tested and verified insulation with secondary multimeter. Passed safety margin.',
-      supervisorId: 'sup_elena',
+      supervisorId: 12,
     });
   });
 });

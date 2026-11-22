@@ -52,8 +52,8 @@ export const EscalationsTable: React.FC<EscalationsTableProps> = ({
           </Table.Thead>
           <Table.Tbody>
             {escalations.map((item) => {
-              const sev = item.severity || 'HIGH';
-              const sevConfig = severityColorMap[sev] || { color: 'danger', variant: 'light' };
+              const sev = item.severity;
+              const sevConfig = sev ? severityColorMap[sev] : { color: 'gray', variant: 'light' as const };
 
               return (
                 <Table.Tr key={item.jobId} className="hover:bg-danger-50/30 dark:hover:bg-danger-950/10">
@@ -68,16 +68,16 @@ export const EscalationsTable: React.FC<EscalationsTableProps> = ({
                     </Text>
                   </Table.Td>
                   <Table.Td>
-                    <Tooltip label={`UNU Code: ${item.unuCategory}`} withArrow>
+                    <Tooltip label={item.unuCategory || 'Unavailable'} withArrow>
                       <Badge variant="outline" color="gray" size="sm">
-                        {item.unuCategoryName}
+                        {item.unuCategoryName || item.deviceTypeName || '—'}
                       </Badge>
                     </Tooltip>
                   </Table.Td>
                   <Table.Td>
                     <Stack gap={2}>
                       <Text size="xs" fw={600} className="text-danger-700 dark:text-danger-300">
-                        {item.escalationReason}
+                        {item.escalationReason || '—'}
                       </Text>
                       {item.failedRuleId && (
                         <Text size="xs" c="dimmed" className="font-mono">
@@ -88,7 +88,7 @@ export const EscalationsTable: React.FC<EscalationsTableProps> = ({
                   </Table.Td>
                   <Table.Td>
                     <Badge color={sevConfig.color} variant={sevConfig.variant} size="sm">
-                      {sev}
+                      {sev || '—'}
                     </Badge>
                   </Table.Td>
                   <Table.Td>
@@ -100,7 +100,7 @@ export const EscalationsTable: React.FC<EscalationsTableProps> = ({
                     <Group gap={4} wrap="nowrap">
                       <ClockIcon className="w-3.5 h-3.5 text-danger-400" />
                       <Text size="xs" c="danger.6" fw={500}>
-                        {item.elapsedMinutes !== undefined ? `${item.elapsedMinutes}m` : '30m'}
+                        {item.elapsedMinutes != null ? `${item.elapsedMinutes}m` : '—'}
                       </Text>
                     </Group>
                   </Table.Td>

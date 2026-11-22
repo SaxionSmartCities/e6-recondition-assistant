@@ -5,6 +5,10 @@
   "logOut": "Log out",
   "menuHome": "Home",
   "openUserMenu": "Open user menu",
+  "areYouSure": "Are you sure?",
+  "confirm": "Confirm",
+  "cancel": "Cancel",
+  "busy": "Please wait...",
   "landing": {
     "heroTitle": "Standardized, Traceable & Guided Reconditioning",
     "heroSubtitle": "Empowering repair operators and technicians with role-adaptive workflow guidance, safety hard-stops, and traceable quality verification.",
@@ -52,7 +56,7 @@
     "queues": {
       "tabActive": "Station Jobs",
       "tabEscalations": "Escalations & Hard-Stops",
-      "tabCompleted": "Recently Completed",
+      "tabCompleted": "Completed",
       "searchPlaceholder": "Search by Job ID, Device Barcode, or UNU Category...",
       "jobId": "Job ID",
       "device": "Device / Barcode",
@@ -70,7 +74,7 @@
       "actionView": "View Details",
       "emptyActive": "No active jobs at this station. Click 'Scan / Intake Device' to begin a new guided workflow.",
       "emptyEscalations": "No pending escalations. All safety gates and technical checks are clear.",
-      "emptyCompleted": "No completed jobs recorded yet today."
+      "emptyCompleted": "No completed jobs recorded."
     },
     "intake": {
       "title": "Quick Device Intake",
@@ -83,7 +87,7 @@
       "notesPlaceholder": "Visible defects, missing accessories, customer comments...",
       "startWorkflow": "Start Guided Workflow",
       "requiredField": "This field is required",
-      "successNotification": "Intake Job {{jobId}} successfully created!"
+      "successNotification": "Intake Job {{jobId}}: {{action}}"
     },
     "escalationModal": {
       "title": "Supervisor Escalation Review",
@@ -97,7 +101,7 @@
       "justificationPlaceholder": "Document technical reasoning, replacement part verification, or safety risk sign-off...",
       "justificationRequired": "A written justification is mandatory for audit and compliance.",
       "submit": "Confirm & Apply Resolution",
-      "successNotification": "Escalation for {{jobId}} resolved."
+      "successNotification": "Escalation for {{jobId}}: {{action}}"
     }
   }
 }

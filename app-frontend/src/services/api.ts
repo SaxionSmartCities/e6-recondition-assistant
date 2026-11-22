@@ -4,10 +4,11 @@ import axios, {
   type InternalAxiosRequestConfig,
 } from 'axios';
 import keycloak from '../lib/keycloak';
-import { User } from '@api/model/user';
+import { DefaultApi } from '@api/api/default-api';
+import type { User } from '@api/model/user';
 
-const BACKEND_URL: string =
-  (import.meta.env.VITE_BACKEND_API_URL as string) || 'http://localhost:4010';
+const backendUrl = import.meta.env.VITE_BACKEND_API_URL || import.meta.env.VITE_API_BASE_URL || '';
+const BACKEND_URL = `${backendUrl.replace(/\/+$/, '').replace(/\/api\/v1$/, '')}/api/v1`;
 
 // Axios instance all app requests should use
 export const api: AxiosInstance = axios.create({
@@ -44,6 +45,8 @@ api.interceptors.response.use(
   },
 );
 
+export const appServerApi = new DefaultApi(undefined, undefined, api);
+
 export interface BackendResponse<T> {
   response: {
     ok: boolean;
@@ -61,7 +64,7 @@ function extractData<T>(response: unknown): T {
   return response as T;
 }
 
-export const whoAmI = (): Promise<User> =>
-  api.get('/api/v1/users/me').then((r) => {
+export const whoAmI = (accessToken?: string | null): Promise<User> =>
+  appServerApi.getUser('me', accessToken ? { headers: { Authorization: `Bearer ${accessToken}` } } : undefined).then((r) => {
     return extractData<User>(r.data);
   });

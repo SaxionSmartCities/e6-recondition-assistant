@@ -2,12 +2,27 @@ import type {
   UNUCategoryOption,
   EscalationResolutionRequest,
   IntakeJobRequest,
-  IntakeJobResponse,
 } from '../models/landing';
 import { UNU_CATEGORIES_PRESETS } from '../models/landing';
 import { EscalationQueueItem, JobQueueItem, ShopKpiStats } from '@api/model';
+import type { DeviceType, Page, StepAction } from '@api/model';
+import { appServerApi } from './api';
 
-const API_BASE_URL: string = import.meta.env.VITE_API_BASE_URL || '';
+const PAGE_SIZE = 100;
+
+const authOptions = (token?: string | null) =>
+  token ? { headers: { Authorization: `Bearer ${token}` } } : undefined;
+
+async function readPages<T>(load: (page: number) => Promise<Page>): Promise<T[]> {
+  const items: T[] = [];
+  for (let pageIndex = 0; ; pageIndex++) {
+    const page = await load(pageIndex);
+    const data = (page.data ?? []) as T[];
+    items.push(...data);
+    if (data.length === 0 || (page.totalCount != null && items.length >= page.totalCount) ||
+        (page.totalCount == null && data.length < PAGE_SIZE)) return items;
+  }
+}
 
 export const MOCK_KPI_STATS: ShopKpiStats = {
   activeJobsCount: 12,
@@ -168,14 +183,7 @@ export class JobsService {
 
   async getKpiStats(accessToken?: string | null): Promise<ShopKpiStats> {
     try {
-      const headers: Record<string, string> = {};
-      if (accessToken) headers['Authorization'] = `Bearer ${accessToken}`;
-
-      const res = await fetch(`${API_BASE_URL}/api/v1/dashboard/kpi`, { headers });
-      if (!res.ok) {
-        return { ...this.mockKpi };
-      }
-      return await res.json();
+      return (await appServerApi.getShopKpiStats(authOptions(accessToken))).data;
     } catch {
       return { ...this.mockKpi };
     }
@@ -183,14 +191,8 @@ export class JobsService {
 
   async getActiveJobs(accessToken?: string | null): Promise<JobQueueItem[]> {
     try {
-      const headers: Record<string, string> = {};
-      if (accessToken) headers['Authorization'] = `Bearer ${accessToken}`;
-
-      const res = await fetch(`${API_BASE_URL}/api/v1/jobs?executionState=OPEN`, { headers });
-      if (!res.ok) {
-        return [...this.mockActiveJobs];
-      }
-      return await res.json();
+      return await readPages<JobQueueItem>(async (page) =>
+        (await appServerApi.listJobs(undefined, undefined, 'OPEN', undefined, undefined, page, PAGE_SIZE, authOptions(accessToken))).data);
     } catch {
       return [...this.mockActiveJobs];
     }
@@ -198,14 +200,8 @@ export class JobsService {
 
   async getEscalations(accessToken?: string | null): Promise<EscalationQueueItem[]> {
     try {
-      const headers: Record<string, string> = {};
-      if (accessToken) headers['Authorization'] = `Bearer ${accessToken}`;
-
-      const res = await fetch(`${API_BASE_URL}/api/v1/jobs/escalations`, { headers });
-      if (!res.ok) {
-        return [...this.mockEscalations];
-      }
-      return await res.json();
+      return await readPages<EscalationQueueItem>(async (page) =>
+        (await appServerApi.listEscalations('OPEN', undefined, undefined, page, PAGE_SIZE, authOptions(accessToken))).data);
     } catch {
       return [...this.mockEscalations];
     }
@@ -213,14 +209,8 @@ export class JobsService {
 
   async getRecentCompleted(accessToken?: string | null): Promise<JobQueueItem[]> {
     try {
-      const headers: Record<string, string> = {};
-      if (accessToken) headers['Authorization'] = `Bearer ${accessToken}`;
-
-      const res = await fetch(`${API_BASE_URL}/api/v1/jobs?executionState=CLOSED&maxResults=10`, { headers });
-      if (!res.ok) {
-        return [...this.mockCompleted];
-      }
-      return await res.json();
+      return await readPages<JobQueueItem>(async (page) =>
+        (await appServerApi.listJobs(undefined, ['COMPLETED', 'SCRAPPED'], 'CLOSED', undefined, undefined, page, PAGE_SIZE, authOptions(accessToken))).data);
     } catch {
       return [...this.mockCompleted];
     }
@@ -230,29 +220,16 @@ export class JobsService {
     return UNU_CATEGORIES_PRESETS;
   }
 
+  async searchDeviceTypes(search: string, accessToken?: string | null): Promise<DeviceType[]> {
+    return (await appServerApi.searchDeviceTypes(search, undefined, authOptions(accessToken))).data;
+  }
+
   async createIntakeJob(
     request: IntakeJobRequest,
     accessToken?: string | null,
-  ): Promise<IntakeJobResponse> {
-    const matchedPreset = UNU_CATEGORIES_PRESETS.find((c) => c.code === request.unuCategory);
-    const categoryName = matchedPreset ? matchedPreset.name : 'Generic Appliance';
-
+  ): Promise<StepAction> {
     try {
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-      };
-      if (accessToken) headers['Authorization'] = `Bearer ${accessToken}`;
-
-      const res = await fetch(`${API_BASE_URL}/api/v1/jobs`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(request),
-      });
-
-      if (res.ok) {
-        const data = await res.json();
-        return data;
-      }
+      return (await appServerApi.startJob(request, authOptions(accessToken))).data;
     } catch {
       // Fallback mock creation
     }
@@ -260,12 +237,12 @@ export class JobsService {
     const newJobId = `JOB-2026-${Math.floor(1000 + Math.random() * 9000)}`;
     const newJob: JobQueueItem = {
       jobId: newJobId,
-      deviceId: request.deviceId,
-      unuCategory: request.unuCategory,
-      unuCategoryName: categoryName,
+      deviceId: request.deviceIdentifier,
+      unuCategory: '',
+      unuCategoryName: '',
       currentSection: 'visual-inspection',
       status: 'IN_PROGRESS',
-      assignedOperator: request.operatorId || 'current_operator',
+      assignedOperator: 'current_operator',
       startedAt: new Date().toISOString(),
       lastUpdated: new Date().toISOString(),
       elapsedMinutes: 1,
@@ -277,30 +254,18 @@ export class JobsService {
     return {
       jobId: newJobId,
       status: 'IN_PROGRESS',
-      startedAt: newJob.startedAt,
-      message: 'Workflow successfully initiated',
+      stepKey: 'visual-inspection',
+      completionMessage: 'Offline mock workflow initiated',
     };
   }
 
   async resolveEscalation(
     request: EscalationResolutionRequest,
     accessToken?: string | null,
-  ): Promise<{ success: boolean; message: string }> {
+  ): Promise<StepAction> {
     try {
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-      };
-      if (accessToken) headers['Authorization'] = `Bearer ${accessToken}`;
-
-      const res = await fetch(`${API_BASE_URL}/api/v1/jobs/${request.jobId}/resolve`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(request),
-      });
-
-      if (res.ok) {
-        return { success: true, message: 'Escalation resolved successfully' };
-      }
+      const { jobId, ...resolution } = request;
+      return (await appServerApi.resolveEscalation(jobId, resolution, authOptions(accessToken))).data;
     } catch {
       // Fallback mock update
     }
@@ -329,12 +294,14 @@ export class JobsService {
           lastUpdated: new Date().toISOString(),
         });
       }
+      return {
+        jobId: request.jobId,
+        stepKey: resolvedItem.currentSection || '',
+        status: request.decision === 'SCRAP_DEVICE' ? 'SCRAPPED' : request.decision === 'ROUTE_TECHNICIAN' ? 'TECH_REVIEW' : 'IN_PROGRESS',
+        completionMessage: 'Offline mock escalation resolved',
+      };
     }
-
-    return {
-      success: true,
-      message: `Escalation resolved with decision: ${request.decision}`,
-    };
+    throw new Error('Escalation is unavailable offline');
   }
 
   // Helper for test resets

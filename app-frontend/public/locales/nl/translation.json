@@ -5,6 +5,10 @@
   "logOut": "Log out",
   "menuHome": "Home",
   "openUserMenu": "Open user menu",
+  "areYouSure": "Weet u het zeker?",
+  "confirm": "Bevestigen",
+  "cancel": "Annuleren",
+  "busy": "Even geduld...",
   "landing": {
     "heroTitle": "Gestandaardiseerde, Traceerbare & Begeleide Revisie",
     "heroSubtitle": "Ondersteuning voor operators en technici met rol-adaptieve werkstroombegeleiding, veiligheidsstops en traceerbare kwaliteitsborging.",
@@ -52,7 +56,7 @@
     "queues": {
       "tabActive": "Station Werkorders",
       "tabEscalations": "Escalaties & Veiligheidsstops",
-      "tabCompleted": "Recent Voltooid",
+      "tabCompleted": "Voltooid",
       "searchPlaceholder": "Zoek op Werkorder ID, Barcode of UNU-categorie...",
       "jobId": "Werkorder ID",
       "device": "Apparaat / Barcode",
@@ -70,7 +74,7 @@
       "actionView": "Details Bekijken",
       "emptyActive": "Geen actieve werkorders op dit station. Klik op 'Apparaat Scannen / Innemen' om te starten.",
       "emptyEscalations": "Geen openstaande escalaties. Alle veiligheidspoorten zijn vrijgegeven.",
-      "emptyCompleted": "Vandaag nog geen voltooide werkorders geregistreerd."
+      "emptyCompleted": "Geen voltooide werkorders geregistreerd."
     },
     "intake": {
       "title": "Snelle Apparaat Inname",
@@ -83,7 +87,7 @@
       "notesPlaceholder": "Zichtbare defecten, ontbrekende accessoires, opmerkingen klant...",
       "startWorkflow": "Start Begeleide Werkstroom",
       "requiredField": "Dit veld is verplicht",
-      "successNotification": "Werkorder {{jobId}} succesvol aangemaakt!"
+      "successNotification": "Werkorder {{jobId}}: {{action}}"
     },
     "escalationModal": {
       "title": "Supervisor Escalatiebeoordeling",
@@ -97,7 +101,7 @@
       "justificationPlaceholder": "Documenteer technische onderbouwing, verificatie van vervangende onderdelen of veiligheidsrisico-akkoord...",
       "justificationRequired": "Een schriftelijke verantwoording is verplicht voor audit en compliance.",
       "submit": "Bevestigen & Besluit Toepassen",
-      "successNotification": "Escalatie voor {{jobId}} opgelost."
+      "successNotification": "Escalatie voor {{jobId}}: {{action}}"
     }
   }
 }

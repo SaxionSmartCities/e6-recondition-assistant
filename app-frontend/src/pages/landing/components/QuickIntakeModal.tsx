@@ -3,28 +3,25 @@ import {
   Modal,
   TextInput,
   Select,
-  Textarea,
   Button,
   Group,
   Stack,
   Text,
-  Badge,
   Alert,
 } from '@mantine/core';
 import {
   QrCodeIcon,
-  InformationCircleIcon,
   ExclamationCircleIcon,
 } from '@heroicons/react/24/outline';
 import { useTranslation } from 'react-i18next';
-import type { UNUCategoryOption, IntakeJobRequest } from '../../../models/landing';
-import { UNU_CATEGORIES_PRESETS } from '../../../models/landing';
+import type { IntakeJobRequest } from '../../../models/landing';
+import type { DeviceType } from '@api/model';
 
 export interface QuickIntakeModalProps {
   opened: boolean;
   onClose: () => void;
   onSubmit: (request: IntakeJobRequest) => Promise<void> | void;
-  categories?: UNUCategoryOption[];
+  searchDeviceTypes: (search: string) => Promise<DeviceType[]>;
   loading?: boolean;
 }
 
@@ -32,21 +29,25 @@ export const QuickIntakeModal: React.FC<QuickIntakeModalProps> = ({
   opened,
   onClose,
   onSubmit,
-  categories = UNU_CATEGORIES_PRESETS,
+  searchDeviceTypes,
   loading = false,
 }) => {
   const { t } = useTranslation();
 
   const [deviceId, setDeviceId] = useState('');
-  const [unuCategory, setUnuCategory] = useState<string | null>(null);
-  const [notes, setNotes] = useState('');
+  const [deviceTypeId, setDeviceTypeId] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [deviceTypes, setDeviceTypes] = useState<DeviceType[]>([]);
+  const [searchError, setSearchError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const resetState = () => {
     setDeviceId('');
-    setUnuCategory(null);
-    setNotes('');
+    setDeviceTypeId(null);
+    setSearch('');
+    setDeviceTypes([]);
+    setSearchError(null);
     setError(null);
     setSubmitting(false);
   };
@@ -56,7 +57,6 @@ export const QuickIntakeModal: React.FC<QuickIntakeModalProps> = ({
     onClose();
   };
 
-  const selectedCategoryOption = categories.find((c) => c.code === unuCategory);
 
   const handleSubmit = async (e: React.SubmitEvent) => {
     e.preventDefault();
@@ -67,17 +67,16 @@ export const QuickIntakeModal: React.FC<QuickIntakeModalProps> = ({
       return;
     }
 
-    if (!unuCategory) {
-      setError(t('landing.intake.requiredField', 'UNU Appliance Category is required'));
+    if (!deviceTypeId || !deviceTypes.some((type) => String(type.id) === deviceTypeId)) {
+      setError('Select a device type from the search results');
       return;
     }
 
     try {
       setSubmitting(true);
       await onSubmit({
-        deviceId: deviceId.trim(),
-        unuCategory,
-        notes: notes.trim() || undefined,
+        deviceIdentifier: deviceId.trim(),
+        deviceTypeId: Number(deviceTypeId),
       });
       resetState();
       onClose();
@@ -90,16 +89,21 @@ export const QuickIntakeModal: React.FC<QuickIntakeModalProps> = ({
     }
   };
 
-  const selectData = categories.map((c) => ({
-    value: c.code,
-    label: `${c.code} - ${c.name} (${c.group})`,
-  }));
-
-  const riskBadgeColor: Record<string, string> = {
-    LOW: 'secondary',
-    MEDIUM: 'warning',
-    HIGH: 'danger',
+  const handleSearch = async () => {
+    setDeviceTypeId(null);
+    setSearchError(null);
+    try {
+      setDeviceTypes(await searchDeviceTypes(search.trim()));
+    } catch {
+      setDeviceTypes([]);
+      setSearchError('Device type search is unavailable. Try again when connected.');
+    }
   };
+
+  const selectData = deviceTypes.filter((type) => Number.isSafeInteger(type.id)).map((type) => ({
+    value: String(type.id),
+    label: type.displayName || `Device type ${type.id}`,
+  }));
 
   return (
     <Modal
@@ -148,48 +152,21 @@ export const QuickIntakeModal: React.FC<QuickIntakeModalProps> = ({
             leftSection={<QrCodeIcon className="w-5 h-5 text-slate-400" />}
           />
 
+          <TextInput label="Search device types" value={search} onChange={(e) => setSearch(e.currentTarget.value)} />
+          <Button type="button" variant="default" onClick={handleSearch}>Search</Button>
+          {searchError && <Alert color="danger">{searchError}</Alert>}
           <Select
-            label={t('landing.intake.categoryLabel', 'UNU Key / Appliance Category')}
-            placeholder={t('landing.intake.categoryPlaceholder', 'Select UNU category...')}
+            label="Device type"
+            placeholder="Select device type..."
             data={selectData}
-            value={unuCategory}
-            onChange={setUnuCategory}
+            value={deviceTypeId}
+            onChange={setDeviceTypeId}
             searchable
             clearable
             required
             radius="md"
           />
 
-          {selectedCategoryOption && (
-            <Group gap="xs" align="center" className="p-2.5 rounded-md bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
-              <InformationCircleIcon className="w-4 h-4 text-brand-600" />
-              <Text size="xs" c="dimmed">
-                Category Risk Profile:
-              </Text>
-              <Badge
-                size="sm"
-                variant="filled"
-                color={riskBadgeColor[selectedCategoryOption.riskLevel] || 'gray'}
-              >
-                {selectedCategoryOption.riskLevel} Risk
-              </Badge>
-              <Text size="xs" c="dimmed">
-                • Group: {selectedCategoryOption.group}
-              </Text>
-            </Group>
-          )}
-
-          <Textarea
-            label={t('landing.intake.notesLabel', 'Intake Notes (Optional)')}
-            placeholder={t(
-              'landing.intake.notesPlaceholder',
-              'Visible defects, missing accessories, customer comments...',
-            )}
-            value={notes}
-            onChange={(e) => setNotes(e.currentTarget.value)}
-            rows={3}
-            radius="md"
-          />
 
           <Group justify="flex-end" gap="sm" mt="md">
             <Button variant="default" radius="md" onClick={handleClose} disabled={submitting || loading}>

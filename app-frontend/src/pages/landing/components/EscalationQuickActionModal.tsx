@@ -24,7 +24,7 @@ export interface EscalationQuickActionModalProps {
   item: EscalationQueueItem | null;
   onClose: () => void;
   onSubmit: (request: EscalationResolutionRequest) => Promise<void> | void;
-  supervisorId?: string;
+  supervisorId?: number;
   loading?: boolean;
 }
 
@@ -33,7 +33,7 @@ export const EscalationQuickActionModal: React.FC<EscalationQuickActionModalProp
   item,
   onClose,
   onSubmit,
-  supervisorId = 'current_supervisor',
+  supervisorId,
   loading = false,
 }) => {
   const { t } = useTranslation();
@@ -76,7 +76,7 @@ export const EscalationQuickActionModal: React.FC<EscalationQuickActionModalProp
       await onSubmit({
         jobId: item.jobId,
         decision,
-        justification: justification.trim(),
+        justificationText: justification.trim(),
         supervisorId,
       });
       resetState();
@@ -126,7 +126,7 @@ export const EscalationQuickActionModal: React.FC<EscalationQuickActionModalProp
                 {item.jobId}
               </Text>
               <Badge color="danger" variant="light" size="sm">
-                {item.severity || 'HIGH'} SEVERITY
+                {item.severity ? `${item.severity} SEVERITY` : 'Severity unavailable'}
               </Badge>
             </Group>
             <Group gap="md">
@@ -148,7 +148,7 @@ export const EscalationQuickActionModal: React.FC<EscalationQuickActionModalProp
               {t('landing.escalationModal.failureReason', 'Triggered Hard-Stop / Defect Reason')}
             </Text>
             <Text size="sm" fw={600} className="text-slate-900 dark:text-white">
-              {item.escalationReason}
+              {item.escalationReason || 'Reason unavailable'}
             </Text>
             {item.failedRuleId && (
               <Text size="xs" c="dimmed" mt={4} className="font-mono">
@@ -182,7 +182,7 @@ export const EscalationQuickActionModal: React.FC<EscalationQuickActionModalProp
                 color="secondary"
               />
               <Radio
-                value="SCRAP_RECYCLE"
+                value="SCRAP_DEVICE"
                 label={t('landing.escalationModal.scrap', 'Scrap & Route to Material Recycling')}
                 color="danger"
               />

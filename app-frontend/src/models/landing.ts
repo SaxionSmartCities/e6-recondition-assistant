@@ -1,4 +1,4 @@
-import { EscalationDecision, JobStatus } from '@api/model';
+import type { EscalationResolution, StartJobRequest } from '@api/model';
 
 export type UserRoleType = 'OPERATOR' | 'TECHNICIAN' | 'SUPERVISOR' | 'ADMIN';
 
@@ -11,26 +11,11 @@ export interface UNUCategoryOption {
   riskLevel: 'LOW' | 'MEDIUM' | 'HIGH';
 }
 
-export interface EscalationResolutionRequest {
+export interface EscalationResolutionRequest extends EscalationResolution {
   jobId: string;
-  decision: EscalationDecision;
-  justification: string;
-  supervisorId: string;
 }
 
-export interface IntakeJobRequest {
-  deviceId: string;
-  unuCategory: string;
-  operatorId?: string;
-  notes?: string;
-}
-
-export interface IntakeJobResponse {
-  jobId: string;
-  status: JobStatus;
-  startedAt: string;
-  message?: string;
-}
+export type IntakeJobRequest = StartJobRequest;
 
 export const UNU_CATEGORIES_PRESETS: UNUCategoryOption[] = [
   { code: '0204', name: 'Vacuum Cleaners', group: 'Small Household Appliances', riskLevel: 'MEDIUM' },

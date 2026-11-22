@@ -84,7 +84,7 @@ describe('LandingPage Integration', () => {
     });
 
     expect(screen.getByText(/Active Jobs/i)).toBeInTheDocument();
-    expect(screen.getByText(/Completed Today/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Completed Today/i)).toBeInTheDocument();
 
     const scanButtons = screen.getAllByRole('button', { name: /Scan \/ Intake Device/i });
     expect(scanButtons.length).toBeGreaterThan(0);
@@ -116,7 +116,7 @@ describe('LandingPage Integration', () => {
       expect(screen.getByText(/Elena Supervisor/i)).toBeInTheDocument();
     });
 
-    expect(screen.getByText(/Escalations Pending/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Escalations Pending/i)).toBeInTheDocument();
     const reviewBtn = screen.getByRole('button', { name: /Review & Resolve/i });
     expect(reviewBtn).toBeInTheDocument();
   });

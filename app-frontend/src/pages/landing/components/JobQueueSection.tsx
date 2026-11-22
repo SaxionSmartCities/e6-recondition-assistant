@@ -82,7 +82,7 @@ export const JobQueueSection: React.FC<JobQueueSectionProps> = ({
         e.jobId.toLowerCase().includes(q) ||
         e.deviceId?.toLowerCase().includes(q) ||
         e.unuCategoryName?.toLowerCase().includes(q) ||
-        e.escalationReason.toLowerCase().includes(q) ||
+        e.escalationReason?.toLowerCase().includes(q) ||
         e.assignedOperator?.toLowerCase().includes(q),
     );
   }, [escalations, searchQuery]);
@@ -182,7 +182,7 @@ export const JobQueueSection: React.FC<JobQueueSectionProps> = ({
               jobs={filteredCompletedJobs}
               onResume={onResumeJob}
               onViewDetails={onViewJobDetails}
-              emptyMessage={t('landing.queues.emptyCompleted', 'No completed jobs recorded yet today.')}
+              emptyMessage={t('landing.queues.emptyCompleted', 'No completed jobs recorded.')}
             />
           </Tabs.Panel>
         </Tabs>

@@ -72,9 +72,9 @@ export const ActiveJobsTable: React.FC<ActiveJobsTableProps> = ({
                   </Text>
                 </Table.Td>
                 <Table.Td>
-                  <Tooltip label={`UNU Code: ${job.unuCategory}`} withArrow>
+                  <Tooltip label={job.unuCategory || 'Unavailable'} withArrow>
                     <Badge variant="outline" color="gray" size="sm">
-                      {job.unuCategoryName}
+                      {job.unuCategoryName || job.deviceTypeName || '—'}
                     </Badge>
                   </Tooltip>
                 </Table.Td>
@@ -85,7 +85,7 @@ export const ActiveJobsTable: React.FC<ActiveJobsTableProps> = ({
                 </Table.Td>
                 <Table.Td>
                   <Badge color={statusColorMap[job.status] || 'gray'} variant="light" size="sm">
-                    {job.status.replace('_', ' ')}
+                    {job.status?.replaceAll('_', ' ') || '—'}
                   </Badge>
                 </Table.Td>
                 <Table.Td>
@@ -97,7 +97,7 @@ export const ActiveJobsTable: React.FC<ActiveJobsTableProps> = ({
                   <Group gap={4} wrap="nowrap">
                     <ClockIcon className="w-3.5 h-3.5 text-slate-400" />
                     <Text size="xs" c="dimmed">
-                      {job.elapsedMinutes !== undefined ? `${job.elapsedMinutes}m` : '10m'}
+                      {job.elapsedMinutes != null ? `${job.elapsedMinutes}m` : '—'}
                     </Text>
                   </Group>
                 </Table.Td>

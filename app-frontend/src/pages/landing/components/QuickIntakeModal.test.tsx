@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { theme } from '../../../theme/theme';
 import QuickIntakeModal from './QuickIntakeModal';
@@ -11,19 +11,19 @@ const renderWithTheme = (ui: React.ReactElement) => {
 describe('QuickIntakeModal', () => {
   it('renders modal when opened with barcode and category inputs', () => {
     renderWithTheme(
-      <QuickIntakeModal opened={true} onClose={vi.fn()} onSubmit={vi.fn()} />,
+      <QuickIntakeModal opened={true} onClose={vi.fn()} onSubmit={vi.fn()} searchDeviceTypes={vi.fn()} />,
     );
 
     expect(screen.getByText('Quick Device Intake')).toBeInTheDocument();
     expect(screen.getByPlaceholderText(/Scan barcode or type serial number/i)).toBeInTheDocument();
-    expect(screen.getByPlaceholderText(/Select UNU category/i)).toBeInTheDocument();
+    expect(screen.getByPlaceholderText(/Select device type/i)).toBeInTheDocument();
   });
 
   it('validates barcode presence before submission', async () => {
     const handleSubmit = vi.fn();
 
     renderWithTheme(
-      <QuickIntakeModal opened={true} onClose={vi.fn()} onSubmit={handleSubmit} />,
+      <QuickIntakeModal opened={true} onClose={vi.fn()} onSubmit={handleSubmit} searchDeviceTypes={vi.fn()} />,
     );
 
     const submitBtn = screen.getByRole('button', { name: /Start Guided Workflow/i });
@@ -37,16 +37,26 @@ describe('QuickIntakeModal', () => {
     const handleClose = vi.fn();
 
     renderWithTheme(
-      <QuickIntakeModal opened={true} onClose={handleClose} onSubmit={handleSubmit} />,
+      <QuickIntakeModal opened={true} onClose={handleClose} onSubmit={handleSubmit} searchDeviceTypes={vi.fn().mockResolvedValue([{ id: 42, displayName: 'Vacuum' }])} />,
     );
 
     const barcodeInput = screen.getByPlaceholderText(/Scan barcode or type serial number/i);
     fireEvent.change(barcodeInput, { target: { value: 'DEV-TEST-0099' } });
 
-    const notesInput = screen.getByPlaceholderText(/Visible defects, missing accessories/i);
-    fireEvent.change(notesInput, { target: { value: 'Minor scratches on cover' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+    fireEvent.click(screen.getByPlaceholderText(/Select device type/i));
+    fireEvent.click(await screen.findByText('Vacuum'));
+    fireEvent.click(screen.getByRole('button', { name: /Start Guided Workflow/i }));
+    await waitFor(() => expect(handleSubmit).toHaveBeenCalledWith({ deviceIdentifier: 'DEV-TEST-0099', deviceTypeId: 42 }));
+  });
 
-    const form = barcodeInput.closest('form');
-    expect(form).not.toBeNull();
+  it('reports an unavailable search without inventing device types', async () => {
+    const submit = vi.fn();
+    renderWithTheme(<QuickIntakeModal opened onClose={vi.fn()} onSubmit={submit} searchDeviceTypes={vi.fn().mockRejectedValue(new Error('offline'))} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+    expect(await screen.findByText(/Device type search is unavailable/)).toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText(/Scan barcode or type serial number/i), { target: { value: 'serial' } });
+    fireEvent.submit(screen.getByPlaceholderText(/Scan barcode or type serial number/i).closest('form')!);
+    expect(submit).not.toHaveBeenCalled();
   });
 });

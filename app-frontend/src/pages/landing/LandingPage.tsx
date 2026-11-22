@@ -7,7 +7,6 @@ import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../context/useAuth';
 import type {
   RolePerspective,
-  UNUCategoryOption,
   IntakeJobRequest,
   EscalationResolutionRequest,
 } from '../../models/landing';
@@ -46,7 +45,6 @@ export const LandingPage: React.FC = () => {
   const [activeJobs, setActiveJobs] = useState<JobQueueItem[]>([]);
   const [escalations, setEscalations] = useState<EscalationQueueItem[]>([]);
   const [completedJobs, setCompletedJobs] = useState<JobQueueItem[]>([]);
-  const [categories, setCategories] = useState<UNUCategoryOption[]>([]);
   const [loadingData, setLoadingData] = useState(false);
   const [dataError, setDataError] = useState<string | null>(null);
 
@@ -65,19 +63,17 @@ export const LandingPage: React.FC = () => {
       setLoadingData(true);
       setDataError(null);
 
-      const [kpi, active, esc, completed, cats] = await Promise.all([
+      const [kpi, active, esc, completed] = await Promise.all([
         jobsService.getKpiStats(token),
         jobsService.getActiveJobs(token),
         jobsService.getEscalations(token),
         jobsService.getRecentCompleted(token),
-        jobsService.getUNUCategories(),
       ]);
 
       setKpiStats(kpi);
       setActiveJobs(active);
       setEscalations(esc);
       setCompletedJobs(completed);
-      setCategories(cats);
     } catch (err: unknown) {
       const message =
         err instanceof Error ? err.message : 'Failed to load dashboard data. Using offline cache.';
@@ -128,18 +124,13 @@ export const LandingPage: React.FC = () => {
   };
 
   const handleCreateIntakeJob = async (request: IntakeJobRequest) => {
-    const res = await jobsService.createIntakeJob(
-      {
-        ...request,
-        operatorId: user?.name || user?.email || undefined,
-      },
-      token,
-    );
+    const res = await jobsService.createIntakeJob(request, token);
 
     toast.success(
       t('landing.intake.successNotification', {
         jobId: res.jobId,
-        defaultValue: `Intake Job ${res.jobId} successfully initiated!`,
+        action: res.completionMessage || res.displayName || res.stepKey || res.status,
+        defaultValue: 'Intake Job {{jobId}}: {{action}}',
       }),
     );
 
@@ -153,18 +144,13 @@ export const LandingPage: React.FC = () => {
   };
 
   const handleResolveEscalation = async (request: EscalationResolutionRequest) => {
-    await jobsService.resolveEscalation(
-      {
-        ...request,
-        supervisorId: user?.name || user?.email || 'supervisor',
-      },
-      token,
-    );
+    const action = await jobsService.resolveEscalation(request, token);
 
     toast.success(
       t('landing.escalationModal.successNotification', {
-        jobId: request.jobId,
-        defaultValue: `Escalation for ${request.jobId} resolved.`,
+        jobId: action.jobId,
+        action: action.completionMessage || action.displayName || action.stepKey || action.status,
+        defaultValue: 'Escalation for {{jobId}}: {{action}}',
       }),
     );
 
@@ -236,7 +222,7 @@ export const LandingPage: React.FC = () => {
         opened={intakeModalOpen}
         onClose={() => setIntakeModalOpen(false)}
         onSubmit={handleCreateIntakeJob}
-        categories={categories}
+        searchDeviceTypes={(search) => jobsService.searchDeviceTypes(search, token)}
       />
 
       {/* Supervisor Escalation Resolution Modal */}
@@ -248,7 +234,6 @@ export const LandingPage: React.FC = () => {
           setSelectedEscalation(null);
         }}
         onSubmit={handleResolveEscalation}
-        supervisorId={user.name || user.email || 'supervisor'}
       />
     </Container>
   );

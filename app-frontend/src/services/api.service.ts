@@ -1,3 +1,6 @@
+import axios from 'axios';
+import { whoAmI } from './api';
+
 export interface DeviceCategory {
   id: number;
   urn: string;
@@ -15,9 +18,6 @@ export interface User {
 
 const SERVICE_HUB_URL: string =
   (import.meta.env.VITE_SERVICE_HUB_API_URL as string) || 'http://localhost:4030';
-// In development, empty or relative base path routes through the Vite proxy
-const API_BASE_URL: string = import.meta.env.VITE_API_BASE_URL || '';
-
 export class ApiService {
   async getDeviceCategories(): Promise<string> {
     try {
@@ -35,18 +35,11 @@ export class ApiService {
 
   async getProtectedApiResponse(accessToken?: string | null): Promise<string> {
     try {
-      const headers: Record<string, string> = {};
-      if (accessToken) {
-        headers['Authorization'] = `Bearer ${accessToken}`;
-      }
-      const response = await fetch(`${API_BASE_URL}/api/v1/users/me`, { headers });
-      if (!response.ok) {
-        return `🌩 API Error: ${response.status}`;
-      }
-      const data: User = await response.json();
+      const data = await whoAmI(accessToken);
       return `☁ API Success for User ${data.subject} ${data.email}`;
     } catch (e: unknown) {
-      const status = typeof e === 'object' && e !== null && 'status' in e ? (e as { status: unknown }).status : 'Network';
+      const status = axios.isAxiosError(e) ? (e.response?.status ?? 'Network') :
+        typeof e === 'object' && e !== null && 'status' in e ? (e as { status: unknown }).status : 'Network';
       return `🌩 API Error: ${status}`;
     }
   }

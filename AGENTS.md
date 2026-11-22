@@ -503,9 +503,6 @@ Then sync: `./gradlew build --refresh-dependencies`
 - [docs/testing.md](docs/temporal/testing.md) - Testing guide
 
 ## Development Plan and Tasks
-- Add **concise technical instructions** on how to work with the `docs/tasks.md` checklist.
-- Instructions should include:
-   - Mark tasks as `[x]` when completed.
-   - Keep phases intact but add new tasks if needed.
-   - Ensure every new or modified task stays linked to a user story and plan item.
-   - Keep formatting consistent with the existing style.  
+- Maintain the root `tasks.md` checklist: mark completed tasks `[x]`.
+- Keep phases intact and add tasks when needed.
+- Link every new or modified task to a user story and plan item, using the existing formatting.
