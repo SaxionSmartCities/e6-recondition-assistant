@@ -186,7 +186,7 @@ export class JobsService {
       const headers: Record<string, string> = {};
       if (accessToken) headers['Authorization'] = `Bearer ${accessToken}`;
 
-      const res = await fetch(`${API_BASE_URL}/api/v1/jobs?status=active`, { headers });
+      const res = await fetch(`${API_BASE_URL}/api/v1/jobs?executionState=OPEN`, { headers });
       if (!res.ok) {
         return [...this.mockActiveJobs];
       }
@@ -216,7 +216,7 @@ export class JobsService {
       const headers: Record<string, string> = {};
       if (accessToken) headers['Authorization'] = `Bearer ${accessToken}`;
 
-      const res = await fetch(`${API_BASE_URL}/api/v1/jobs?status=completed`, { headers });
+      const res = await fetch(`${API_BASE_URL}/api/v1/jobs?executionState=CLOSED&maxResults=10`, { headers });
       if (!res.ok) {
         return [...this.mockCompleted];
       }
