@@ -6,12 +6,98 @@ import { AxiosError } from 'axios';
 describe('JobsService', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    jobsService.resetLookupCache();
     vi.spyOn(appServerApi, 'getShopKpiStats').mockRejectedValue(new Error('offline'));
     vi.spyOn(appServerApi, 'listJobs').mockRejectedValue(new Error('offline'));
     vi.spyOn(appServerApi, 'listEscalations').mockRejectedValue(new Error('offline'));
     vi.spyOn(appServerApi, 'startJob').mockRejectedValue(new Error('offline'));
     vi.spyOn(appServerApi, 'resolveEscalation').mockRejectedValue(new Error('offline'));
     jobsService.resetMockData();
+  });
+
+  it('shares per-ID lookups across all queues and refreshes them for a new session', async () => {
+    const item = { jobId: 'job', deviceId: 'serial', deviceTypeId: 42 };
+    vi.mocked(appServerApi.listJobs).mockResolvedValue({ data: { data: [item], totalCount: 1 } } as never);
+    vi.mocked(appServerApi.listEscalations).mockResolvedValue({ data: { data: [item], totalCount: 1 } } as never);
+    const type = vi.spyOn(appServerApi, 'getDeviceType').mockResolvedValue({ data: { id: 42, displayName: 'Vacuum', deviceFamily: { id: 7 } } } as never);
+    const family = vi.spyOn(appServerApi, 'getDeviceFamily').mockResolvedValue({ data: { id: 7, displayName: 'Appliances' } } as never);
+    const queues = await Promise.all([jobsService.getActiveJobs(), jobsService.getRecentCompleted(), jobsService.getEscalations()]);
+    for (const queue of queues) expect(queue[0]).toMatchObject({ ...item, deviceTypeName: 'Vacuum', unuCategoryName: 'Appliances' });
+    expect(type).toHaveBeenCalledTimes(1);
+    expect(family).toHaveBeenCalledTimes(1);
+    await jobsService.getActiveJobs();
+    expect(type).toHaveBeenCalledTimes(1);
+    jobsService.resetLookupCache();
+    await jobsService.getActiveJobs();
+    expect(type).toHaveBeenCalledTimes(2);
+    expect(family).toHaveBeenCalledTimes(2);
+  });
+
+  it('resolves category IDs independently of missing or failing device types across queues', async () => {
+    const items = [
+      { jobId: 'missing', unuCategory: '0204' },
+      { jobId: 'failed', deviceTypeId: 42, unuCategory: '0204' },
+      { jobId: 'different', deviceTypeId: 43, unuCategory: '0007' },
+    ];
+    vi.mocked(appServerApi.listJobs).mockResolvedValue({ data: { data: items, totalCount: items.length } } as never);
+    vi.mocked(appServerApi.listEscalations).mockResolvedValue({ data: { data: items, totalCount: items.length } } as never);
+    vi.spyOn(appServerApi, 'getDeviceType').mockImplementation(async (id) => {
+      if (id === 42) throw new Error('offline');
+      return { data: { displayName: 'Type', deviceFamily: { id: 204, displayName: 'Wrong family' } } } as never;
+    });
+    const family = vi.spyOn(appServerApi, 'getDeviceFamily').mockImplementation(async (id) =>
+      ({ data: { id, displayName: `Family ${id}` } } as never));
+    const queues = await Promise.all([jobsService.getActiveJobs(), jobsService.getRecentCompleted(), jobsService.getEscalations()]);
+    for (const queue of queues) {
+      expect(queue[0]).toMatchObject({ ...items[0], unuCategoryName: 'Family 204' });
+      expect(queue[1]).toMatchObject({ ...items[1], unuCategoryName: 'Family 204' });
+      expect(queue[2]).toMatchObject({ ...items[2], deviceTypeName: 'Type', unuCategoryName: 'Family 7' });
+    }
+    expect(family).toHaveBeenCalledTimes(2);
+    expect(family).toHaveBeenCalledWith(204);
+    expect(family).toHaveBeenCalledWith(7);
+  });
+
+  it('does not request families for invalid category IDs', async () => {
+    const items = ['', ' 7', '-1', '1.5', '7abc', '9007199254740992'].map((unuCategory, i) =>
+      ({ jobId: String(i), unuCategory }));
+    vi.mocked(appServerApi.listJobs).mockResolvedValue({ data: { data: items, totalCount: items.length } } as never);
+    const family = vi.spyOn(appServerApi, 'getDeviceFamily');
+    expect(await jobsService.getActiveJobs()).toEqual(items);
+    expect(family).not.toHaveBeenCalled();
+  });
+
+  it('preserves jobs and retries failed type and family lookups', async () => {
+    const item = { jobId: 'job', deviceTypeId: 42, unuCategory: '0204' };
+    vi.mocked(appServerApi.listJobs).mockResolvedValue({ data: { data: [item], totalCount: 1 } } as never);
+    const type = vi.spyOn(appServerApi, 'getDeviceType').mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue({ data: { displayName: 'Vacuum', deviceFamily: { id: 7 } } } as never);
+    const family = vi.spyOn(appServerApi, 'getDeviceFamily').mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue({ data: { displayName: 'Appliances' } } as never);
+    expect(await jobsService.getActiveJobs()).toEqual([item]);
+    expect((await jobsService.getActiveJobs())[0]).toMatchObject({ ...item, deviceTypeName: 'Vacuum', unuCategoryName: 'Appliances' });
+    expect((await jobsService.getActiveJobs())[0]).toMatchObject({ ...item, deviceTypeName: 'Vacuum', unuCategoryName: 'Appliances' });
+    expect(type).toHaveBeenCalledTimes(2);
+    expect(family).toHaveBeenCalledTimes(2);
+    expect(family).toHaveBeenCalledWith(204);
+  });
+
+  it('does not reuse family lookups started by a previous session', async () => {
+    let finish!: (value: never) => void;
+    vi.mocked(appServerApi.listJobs).mockResolvedValue({ data: { data: [{ jobId: 'job', deviceTypeId: 42 }], totalCount: 1 } } as never);
+    const type = vi.spyOn(appServerApi, 'getDeviceType')
+      .mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }))
+      .mockResolvedValue({ data: { displayName: 'New', deviceFamily: { id: 7 } } } as never);
+    const family = vi.spyOn(appServerApi, 'getDeviceFamily')
+      .mockResolvedValueOnce({ data: { displayName: 'Old family' } } as never)
+      .mockResolvedValueOnce({ data: { displayName: 'New family' } } as never);
+    const old = jobsService.getActiveJobs();
+    await vi.waitFor(() => expect(type).toHaveBeenCalledTimes(1));
+    jobsService.resetLookupCache();
+    finish({ data: { displayName: 'Old', deviceFamily: { id: 7 } } } as never);
+    await old;
+    expect((await jobsService.getActiveJobs())[0].unuCategoryName).toBe('New family');
+    expect(family).toHaveBeenCalledTimes(2);
   });
 
   it('uses generated reads and page indices, preserving all pages and filters', async () => {

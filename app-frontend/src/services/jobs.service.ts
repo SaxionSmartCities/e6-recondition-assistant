@@ -1,6 +1,6 @@
 import type { UNUCategoryOption, EscalationResolutionRequest, IntakeJobRequest } from '../models/landing';
 import { UNU_CATEGORIES_PRESETS } from '../models/landing';
-import type { DeviceType, EscalationQueueItem, JobQueueItem, Page, ShopKpiStats, StepAction } from '@api/model';
+import type { DeviceFamily, DeviceType, EscalationQueueItem, JobQueueItem, Page, ShopKpiStats, StepAction } from '@api/model';
 import axios from 'axios';
 import { appServerApi, AuthenticationError } from './api';
 import { JobsFallback } from './jobs-fallback';
@@ -29,6 +29,53 @@ async function readPages<T>(load: (page: number) => Promise<Page>): Promise<T[]>
 
 export class JobsService {
   private fallback = new JobsFallback();
+  private deviceTypes = new Map<number, Promise<DeviceType>>();
+  private deviceFamilies = new Map<number, Promise<DeviceFamily>>();
+
+  resetLookupCache(): void {
+    this.deviceTypes = new Map();
+    this.deviceFamilies = new Map();
+  }
+
+  private lookup<T>(cache: Map<number, Promise<T>>, id: number, load: () => Promise<T>): Promise<T> {
+    const existing = cache.get(id);
+    if (existing) return existing;
+    const request = load().catch((error: unknown) => {
+      if (cache.get(id) === request) cache.delete(id);
+      throw error;
+    });
+    cache.set(id, request);
+    return request;
+  }
+
+  private async enrichQueue<T extends JobQueueItem>(items: T[]): Promise<T[]> {
+    const types = this.deviceTypes;
+    const families = this.deviceFamilies;
+    return Promise.all(items.map(async (item) => {
+      const category = item.unuCategory;
+      const parsedId = category != null && /^\d+$/.test(category) ? Number(category) : NaN;
+      const categoryId = Number.isSafeInteger(parsedId) ? parsedId : undefined;
+      const typeRequest = item.deviceTypeId != null && (!item.deviceTypeName || (!item.unuCategoryName && category == null))
+        ? this.lookup(types, item.deviceTypeId, async () => (await appServerApi.getDeviceType(item.deviceTypeId!)).data).catch(() => undefined)
+        : Promise.resolve(undefined);
+      const familyRequest = !item.unuCategoryName && categoryId != null
+        ? this.lookup(families, categoryId, async () => (await appServerApi.getDeviceFamily(categoryId)).data).catch(() => undefined)
+        : Promise.resolve(undefined);
+      const [type, categoryFamily] = await Promise.all([typeRequest, familyRequest]);
+      let family = categoryFamily;
+      if (!item.unuCategoryName && category == null && type?.deviceFamily) {
+        family = type.deviceFamily;
+        if (!family.displayName && family.id != null) {
+          const id = family.id;
+          family = await this.lookup(families, id, async () => (await appServerApi.getDeviceFamily(id)).data)
+            .catch(() => undefined);
+        }
+      }
+      const deviceTypeName = item.deviceTypeName || type?.displayName;
+      const unuCategoryName = item.unuCategoryName || family?.displayName;
+      return { ...item, ...(deviceTypeName ? { deviceTypeName } : {}), ...(unuCategoryName ? { unuCategoryName } : {}) };
+    }));
+  }
 
   async getKpiStats(): Promise<ShopKpiStats> {
     try {
@@ -41,8 +88,9 @@ export class JobsService {
 
   async getActiveJobs(): Promise<JobQueueItem[]> {
     try {
-      return await readPages<JobQueueItem>(async (page) =>
+      const items = await readPages<JobQueueItem>(async (page) =>
         (await appServerApi.listJobs(undefined, undefined, 'OPEN', undefined, undefined, page, PAGE_SIZE)).data);
+      return this.enrichQueue(items);
     } catch (error) {
       rethrowAuthenticationError(error);
       return this.fallback.getActiveJobs();
@@ -51,8 +99,9 @@ export class JobsService {
 
   async getEscalations(): Promise<EscalationQueueItem[]> {
     try {
-      return await readPages<EscalationQueueItem>(async (page) =>
+      const items = await readPages<EscalationQueueItem>(async (page) =>
         (await appServerApi.listEscalations('OPEN', undefined, undefined, page, PAGE_SIZE)).data);
+      return this.enrichQueue(items);
     } catch (error) {
       rethrowAuthenticationError(error);
       return this.fallback.getEscalations();
@@ -61,8 +110,9 @@ export class JobsService {
 
   async getRecentCompleted(): Promise<JobQueueItem[]> {
     try {
-      return await readPages<JobQueueItem>(async (page) =>
+      const items = await readPages<JobQueueItem>(async (page) =>
         (await appServerApi.listJobs(undefined, ['COMPLETED', 'SCRAPPED'], 'CLOSED', undefined, undefined, page, PAGE_SIZE)).data);
+      return this.enrichQueue(items);
     } catch (error) {
       rethrowAuthenticationError(error);
       return this.fallback.getRecentCompleted();

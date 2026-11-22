@@ -6,6 +6,7 @@ import { AuthContext, type AuthContextType } from './useAuth';
 import OidcUser, { OidcUserData } from '../models/oidc-user';
 import { OidcOrganizationData } from '../models/oidc-organization';
 import { authConfig } from '../config/auth.config';
+import { jobsService } from '../services/jobs.service';
 
 interface RawOrganizationClaim {
   [orgName: string]: {
@@ -117,6 +118,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
     const promise = (async () => {
       setLoading(true);
+      jobsService.resetLookupCache();
       try {
         const authenticated = await keycloak.init({
           onLoad: 'check-sso',
@@ -142,11 +144,13 @@ export function AuthProvider({ children }: AuthProviderProps) {
             }
           } catch (err: unknown) {
             console.error('Keycloak refresh error:', err);
+            jobsService.resetLookupCache();
             setUser(null);
           }
         };
 
         keycloak.onAuthLogout = async () => {
+          jobsService.resetLookupCache();
           setUser(null);
         };
 
@@ -199,6 +203,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
   const logout = useCallback(
     async (options?: KeycloakLogoutOptions) => {
+      jobsService.resetLookupCache();
       setUser(null);
       if (!initPromiseRef.current) {
         await initAuth();

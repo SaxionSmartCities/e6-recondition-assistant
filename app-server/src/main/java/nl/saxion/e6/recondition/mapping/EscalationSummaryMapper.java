@@ -21,7 +21,7 @@ public interface EscalationSummaryMapper {
   @Mapping(target = "lastUpdated", source = "closeTime")
   @Mapping(target = "status", source = "jobStatus")
   @Mapping(target = "deviceTypeName", ignore = true)
-  @Mapping(target = "unuCategory", ignore = true)
+  @Mapping(target = "unuCategory", source = "deviceFamily")
   @Mapping(target = "unuCategoryName", ignore = true)
   @Mapping(target = "currentSection", ignore = true)
   @Mapping(target = "thumbnailUrl", ignore = true)

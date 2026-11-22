@@ -70,6 +70,9 @@ export const ActiveJobsTable: React.FC<ActiveJobsTableProps> = ({
                   <Text size="sm" fw={500}>
                     {job.deviceId}
                   </Text>
+                  {(job.deviceTypeName || job.deviceTypeId != null) && (
+                    <Text size="xs" c="dimmed">{job.deviceTypeName || String(job.deviceTypeId)}</Text>
+                  )}
                 </Table.Td>
                 <Table.Td>
                   <Tooltip label={job.unuCategory || 'Unavailable'} withArrow>

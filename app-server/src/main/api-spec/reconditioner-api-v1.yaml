@@ -850,10 +850,13 @@ components:
           type: integer
         deviceTypeName:
           type: string
+          description: Not supplied by queue endpoints; clients resolve the name using deviceTypeId.
         unuCategory:
           type: string
+          description: Device family ID (zero-padded UNU key), if available.
         unuCategoryName:
           type: string
+          description: Not supplied by queue endpoints; clients resolve the name using unuCategory.
         currentSection:
           type: string
         status:

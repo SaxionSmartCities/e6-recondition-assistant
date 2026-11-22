@@ -250,6 +250,9 @@ This document outlines the technical tasks required to implement the Guided Reco
 - [ ] **Task 7.1.2: Visual Reference Library**
     - Side-by-side comparison UI for component condition examples.
     - *Link: [DP 7.1], [US-7.3]*
+- [x] **Task 7.1.3: Queue Reference Names**
+    - Resolve device type and family names in dashboard queues using session-cached reference data.
+    - *Link: [DP 7.1], [US-LP-6], [US-LP-7], [US-LP-8]*
 
 ### 7.2 Governance & Localization
 - [ ] **Task 7.2.1: Configuration Approval Workflow**

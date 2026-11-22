@@ -68,6 +68,7 @@ export const JobQueueSection: React.FC<JobQueueSectionProps> = ({
       (j) =>
         j.jobId.toLowerCase().includes(q) ||
         j.deviceId?.toLowerCase().includes(q) ||
+        j.deviceTypeName?.toLowerCase().includes(q) ||
         j.unuCategoryName?.toLowerCase().includes(q) ||
         j.currentSection?.toLowerCase().includes(q) ||
         j.assignedOperator?.toLowerCase().includes(q),
@@ -81,6 +82,7 @@ export const JobQueueSection: React.FC<JobQueueSectionProps> = ({
       (e) =>
         e.jobId.toLowerCase().includes(q) ||
         e.deviceId?.toLowerCase().includes(q) ||
+        e.deviceTypeName?.toLowerCase().includes(q) ||
         e.unuCategoryName?.toLowerCase().includes(q) ||
         e.escalationReason?.toLowerCase().includes(q) ||
         e.assignedOperator?.toLowerCase().includes(q),
@@ -94,6 +96,7 @@ export const JobQueueSection: React.FC<JobQueueSectionProps> = ({
       (j) =>
         j.jobId.toLowerCase().includes(q) ||
         j.deviceId?.toLowerCase().includes(q) ||
+        j.deviceTypeName?.toLowerCase().includes(q) ||
         j.unuCategoryName?.toLowerCase().includes(q) ||
         j.assignedOperator?.toLowerCase().includes(q),
     );

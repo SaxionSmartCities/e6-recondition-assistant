@@ -66,6 +66,9 @@ export const EscalationsTable: React.FC<EscalationsTableProps> = ({
                     <Text size="sm" fw={500}>
                       {item.deviceId}
                     </Text>
+                    {(item.deviceTypeName || item.deviceTypeId != null) && (
+                      <Text size="xs" c="dimmed">{item.deviceTypeName || String(item.deviceTypeId)}</Text>
+                    )}
                   </Table.Td>
                   <Table.Td>
                     <Tooltip label={item.unuCategory || 'Unavailable'} withArrow>
