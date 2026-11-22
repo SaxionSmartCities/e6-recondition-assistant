@@ -1,408 +1,355 @@
 package nl.saxion.e6.reconditioner.workflow;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.atLeastOnce;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
-
-import io.temporal.client.WorkflowClient;
-import io.temporal.client.WorkflowExecutionAlreadyStarted;
-import io.temporal.client.WorkflowOptions;
-import io.temporal.client.WorkflowUpdateException;
 import io.temporal.api.enums.v1.IndexedValueType;
+import io.temporal.client.UpdateOptions;
+import io.temporal.client.WorkflowClient;
+import io.temporal.client.WorkflowOptions;
+import io.temporal.client.WorkflowStub;
+import io.temporal.client.WorkflowUpdateException;
+import io.temporal.client.WorkflowUpdateStage;
 import io.temporal.testing.TestEnvironmentOptions;
 import io.temporal.testing.TestWorkflowEnvironment;
+import io.temporal.testing.WorkflowReplayer;
 import io.temporal.worker.Worker;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
-import java.util.Map;
-import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
 class ReconditionerWorkflowTest {
+    private static final String TASK_QUEUE = "reconditioner-workflow-test-queue";
+    private TestWorkflowEnvironment testEnv;
+    private Worker worker;
+    private WorkflowClient client;
+    private ReconditionerActivities activities;
 
-  private static final String TASK_QUEUE = "reconditioner-workflow-test-queue";
-
-  private TestWorkflowEnvironment testEnv;
-  private Worker worker;
-  private WorkflowClient client;
-  private ReconditionerActivities mockActivities;
-
-  @BeforeEach
-  void setUp() {
-    TestEnvironmentOptions testEnvOptions =
-        TestEnvironmentOptions.newBuilder()
-            .registerSearchAttribute(
-                JobSearchAttributes.JOB_STATUS.getName(),
-                IndexedValueType.INDEXED_VALUE_TYPE_KEYWORD)
-            .registerSearchAttribute(
-                JobSearchAttributes.OPERATOR_ID.getName(),
-                IndexedValueType.INDEXED_VALUE_TYPE_INT)
-            .registerSearchAttribute(
-                JobSearchAttributes.ORGANIZATION_ID.getName(),
-                IndexedValueType.INDEXED_VALUE_TYPE_INT)
-            .registerSearchAttribute(
-                JobSearchAttributes.DEVICE_ID.getName(),
-                IndexedValueType.INDEXED_VALUE_TYPE_KEYWORD)
-            .registerSearchAttribute(
-                JobSearchAttributes.DEVICE_TYPE_ID.getName(),
-                IndexedValueType.INDEXED_VALUE_TYPE_INT)
-            .registerSearchAttribute(
-                JobSearchAttributes.DEVICE_FAMILY.getName(),
-                IndexedValueType.INDEXED_VALUE_TYPE_KEYWORD)
-            .build();
-    testEnv = TestWorkflowEnvironment.newInstance(testEnvOptions);
-    worker = testEnv.newWorker(TASK_QUEUE);
-    worker.registerWorkflowImplementationTypes(ReconditionerWorkflowImpl.class);
-    client = testEnv.getWorkflowClient();
-
-    mockActivities = mock(ReconditionerActivities.class);
-    worker.registerActivitiesImplementations(mockActivities);
-  }
-
-  @AfterEach
-  void tearDown() {
-    if (testEnv != null) {
-      testEnv.close();
+    @BeforeEach
+    void setUp() {
+        TestEnvironmentOptions options =
+                TestEnvironmentOptions.newBuilder()
+                        .registerSearchAttribute(JobSearchAttributes.JOB_STATUS.getName(), IndexedValueType.INDEXED_VALUE_TYPE_KEYWORD)
+                        .registerSearchAttribute(JobSearchAttributes.OPERATOR_ID.getName(), IndexedValueType.INDEXED_VALUE_TYPE_INT)
+                        .registerSearchAttribute(JobSearchAttributes.ORGANIZATION_ID.getName(), IndexedValueType.INDEXED_VALUE_TYPE_INT)
+                        .registerSearchAttribute(JobSearchAttributes.DEVICE_ID.getName(), IndexedValueType.INDEXED_VALUE_TYPE_KEYWORD)
+                        .registerSearchAttribute(JobSearchAttributes.DEVICE_TYPE_ID.getName(), IndexedValueType.INDEXED_VALUE_TYPE_INT)
+                        .registerSearchAttribute(JobSearchAttributes.DEVICE_FAMILY.getName(), IndexedValueType.INDEXED_VALUE_TYPE_KEYWORD)
+                        .build();
+        testEnv = TestWorkflowEnvironment.newInstance(options);
+        worker = testEnv.newWorker(TASK_QUEUE);
+        worker.registerWorkflowImplementationTypes(ReconditionerWorkflowImpl.class);
+        activities = mock(ReconditionerActivities.class);
+        worker.registerActivitiesImplementations(activities);
+        client = testEnv.getWorkflowClient();
     }
-  }
-
-  private WorkflowConfig createTestWorkflowConfig() {
-    List<WorkflowSectionConfig> sections = new ArrayList<>();
-
-    // Section 1: Intake Photo
-    sections.add(
-        new WorkflowSectionConfig(
-            "initial-evidence",
-            "Initial Evidence Photo",
-            "PHOTO",
-            true,
-            1,
-            Collections.emptyList()));
-
-    // Section 2: Safety Gate
-    WorkflowRuleConfig safetyRule =
-        new WorkflowRuleConfig(
-            "sg-battery-check",
-            "SAFETY_GATE",
-            "Battery Swelling Hazard",
-            "Is the battery swollen or punctured?",
-            Map.of("risk_action", "HARD_STOP"));
-    sections.add(
-        new WorkflowSectionConfig(
-            "safety-gate",
-            "Safety Gate",
-            "SAFETY_GATE",
-            true,
-            2,
-            List.of(safetyRule)));
-
-    // Section 3: Visual Inspection
-    WorkflowRuleConfig inspRule =
-        new WorkflowRuleConfig(
-            "vi-housing",
-            "INSPECTION_POINT",
-            "Housing Integrity",
-            "Inspect outer casing for cracks",
-            Map.of("fixable", true));
-    sections.add(
-        new WorkflowSectionConfig(
-            "visual-inspection",
-            "Visual Inspection",
-            "INSPECTION_POINT",
-            true,
-            3,
-            List.of(inspRule)));
-
-    // Section 4: Final Quality Gate
-    sections.add(
-        new WorkflowSectionConfig(
-            "final-quality-gate",
-            "Final Quality Gate",
-            "QUALITY_GATE",
-            true,
-            4,
-            Collections.emptyList()));
-
-    return new WorkflowConfig(1L, 1, "1.0.0", sections);
-  }
-
-  @Test
-  void testHappyPathWorkflow() {
-    when(mockActivities.loadEffectiveConfiguration(anyLong(), any()))
-        .thenReturn(createTestWorkflowConfig());
-
-    testEnv.start();
-
-    ReconditionerWorkflow workflow =
-        client.newWorkflowStub(
-            ReconditionerWorkflow.class,
-            WorkflowOptions.newBuilder().setTaskQueue(TASK_QUEUE).build());
-
-    ReconditionerWorkflowInput input =
-        new ReconditionerWorkflowInput("job-happy-1", 1L, "SN-12345", 100L, 10L);
-
-    // Start workflow asynchronously
-    CompletableFuture<ReconditionerWorkflowOutput> resultFuture =
-        WorkflowClient.execute(workflow::run, input);
-    testEnv.sleep(java.time.Duration.ofMillis(100));
-
-    // 1. Initial Evidence step
-    StepAction action1 = workflow.getCurrentAction();
-    assertNotNull(action1);
-    assertEquals("initial-evidence", action1.stepKey());
-    assertTrue(action1.photoRequired());
-    assertEquals(JobStatus.IN_PROGRESS, workflow.getJobStatus());
-
-    // Submit initial photo
-    StepAction action2 =
-        workflow.submitStepAction(
-            new StepSubmission(
-                "initial-evidence", 100L, Collections.emptyMap(), List.of("http://storage/photo1.jpg"), null));
-
-    // 2. Safety Gate step
-    assertNotNull(action2);
-    assertEquals("safety-gate", action2.stepKey());
-    assertEquals(1, action2.rules().size());
-
-    // Submit safety gate pass (hazard = false)
-    StepAction action3 =
-        workflow.submitStepAction(
-            new StepSubmission("safety-gate", 100L, Map.of("sg-battery-check", false), null, null));
-
-    // 3. Visual Inspection step
-    assertNotNull(action3);
-    assertEquals("visual-inspection", action3.stepKey());
-
-    // Submit visual inspection pass
-    StepAction action4 =
-        workflow.submitStepAction(
-            new StepSubmission("visual-inspection", 100L, Map.of("vi-housing", "PASS"), null, null));
-
-    // 4. Final Quality Gate step
-    assertNotNull(action4);
-    assertEquals("final-quality-gate", action4.stepKey());
-
-    // Submit final quality gate
-    StepAction completedAction =
-        workflow.submitStepAction(
-            new StepSubmission("final-quality-gate", 100L, Collections.emptyMap(), null, null));
-
-    assertNotNull(completedAction);
-    assertEquals("job-completed", completedAction.stepKey());
-    assertEquals(JobStatus.COMPLETED, completedAction.status());
-
-    // Verify workflow result
-    ReconditionerWorkflowOutput output = resultFuture.join();
-    assertNotNull(output);
-    assertEquals("COMPLETED", output.finalStatus());
-    assertEquals("A", output.finalGrade());
-    assertEquals(4, output.totalStepsCompleted());
-
-    verify(mockActivities, atLeastOnce()).recordAuditTrail(anyString(), anyString(), anyString(), anyLong(), anyString());
-    verify(mockActivities).storeMediaAssetReference("job-happy-1", "initial-evidence", "http://storage/photo1.jpg", "image/jpeg");
-  }
-
-  @Test
-  void testSafetyGateViolation_HardStopAndSupervisorUnlock() {
-    when(mockActivities.loadEffectiveConfiguration(anyLong(), any()))
-        .thenReturn(createTestWorkflowConfig());
-
-    testEnv.start();
-
-    ReconditionerWorkflow workflow =
-        client.newWorkflowStub(
-            ReconditionerWorkflow.class,
-            WorkflowOptions.newBuilder().setTaskQueue(TASK_QUEUE).build());
-
-    ReconditionerWorkflowInput input =
-        new ReconditionerWorkflowInput("job-safety-1", 1L, "SN-SAFETY", 100L, 10L);
-
-    CompletableFuture<ReconditionerWorkflowOutput> resultFuture =
-        WorkflowClient.execute(workflow::run, input);
-    testEnv.sleep(java.time.Duration.ofMillis(100));
-
-    // Pass intake
-    workflow.submitStepAction(
-        new StepSubmission("initial-evidence", 100L, Collections.emptyMap(), List.of("http://storage/photo1.jpg"), null));
-
-    // Submit HAZARD on safety gate
-    StepAction lockedAction =
-        workflow.submitStepAction(
-            new StepSubmission("safety-gate", 100L, Map.of("sg-battery-check", true), null, null));
-
-    assertNotNull(lockedAction);
-    assertEquals("safety-escalation-review", lockedAction.stepKey());
-    assertEquals(JobStatus.AWAITING_SUPERVISOR, lockedAction.status());
-    assertEquals(JobStatus.AWAITING_SUPERVISOR, workflow.getJobStatus());
-
-    // Supervisor unlocks and proceeds
-    workflow.resolveEscalation(
-        new EscalationResolution(500L, "UNLOCK_AND_PROCEED", "Battery verified safe after secondary test"));
-    testEnv.sleep(java.time.Duration.ofMillis(100));
-
-    assertEquals(JobStatus.IN_PROGRESS, workflow.getJobStatus());
-    StepAction nextAction = workflow.getCurrentAction();
-    assertEquals("visual-inspection", nextAction.stepKey());
-  }
-
-  @Test
-  void testSafetyGateViolation_SupervisorScrapsDevice() {
-    when(mockActivities.loadEffectiveConfiguration(anyLong(), any()))
-        .thenReturn(createTestWorkflowConfig());
-
-    testEnv.start();
-
-    ReconditionerWorkflow workflow =
-        client.newWorkflowStub(
-            ReconditionerWorkflow.class,
-            WorkflowOptions.newBuilder().setTaskQueue(TASK_QUEUE).build());
-
-    ReconditionerWorkflowInput input =
-        new ReconditionerWorkflowInput("job-scrap-1", 1L, "SN-SCRAP", 100L, 10L);
-
-    CompletableFuture<ReconditionerWorkflowOutput> resultFuture =
-        WorkflowClient.execute(workflow::run, input);
-    testEnv.sleep(java.time.Duration.ofMillis(100));
-
-    // Pass intake
-    workflow.submitStepAction(
-        new StepSubmission("initial-evidence", 100L, Collections.emptyMap(), List.of("http://storage/photo1.jpg"), null));
-
-    // Fail safety gate
-    workflow.submitStepAction(
-        new StepSubmission("safety-gate", 100L, Map.of("sg-battery-check", "FAIL"), null, null));
-
-    // Supervisor decides to scrap
-    workflow.resolveEscalation(
-        new EscalationResolution(500L, "SCRAP_DEVICE", "Severe puncture detected, non-repairable"));
-    testEnv.sleep(java.time.Duration.ofMillis(100));
-
-    ReconditionerWorkflowOutput output = resultFuture.join();
-    assertNotNull(output);
-    assertEquals("SCRAPPED", output.finalStatus());
-  }
-
-  @Test
-  void testCorrectiveActionLoopAndRetest() {
-    when(mockActivities.loadEffectiveConfiguration(anyLong(), any()))
-        .thenReturn(createTestWorkflowConfig());
-
-    testEnv.start();
-
-    ReconditionerWorkflow workflow =
-        client.newWorkflowStub(
-            ReconditionerWorkflow.class,
-            WorkflowOptions.newBuilder().setTaskQueue(TASK_QUEUE).build());
-
-    ReconditionerWorkflowInput input =
-        new ReconditionerWorkflowInput("job-corrective-1", 1L, "SN-FIX", 100L, 10L);
-
-    CompletableFuture<ReconditionerWorkflowOutput> resultFuture =
-        WorkflowClient.execute(workflow::run, input);
-    testEnv.sleep(java.time.Duration.ofMillis(100));
-
-    // Pass intake & safety gate
-    workflow.submitStepAction(
-        new StepSubmission("initial-evidence", 100L, Collections.emptyMap(), List.of("http://storage/p1.jpg"), null));
-    workflow.submitStepAction(
-        new StepSubmission("safety-gate", 100L, Map.of("sg-battery-check", false), null, null));
-
-    // Fail visual inspection with fixable defect
-    StepAction correctiveAction =
-        workflow.submitStepAction(
-            new StepSubmission("visual-inspection", 100L, Map.of("vi-housing", "FAIL"), null, null));
-
-    assertNotNull(correctiveAction);
-    assertEquals("corrective-actions", correctiveAction.stepKey());
-
-    // Confirm corrective action fix applied
-    StepAction retestAction =
-        workflow.submitStepAction(
-            new StepSubmission("corrective-actions", 100L, Collections.emptyMap(), null, "Housing replaced"));
-
-    assertNotNull(retestAction);
-    assertEquals("visual-inspection", retestAction.stepKey());
-    assertTrue(retestAction.displayName().contains("Retest"));
-
-    // Submit pass on retest
-    StepAction nextAction =
-        workflow.submitStepAction(
-            new StepSubmission("visual-inspection", 100L, Map.of("vi-housing", "PASS"), null, null));
-
-    assertEquals("final-quality-gate", nextAction.stepKey());
-  }
-
-  @Test
-  void testValidationMandatoryPhoto() {
-    when(mockActivities.loadEffectiveConfiguration(anyLong(), any()))
-        .thenReturn(createTestWorkflowConfig());
-
-    testEnv.start();
-
-    ReconditionerWorkflow workflow =
-        client.newWorkflowStub(
-            ReconditionerWorkflow.class,
-            WorkflowOptions.newBuilder().setTaskQueue(TASK_QUEUE).build());
-
-    ReconditionerWorkflowInput input =
-        new ReconditionerWorkflowInput("job-val-1", 1L, "SN-VAL", 100L, 10L);
-
-    WorkflowClient.execute(workflow::run, input);
-    testEnv.sleep(java.time.Duration.ofMillis(100));
-
-    // Initial evidence requires photo evidence, submitting without asset references should fail validation
-    assertThrows(
-        WorkflowUpdateException.class,
-        () ->
-            workflow.submitStepAction(
-                new StepSubmission("initial-evidence", 100L, Collections.emptyMap(), Collections.emptyList(), null)));
-  }
-
-  @Test
-  void testSupervisorRetryStep() {
-    when(mockActivities.loadEffectiveConfiguration(anyLong(), any()))
-        .thenReturn(createTestWorkflowConfig());
-
-    testEnv.start();
-
-    ReconditionerWorkflow workflow =
-        client.newWorkflowStub(
-            ReconditionerWorkflow.class,
-            WorkflowOptions.newBuilder().setTaskQueue(TASK_QUEUE).build());
-
-    ReconditionerWorkflowInput input =
-        new ReconditionerWorkflowInput("job-retry-1", 1L, "SN-RETRY", 100L, 10L);
-
-    WorkflowClient.execute(workflow::run, input);
-    testEnv.sleep(java.time.Duration.ofMillis(100));
-
-    workflow.submitStepAction(
-        new StepSubmission("initial-evidence", 100L, Collections.emptyMap(), List.of("http://storage/p1.jpg"), null));
-
-    // Trigger safety lock
-    workflow.submitStepAction(
-        new StepSubmission("safety-gate", 100L, Map.of("sg-battery-check", true), null, null));
-
-    assertEquals(JobStatus.AWAITING_SUPERVISOR, workflow.getJobStatus());
-
-    // Supervisor resolves with RETRY_STEP
-    workflow.resolveEscalation(
-        new EscalationResolution(500L, "RETRY_STEP", "Repeat safety checklist"));
-    testEnv.sleep(java.time.Duration.ofMillis(100));
-
-    assertEquals(JobStatus.IN_PROGRESS, workflow.getJobStatus());
-    assertEquals("safety-gate", workflow.getCurrentAction().stepKey());
-  }
+
+    @AfterEach
+    void tearDown() {
+        testEnv.close();
+    }
+
+    private static WorkflowRuleConfig rule(String key, String type, Map<String, Object> metadata) {
+        return new WorkflowRuleConfig(key, type, key, "Question for " + key, metadata);
+    }
+
+    private static WorkflowSectionConfig section(String key, String type, WorkflowRuleConfig... rules) {
+        return new WorkflowSectionConfig(key, key, type, true, 1, List.of(rules));
+    }
+
+    private static WorkflowRuleConfig safety(String key) {
+        return rule(key, "SAFETY_GATE", Map.of("risk_action", "LOCK_JOB"));
+    }
+
+    private static WorkflowRuleConfig inspection(String key) {
+        return rule(key, "INSPECTION_POINT", Map.of("fixable", true));
+    }
+
+    private ReconditionerWorkflow start(WorkflowSectionConfig... sections) {
+        when(activities.loadEffectiveConfiguration(anyLong(), any()))
+                .thenReturn(new WorkflowConfig(1L, 1, "1.0.0", List.of(sections)));
+        testEnv.start();
+        ReconditionerWorkflow workflow = client.newWorkflowStub(
+                ReconditionerWorkflow.class, WorkflowOptions.newBuilder().setTaskQueue(TASK_QUEUE).build());
+        WorkflowClient.start(workflow::run, new ReconditionerWorkflowInput("job-1", 1L, "SN-1", 100L, 10L));
+        StepAction initial = null;
+        for (int i = 0; i < 100 && initial == null; i++) {
+            initial = workflow.getCurrentAction();
+            if (initial == null) {
+                testEnv.sleep(Duration.ofMillis(100));
+            }
+        }
+        assertNotNull(initial, "workflow did not prepare its initial action");
+        return workflow;
+    }
+
+    private static StepSubmission submission(StepAction action, Map<String, Object> answers, List<String> assets) {
+        return new StepSubmission(action.stepKey(), 100L, answers, assets, null, action.actionRevision());
+    }
+
+    private static StepAction submit(ReconditionerWorkflow workflow, StepAction action, Map<String, Object> answers) {
+        return workflow.submitStepAction(submission(action, answers, null));
+    }
+
+    private static StepSubmissionResult submitWithId(ReconditionerWorkflow workflow, String id, StepSubmission request) {
+        UpdateOptions<StepSubmissionResult> options = UpdateOptions.<StepSubmissionResult>newBuilder()
+                .setUpdateName("submitStepActionIdempotently")
+                .setUpdateId(id)
+                .setWaitForStage(WorkflowUpdateStage.COMPLETED)
+                .setResultClass(StepSubmissionResult.class)
+                .build();
+        return WorkflowStub.fromTyped(workflow).startUpdate(options, request).getResult();
+    }
+
+    private static void assertRule(StepAction action, String section, String rule) {
+        assertEquals(section, action.stepKey());
+        assertEquals(1, action.rules().size());
+        assertEquals(rule, action.rules().get(0).ruleKey());
+    }
+
+    @Test
+    void orderedRulesResumeAndCompleteWithSectionOnlyActions() {
+        ReconditionerWorkflow workflow = start(
+                section("initial-evidence", "PHOTO"),
+                section("safety", "SAFETY_GATE", safety("battery"), safety("cable")),
+                section("inspection", "INSPECTION_POINT", inspection("housing"), inspection("screen")),
+                section("final", "QUALITY_GATE"));
+        StepAction photo = workflow.getCurrentAction();
+        assertTrue(photo.photoRequired());
+        StepAction first = workflow.submitStepAction(submission(photo, Map.of(), List.of("http://storage/photo.jpg")));
+        assertRule(first, "safety", "battery");
+        StepAction second = submit(workflow, first, Map.of("battery", false));
+        assertRule(second, "safety", "cable");
+        assertEquals(second, workflow.getCurrentAction());
+        assertNotEquals(first.actionRevision(), second.actionRevision());
+        StepAction third = submit(workflow, second, Map.of("cable", false));
+        assertRule(third, "inspection", "housing");
+        StepAction fourth = submit(workflow, third, Map.of("housing", true));
+        assertRule(fourth, "inspection", "screen");
+        StepAction last = submit(workflow, fourth, Map.of("screen", true));
+        assertEquals("final", last.stepKey());
+        assertTrue(last.rules().isEmpty());
+        StepAction completed = submit(workflow, last, Map.of());
+        assertEquals(JobStatus.COMPLETED, completed.status());
+        ReconditionerWorkflowOutput output = WorkflowStub.fromTyped(workflow).getResult(ReconditionerWorkflowOutput.class);
+        assertEquals("COMPLETED", output.finalStatus());
+        assertEquals("A", output.finalGrade());
+        verify(activities).storeMediaAssetReference("job-1", "initial-evidence", "http://storage/photo.jpg", "image/jpeg");
+    }
+
+    @Test
+    void safetyLocksImmediatelyAndUnlockContinuesAtNextRule() {
+        ReconditionerWorkflow workflow = start(section("safety", "SAFETY_GATE", safety("battery"), safety("cable")));
+        StepAction first = workflow.getCurrentAction();
+        StepAction locked = submit(workflow, first, Map.of("battery", true));
+        assertEquals(JobStatus.AWAITING_SUPERVISOR, locked.status());
+        assertEquals("safety-escalation-review", locked.stepKey());
+        assertThrows(WorkflowUpdateException.class, () -> submit(workflow, locked, Map.of()));
+        workflow.resolveEscalation(new EscalationResolution(500L, "UNLOCK_AND_PROCEED", "Verified safe"));
+        testEnv.sleep(Duration.ofMillis(100));
+        assertRule(workflow.getCurrentAction(), "safety", "cable");
+        assertEquals(JobStatus.IN_PROGRESS, workflow.getJobStatus());
+    }
+
+    @Test
+    void supervisorCanScrapAfterSafetyViolation() {
+        ReconditionerWorkflow workflow = start(section("safety", "SAFETY_GATE", safety("battery")));
+        submit(workflow, workflow.getCurrentAction(), Map.of("battery", true));
+        workflow.resolveEscalation(new EscalationResolution(500L, "SCRAP_DEVICE", "Unsafe"));
+        assertEquals("SCRAPPED", WorkflowStub.fromTyped(workflow).getResult(ReconditionerWorkflowOutput.class).finalStatus());
+    }
+
+    @Test
+    void rejectsMissingExtraWrongAndStaleAnswersWithoutAdvancing() {
+        ReconditionerWorkflow workflow = start(section("safety", "SAFETY_GATE", safety("first"), safety("second")));
+        StepAction first = workflow.getCurrentAction();
+        assertThrows(WorkflowUpdateException.class, () -> submit(workflow, first, Map.of()));
+        assertThrows(WorkflowUpdateException.class, () -> submit(workflow, first, Map.of("second", false)));
+        assertThrows(WorkflowUpdateException.class, () -> submit(workflow, first, Map.of("first", false, "second", false)));
+        assertThrows(WorkflowUpdateException.class, () -> submit(workflow, first, Map.of("first", "unknown")));
+        assertEquals(first, workflow.getCurrentAction());
+        StepAction second = submit(workflow, first, Map.of("first", false));
+        assertThrows(WorkflowUpdateException.class, () -> submit(workflow, first, Map.of("first", false)));
+        assertEquals(second, workflow.getCurrentAction());
+    }
+
+    @Test
+    void concurrentSubmissionsCannotAdvanceTwoRules() {
+        ReconditionerWorkflow workflow = start(section("safety", "SAFETY_GATE", safety("first"), safety("second")));
+        StepAction first = workflow.getCurrentAction();
+        StepSubmission request = submission(first, Map.of("first", false), null);
+        CompletableFuture<Boolean> one = CompletableFuture.supplyAsync(() -> trySubmit(workflow, request));
+        CompletableFuture<Boolean> two = CompletableFuture.supplyAsync(() -> trySubmit(workflow, request));
+        assertTrue(one.join() || two.join());
+        two.join();
+        assertRule(workflow.getCurrentAction(), "safety", "second");
+    }
+
+    @Test
+    void duplicateUpdateIdReturnsOriginalEnvelopeEvenForChangedPayload() {
+        ReconditionerWorkflow workflow = start(section("safety", "SAFETY_GATE", safety("first"), safety("second"), safety("third")));
+        StepSubmission original = submission(workflow.getCurrentAction(), Map.of("first", false), null);
+        StepSubmissionResult result = submitWithId(workflow, "same-id", original);
+        assertEquals(original, result.submission());
+        assertNull(result.errorType());
+        assertRule(result.action(), "safety", "second");
+        assertEquals(result, submitWithId(workflow, "same-id", original));
+
+        StepSubmissionResult next = submitWithId(workflow, "next-id", submission(result.action(), Map.of("second", false), null));
+        assertRule(next.action(), "safety", "third");
+        StepSubmission changed = submission(workflow.getCurrentAction(), Map.of("third", false), null);
+        StepSubmissionResult duplicate = submitWithId(workflow, "same-id", changed);
+        assertEquals(result, duplicate);
+        assertNotEquals(changed, duplicate.submission());
+        assertEquals(next.action(), workflow.getCurrentAction());
+    }
+
+    @Test
+    void differentUpdateIdsCompeteForSameActionRevision() throws Exception {
+        CountDownLatch auditStarted = new CountDownLatch(1);
+        CountDownLatch releaseAudit = new CountDownLatch(1);
+        doAnswer(invocation -> {
+            if ("STEP_COMPLETED".equals(invocation.getArgument(2))) {
+                auditStarted.countDown();
+                if (!releaseAudit.await(10, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("Timed out waiting to release audit");
+                }
+            }
+            return null;
+        }).when(activities).recordAuditTrail(any(), any(), any(), any(), any());
+        ReconditionerWorkflow workflow = start(section("safety", "SAFETY_GATE", safety("first"), safety("second")));
+        StepSubmission request = submission(workflow.getCurrentAction(), Map.of("first", false), null);
+        CompletableFuture<StepSubmissionResult> first = CompletableFuture.supplyAsync(() -> submitWithId(workflow, "first-id", request));
+        try {
+            assertTrue(auditStarted.await(10, TimeUnit.SECONDS));
+            StepSubmissionResult competing = submitWithId(workflow, "second-id", request);
+            assertEquals(request, competing.submission());
+            assertEquals("ActionInProgress", competing.errorType());
+            assertNull(competing.action());
+            assertEquals(competing, submitWithId(workflow, "second-id", request));
+        } finally {
+            releaseAudit.countDown();
+        }
+        StepSubmissionResult accepted = first.get(10, TimeUnit.SECONDS);
+        assertNull(accepted.errorType());
+        assertRule(accepted.action(), "safety", "second");
+        StepSubmissionResult stale = submitWithId(workflow, "third-id", request);
+        assertEquals("InvalidStepSubmission", stale.errorType());
+        assertNull(stale.action());
+        assertEquals(accepted.action(), workflow.getCurrentAction());
+    }
+
+    private static boolean trySubmit(ReconditionerWorkflow workflow, StepSubmission request) {
+        try {
+            workflow.submitStepAction(request);
+            return true;
+        } catch (WorkflowUpdateException expected) {
+            return false;
+        }
+    }
+
+    @Test
+    void sectionPhotoAndRuleEvidenceAreRequired() {
+        ReconditionerWorkflow workflow = start(
+                section("intake", "PHOTO"),
+                section("inspection", "INSPECTION_POINT", rule("evidence", "INSPECTION_POINT", Map.of("photo_required", true))));
+        StepAction photo = workflow.getCurrentAction();
+        assertThrows(WorkflowUpdateException.class, () -> submit(workflow, photo, Map.of()));
+        StepAction evidence = workflow.submitStepAction(submission(photo, Map.of(), List.of("photo")));
+        assertThrows(WorkflowUpdateException.class, () -> submit(workflow, evidence, Map.of("evidence", true)));
+        assertThrows(WorkflowUpdateException.class, () -> workflow.submitStepAction(submission(evidence, Map.of("evidence", true), List.of("photo"))));
+        assertEquals(evidence, workflow.getCurrentAction());
+    }
+
+    @Test
+    void unsupportedRuleAndRiskActionDoNotAdvance() {
+        ReconditionerWorkflow workflow = start(section("unknown", "CHECKLIST", rule("unknown", "UNSUPPORTED", Map.of())));
+        StepAction action = workflow.getCurrentAction();
+        assertThrows(WorkflowUpdateException.class, () -> submit(workflow, action, Map.of("unknown", true)));
+        assertEquals(action, workflow.getCurrentAction());
+    }
+
+    @Test
+    void unsupportedSafetyActionBlocksHazard() {
+        ReconditionerWorkflow workflow = start(section("safety", "SAFETY_GATE", rule("battery", "SAFETY_GATE", Map.of("risk_action", "HARD_STOP"))));
+        StepAction action = workflow.getCurrentAction();
+        assertThrows(WorkflowUpdateException.class, () -> submit(workflow, action, Map.of("battery", true)));
+        assertEquals(action, workflow.getCurrentAction());
+    }
+
+    @Test
+    void approvedActionRequiresConfirmation() {
+        ReconditionerWorkflow workflow = start(
+                section("actions", "APPROVED_ACTION", rule("clean", "APPROVED_ACTION", Map.of())));
+        StepAction action = workflow.getCurrentAction();
+        assertThrows(WorkflowUpdateException.class, () -> submit(workflow, action, Map.of("clean", false)));
+        assertEquals(action, workflow.getCurrentAction());
+        assertEquals(JobStatus.COMPLETED, submit(workflow, action, Map.of("clean", true)).status());
+    }
+
+    @Test
+    void correctiveRetestReturnsToFailedRuleAndThenContinues() {
+        ReconditionerWorkflow workflow = start(section("inspection", "INSPECTION_POINT", inspection("first"), inspection("second")));
+        StepAction second = submit(workflow, workflow.getCurrentAction(), Map.of("first", true));
+        StepAction corrective = submit(workflow, second, Map.of("second", false));
+        assertEquals("corrective-actions", corrective.stepKey());
+        StepAction retest = submit(workflow, corrective, Map.of("corrective-fix-confirm", true));
+        assertRule(retest, "inspection", "second");
+        assertTrue(retest.displayName().contains("Retest"));
+        assertNotEquals(second.actionRevision(), retest.actionRevision());
+        assertThrows(WorkflowUpdateException.class, () -> submit(workflow, second, Map.of("second", true)));
+        assertEquals(JobStatus.COMPLETED, submit(workflow, retest, Map.of("second", true)).status());
+    }
+
+    @Test
+    void repeatedDefectEscalatesInsteadOfRestartingCorrectiveLoop() {
+        ReconditionerWorkflow workflow = start(section("inspection", "INSPECTION_POINT", inspection("housing")));
+        StepAction corrective = submit(workflow, workflow.getCurrentAction(), Map.of("housing", false));
+        StepAction retest = submit(workflow, corrective, Map.of("corrective-fix-confirm", true));
+        StepAction escalation = submit(workflow, retest, Map.of("housing", false));
+        assertEquals(JobStatus.AWAITING_SUPERVISOR, escalation.status());
+        assertEquals("escalation-review", escalation.stepKey());
+    }
+
+    @Test
+    void retryRestoresLockedRuleWithoutReusingItsAnswer() {
+        ReconditionerWorkflow workflow = start(section("safety", "SAFETY_GATE", safety("first"), safety("second")));
+        StepAction second = submit(workflow, workflow.getCurrentAction(), Map.of("first", false));
+        submit(workflow, second, Map.of("second", true));
+        workflow.resolveEscalation(new EscalationResolution(500L, "RETRY_STEP", "Repeat check"));
+        testEnv.sleep(Duration.ofMillis(100));
+        StepAction retry = workflow.getCurrentAction();
+        assertRule(retry, "safety", "second");
+        assertNotEquals(second.actionRevision(), retry.actionRevision());
+        assertThrows(WorkflowUpdateException.class, () -> submit(workflow, second, Map.of("second", false)));
+        assertEquals(JobStatus.COMPLETED, submit(workflow, retry, Map.of("second", false)).status());
+    }
+
+    @Test
+    void replaysNewExecutionHistory() throws Exception {
+        ReconditionerWorkflow workflow = start(section("safety", "SAFETY_GATE", safety("first"), safety("second")));
+        StepAction second = submit(workflow, workflow.getCurrentAction(), Map.of("first", false));
+        submit(workflow, second, Map.of("second", false));
+        WorkflowStub.fromTyped(workflow).getResult(ReconditionerWorkflowOutput.class);
+        WorkflowReplayer.replayWorkflowExecution(
+                testEnv.getWorkflowExecutionHistory(WorkflowStub.fromTyped(workflow).getExecution()),
+                ReconditionerWorkflowImpl.class);
+    }
 }

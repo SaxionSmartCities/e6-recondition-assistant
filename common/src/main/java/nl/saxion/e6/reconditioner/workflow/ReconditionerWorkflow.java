@@ -36,6 +36,10 @@ public interface ReconditionerWorkflow {
   @UpdateMethod
   StepAction submitStepAction(StepSubmission submission);
 
+  /** Submits an action and returns its payload with the result for idempotent callers. */
+  @UpdateMethod
+  StepSubmissionResult submitStepActionIdempotently(StepSubmission submission);
+
   /**
    * Validates the step submission prior to applying the update.
    *

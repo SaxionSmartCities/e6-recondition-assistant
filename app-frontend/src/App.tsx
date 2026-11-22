@@ -3,6 +3,7 @@ import LandingPage from './pages/landing/LandingPage';
 import AppLayout from './components/layout/AppLayout';
 import AuthProvider from './context/AuthProvider';
 import { ToastContainer } from 'react-toastify';
+import WorkflowPage from './pages/workflow/WorkflowPage';
 
 function App() {
   return (
@@ -13,6 +14,7 @@ function App() {
           <Routes>
             <Route element={<AppLayout />}>
               <Route path="/" element={<LandingPage />} />
+              <Route path="/workflow/:jobId" element={<WorkflowPage />} />
             </Route>
           </Routes>
         </div>

@@ -1,6 +1,7 @@
 package nl.saxion.e6.reconditioner.workflow;
 
 import io.temporal.activity.ActivityOptions;
+import io.temporal.failure.ApplicationFailure;
 import io.temporal.workflow.Workflow;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -33,10 +34,14 @@ public class ReconditionerWorkflowImpl implements ReconditionerWorkflow {
 
   private List<WorkflowSectionConfig> sections = new ArrayList<>();
   private int currentSectionIndex = 0;
+  private int currentRuleIndex = 0;
+  private boolean actionInFlight = false;
   private int totalStepsCompleted = 0;
   private String finalGrade = "A";
 
-  private final Map<String, Map<String, Object>> stepAnswers = new HashMap<>();
+  private long nextActionRevision = 0;
+  private final Map<Integer, Map<Integer, Map<Long, Map<String, Object>>>> stepAnswers =
+      new HashMap<>();
   private boolean inCorrectiveActionLoop = false;
   private String stepNeedingRetest = null;
 
@@ -63,11 +68,11 @@ public class ReconditionerWorkflowImpl implements ReconditionerWorkflow {
     WorkflowConfig config =
         activities.loadEffectiveConfiguration(input.deviceTypeId(), input.organizationId());
 
-    if (config != null && config.sections() != null && !config.sections().isEmpty()) {
-      this.sections = new ArrayList<>(config.sections());
-    } else {
-      this.sections = createDefaultSections();
+    if (config == null || config.sections() == null || config.sections().isEmpty()) {
+      throw ApplicationFailure.newNonRetryableFailure(
+          "No effective workflow configuration available", "MissingConfiguration");
     }
+    this.sections = new ArrayList<>(config.sections());
 
     updateJobStatus(JobStatus.IN_PROGRESS);
     this.currentSectionIndex = 0;
@@ -91,20 +96,63 @@ public class ReconditionerWorkflowImpl implements ReconditionerWorkflow {
   }
 
   @Override
+  public StepSubmissionResult submitStepActionIdempotently(StepSubmission submission) {
+    try {
+      return new StepSubmissionResult(submission, submitStepAction(submission), null, null);
+    } catch (ApplicationFailure e) {
+      if (!"ActionInProgress".equals(e.getType()) && !"InvalidStepSubmission".equals(e.getType())) {
+        throw e;
+      }
+      return new StepSubmissionResult(submission, null, e.getType(), e.getOriginalMessage());
+    }
+  }
+
+  @Override
   public StepAction submitStepAction(StepSubmission submission) {
     Workflow.await(() -> status != JobStatus.INITIALIZING && currentAction != null);
+    if (actionInFlight) {
+      throw ApplicationFailure.newNonRetryableFailure("Another action is in progress", "ActionInProgress");
+    }
+    try {
+      validateStepAction(submission);
+    } catch (IllegalArgumentException | IllegalStateException e) {
+      throw ApplicationFailure.newNonRetryableFailure(e.getMessage(), "InvalidStepSubmission");
+    }
+    actionInFlight = true;
+    try {
+    WorkflowSectionConfig currentSection = sections.get(currentSectionIndex);
+    RuleEvaluationResult evalResult = inCorrectiveActionLoop
+        ? RuleEvaluationResult.pass() : evaluateSectionRules(currentSection, submission.answers());
+    if (evalResult.isHardSafetyViolation()) {
+      status = JobStatus.AWAITING_SUPERVISOR;
+      currentAction =
+          new StepAction(
+              jobId,
+              "safety-escalation-review",
+              "Safety Gate Lock",
+              "Critical safety violation detected: " + evalResult.violationReason() + ". Awaiting supervisor resolution.",
+              "ACTION_CONFIRM",
+              true,
+              false,
+              Collections.emptyList(),
+              status,
+              null,
+              ++nextActionRevision);
+    }
     logger.info("Processing step submission for step: {}", submission.stepKey());
+
+    // Persist operator answers in workflow state before yielding to activities
+    if (submission.answers() != null) {
+      stepAnswers.computeIfAbsent(currentSectionIndex, ignored -> new HashMap<>())
+          .computeIfAbsent(inCorrectiveActionLoop ? -1 : currentRuleIndex, ignored -> new HashMap<>())
+          .put(submission.actionRevision(), new HashMap<>(submission.answers()));
+    }
 
     // Record uploaded media if present
     if (submission.assetReferences() != null) {
       for (String assetUri : submission.assetReferences()) {
         activities.storeMediaAssetReference(jobId, submission.stepKey(), assetUri, "image/jpeg");
       }
-    }
-
-    // Persist operator answers
-    if (submission.answers() != null) {
-      stepAnswers.put(submission.stepKey(), new HashMap<>(submission.answers()));
     }
 
     // Record step completion audit
@@ -128,9 +176,6 @@ public class ReconditionerWorkflowImpl implements ReconditionerWorkflow {
     }
 
     // 2. Evaluate rules for current section
-    WorkflowSectionConfig currentSection = sections.get(currentSectionIndex);
-    RuleEvaluationResult evalResult = evaluateSectionRules(currentSection, submission.answers());
-
     if (evalResult.isHardSafetyViolation()) {
       logger.warn("Safety violation detected in step {}: {}", currentSection.sectionKey(), evalResult.violationReason());
       status = JobStatus.AWAITING_SUPERVISOR;
@@ -141,18 +186,6 @@ public class ReconditionerWorkflowImpl implements ReconditionerWorkflow {
           operatorId,
           "{\"reason\":\"" + evalResult.violationReason() + "\"}");
 
-      currentAction =
-          new StepAction(
-              jobId,
-              "safety-escalation-review",
-              "Safety Gate Lock",
-              "Critical safety violation detected: " + evalResult.violationReason() + ". Awaiting supervisor resolution.",
-              "ACTION_CONFIRM",
-              true,
-              false,
-              Collections.emptyList(),
-              status,
-              null);
       return currentAction;
     }
 
@@ -185,7 +218,8 @@ public class ReconditionerWorkflowImpl implements ReconditionerWorkflow {
                 false,
                 Collections.emptyList(),
                 status,
-                null);
+                null,
+                ++nextActionRevision);
         return currentAction;
       }
     }
@@ -193,11 +227,22 @@ public class ReconditionerWorkflowImpl implements ReconditionerWorkflow {
     // Step passed successfully! Reset any retest tracker
     stepNeedingRetest = null;
 
-    // Advance to next section
+    return advanceCursor();
+    } finally {
+      actionInFlight = false;
+    }
+  }
+
+  private StepAction advanceCursor() {
+    WorkflowSectionConfig section = sections.get(currentSectionIndex);
+    if (section.rules() != null && ++currentRuleIndex < section.rules().size()) {
+      currentAction = buildStepActionForSection(section);
+      return currentAction;
+    }
+    currentRuleIndex = 0;
     currentSectionIndex++;
     if (currentSectionIndex < sections.size()) {
-      WorkflowSectionConfig nextSection = sections.get(currentSectionIndex);
-      currentAction = buildStepActionForSection(nextSection);
+      currentAction = buildStepActionForSection(sections.get(currentSectionIndex));
       return currentAction;
     } else {
       // Reconditioning completed successfully
@@ -216,7 +261,8 @@ public class ReconditionerWorkflowImpl implements ReconditionerWorkflow {
               false,
               Collections.emptyList(),
               status,
-              "Device successfully reconditioned with final grade: " + finalGrade);
+              "Device successfully reconditioned with final grade: " + finalGrade,
+              ++nextActionRevision);
 
       isCompleted = true;
       return currentAction;
@@ -228,13 +274,37 @@ public class ReconditionerWorkflowImpl implements ReconditionerWorkflow {
     if (submission == null) {
       throw new IllegalArgumentException("Step submission must not be null");
     }
-    if (status == JobStatus.COMPLETED || status == JobStatus.SCRAPPED || status == JobStatus.FAILED) {
-      throw new IllegalStateException("Cannot submit action when job is in terminal status: " + status);
+    if (status != JobStatus.IN_PROGRESS || currentAction == null) {
+      throw new IllegalStateException("Cannot submit action when job status is: " + status);
     }
-    boolean photoReq = (currentAction != null && currentAction.photoRequired())
-        || (submission.stepKey() != null
-            && (submission.stepKey().contains("evidence") || submission.stepKey().contains("photo")));
-    if (photoReq
+    if (!currentAction.stepKey().equals(submission.stepKey())) {
+      throw new IllegalArgumentException("Submission does not match the current step");
+    }
+    if (submission.actionRevision() == null
+        || submission.actionRevision().longValue() != currentAction.actionRevision()) {
+      throw new IllegalArgumentException("Submission does not match the current action revision");
+    }
+    List<StepRulePrompt> prompts = currentAction.rules();
+    Map<String, Object> answers = submission.answers();
+    if (prompts != null && !prompts.isEmpty()) {
+      String ruleKey = prompts.get(0).ruleKey();
+      if (answers == null || answers.size() != 1 || !answers.containsKey(ruleKey)
+          || answers.get(ruleKey) == null) {
+        throw new IllegalArgumentException("Submission must contain only the current rule answer: " + ruleKey);
+      }
+      if (!inCorrectiveActionLoop) {
+        WorkflowRuleConfig rule = sections.get(currentSectionIndex).rules().get(currentRuleIndex);
+        validateRuleAnswer(rule, answers.get(ruleKey));
+        if (currentAction.photoRequired()) {
+          throw new IllegalStateException("Rule evidence cannot be stored durably yet: " + ruleKey);
+        }
+      } else if (!isAffirmative(answers.get(ruleKey))) {
+        throw new IllegalArgumentException("Corrective action must be confirmed");
+      }
+    } else if (answers != null && !answers.isEmpty()) {
+      throw new IllegalArgumentException("Section-only actions do not accept rule answers");
+    }
+    if (currentAction.photoRequired()
         && (submission.assetReferences() == null || submission.assetReferences().isEmpty())) {
       throw new IllegalArgumentException(
           "Photo evidence is mandatory for step: " + submission.stepKey());
@@ -243,6 +313,7 @@ public class ReconditionerWorkflowImpl implements ReconditionerWorkflow {
 
   @Override
   public void resolveEscalation(EscalationResolution resolution) {
+    Workflow.await(() -> !actionInFlight);
     logger.info("Supervisor resolving escalation with decision: {}", resolution.decision());
 
     if (status != JobStatus.AWAITING_SUPERVISOR) {
@@ -250,6 +321,8 @@ public class ReconditionerWorkflowImpl implements ReconditionerWorkflow {
       return;
     }
 
+    actionInFlight = true;
+    try {
     activities.recordAuditTrail(
         jobId,
         currentAction != null ? currentAction.stepKey() : "escalation",
@@ -262,25 +335,7 @@ public class ReconditionerWorkflowImpl implements ReconditionerWorkflow {
         status = JobStatus.IN_PROGRESS;
         stepNeedingRetest = null;
         inCorrectiveActionLoop = false;
-        currentSectionIndex++;
-        if (currentSectionIndex < sections.size()) {
-          currentAction = buildStepActionForSection(sections.get(currentSectionIndex));
-        } else {
-          status = JobStatus.COMPLETED;
-          isCompleted = true;
-          currentAction =
-              new StepAction(
-                  jobId,
-                  "job-completed",
-                  "Reconditioning Completed",
-                  "Supervisor approved completion.",
-                  "COMPLETED",
-                  false,
-                  false,
-                  Collections.emptyList(),
-                  status,
-                  "Device passed supervisor override.");
-        }
+        advanceCursor();
       }
       case "RETRY_STEP" -> {
         status = JobStatus.IN_PROGRESS;
@@ -302,9 +357,13 @@ public class ReconditionerWorkflowImpl implements ReconditionerWorkflow {
                 false,
                 Collections.emptyList(),
                 status,
-                "Device scrapped.");
+                "Device scrapped.",
+                ++nextActionRevision);
       }
       default -> logger.error("Unknown escalation decision: {}", resolution.decision());
+    }
+    } finally {
+      actionInFlight = false;
     }
   }
 
@@ -313,17 +372,7 @@ public class ReconditionerWorkflowImpl implements ReconditionerWorkflow {
     if (currentAction != null) {
       return currentAction;
     }
-    return new StepAction(
-        jobId != null ? jobId : "",
-        "initial-evidence",
-        "Initial Evidence Photo",
-        "Capture initial condition photo",
-        "PHOTO",
-        true,
-        true,
-        Collections.emptyList(),
-        status,
-        null);
+    return null;
   }
 
   @Override
@@ -333,12 +382,45 @@ public class ReconditionerWorkflowImpl implements ReconditionerWorkflow {
 
   // --- Helper Methods ---
 
+  private void validateRuleAnswer(WorkflowRuleConfig rule, Object answer) {
+    String type = rule.ruleType();
+    if (!"SAFETY_GATE".equalsIgnoreCase(type)
+        && !"INSPECTION_POINT".equalsIgnoreCase(type)
+        && !"APPROVED_ACTION".equalsIgnoreCase(type)) {
+      throw new IllegalStateException("Unsupported rule type: " + type);
+    }
+    if (!isAffirmative(answer) && !isNegative(answer)) {
+      throw new IllegalArgumentException("Unsupported answer for rule: " + rule.ruleKey());
+    }
+    if ("APPROVED_ACTION".equalsIgnoreCase(type) && !isAffirmative(answer)) {
+      throw new IllegalArgumentException("Approved action must be confirmed: " + rule.ruleKey());
+    }
+    if ("SAFETY_GATE".equalsIgnoreCase(type) && isAffirmative(answer)) {
+      Object action = rule.metadata() == null ? null : rule.metadata().get("risk_action");
+      if (!(action instanceof String) || !"LOCK_JOB".equalsIgnoreCase((String) action)) {
+        throw new IllegalStateException("Unsupported safety risk action for rule: " + rule.ruleKey());
+      }
+    }
+  }
+
+  private boolean isAffirmative(Object answer) {
+    return Boolean.TRUE.equals(answer)
+        || "YES".equalsIgnoreCase(String.valueOf(answer))
+        || "TRUE".equalsIgnoreCase(String.valueOf(answer));
+  }
+
+  private boolean isNegative(Object answer) {
+    return Boolean.FALSE.equals(answer)
+        || "NO".equalsIgnoreCase(String.valueOf(answer))
+        || "FALSE".equalsIgnoreCase(String.valueOf(answer));
+  }
+
   private StepAction buildStepActionForSection(WorkflowSectionConfig section) {
     List<StepRulePrompt> rulePrompts = new ArrayList<>();
     boolean photoRequired = false;
 
-    if (section.rules() != null) {
-      for (WorkflowRuleConfig rule : section.rules()) {
+    if (section.rules() != null && !section.rules().isEmpty()) {
+      WorkflowRuleConfig rule = section.rules().get(currentRuleIndex);
         rulePrompts.add(
             new StepRulePrompt(
                 rule.ruleKey(),
@@ -351,7 +433,6 @@ public class ReconditionerWorkflowImpl implements ReconditionerWorkflow {
             && Boolean.TRUE.equals(rule.metadata().get("photo_required"))) {
           photoRequired = true;
         }
-      }
     }
 
     String stepType = determineStepType(section);
@@ -371,7 +452,8 @@ public class ReconditionerWorkflowImpl implements ReconditionerWorkflow {
         photoRequired,
         rulePrompts,
         status,
-        null);
+        null,
+        ++nextActionRevision);
   }
 
   private StepAction buildCorrectiveAction(WorkflowSectionConfig failedSection, String defect) {
@@ -394,7 +476,8 @@ public class ReconditionerWorkflowImpl implements ReconditionerWorkflow {
         false,
         prompts,
         status,
-        null);
+        null,
+        ++nextActionRevision);
   }
 
   private StepAction buildRetestAction(String failedStepKey) {
@@ -415,7 +498,8 @@ public class ReconditionerWorkflowImpl implements ReconditionerWorkflow {
         baseAction.photoRequired(),
         baseAction.rules(),
         status,
-        null);
+        null,
+        baseAction.actionRevision());
   }
 
   private String determineStepType(WorkflowSectionConfig section) {
@@ -438,33 +522,23 @@ public class ReconditionerWorkflowImpl implements ReconditionerWorkflow {
       return RuleEvaluationResult.pass();
     }
 
-    for (WorkflowRuleConfig rule : section.rules()) {
+    for (WorkflowRuleConfig rule : List.of(section.rules().get(currentRuleIndex))) {
       Object answer = answers.get(rule.ruleKey());
       if (answer == null) {
         continue;
       }
 
-      boolean isSafetyGate =
-          "SAFETY_GATE".equalsIgnoreCase(rule.ruleType())
-              || "SAFETY_GATE".equalsIgnoreCase(section.ruleType())
-              || (rule.metadata() != null
-                  && "HARD_STOP".equalsIgnoreCase((String) rule.metadata().get("risk_action")));
+      boolean isSafetyGate = "SAFETY_GATE".equalsIgnoreCase(rule.ruleType());
 
       if (isSafetyGate) {
         // For safety gate, TRUE / HAZARD / FAIL indicates a critical safety hazard
-        if (Boolean.TRUE.equals(answer)
-            || "HAZARD".equalsIgnoreCase(String.valueOf(answer))
-            || "FAIL".equalsIgnoreCase(String.valueOf(answer))
-            || "YES".equalsIgnoreCase(String.valueOf(answer))) {
+        if (isAffirmative(answer)) {
           return RuleEvaluationResult.hardSafetyViolation(
               rule.displayName() + " failed: " + answer);
         }
-      } else {
+      } else if ("INSPECTION_POINT".equalsIgnoreCase(rule.ruleType())) {
         // For standard inspection / test, FALSE / FAIL / DEFECT indicates a defect
-        if (Boolean.FALSE.equals(answer)
-            || "FAIL".equalsIgnoreCase(String.valueOf(answer))
-            || "DEFECT".equalsIgnoreCase(String.valueOf(answer))
-            || "NO".equalsIgnoreCase(String.valueOf(answer))) {
+        if (isNegative(answer)) {
           boolean fixable = true;
           if (rule.metadata() != null && rule.metadata().containsKey("fixable")) {
             fixable =
@@ -479,17 +553,6 @@ public class ReconditionerWorkflowImpl implements ReconditionerWorkflow {
     return RuleEvaluationResult.pass();
   }
 
-  private List<WorkflowSectionConfig> createDefaultSections() {
-    List<WorkflowSectionConfig> list = new ArrayList<>();
-    list.add(new WorkflowSectionConfig("initial-evidence", "Initial Evidence", "PHOTO", true, 1, Collections.emptyList()));
-    list.add(new WorkflowSectionConfig("identification", "Device Identification", "CHECKLIST", true, 2, Collections.emptyList()));
-    list.add(new WorkflowSectionConfig("safety-gate", "Safety Gate", "SAFETY_GATE", true, 3, Collections.emptyList()));
-    list.add(new WorkflowSectionConfig("visual-inspection", "Visual Inspection", "INSPECTION_POINT", true, 4, Collections.emptyList()));
-    list.add(new WorkflowSectionConfig("functional-test", "Functional Testing", "TEST_CASE", true, 5, Collections.emptyList()));
-    list.add(new WorkflowSectionConfig("performance-validation", "Performance Validation", "TEST_CASE", true, 6, Collections.emptyList()));
-    list.add(new WorkflowSectionConfig("final-quality-gate", "Final Quality Gate", "QUALITY_GATE", true, 7, Collections.emptyList()));
-    return list;
-  }
 
   private static class RuleEvaluationResult {
     private final boolean pass;

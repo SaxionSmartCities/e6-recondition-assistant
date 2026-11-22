@@ -178,7 +178,7 @@ export class JobsFallback {
     return [...this.mockCompleted];
   }
 
-  createIntakeJob(request: IntakeJobRequest): StepAction {
+  createIntakeJob(request: IntakeJobRequest): Omit<StepAction, 'actionRevision'> {
 
     const newJobId = `JOB-2026-${Math.floor(1000 + Math.random() * 9000)}`;
     const newJob: JobQueueItem = {
@@ -205,7 +205,7 @@ export class JobsFallback {
     };
   }
 
-  resolveEscalation(request: EscalationResolutionRequest): StepAction {
+  resolveEscalation(request: EscalationResolutionRequest): Omit<StepAction, 'actionRevision'> {
 
     const index = this.mockEscalations.findIndex((e) => e.jobId === request.jobId);
     if (index >= 0) {

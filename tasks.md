@@ -64,6 +64,10 @@ This document outlines the technical tasks required to implement the Guided Reco
 - [x] **Task 1.2.4: Jobs REST API Endpoints**
     - Implement `JobsResource` in `app-server` supporting `POST /jobs`, `POST /jobs/{jobId}/actions`, `GET /jobs/{jobId}/current-action`, `GET /jobs/{jobId}/status`, and `POST /jobs/{jobId}/escalation/resolve`.
     - *Link: [DP 1.3], [US-1.1], [US-2.1]*
+- [ ] **Task 1.2.4a: Revision-aware idempotent action submissions**
+    - Expose the current rule and action revision; bind submission keys to Temporal update results and reject mismatched retries.
+    - Update and verify existing API tests for the revised contract.
+    - *Link: [DP 1.3], [US-2.1], [US-3.1]*
 - [x] **Task 1.2.5: Worker Reconditioner OpenAPI Client and Keycloak Integration**
     - Transition `worker-reconditioner` from manual JSON parsing to OpenAPI typed client.
     - Implement `KeycloakTokenService` for OAuth2 client credentials grant with token caching and proactive renewal.
@@ -162,6 +166,10 @@ This document outlines the technical tasks required to implement the Guided Reco
 - [x] **Task 3.1.4: Visual Inspection Workflow Logic**
     - Add guided external inspection steps to workflow.
     - *Link: [DP 3.5], [US-5.1]*
+- [x] **Task 3.1.5: Individual Rule Progression**
+    - Evaluate and recover one rule at a time, with immediate safety locking and revision-protected, idempotent submissions.
+    - Block required per-rule evidence until durable storage is available and unsupported rule behavior until defined.
+    - *Link: [DP 3.4], [DP 3.5], [US-4.1], [US-5.1]*
 
 ### 3.2 Frontend (Dynamic Steps)
 - [ ] **Task 3.2.1: Dynamic Step Renderer (Angular)**
@@ -170,6 +178,10 @@ This document outlines the technical tasks required to implement the Guided Reco
 - [ ] **Task 3.2.2: Basic Selection UI**
     - Implement Yes/No and multiple-choice components for observations.
     - *Link: [DP 3.4], [US-4.1], [US-5.1]*
+- [x] **Task 3.2.3: Operator Rule Execution**
+    - Render the authoritative current rule and recover job progress through the jobs API.
+    - Show blocked, locked, completed and error states without mock execution success.
+    - *Link: [DP 3.4], [DP 3.5], [US-4.1], [US-5.1]*
 
 ## Iteration 4: Functional Testing & Issue Resolution
 *Focus: Interactive testing, fixing, and evidence capture.*
@@ -203,6 +215,9 @@ This document outlines the technical tasks required to implement the Guided Reco
 - [ ] **Task 5.1.2: Configuration Management UI**
     - Build "Rule Builder" and Organization management screens.
     - *Link: [DP 5.4], [US-11.2]*
+- [ ] **Task 5.1.3: Approved Effective Configuration Snapshots**
+    - Implement organization/device-type approval, scheduled activation, provenance and job pinning as described in `docs/design/effective-configuration-approval.md`.
+    - *Link: [DP 5.1], [DP 5.4], [US-11.3], [US-11.4]*
 
 ### 5.2 Oversight & Compliance
 - [ ] **Task 5.2.1: Supervisor Dashboard**

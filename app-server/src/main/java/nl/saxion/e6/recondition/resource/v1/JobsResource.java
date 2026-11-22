@@ -4,7 +4,6 @@ import io.temporal.client.WorkflowClient;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.inject.Inject;
-import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.ServerErrorException;
 import jakarta.ws.rs.WebApplicationException;
@@ -87,8 +86,11 @@ public class JobsResource implements JobsApi {
     @Override
     public Response submitStepAction(
             String jobId, String idempotencyKey, StepSubmission stepSubmission) {
-        if (jobId == null || stepSubmission == null || stepSubmission.getStepKey() == null) {
-            return Response.status(Status.BAD_REQUEST).build();
+        if (jobId == null || jobId.isBlank() || idempotencyKey == null || idempotencyKey.isBlank()
+                || stepSubmission == null || stepSubmission.getStepKey() == null
+                || stepSubmission.getStepKey().isBlank() || stepSubmission.getActionRevision() == null) {
+            return Response.status(Status.BAD_REQUEST)
+                    .entity("jobId, idempotencyKey, stepKey and actionRevision are required").build();
         }
         try {
             // map api to domain StepAction
@@ -98,11 +100,14 @@ public class JobsResource implements JobsApi {
                             stepSubmission.getOperatorId(),
                             stepSubmission.getAnswers(),
                             stepSubmission.getAssetReferences(),
-                            stepSubmission.getOperatorNotes());
-            var nextAction = jobService.submitStepAction(jobId, domainSubmission);
+                            stepSubmission.getOperatorNotes(),
+                            stepSubmission.getActionRevision());
+            var nextAction = jobService.submitStepAction(jobId, idempotencyKey, domainSubmission);
             return Response.ok(stepActionMapper.map(nextAction)).build();
-        } catch (IllegalArgumentException | IllegalStateException e) {
-            throw new BadRequestException(e);
+        } catch (jakarta.ws.rs.ClientErrorException e) {
+            return Response.status(e.getResponse().getStatus()).entity(e.getMessage()).build();
+        } catch (io.temporal.client.WorkflowNotFoundException e) {
+            return Response.status(Status.NOT_FOUND).entity("Job not found or no longer running").build();
         } catch (Exception e) {
             throw new ServerErrorException(Status.INTERNAL_SERVER_ERROR, e);
         }

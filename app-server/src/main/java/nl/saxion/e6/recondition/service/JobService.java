@@ -4,6 +4,8 @@ import io.temporal.api.enums.v1.WorkflowExecutionStatus;
 import io.temporal.client.WorkflowClient;
 import io.temporal.client.WorkflowExecutionMetadata;
 import io.temporal.client.WorkflowOptions;
+import io.temporal.client.UpdateOptions;
+import io.temporal.client.WorkflowUpdateStage;
 import io.temporal.common.SearchAttributes;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -29,6 +31,7 @@ import nl.saxion.e6.reconditioner.workflow.ReconditionerWorkflow;
 import nl.saxion.e6.reconditioner.workflow.ReconditionerWorkflowInput;
 import nl.saxion.e6.reconditioner.workflow.StepAction;
 import nl.saxion.e6.reconditioner.workflow.StepSubmission;
+import nl.saxion.e6.reconditioner.workflow.StepSubmissionResult;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.slf4j.Logger;
 
@@ -112,12 +115,35 @@ public class JobService {
     }
 
     /**
-     * Submits human-in-the-loop step execution via workflow signal.
+     * Submits an action using a stable Temporal update ID.
      */
-    public StepAction submitStepAction (@NotBlank String jobId, @NotNull StepSubmission submission){
-        ReconditionerWorkflow workflowStub =
-                workflowClient.newWorkflowStub(ReconditionerWorkflow.class, jobId);
-        return workflowStub.submitStepAction(submission);
+    public StepAction submitStepAction (@NotBlank String jobId, @NotBlank String idempotencyKey,
+                                        @NotNull StepSubmission submission){
+        var options = UpdateOptions.<StepSubmissionResult>newBuilder()
+                .setUpdateName("submitStepActionIdempotently")
+                .setUpdateId("step-action:" + idempotencyKey)
+                .setWaitForStage(WorkflowUpdateStage.COMPLETED)
+                .setResultClass(StepSubmissionResult.class)
+                .build();
+        var result = workflowClient.newUntypedWorkflowStub(jobId).startUpdate(options, submission).getResult();
+        if (result == null || result.submission() == null) {
+            throw new IllegalStateException("Workflow returned an incomplete update result");
+        }
+        if (!result.submission().equals(submission)) {
+            throw new jakarta.ws.rs.ClientErrorException("Idempotency key was already used with a different submission", 409);
+        }
+        if (result.errorType() != null) {
+            String message = result.errorMessage();
+            boolean conflict = "ActionInProgress".equals(result.errorType())
+                    || (message != null && (message.startsWith("Cannot submit action")
+                    || message.startsWith("Submission does not match the current")
+                    || message.startsWith("Rule evidence cannot be stored")));
+            throw new jakarta.ws.rs.ClientErrorException(message, conflict ? 409 : 400);
+        }
+        if (result.action() == null) {
+            throw new IllegalStateException("Workflow returned an incomplete update result");
+        }
+        return result.action();
     }
 
     /**

@@ -7,13 +7,16 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import jakarta.ws.rs.BadRequestException;
+import jakarta.ws.rs.ClientErrorException;
 import jakarta.ws.rs.ServerErrorException;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import nl.saxion.e6.recondition.api.v1.model.EscalationDecision;
@@ -44,6 +47,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.ArgumentCaptor;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.mapstruct.factory.Mappers;
 import org.slf4j.Logger;
 
 @ExtendWith(MockitoExtension.class)
@@ -134,7 +138,7 @@ class JobsResourceTest {
   @Test
   void testSubmitStepAction_Success() {
     String jobId = "job-123";
-    StepSubmission submission = new StepSubmission("initial-evidence");
+    StepSubmission submission = new StepSubmission("initial-evidence", 7L);
     submission.setOperatorId(42L);
     submission.setAssetReferences(List.of("http://storage/photo.jpg"));
 
@@ -149,62 +153,123 @@ class JobsResourceTest {
             false,
             Collections.emptyList(),
             JobStatus.IN_PROGRESS,
-            null);
+            null,
+            8L);
     StepAction apiAction = new StepAction();
     apiAction.setJobId(jobId);
     apiAction.setStepKey("safety-gate");
+    apiAction.setActionRevision(8L);
 
     when(jobService.submitStepAction(
-            eq(jobId), any(nl.saxion.e6.reconditioner.workflow.StepSubmission.class)))
+            eq(jobId), eq("retry-key-1"), any(nl.saxion.e6.reconditioner.workflow.StepSubmission.class)))
         .thenReturn(nextDomainAction);
     when(stepActionMapper.map(nextDomainAction)).thenReturn(apiAction);
 
-    try (Response response = jobsResource.submitStepAction(jobId, null, submission)) {
+    try (Response response = jobsResource.submitStepAction(jobId, "retry-key-1", submission)) {
       assertEquals(Response.Status.OK.getStatusCode(), response.getStatus());
       StepAction action = (StepAction) response.getEntity();
       assertEquals("safety-gate", action.getStepKey());
+      assertEquals(8L, action.getActionRevision());
     }
+    ArgumentCaptor<nl.saxion.e6.reconditioner.workflow.StepSubmission> captor =
+        ArgumentCaptor.forClass(nl.saxion.e6.reconditioner.workflow.StepSubmission.class);
+    verify(jobService).submitStepAction(eq(jobId), eq("retry-key-1"), captor.capture());
+    var domainSubmission = captor.getValue();
+    assertEquals(7L, domainSubmission.actionRevision());
+    assertEquals(42L, domainSubmission.operatorId());
+    assertEquals(List.of("http://storage/photo.jpg"), domainSubmission.assetReferences());
+  }
+
+  @Test
+  void testSubmitStepAction_RequiresIdempotencyKeyAndRevision() {
+    StepSubmission valid = new StepSubmission("step-1", 1L);
+    StepSubmission missingRevision = new StepSubmission("step-1", null);
+
+    for (String key : Arrays.asList(null, "", "   ")) {
+      try (Response response = jobsResource.submitStepAction("job-1", key, valid)) {
+        assertEquals(Response.Status.BAD_REQUEST.getStatusCode(), response.getStatus());
+      }
+    }
+    try (Response response = jobsResource.submitStepAction("job-1", "retry-key", missingRevision)) {
+      assertEquals(Response.Status.BAD_REQUEST.getStatusCode(), response.getStatus());
+    }
+    verifyNoInteractions(jobService);
+  }
+
+  @Test
+  void testStepActionMapper_MapsRevision() {
+    var domainAction =
+        new nl.saxion.e6.reconditioner.workflow.StepAction(
+            "job-1", "step-1", "Step", "Instructions", "PHOTO", true, false,
+            Collections.emptyList(), JobStatus.IN_PROGRESS, null, 17L);
+
+    StepAction action = Mappers.getMapper(StepActionMapper.class).map(domainAction);
+
+    assertEquals(17L, action.getActionRevision());
   }
 
   @Test
   void testSubmitStepAction_BadRequest() {
+    StepSubmission valid = new StepSubmission("step-1", 1L);
+    StepSubmission missingStep = new StepSubmission(null, 1L);
     try (Response response1 =
-        jobsResource.submitStepAction(null, null, new StepSubmission("step-1"))) {
+        jobsResource.submitStepAction(null, "retry-key", valid)) {
       assertEquals(Response.Status.BAD_REQUEST.getStatusCode(), response1.getStatus());
     }
 
-    try (Response response2 = jobsResource.submitStepAction("job-1", null, null)) {
+    try (Response response2 = jobsResource.submitStepAction("job-1", "retry-key", null)) {
       assertEquals(Response.Status.BAD_REQUEST.getStatusCode(), response2.getStatus());
     }
 
     try (Response response3 =
-        jobsResource.submitStepAction("job-1", null, new StepSubmission(null))) {
+        jobsResource.submitStepAction("job-1", "retry-key", missingStep)) {
       assertEquals(Response.Status.BAD_REQUEST.getStatusCode(), response3.getStatus());
+    }
+    verifyNoInteractions(jobService);
+  }
+
+  @Test
+  void testSubmitStepAction_ClientBadRequest() {
+    String jobId = "job-123";
+    StepSubmission submission = new StepSubmission("step-1", 1L);
+    when(jobService.submitStepAction(
+            eq(jobId), eq("retry-key"), any(nl.saxion.e6.reconditioner.workflow.StepSubmission.class)))
+        .thenThrow(new BadRequestException("Invalid argument"));
+
+    try (Response response = jobsResource.submitStepAction(jobId, "retry-key", submission)) {
+      assertEquals(Response.Status.BAD_REQUEST.getStatusCode(), response.getStatus());
+      assertEquals("Invalid argument", response.getEntity());
     }
   }
 
   @Test
-  void testSubmitStepAction_IllegalArgumentException() {
+  void testSubmitStepAction_Conflict() {
     String jobId = "job-123";
-    StepSubmission submission = new StepSubmission("step-1");
+    StepSubmission submission = new StepSubmission("step-1", 1L);
     when(jobService.submitStepAction(
-            eq(jobId), any(nl.saxion.e6.reconditioner.workflow.StepSubmission.class)))
-        .thenThrow(new IllegalArgumentException("Invalid argument"));
+            eq(jobId), eq("retry-key"), any(nl.saxion.e6.reconditioner.workflow.StepSubmission.class)))
+        .thenThrow(new ClientErrorException("Stale action revision", 409))
+        .thenThrow(new ClientErrorException("Job is locked", 409))
+        .thenThrow(new ClientErrorException("Idempotency key already used", 409));
 
-    assertThrows(
-        BadRequestException.class, () -> jobsResource.submitStepAction(jobId, null, submission));
+    for (String message : List.of("Stale action revision", "Job is locked", "Idempotency key already used")) {
+      try (Response response = jobsResource.submitStepAction(jobId, "retry-key", submission)) {
+        assertEquals(Response.Status.CONFLICT.getStatusCode(), response.getStatus());
+        assertEquals(message, response.getEntity());
+      }
+    }
   }
 
   @Test
   void testSubmitStepAction_ServerError() {
     String jobId = "job-123";
-    StepSubmission submission = new StepSubmission("step-1");
+    StepSubmission submission = new StepSubmission("step-1", 1L);
     when(jobService.submitStepAction(
-            eq(jobId), any(nl.saxion.e6.reconditioner.workflow.StepSubmission.class)))
+            eq(jobId), eq("retry-key"), any(nl.saxion.e6.reconditioner.workflow.StepSubmission.class)))
         .thenThrow(new RuntimeException("Server error"));
 
     assertThrows(
-        ServerErrorException.class, () -> jobsResource.submitStepAction(jobId, null, submission));
+        ServerErrorException.class, () -> jobsResource.submitStepAction(jobId, "retry-key", submission));
   }
 
   @Test

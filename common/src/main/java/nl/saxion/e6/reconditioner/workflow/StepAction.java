@@ -15,6 +15,7 @@ import java.util.List;
  * @param rules List of rule prompts or questions to answer
  * @param status Current job status
  * @param completionMessage Optional message if the step or job has completed
+ * @param actionRevision Workflow-generated identity of this action instance
  */
 public record StepAction(
     String jobId,
@@ -26,4 +27,13 @@ public record StepAction(
     boolean photoRequired,
     List<StepRulePrompt> rules,
     JobStatus status,
-    String completionMessage) {}
+    String completionMessage,
+    long actionRevision) {
+  public StepAction(
+      String jobId, String stepKey, String displayName, String instructionText, String stepType,
+      boolean required, boolean photoRequired, List<StepRulePrompt> rules, JobStatus status,
+      String completionMessage) {
+    this(jobId, stepKey, displayName, instructionText, stepType, required, photoRequired, rules,
+        status, completionMessage, 0L);
+  }
+}

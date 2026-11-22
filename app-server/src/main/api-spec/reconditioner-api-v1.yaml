@@ -378,10 +378,11 @@ paths:
             type: string
         - name: idempotencyKey
           in: header
-          required: false
-          description: Optional idempotency key for safely retrying action submissions.
+          required: true
+          description: Stable key for retries within this workflow execution. Reuse with a different submission is rejected.
           schema:
             type: string
+            minLength: 1
       requestBody:
         description: Step completion data.
         content:
@@ -400,6 +401,8 @@ paths:
           description: Invalid submission data.
         '404':
           description: Job not found.
+        '409':
+          description: The action is stale, locked, in progress, or the idempotency key was reused with a different submission.
   '/jobs/{jobId}/current-action':
     get:
       summary: Get the current active step action
@@ -1012,6 +1015,7 @@ components:
         - jobId
         - stepKey
         - status
+        - actionRevision
       properties:
         jobId:
           type: string
@@ -1029,20 +1033,29 @@ components:
           type: boolean
         rules:
           type: array
+          description: The current rule prompt, or an empty list for a section-only action.
+          maxItems: 1
           items:
             $ref: '#/components/schemas/StepRulePrompt'
         status:
           $ref: '#/components/schemas/JobStatus'
         completionMessage:
           type: string
+        actionRevision:
+          type: integer
+          format: int64
     StepSubmission:
       title: Operator submission for completing a step
       type: object
       required:
         - stepKey
+        - actionRevision
       properties:
         stepKey:
           type: string
+        actionRevision:
+          type: integer
+          format: int64
         operatorId:
           format: int64
           type: integer

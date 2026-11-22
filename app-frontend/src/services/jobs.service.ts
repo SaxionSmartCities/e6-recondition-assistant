@@ -1,6 +1,6 @@
 import type { UNUCategoryOption, EscalationResolutionRequest, IntakeJobRequest } from '../models/landing';
 import { UNU_CATEGORIES_PRESETS } from '../models/landing';
-import type { DeviceFamily, DeviceType, EscalationQueueItem, JobQueueItem, Page, ShopKpiStats, StepAction } from '@api/model';
+import type { DeviceFamily, DeviceType, EscalationQueueItem, JobQueueItem, Page, ShopKpiStats, StepAction, StepSubmission } from '@api/model';
 import axios from 'axios';
 import { appServerApi, AuthenticationError } from './api';
 import { JobsFallback } from './jobs-fallback';
@@ -127,7 +127,15 @@ export class JobsService {
     return (await appServerApi.searchDeviceTypes(search)).data;
   }
 
-  async createIntakeJob(request: IntakeJobRequest): Promise<StepAction> {
+  async getCurrentAction(jobId: string): Promise<StepAction> {
+    return (await appServerApi.getCurrentAction(jobId)).data;
+  }
+
+  async submitStepAction(jobId: string, key: string, submission: StepSubmission): Promise<StepAction> {
+    return (await appServerApi.submitStepAction(jobId, key, submission)).data;
+  }
+
+  async createIntakeJob(request: IntakeJobRequest): Promise<Omit<StepAction, 'actionRevision'>> {
     try {
       return (await appServerApi.startJob(request)).data;
     } catch (error) {
@@ -136,7 +144,7 @@ export class JobsService {
     }
   }
 
-  async resolveEscalation(request: EscalationResolutionRequest): Promise<StepAction> {
+  async resolveEscalation(request: EscalationResolutionRequest): Promise<Omit<StepAction, 'actionRevision'>> {
     try {
       const { jobId, ...resolution } = request;
       return (await appServerApi.resolveEscalation(jobId, resolution)).data;
