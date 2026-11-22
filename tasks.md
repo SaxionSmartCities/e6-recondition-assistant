@@ -75,6 +75,9 @@ This document outlines the technical tasks required to implement the Guided Reco
     - Login page/redirect to OIDC provider.
     - Screen for Device ID entry and "As Received" photo.
     - *Link: [DP 1.5], [US-1.1], [US-2.1], [US-2.2]*
+- [x] **Task 1.2.6: Frontend endpoint service facades**
+    - Add typed user, device family, and device type facades over the generated API client.
+    - *Link: [DP 1.5], [US-1.1], [US-2.1]*
 
 ### 1.3 Frontend Design System & Theming Migration (Mantine & Tailwind)
 - [x] **Task 1.3.1: Mantine 7 Theme & Tailwind CSS v4 Token Synchronization**
