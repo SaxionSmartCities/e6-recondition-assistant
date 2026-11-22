@@ -10,6 +10,10 @@ export class UsersService {
   async getUser(userId: string, accessToken?: string | null): Promise<User> {
     return (await appServerApi.getUser(userId, authOptions(accessToken))).data;
   }
+
+  async whoAmI (accessToken?: string | null): Promise<User> {
+    return this.getUser('me', accessToken);
+  }
 }
 
 export const usersService = new UsersService();
