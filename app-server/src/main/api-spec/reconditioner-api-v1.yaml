@@ -487,6 +487,11 @@ paths:
 components:
   securitySchemes:
     Bearer-only:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Keycloak access token.
+    Keycloak-discovery:
       openIdConnectUrl: 'https://idm.data-ai-lab.nl/realms/recaf/.well-known/openid-configuration'
       type: openIdConnect
       description: Reconditioning Assistant Keycloak server.

@@ -8,6 +8,7 @@ import LandingPage from './LandingPage';
 import OidcUser from '../../models/oidc-user';
 import * as AuthModule from '../../context/useAuth';
 import { jobsService } from '../../services/jobs.service';
+import { appServerApi } from '../../services/api';
 
 const mockNavigate = vi.fn();
 vi.mock('react-router-dom', async () => {
@@ -30,7 +31,10 @@ const renderLandingPage = () => {
 
 describe('LandingPage Integration', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.restoreAllMocks();
+    vi.spyOn(appServerApi, 'getShopKpiStats').mockRejectedValue(new Error('offline'));
+    vi.spyOn(appServerApi, 'listJobs').mockRejectedValue(new Error('offline'));
+    vi.spyOn(appServerApi, 'listEscalations').mockRejectedValue(new Error('offline'));
     jobsService.resetMockData();
   });
 
@@ -58,6 +62,10 @@ describe('LandingPage Integration', () => {
   });
 
   it('renders operator dashboard when logged in as operator', async () => {
+    const getKpiStats = vi.spyOn(jobsService, 'getKpiStats');
+    const getActiveJobs = vi.spyOn(jobsService, 'getActiveJobs');
+    const getEscalations = vi.spyOn(jobsService, 'getEscalations');
+    const getRecentCompleted = vi.spyOn(jobsService, 'getRecentCompleted');
     const operatorUser = new OidcUser({
       name: 'Maria Operator',
       email: 'maria@recondition.org',
@@ -85,6 +93,10 @@ describe('LandingPage Integration', () => {
 
     expect(screen.getByText(/Active Jobs/i)).toBeInTheDocument();
     expect(await screen.findByText(/Completed Today/i)).toBeInTheDocument();
+    expect(getKpiStats).toHaveBeenCalledWith();
+    expect(getActiveJobs).toHaveBeenCalledWith();
+    expect(getEscalations).toHaveBeenCalledWith();
+    expect(getRecentCompleted).toHaveBeenCalledWith();
 
     const scanButtons = screen.getAllByRole('button', { name: /Scan \/ Intake Device/i });
     expect(scanButtons.length).toBeGreaterThan(0);

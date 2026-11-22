@@ -22,7 +22,7 @@ import { EscalationQueueItem, JobQueueItem, ShopKpiStats } from '@api/model';
 
 export const LandingPage: React.FC = () => {
   const { t } = useTranslation();
-  const { user, login, loading: authLoading, keycloak } = useAuth();
+  const { user, login, loading: authLoading } = useAuth();
   const navigate = useNavigate();
 
   // Determine initial role perspective based on user roles
@@ -54,8 +54,6 @@ export const LandingPage: React.FC = () => {
   const [selectedEscalation, setSelectedEscalation] = useState<EscalationQueueItem | null>(null);
   const [activeQueueTab, setActiveQueueTab] = useState<string>('active');
 
-  const token = keycloak?.token;
-
   // Data Fetching
   const loadDashboardData = useCallback(async () => {
     if (!user) return;
@@ -64,10 +62,10 @@ export const LandingPage: React.FC = () => {
       setDataError(null);
 
       const [kpi, active, esc, completed] = await Promise.all([
-        jobsService.getKpiStats(token),
-        jobsService.getActiveJobs(token),
-        jobsService.getEscalations(token),
-        jobsService.getRecentCompleted(token),
+        jobsService.getKpiStats(),
+        jobsService.getActiveJobs(),
+        jobsService.getEscalations(),
+        jobsService.getRecentCompleted(),
       ]);
 
       setKpiStats(kpi);
@@ -81,7 +79,7 @@ export const LandingPage: React.FC = () => {
     } finally {
       setLoadingData(false);
     }
-  }, [user, token]);
+  }, [user]);
 
   useEffect(() => {
     if (user) {
@@ -124,7 +122,7 @@ export const LandingPage: React.FC = () => {
   };
 
   const handleCreateIntakeJob = async (request: IntakeJobRequest) => {
-    const res = await jobsService.createIntakeJob(request, token);
+    const res = await jobsService.createIntakeJob(request);
 
     toast.success(
       t('landing.intake.successNotification', {
@@ -144,7 +142,7 @@ export const LandingPage: React.FC = () => {
   };
 
   const handleResolveEscalation = async (request: EscalationResolutionRequest) => {
-    const action = await jobsService.resolveEscalation(request, token);
+    const action = await jobsService.resolveEscalation(request);
 
     toast.success(
       t('landing.escalationModal.successNotification', {
@@ -222,7 +220,7 @@ export const LandingPage: React.FC = () => {
         opened={intakeModalOpen}
         onClose={() => setIntakeModalOpen(false)}
         onSubmit={handleCreateIntakeJob}
-        searchDeviceTypes={(search) => jobsService.searchDeviceTypes(search, token)}
+        searchDeviceTypes={(search) => jobsService.searchDeviceTypes(search)}
       />
 
       {/* Supervisor Escalation Resolution Modal */}
