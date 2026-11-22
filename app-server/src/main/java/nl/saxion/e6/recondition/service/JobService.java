@@ -35,6 +35,7 @@ import org.slf4j.Logger;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 
 @ApplicationScoped
@@ -173,13 +174,30 @@ public class JobService {
 
     private String buildQuery(JobFilter filter) {
         StringBuilder queryBuilder = new StringBuilder(String.format("WorkflowType = '%s'", ReconditionerWorkflow.class.getSimpleName()));
-        if (filter.getExecutionStatus() != null) {
-            queryBuilder.append(" AND ExecutionStatus = '");
-            queryBuilder.append(filter.getExecutionStatus());
-            queryBuilder.append("'");
+        if (filter.getExecutionStatus() != null && !filter.getExecutionStatus().isEmpty()) {
+            queryBuilder.append(" AND ExecutionStatus IN (");
+            queryBuilder.append(filter.getExecutionStatus().stream()
+                    .map(status -> "'" + switch (status) {
+                        case RUNNING -> "Running";
+                        case COMPLETED -> "Completed";
+                        case FAILED -> "Failed";
+                        case CANCELED -> "Canceled";
+                        case TERMINATED -> "Terminated";
+                        case CONTINUED_AS_NEW -> "ContinuedAsNew";
+                        case TIMED_OUT -> "TimedOut";
+                        case PAUSED -> "Paused";
+                        case UNSPECIFIED -> "Unspecified";
+                        case UNKNOWN -> "Unknown";
+                    } + "'")
+                    .collect(Collectors.joining(",")));
+            queryBuilder.append(")");
         }
-        if (filter.getIncludeClosed() == null || !filter.getIncludeClosed()) {
-            queryBuilder.append(" AND CloseTime IS NULL ");
+        if (filter.getStatus() != null && !filter.getStatus().isEmpty()) {
+            queryBuilder.append(" AND JobStatus IN (");
+            queryBuilder.append(filter.getStatus().stream()
+                    .map(status -> "'" + status.name() + "'")
+                    .collect(Collectors.joining(",")));
+            queryBuilder.append(")");
         }
         if (filter.getOperatorId() != null) {
             queryBuilder.append(" AND OperatorId = '");
@@ -239,16 +257,17 @@ public class JobService {
         return es;
     }
 
-    public List<EscalationSummary> listEscalations (@NotNull @Valid JobFilter filter, @NotNull Cursor cursor) {
+    public PagedResult<EscalationSummary> listEscalations (@NotNull @Valid JobFilter filter, @NotNull Cursor cursor) {
         filter.setEscalated(true);
         var jobs = listJobs(filter, cursor);
         try {
-            return jobs.getData().stream()
+            var escalations = jobs.getData().stream()
                     .map(job -> {
                         var info = getJobStatusInfo(job.getJobId());
                         return mapEscalationSummary(job, info);
                     })
                     .toList();
+            return new PagedResult<>(escalations, cursor, jobs.getTotalCount());
         } catch (Exception e) {
             throw new SystemException("Error retrieving escalation list", e);
         }

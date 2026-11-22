@@ -50,9 +50,9 @@
       "configurationsDesc": "Bekijk gelaagde JSON-werkstroomparameters & veiligheidslimieten"
     },
     "queues": {
-      "tabActive": "Station Werkorders ({{count}})",
-      "tabEscalations": "Escalaties & Veiligheidsstops ({{count}})",
-      "tabCompleted": "Recent Voltooid ({{count}})",
+      "tabActive": "Station Werkorders",
+      "tabEscalations": "Escalaties & Veiligheidsstops",
+      "tabCompleted": "Recent Voltooid",
       "searchPlaceholder": "Zoek op Werkorder ID, Barcode of UNU-categorie...",
       "jobId": "Werkorder ID",
       "device": "Apparaat / Barcode",

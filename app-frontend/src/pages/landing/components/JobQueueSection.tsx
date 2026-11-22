@@ -128,7 +128,7 @@ export const JobQueueSection: React.FC<JobQueueSectionProps> = ({
                 </Badge>
               }
             >
-              {t('landing.queues.tabActive', { count: filteredActiveJobs.length })}
+              {t('landing.queues.tabActive')}
             </Tabs.Tab>
 
             <Tabs.Tab
@@ -144,7 +144,7 @@ export const JobQueueSection: React.FC<JobQueueSectionProps> = ({
                 </Badge>
               }
             >
-              {t('landing.queues.tabEscalations', { count: filteredEscalations.length })}
+              {t('landing.queues.tabEscalations')}
             </Tabs.Tab>
 
             <Tabs.Tab
@@ -156,7 +156,7 @@ export const JobQueueSection: React.FC<JobQueueSectionProps> = ({
                 </Badge>
               }
             >
-              {t('landing.queues.tabCompleted', { count: filteredCompletedJobs.length })}
+              {t('landing.queues.tabCompleted')}
             </Tabs.Tab>
           </Tabs.List>
 

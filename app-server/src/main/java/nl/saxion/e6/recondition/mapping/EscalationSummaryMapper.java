@@ -16,7 +16,7 @@ import java.util.List;
 @EscalationSummaryMapperQualifier
 public interface EscalationSummaryMapper {
 
-  @Mapping(target = "assignedOperator", source = "operatorId")
+  @Mapping(target = "assignedOperator", source = "assignedOperatorId")
   @Mapping(target = "startedAt", source = "startTime")
   @Mapping(target = "lastUpdated", source = "closeTime")
   @Mapping(target = "status", source = "jobStatus")

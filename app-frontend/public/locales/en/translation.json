@@ -50,9 +50,9 @@
       "configurationsDesc": "Inspect layered JSON workflow parameters & safety limits"
     },
     "queues": {
-      "tabActive": "Station Jobs ({{count}})",
-      "tabEscalations": "Escalations & Hard-Stops ({{count}})",
-      "tabCompleted": "Recently Completed ({{count}})",
+      "tabActive": "Station Jobs",
+      "tabEscalations": "Escalations & Hard-Stops",
+      "tabCompleted": "Recently Completed",
       "searchPlaceholder": "Search by Job ID, Device Barcode, or UNU Category...",
       "jobId": "Job ID",
       "device": "Device / Barcode",

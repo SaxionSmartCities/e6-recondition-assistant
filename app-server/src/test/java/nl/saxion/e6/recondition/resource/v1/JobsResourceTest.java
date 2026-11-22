@@ -2,11 +2,13 @@ package nl.saxion.e6.recondition.resource.v1;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verify;
 
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.ServerErrorException;
@@ -17,6 +19,8 @@ import java.util.List;
 import nl.saxion.e6.recondition.api.v1.model.EscalationDecision;
 import nl.saxion.e6.recondition.api.v1.model.EscalationQueueItem;
 import nl.saxion.e6.recondition.api.v1.model.EscalationResolution;
+import nl.saxion.e6.recondition.api.v1.model.JobExecutionState;
+import nl.saxion.e6.recondition.api.v1.model.JobExecutionStatus;
 import nl.saxion.e6.recondition.api.v1.model.Page;
 import nl.saxion.e6.recondition.api.v1.model.StartJobRequest;
 import nl.saxion.e6.recondition.api.v1.model.StepAction;
@@ -38,6 +42,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.ArgumentCaptor;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.slf4j.Logger;
 
@@ -370,18 +375,26 @@ class JobsResourceTest {
 
     EscalationQueueItem item = new EscalationQueueItem();
     item.setJobId("job-esc-1");
-    EscalationQueueItem[] apiItems = new EscalationQueueItem[] {item};
+    PagedResult<EscalationSummary> result = new PagedResult<>(summaries, 10, 0, 1L);
+    Page apiPage = new Page();
+    apiPage.setData(List.of(item));
+    apiPage.setTotalCount(1);
 
     when(jobService.listEscalations(any(JobFilter.class), any(Cursor.class)))
-        .thenReturn(summaries);
-    when(escalationSummaryMapper.map(summaries)).thenReturn(apiItems);
+        .thenReturn(result);
+    when(pageMapper.mapEscalationSummaryPage(result)).thenReturn(apiPage);
 
-    try (Response response = jobsResource.listEscalations(42L, 10L)) {
+    try (Response response = jobsResource.listEscalations(JobExecutionState.ALL, 42L, 10L, 0, 10)) {
       assertEquals(Response.Status.OK.getStatusCode(), response.getStatus());
-      EscalationQueueItem[] list = (EscalationQueueItem[]) response.getEntity();
-      assertEquals(1, list.length);
-      assertEquals("job-esc-1", list[0].getJobId());
+      Page page = (Page) response.getEntity();
+      assertEquals(1, page.getTotalCount());
+      assertEquals("job-esc-1", ((EscalationQueueItem) page.getData().get(0)).getJobId());
     }
+    ArgumentCaptor<JobFilter> filter = ArgumentCaptor.forClass(JobFilter.class);
+    verify(jobService).listEscalations(filter.capture(), any(Cursor.class));
+    assertNull(filter.getValue().getExecutionStatus());
+    assertEquals(42L, filter.getValue().getOperatorId());
+    assertEquals(10L, filter.getValue().getOrganizationId());
   }
 
   @Test
@@ -389,7 +402,7 @@ class JobsResourceTest {
     when(jobService.listEscalations(any(JobFilter.class), any(Cursor.class)))
         .thenThrow(new RuntimeException("Error"));
 
-    assertThrows(ServerErrorException.class, () -> jobsResource.listEscalations(null, null));
+    assertThrows(ServerErrorException.class, () -> jobsResource.listEscalations(null, null, null, null, null));
   }
 
   @Test
@@ -408,12 +421,21 @@ class JobsResourceTest {
     when(jobService.listJobs(any(JobFilter.class), any(Cursor.class))).thenReturn(pagedResult);
     when(pageMapper.mapJobSummaryPage(pagedResult)).thenReturn(apiResponse);
 
-    try (Response response = jobsResource.listJobs(true, 1L, 2L, 0, 10)) {
+    try (Response response = jobsResource.listJobs(
+        List.of(JobExecutionStatus.RUNNING, JobExecutionStatus.PAUSED),
+        List.of(nl.saxion.e6.recondition.api.v1.model.JobStatus.INTAKE,
+            nl.saxion.e6.recondition.api.v1.model.JobStatus.IN_PROGRESS),
+        JobExecutionState.ALL, 1L, 2L, 0, 10)) {
       assertEquals(Response.Status.OK.getStatusCode(), response.getStatus());
       Page body = (Page) response.getEntity();
       assertEquals(1, body.getTotalCount());
       assertEquals(1, body.getData().size());
     }
+    ArgumentCaptor<JobFilter> filter = ArgumentCaptor.forClass(JobFilter.class);
+    verify(jobService).listJobs(filter.capture(), any(Cursor.class));
+    assertEquals(List.of(nl.saxion.e6.recondition.domain.JobExecutionStatus.RUNNING,
+        nl.saxion.e6.recondition.domain.JobExecutionStatus.PAUSED), filter.getValue().getExecutionStatus());
+    assertEquals(List.of(JobStatus.INTAKE, JobStatus.IN_PROGRESS), filter.getValue().getStatus());
   }
 
   @Test
@@ -422,6 +444,6 @@ class JobsResourceTest {
         .thenThrow(new RuntimeException("Error"));
 
     assertThrows(
-        ServerErrorException.class, () -> jobsResource.listJobs(null, null, null, 0, 10));
+        ServerErrorException.class, () -> jobsResource.listJobs(null, null, null, null, null, 0, 10));
   }
 }

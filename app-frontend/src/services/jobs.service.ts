@@ -1,13 +1,11 @@
 import type {
-  JobQueueItem,
-  EscalationQueueItem,
-  ShopKpiStats,
   UNUCategoryOption,
   EscalationResolutionRequest,
   IntakeJobRequest,
   IntakeJobResponse,
 } from '../models/landing';
 import { UNU_CATEGORIES_PRESETS } from '../models/landing';
+import { EscalationQueueItem, JobQueueItem, ShopKpiStats } from '@api/model';
 
 const API_BASE_URL: string = import.meta.env.VITE_API_BASE_URL || '';
 
@@ -56,20 +54,7 @@ export const MOCK_ACTIVE_JOBS: JobQueueItem[] = [
     lastUpdated: '2026-11-11T16:55:00Z',
     elapsedMinutes: 8,
   },
-  {
-    jobId: 'JOB-2026-0898',
-    deviceId: 'DEV-TOA-3320',
-    unuCategory: '0201',
-    unuCategoryName: 'Toasters & Grills',
-    currentSection: 'repair-diagnostics',
-    status: 'TECH_REVIEW',
-    assignedOperator: 'tech_johan',
-    startedAt: '2026-11-11T13:40:00Z',
-    lastUpdated: '2026-11-11T16:30:00Z',
-    escalationReason: 'Thermal fuse blown; secondary heating loop open circuit',
-    elapsedMinutes: 45,
-  },
-];
+  ];
 
 export const MOCK_ESCALATIONS: EscalationQueueItem[] = [
   {
@@ -119,6 +104,20 @@ export const MOCK_ESCALATIONS: EscalationQueueItem[] = [
     failedRuleId: 'RULE-BATT-SWELL-01',
     severity: 'HIGH',
     elapsedMinutes: 40,
+  },
+  {
+    jobId: 'JOB-2026-0898',
+    deviceId: 'DEV-TOA-3320',
+    unuCategory: '0201',
+    unuCategoryName: 'Toasters & Grills',
+    currentSection: 'repair-diagnostics',
+    status: 'TECH_REVIEW',
+    assignedOperator: 'tech_johan',
+    startedAt: '2026-11-11T13:40:00Z',
+    lastUpdated: '2026-11-11T16:30:00Z',
+    escalatedAt: '2026-11-11T16:30:00Z',
+    escalationReason: 'Thermal fuse blown; secondary heating loop open circuit',
+    elapsedMinutes: 45,
   },
 ];
 
@@ -311,7 +310,7 @@ export class JobsService {
       const [resolvedItem] = this.mockEscalations.splice(index, 1);
       this.mockKpi.escalationsPendingCount = Math.max(0, this.mockKpi.escalationsPendingCount - 1);
 
-      if (request.decision === 'UNLOCK_RESUME') {
+      if (request.decision === 'UNLOCK_AND_PROCEED') {
         this.mockActiveJobs.unshift({
           ...resolvedItem,
           status: 'IN_PROGRESS',
@@ -323,7 +322,7 @@ export class JobsService {
           status: 'TECH_REVIEW',
           lastUpdated: new Date().toISOString(),
         });
-      } else if (request.decision === 'SCRAP_RECYCLE') {
+      } else if (request.decision === 'SCRAP_DEVICE') {
         this.mockCompleted.unshift({
           ...resolvedItem,
           status: 'SCRAPPED',

@@ -1,14 +1,14 @@
 package nl.saxion.e6.recondition.filter;
 
+import java.util.List;
 import nl.saxion.e6.recondition.domain.JobExecutionStatus;
 import nl.saxion.e6.reconditioner.workflow.JobStatus;
 
 public class JobFilter extends PeriodFilter {
-    JobExecutionStatus executionStatus;
-    JobStatus status;
+    List<JobExecutionStatus> executionStatus;
+    List<JobStatus> status;
     Long operatorId;
     Long organizationId;
-    Boolean includeClosed;
     Boolean escalated;
 
     public JobFilter() {
@@ -22,19 +22,19 @@ public class JobFilter extends PeriodFilter {
         super(sortDir);
     }
 
-    public JobExecutionStatus getExecutionStatus() {
+    public List<JobExecutionStatus> getExecutionStatus() {
         return executionStatus;
     }
 
-    public void setExecutionStatus(JobExecutionStatus executionStatus) {
+    public void setExecutionStatus(List<JobExecutionStatus> executionStatus) {
         this.executionStatus = executionStatus;
     }
 
-    public JobStatus getStatus() {
+    public List<JobStatus> getStatus() {
         return status;
     }
 
-    public void setStatus(JobStatus status) {
+    public void setStatus(List<JobStatus> status) {
         this.status = status;
     }
 
@@ -52,14 +52,6 @@ public class JobFilter extends PeriodFilter {
 
     public void setOrganizationId(Long organizationId) {
         this.organizationId = organizationId;
-    }
-
-    public Boolean getIncludeClosed() {
-        return includeClosed;
-    }
-
-    public void setIncludeClosed(Boolean includeClosed) {
-        this.includeClosed = includeClosed;
     }
 
     public Boolean getEscalated() {
@@ -91,11 +83,6 @@ public class JobFilter extends PeriodFilter {
         if (organizationId != null) {
             builder.append("or=");
             builder.append(organizationId);
-            builder.append(" ");
-        }
-        if (includeClosed != null) {
-            builder.append("ic=");
-            builder.append(includeClosed);
             builder.append(" ");
         }
         if (escalated != null) {

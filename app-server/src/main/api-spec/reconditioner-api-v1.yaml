@@ -230,13 +230,39 @@ paths:
       description: Returns a paginated list of job queue items matching status or operator filters.
       operationId: listJobs
       parameters:
-        - name: includeClosed
+        - name: executionStatus
           in: query
           required: false
           description: >-
-            Include closed jobs in the response. Default:: false
+            Show only jobs that match any of the indicated Temporal execution statuses.
+            Repeat the parameter for multiple values, for example executionStatus=RUNNING&executionStatus=PAUSED.
+          style: form
+          explode: true
           schema:
-            type: boolean
+            type: array
+            items:
+              $ref: '#/components/schemas/JobExecutionStatus'
+        - name: status
+          in: query
+          required: false
+          description: >-
+            Show only jobs that match any of the indicated Job statuses.
+            Repeat the parameter for multiple values, for example status=INTAKE&status=IN_PROGRESS.
+          style: form
+          explode: true
+          schema:
+            type: array
+            items:
+              $ref: '#/components/schemas/JobStatus'
+        - name: executionState
+          in: query
+          required: false
+          description: >-
+            Show only jobs that match the indicated Job execution state. This is a shorthand notation for
+            filtering on job execution status. Note that using this query variable will overwrite the `executionStatus` 
+            query variable.
+          schema:
+            $ref: '#/components/schemas/JobExecutionState'
         - name: assignedOperator
           in: query
           required: false
@@ -283,9 +309,17 @@ paths:
                           $ref: '#/components/schemas/JobQueueItem'
   /jobs/escalations:
     get:
-      summary: List active (non-closed) escalated jobs requiring supervisor or technician review
+      summary: List escalated jobs requiring supervisor or technician review.
       operationId: listEscalations
       parameters:
+        - name: executionState
+          in: query
+          required: false
+          description: >-
+            Show only jobs that match the indicated Job execution state. This is a shorthand notation for
+            filtering on a number of job execution status. Default:: OPEN
+          schema:
+            $ref: '#/components/schemas/JobExecutionState'
         - name: assignedOperator
           in: query
           required: false
@@ -302,15 +336,34 @@ paths:
           schema:
             type: integer
             format: int64
+        - name: offset
+          in: query
+          required: false
+          description: >-
+            Offset for pagination. Default:: 0
+          schema:
+            type: integer
+        - name: maxResults
+          required: false
+          description: >-
+            Maximum number of results to return. Default:: 10
+          in: query
+          schema:
+            type: integer
       responses:
         '200':
-          description: List of escalations.
+          description: Paginated escalated job list.
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/EscalationQueueItem'
+                allOf:
+                  - $ref: '#/components/schemas/Page'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/EscalationQueueItem'
   '/jobs/{jobId}/actions':
     post:
       summary: Submit action and advance workflow step
@@ -874,6 +927,44 @@ components:
         deviceIdentifier:
           type: string
           description: Unique device identifier (serial number or barcode).
+    JobExecutionState:
+      title: >-
+        State of a job run by the workflow engine, used for querying. 
+        Open means running of paused jobs. Default:: ALL
+      description: |
+        * `OPEN` — running or paused jobs.
+        * `CLOSED` — jobs with a closed execution status (not running of paused).
+        * `ALL` — both open and closed jobs.
+      type: string
+      enum:
+        - OPEN
+        - CLOSED
+        - ALL
+    JobExecutionStatus:
+      title: Lifecycle status of a job run by the workflow engine
+      description: |
+        For more information, see [Workflow Execution Status](https://docs.temporal.io/workflow-execution#workflow-execution-status) in the Temporal documentation.
+        * `RUNNING` — job is running.
+        * `COMPLETED` — job completed successfully.
+        * `FAILED` — job failed.
+        * `CANCELED` — job was canceled.
+        * `TERMINATED` — job was terminated forcefully.
+        * `CONTINUED_AS_NEW` — job was continued as new.
+        * `TIMED_OUT` — job timed out.
+        * `PAUSED` — job is paused.
+      externalDocs:
+        url: https://docs.temporal.io/workflow-execution
+        description: Learn more about workflow execution status defined by Temporal
+      type: string
+      enum:
+        - RUNNING
+        - COMPLETED
+        - FAILED
+        - CANCELED
+        - TERMINATED
+        - CONTINUED_AS_NEW
+        - TIMED_OUT
+        - PAUSED
     JobStatus:
       title: Lifecycle status of a reconditioning job
       type: string

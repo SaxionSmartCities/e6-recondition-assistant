@@ -1,5 +1,8 @@
 package nl.saxion.e6.recondition.domain;
 
+import java.util.EnumSet;
+import java.util.List;
+
 /**
  * Domain representation of a workflow's execution lifecycle status, independent of the underlying
  * execution engine.
@@ -81,5 +84,15 @@ public enum JobExecutionStatus {
     } catch (IllegalArgumentException e) {
       return UNKNOWN;
     }
+  }
+
+  public static List<JobExecutionStatus> getOpenStates() {
+    return List.of(RUNNING, PAUSED);
+  }
+
+  public static List<JobExecutionStatus> getClosedStates() {
+    var closed = EnumSet.complementOf(EnumSet.copyOf(getOpenStates()));
+    closed.removeAll(EnumSet.of(UNSPECIFIED, UNKNOWN));
+    return List.copyOf(closed);
   }
 }
