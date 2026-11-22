@@ -25,6 +25,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import nl.saxion.e6.recondition.domain.support.JsonNodeConverter;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 /**
  * Immutable version record for a configuration set. Acts as a manifest that links to specific rule
@@ -102,6 +104,7 @@ public class ConfigurationVersion extends AbstractIdentifiable<Long> implements 
   /** Optional JSON metadata for type-specific properties. */
   @Column(name = "metadata", columnDefinition = "jsonb")
   @Convert(converter = JsonNodeConverter.class)
+  @JdbcTypeCode(SqlTypes.JSON)
   private Map<String, Object> metadata;
 
   /** The version of the metadata schema used for this configuration. */

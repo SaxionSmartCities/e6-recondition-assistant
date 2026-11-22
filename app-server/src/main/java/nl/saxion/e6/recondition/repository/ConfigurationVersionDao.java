@@ -4,6 +4,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Typed;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import java.util.Optional;
 import nl.saxion.e6.recondition.domain.ConfigSetScopeType;
 import nl.saxion.e6.recondition.domain.ConfigurationVersion;
@@ -28,6 +29,19 @@ public class ConfigurationVersionDao extends AbstractDao<ConfigurationVersion, L
   @Override
   protected EntityManager getEntityManager() {
     return em;
+  }
+
+  public Optional<ConfigurationVersion> findForUpdate(Long id) {
+    return Optional.ofNullable(em.find(ConfigurationVersion.class, id, LockModeType.PESSIMISTIC_WRITE));
+  }
+
+  public int nextVersionNumber(Long setId) {
+    Integer max = em.createQuery(
+            "select max(v.versionNumber) from ConfigurationVersion v where v.configurationSet.id = :setId",
+            Integer.class)
+        .setParameter("setId", setId)
+        .getSingleResult();
+    return max == null ? 1 : Math.incrementExact(max);
   }
 
   public Optional<ConfigurationVersion> findEffective(

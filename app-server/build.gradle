@@ -20,6 +20,8 @@ dependencies {
     implementation 'io.swagger:swagger-annotations:1.6.16'
     implementation("org.openapitools:jackson-databind-nullable:0.2.12")
     implementation "io.temporal:temporal-sdk:${temporalVersion}"
+    implementation 'org.flywaydb:flyway-core:11.15.0'
+    implementation 'org.flywaydb:flyway-database-postgresql:11.15.0'
 
     annotationProcessor "org.hibernate.orm:hibernate-processor:7.3.8.Final"
     annotationProcessor "org.mapstruct:mapstruct-processor:${mapstructVersion}"
@@ -27,6 +29,7 @@ dependencies {
     // Testing
     testImplementation testFixtures(project(':common'))
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
+    testImplementation 'org.postgresql:postgresql:42.7.7'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
     testRuntimeOnly 'org.jboss.resteasy:resteasy-core:6.2.19.Final'
     testRuntimeOnly 'org.jboss.resteasy:resteasy-client:6.2.19.Final'

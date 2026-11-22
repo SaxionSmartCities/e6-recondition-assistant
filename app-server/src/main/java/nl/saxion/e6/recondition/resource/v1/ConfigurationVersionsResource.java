@@ -1,0 +1,105 @@
+package nl.saxion.e6.recondition.resource.v1;
+
+import jakarta.enterprise.context.RequestScoped;
+import jakarta.inject.Inject;
+import jakarta.ws.rs.core.Response;
+import jakarta.ws.rs.core.Response.Status;
+
+import java.util.HashSet;
+
+import nl.saxion.e6.recondition.api.v1.ConfigurationVersionsApi;
+import nl.saxion.e6.recondition.api.v1.model.CreateRuleRequest;
+import nl.saxion.e6.recondition.api.v1.model.CreateSectionRequest;
+import nl.saxion.e6.recondition.api.v1.model.UpdateRuleRequest;
+import nl.saxion.e6.recondition.api.v1.model.UpdateSectionRequest;
+import nl.saxion.e6.recondition.mapping.RuleWriteMapper;
+import nl.saxion.e6.recondition.mapping.RuleWriteRequest;
+import nl.saxion.e6.recondition.mapping.SectionWriteMapper;
+import nl.saxion.e6.recondition.mapping.SectionWriteRequest;
+import nl.saxion.e6.recondition.service.ConfigurationWriteService;
+
+@RequestScoped
+public class ConfigurationVersionsResource implements ConfigurationVersionsApi {
+    @Inject
+    private ConfigurationWriteService configurationWriteService;
+    @Inject
+    private SectionWriteMapper mapper;
+    @Inject
+    private RuleWriteMapper ruleMapper;
+
+    @Override
+    public Response createRule(Long versionId, CreateRuleRequest request) {
+        if (versionId == null || versionId <= 0 || request == null) {
+            return Response.status(Status.BAD_REQUEST).build();
+        }
+        RuleWriteRequest mapped = ruleMapper.map(request);
+        if (!validRule(mapped) || mapped.ruleKey() == null || mapped.ruleKey().isBlank()) {
+            return Response.status(Status.BAD_REQUEST).build();
+        }
+        return Response.status(Status.CREATED)
+                .entity(ruleMapper.map(configurationWriteService.createRule(versionId, mapped)))
+                .build();
+    }
+
+    @Override
+    public Response updateRule(Long versionId, Long ruleId, UpdateRuleRequest request) {
+        if (versionId == null || versionId <= 0 || ruleId == null || ruleId <= 0
+                || request == null || request.getRecordVersion() == null || request.getRecordVersion() < 0) {
+            return Response.status(Status.BAD_REQUEST).build();
+        }
+        RuleWriteRequest mapped = ruleMapper.map(request);
+        if (!validRule(mapped)) {
+            return Response.status(Status.BAD_REQUEST).build();
+        }
+        return Response.ok(ruleMapper.map(configurationWriteService.updateRule(versionId, ruleId, mapped)))
+                .build();
+    }
+
+    private boolean validRule(RuleWriteRequest request) {
+        return request != null
+                && request.ruleType() != null
+                && request.displayName() != null && !request.displayName().isBlank()
+                && request.global() != null
+                && (request.deviceFamilyId() == null || request.deviceFamilyId() > 0);
+    }
+
+    @Override
+    public Response createSection(Long versionId, CreateSectionRequest request) {
+        if (versionId == null || versionId <= 0 || request == null) {
+            return Response.status(Status.BAD_REQUEST).build();
+        }
+        SectionWriteRequest mapped = mapper.map(request);
+        if (!valid(mapped)) {
+            return Response.status(Status.BAD_REQUEST).build();
+        }
+        return Response.status(Status.CREATED)
+                .entity(mapper.map(configurationWriteService.createSection(versionId, mapped)))
+                .build();
+    }
+
+    @Override
+    public Response updateSection(Long versionId, Long sectionId, UpdateSectionRequest request) {
+        if (versionId == null || versionId <= 0 || sectionId == null || sectionId <= 0
+                || request == null || request.getRecordVersion() == null || request.getRecordVersion() < 0) {
+            return Response.status(Status.BAD_REQUEST).build();
+        }
+        SectionWriteRequest mapped = mapper.map(request);
+        if (!valid(mapped)) {
+            return Response.status(Status.BAD_REQUEST).build();
+        }
+        return Response.ok(mapper.map(configurationWriteService.updateSection(versionId, sectionId, mapped)))
+                .build();
+    }
+
+    private boolean valid(SectionWriteRequest request) {
+        return request != null
+                && request.sectionDefinitionKey() != null
+                && !request.sectionDefinitionKey().isBlank()
+                && request.overrideMode() != null
+                && request.required() != null
+                && request.sortOrder() != null
+                && request.ruleIds() != null
+                && request.ruleIds().stream().allMatch(id -> id != null && id > 0)
+                && new HashSet<>(request.ruleIds()).size() == request.ruleIds().size();
+    }
+}

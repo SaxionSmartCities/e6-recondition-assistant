@@ -204,6 +204,16 @@ Workers are configured in their respective `*Worker.java` files:
 
 For Wildfly the workers are also defined in `TemporalWorkerManagers.java`.
 
+### Database migrations
+
+Deploy `app-server/build/libs/ra.war` to WildFly with the PostgreSQL datasource
+`java:jboss/datasources/RA` configured. Flyway runs the packaged migrations before
+the persistence unit starts; migration errors fail the deployment. The datasource
+user needs the privileges required by the migrations. Automatic baselining and
+cleaning are disabled: an existing non-empty database without Flyway history must
+be reviewed and baselined deliberately before deployment, not treated as an empty
+database. Back up existing data and verify schema compatibility before doing so.
+
 ## Testing
 
 This template includes comprehensive tests demonstrating:

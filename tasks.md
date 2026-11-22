@@ -29,6 +29,9 @@ This document outlines the technical tasks required to implement the Guided Reco
     - Set up a PostgreSQL 16+ instance.
     - Create the database schema including tables for Users (Identity), Organizations.
     - *Link: [DP 1.1], [US-1.1], [US-11.1]*
+- [x] **Task 1.1.2a: Automatic Flyway migrations before JPA bootstrap**
+    - Run migrations on the WildFly datasource before Hibernate starts, and fail deployment if migration fails.
+    - *Link: [DP 1.1], [US-11.1]*
 - [x] **Task 1.1.3: OIDC & JWT Security Configuration**
     - Configure WildFly with MicroProfile JWT SmallRye.
     - Set up OIDC provider metadata (issuer, jwks-uri) in `microprofile-config.properties`.
@@ -143,6 +146,10 @@ This document outlines the technical tasks required to implement the Guided Reco
     - *Link: [DP 2.3], [US-11.2]*
 - [ ] **Task 2.2.1: Configuration REST Endpoints**
     - `GET /api/config/versions/{id}` and `POST /api/config/versions`.
+    - *Link: [DP 2.3], [US-11.2]*
+- [x] **Task 2.2.1a: Draft configuration write endpoints**
+    - Create and update configuration sets; create empty or copied draft versions.
+    - Manage ordered section rules and clone edited rules within the draft to protect published versions.
     - *Link: [DP 2.3], [US-11.2]*
 - [ ] **Task 2.2.2: Angular Operator Shell & Dynamic Bridge**
     - Implement the navigation guard, sidebar, and breadcrumb components.

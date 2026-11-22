@@ -1,0 +1,359 @@
+package nl.saxion.e6.recondition.repository;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.when;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.enterprise.inject.Instance;
+import jakarta.enterprise.inject.spi.CDI;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.EntityManagerFactory;
+import jakarta.persistence.Persistence;
+import jakarta.security.enterprise.SecurityContext;
+import jakarta.ws.rs.BadRequestException;
+
+import java.sql.Connection;
+import java.util.Map;
+import java.util.UUID;
+
+import nl.saxion.e6.recondition.domain.User;
+import nl.saxion.e6.recondition.domain.ConfigurationVersion;
+import nl.saxion.e6.recondition.domain.ConfigVersionStateType;
+import nl.saxion.e6.recondition.domain.Rule;
+import nl.saxion.e6.recondition.domain.RuleType;
+import nl.saxion.e6.recondition.domain.OverrideModeType;
+import nl.saxion.e6.recondition.mapping.SectionWriteRequest;
+import nl.saxion.e6.recondition.mapping.RuleWriteRequest;
+import jakarta.ws.rs.ClientErrorException;
+import nl.saxion.e6.recondition.domain.support.JsonNodeConverter;
+import nl.saxion.e6.recondition.security.SecurityIdentity;
+import nl.saxion.e6.recondition.service.ConfigurationWriteService;
+import org.flywaydb.core.Flyway;
+import org.hibernate.resource.beans.container.spi.BeanContainer;
+import org.hibernate.resource.beans.container.spi.ContainedBean;
+import org.hibernate.resource.beans.spi.BeanInstanceProducer;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
+import org.postgresql.ds.PGSimpleDataSource;
+
+class DraftCopyPostgresTest {
+    private PGSimpleDataSource source;
+    private String schema;
+    private EntityManagerFactory factory;
+    private EntityManager em;
+    private MockedStatic<CDI> cdi;
+    private ConfigurationWriteService service;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        String url = System.getenv("TEST_POSTGRES_URL");
+        assumeTrue(url != null && !url.isBlank(), "TEST_POSTGRES_URL not configured");
+        source = new PGSimpleDataSource();
+        source.setURL(url);
+        source.setUser(System.getenv("TEST_POSTGRES_USER"));
+        source.setPassword(System.getenv("TEST_POSTGRES_PASSWORD"));
+        schema = "draft_copy_" + UUID.randomUUID().toString().replace("-", "");
+        sql("CREATE SCHEMA " + schema);
+        source.setCurrentSchema(schema);
+        Flyway.configure().dataSource(source).defaultSchema(schema).locations("classpath:db/migration").load().migrate();
+        sql("INSERT INTO device_family(id) VALUES (1)");
+        sql("INSERT INTO device_type(id, device_family) VALUES (1, 1), (2, 1)");
+        sql("INSERT INTO app_user(id, email, issuer, subject, status) VALUES (1, 'a@b', 'i', 's', 'ACTIVE')");
+        sql("INSERT INTO configuration_set(id, device_type_id, scope_type, display_name, created_at, created_by) VALUES (1, 1, 'GLOBAL', 'one', now(), 1), (2, 2, 'GLOBAL', 'two', now(), 1)");
+        sql("INSERT INTO configuration_version(id, configuration_set_id, version_number, status, record_version, created_at, created_by) VALUES (100, 1, 4, 'PUBLISHED', 0, now(), 1), (200, 2, 9, 'DRAFT', 0, now(), 1)");
+        sql("INSERT INTO config_section_definition(section_key, display_name, rule_type, record_version, created_at, created_by) VALUES ('a', 'A', 'SAFETY_GATE', 0, now(), 1), ('b', 'B', 'SAFETY_GATE', 0, now(), 1)");
+        sql("INSERT INTO rule(id, display_name, rule_key, rule_type, record_version, created_at, created_by) VALUES (10, 'R1', 'r1', 'SAFETY_GATE', 0, now(), 1), (11, 'R2', 'r2', 'SAFETY_GATE', 0, now(), 1)");
+        sql("UPDATE rule SET global = false");
+        sql("INSERT INTO configuration_section(id, configuration_version_id, section_definition, override_mode, required, sort_order, record_version, created_at, created_by) VALUES (100, 100, 'a', 'MERGE', true, 8, 0, now(), 1), (101, 100, 'b', 'REPLACE', false, 2, 0, now(), 1), (200, 200, 'a', 'LOCKED', true, 99, 0, now(), 1)");
+        sql("INSERT INTO config_section_rule(configuration_section_id, rule_id, sort_order) VALUES (100, 10, 7), (100, 11, 3), (200, 10, 99)");
+        factory = Persistence.createEntityManagerFactory("migration-metadata", Map.of("jakarta.persistence.nonJtaDataSource", source, "hibernate.hbm2ddl.auto", "validate", "hibernate.resource.beans.container", new TestBeanContainer()));
+        em = factory.createEntityManager();
+        SecurityIdentity identity = mock(SecurityIdentity.class);
+        when(identity.getRealUser()).thenReturn(em.find(User.class, 1L));
+        SecurityContext security = mock(SecurityContext.class);
+        when(security.isCallerInRole("ADMINISTRATOR")).thenReturn(true);
+        CDI<Object> container = mock(CDI.class);
+        Instance<SecurityIdentity> identities = mock(Instance.class);
+        when(identities.isResolvable()).thenReturn(true);
+        when(identities.get()).thenReturn(identity);
+        doReturn(identities).when(container).select(SecurityIdentity.class);
+        cdi = mockStatic(CDI.class);
+        cdi.when(CDI::current).thenReturn(container);
+        ConfigurationVersionDao dao = new ConfigurationVersionDao();
+        inject(dao, "em", em);
+        service = new ConfigurationWriteService();
+        inject(service, "em", em);
+        inject(service, "versions", dao);
+        ConfigurationSectionDao sections = new ConfigurationSectionDao();
+        inject(sections, "em", em);
+        ConfigSectionRuleDao links = new ConfigSectionRuleDao();
+        inject(links, "em", em);
+        inject(service, "sections", sections);
+        inject(service, "links", links);
+        RuleDao rules = new RuleDao();
+        inject(rules, "em", em);
+        inject(service, "ruleDao", rules);
+        inject(service, "identity", identity);
+        inject(service, "securityContext", security);
+    }
+
+    @AfterEach
+    void tearDown() throws Exception {
+        if (em != null) {
+            if (em.getTransaction().isActive()) {
+                em.getTransaction().rollback();
+            }
+            em.close();
+        }
+        if (cdi != null) {
+            cdi.close();
+        }
+        if (factory != null) {
+            factory.close();
+        }
+        if (source != null && schema != null) {
+            sql("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
+        }
+    }
+
+    @Test
+    void ruleCloneRepointsEveryDraftLinkAndRollbackRestoresThem() throws Exception {
+        sql("UPDATE rule SET global = true WHERE id = 10");
+        sql("INSERT INTO configuration_section(id, configuration_version_id, section_definition, override_mode, record_version, created_at, created_by) VALUES (201, 200, 'b', 'MERGE', 0, now(), 1)");
+        sql("INSERT INTO config_section_rule(configuration_section_id, rule_id, sort_order) VALUES (201, 10, 4)");
+        var metadata = new java.util.HashMap<String, Object>();
+        var nested = new java.util.ArrayList<>(java.util.List.of("before"));
+        metadata.put("nested", nested);
+        var request = new RuleWriteRequest(null, RuleType.SAFETY_GATE, "Edited", null, metadata, "1", true, null, 0);
+        em.getTransaction().begin();
+        var result = service.updateRule(200L, 10L, request);
+        nested.add("after");
+        em.flush();
+        em.clear();
+        assertEquals(java.util.List.of("before"), em.find(Rule.class, result.id()).getMetadata().get("nested"));
+        assertEquals("r1", em.find(Rule.class, result.id()).getRuleKey());
+        assertEquals("R1", em.find(Rule.class, 10L).getDisplayName());
+        assertEquals(2L, em.createQuery("select count(l) from ConfigSectionRule l where l.rule.id = :id", Long.class).setParameter("id", result.id()).getSingleResult());
+        assertEquals(java.util.List.of(99, 4), em.createQuery("select l.sortOrder from ConfigSectionRule l where l.rule.id = :id order by l.configurationSection.id", Integer.class).setParameter("id", result.id()).getResultList());
+        assertEquals(1, em.find(nl.saxion.e6.recondition.domain.ConfigurationSection.class, 200L).getVersion());
+        assertEquals(1, em.find(nl.saxion.e6.recondition.domain.ConfigurationSection.class, 201L).getVersion());
+        assertEquals(1L, em.createQuery("select count(l) from ConfigSectionRule l where l.rule.id = 10 and l.configurationSection.configurationVersion.id = 100", Long.class).getSingleResult());
+        em.getTransaction().rollback();
+        em.clear();
+        assertEquals(null, em.find(Rule.class, result.id()));
+        assertEquals(2L, em.createQuery("select count(l) from ConfigSectionRule l where l.rule.id = 10 and l.configurationSection.configurationVersion.id = 200", Long.class).getSingleResult());
+    }
+
+    @Test
+    void ruleReplacementDatabaseFailureRollsBackCloneAndLinks() throws Exception {
+        sql("UPDATE rule SET global = true WHERE id = 10");
+        sql("CREATE FUNCTION reject_rule_link() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.rule_id <> 10 THEN RAISE EXCEPTION 'injected rule link failure'; END IF; RETURN NEW; END $$");
+        sql("CREATE TRIGGER reject_rule_link BEFORE INSERT ON config_section_rule FOR EACH ROW EXECUTE FUNCTION reject_rule_link()");
+        em.getTransaction().begin();
+        assertThrows(RuntimeException.class, () -> service.updateRule(200L, 10L,
+                new RuleWriteRequest(null, RuleType.SAFETY_GATE, "Edited", null, null, null, true, null, 0)));
+        em.getTransaction().rollback();
+        assertEquals(2, scalar("SELECT count(*) FROM rule"));
+        assertEquals(1, scalar("SELECT count(*) FROM config_section_rule WHERE configuration_section_id = 200 AND rule_id = 10"));
+        assertEquals(0, scalar("SELECT record_version FROM configuration_section WHERE id = 200"));
+    }
+
+    @Test
+    void concurrentDraftLockWaitsForRuleEditAndObservesReplacement() throws Exception {
+        sql("UPDATE rule SET global = true WHERE id = 10");
+        var executor = java.util.concurrent.Executors.newSingleThreadExecutor();
+        var started = new java.util.concurrent.CountDownLatch(1);
+        try {
+            em.getTransaction().begin();
+            var result = service.updateRule(200L, 10L,
+                    new RuleWriteRequest(null, RuleType.SAFETY_GATE, "Edited", null, null, null, true, null, 0));
+            var concurrent = executor.submit(() -> {
+                try (Connection connection = source.getConnection(); var statement = connection.createStatement()) {
+                    connection.setAutoCommit(false);
+                    started.countDown();
+                    statement.executeQuery("SELECT id FROM configuration_version WHERE id = 200 FOR UPDATE").close();
+                    try (var rows = statement.executeQuery("SELECT rule_id FROM config_section_rule WHERE configuration_section_id = 200")) {
+                        assertTrue(rows.next());
+                        long ruleId = rows.getLong(1);
+                        connection.commit();
+                        return ruleId;
+                    }
+                }
+            });
+            assertTrue(started.await(5, java.util.concurrent.TimeUnit.SECONDS));
+            assertThrows(java.util.concurrent.TimeoutException.class,
+                    () -> concurrent.get(300, java.util.concurrent.TimeUnit.MILLISECONDS));
+            em.getTransaction().commit();
+            assertEquals(result.id(), concurrent.get(5, java.util.concurrent.TimeUnit.SECONDS));
+            em.clear();
+            em.getTransaction().begin();
+            assertThrows(jakarta.ws.rs.NotFoundException.class, () -> service.updateRule(200L, 10L,
+                    new RuleWriteRequest(null, RuleType.SAFETY_GATE, "Stale", null, null, null, true, null, 0)));
+            em.getTransaction().rollback();
+        } finally {
+            if (em.getTransaction().isActive()) {
+                em.getTransaction().rollback();
+            }
+            executor.shutdownNow();
+            executor.awaitTermination(5, java.util.concurrent.TimeUnit.SECONDS);
+        }
+    }
+
+    @Test
+    void metadataRoundTripsWithDefaultJdbcBinding() throws Exception {
+        em.getTransaction().begin();
+        ConfigurationVersion version = em.find(ConfigurationVersion.class, 100L);
+        Rule rule = em.find(Rule.class, 10L);
+        version.setMetadata(Map.of("nested", Map.of("enabled", true), "count", 3));
+        rule.setMetadata(Map.of("label", "example", "values", java.util.List.of(1, 2)));
+        ConfigurationVersion insertedVersion = new ConfigurationVersion();
+        insertedVersion.setConfigurationSet(version.getConfigurationSet());
+        insertedVersion.setVersionNumber(5);
+        insertedVersion.setStatus(ConfigVersionStateType.DRAFT);
+        insertedVersion.setMetadata(Map.of("inserted", true));
+        em.persist(insertedVersion);
+        Rule insertedRule = new Rule();
+        insertedRule.setRuleKey("inserted");
+        insertedRule.setDisplayName("Inserted");
+        insertedRule.setRuleType(RuleType.SAFETY_GATE);
+        insertedRule.setMetadata(Map.of("inserted", true));
+        em.persist(insertedRule);
+        em.getTransaction().commit();
+        em.clear();
+        assertEquals(Map.of("nested", Map.of("enabled", true), "count", 3), em.find(ConfigurationVersion.class, 100L).getMetadata());
+        assertEquals(Map.of("label", "example", "values", java.util.List.of(1, 2)), em.find(Rule.class, 10L).getMetadata());
+        assertEquals(1, scalar("SELECT count(*) FROM configuration_version WHERE id = 100 AND jsonb_typeof(metadata) = 'object' AND metadata->'nested'->>'enabled' = 'true'"));
+        assertEquals(1, scalar("SELECT count(*) FROM rule WHERE id = 10 AND jsonb_typeof(metadata) = 'object' AND metadata->>'label' = 'example'"));
+        assertEquals(Map.of("inserted", true), em.find(ConfigurationVersion.class, insertedVersion.getId()).getMetadata());
+        assertEquals(Map.of("inserted", true), em.find(Rule.class, insertedRule.getId()).getMetadata());
+        assertEquals(1, scalar("SELECT count(*) FROM configuration_version WHERE version_number = 5 AND jsonb_typeof(metadata) = 'object'"));
+        assertEquals(1, scalar("SELECT count(*) FROM rule WHERE rule_key = 'inserted' AND jsonb_typeof(metadata) = 'object'"));
+        em.getTransaction().begin();
+        em.find(ConfigurationVersion.class, 100L).setMetadata(null);
+        em.find(Rule.class, 10L).setMetadata(null);
+        em.getTransaction().commit();
+        assertEquals(1, scalar("SELECT count(*) FROM configuration_version WHERE id = 100 AND metadata IS NULL"));
+        assertEquals(1, scalar("SELECT count(*) FROM rule WHERE id = 10 AND metadata IS NULL"));
+    }
+
+    @Test
+    void copiesSectionsAndLinksWithoutTouchingSourceOrOtherSet() throws Exception {
+        em.getTransaction().begin();
+        var draft = service.createDraft(1L, 100L);
+        em.getTransaction().commit();
+        assertEquals(5, draft.versionNumber());
+        assertEquals(2, scalar("SELECT count(*) FROM configuration_section WHERE configuration_version_id = " + draft.id()));
+        assertEquals(2, scalar("SELECT count(*) FROM configuration_section c JOIN config_section_rule l ON l.configuration_section_id = c.id WHERE c.configuration_version_id = " + draft.id()));
+        assertEquals(2, scalar("SELECT count(*) FROM configuration_section c JOIN configuration_section o ON o.section_definition = c.section_definition AND o.configuration_version_id = 100 WHERE c.configuration_version_id = " + draft.id() + " AND c.id <> o.id AND c.override_mode = o.override_mode AND c.required = o.required AND c.sort_order = o.sort_order"));
+        assertEquals(2, scalar("SELECT count(*) FROM configuration_section c JOIN config_section_rule l ON l.configuration_section_id = c.id JOIN configuration_section o ON o.section_definition = c.section_definition AND o.configuration_version_id = 100 JOIN config_section_rule ol ON ol.configuration_section_id = o.id AND ol.rule_id = l.rule_id AND ol.sort_order = l.sort_order WHERE c.configuration_version_id = " + draft.id()));
+        assertEquals(1, scalar("SELECT count(*) FROM configuration_version WHERE id = 100 AND status = 'PUBLISHED' AND version_number = 4"));
+        assertEquals(1, scalar("SELECT count(*) FROM configuration_section WHERE id = 200 AND configuration_version_id = 200 AND sort_order = 99"));
+    }
+
+    @Test
+    void rejectsSourceFromAnotherSetWithoutWriting() throws Exception {
+        em.getTransaction().begin();
+        assertThrows(BadRequestException.class, () -> service.createDraft(1L, 200L));
+        em.getTransaction().rollback();
+        assertEquals(2, scalar("SELECT count(*) FROM configuration_version"));
+        assertEquals(3, scalar("SELECT count(*) FROM configuration_section"));
+        assertEquals(3, scalar("SELECT count(*) FROM config_section_rule"));
+    }
+
+    @Test
+    void databaseFailureDuringLinkCopyRollsBackDraftAndSections() throws Exception {
+        sql("CREATE FUNCTION reject_copy() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.configuration_section_id NOT IN (100, 200) THEN RAISE EXCEPTION 'injected link failure'; END IF; RETURN NEW; END $$");
+        sql("CREATE TRIGGER reject_copy BEFORE INSERT ON config_section_rule FOR EACH ROW EXECUTE FUNCTION reject_copy()");
+        em.getTransaction().begin();
+        RuntimeException failure = assertThrows(RuntimeException.class, () -> service.createDraft(1L, 100L));
+        Throwable cause = failure;
+        while (cause.getCause() != null) {
+            cause = cause.getCause();
+        }
+        assertTrue(cause.getMessage().contains("injected link failure"));
+        em.getTransaction().rollback();
+        assertEquals(2, scalar("SELECT count(*) FROM configuration_version"));
+        assertEquals(3, scalar("SELECT count(*) FROM configuration_section"));
+        assertEquals(3, scalar("SELECT count(*) FROM config_section_rule"));
+    }
+
+    @Test
+    void sectionWritesPersistOrderReuseAndLinkOnlyToken() throws Exception {
+        sql("UPDATE rule SET global = true WHERE id IN (10, 11)");
+        em.getTransaction().begin();
+        var first = service.createSection(200L, new SectionWriteRequest("b", OverrideModeType.MERGE, true, 4, java.util.List.of(11L, 10L), null));
+        em.getTransaction().commit();
+        assertEquals(1, scalar("SELECT count(*) FROM config_section_rule WHERE configuration_section_id = " + first.id() + " AND rule_id = 11 AND sort_order = 0"));
+        assertEquals(1, scalar("SELECT count(*) FROM config_section_rule WHERE configuration_section_id = " + first.id() + " AND rule_id = 10 AND sort_order = 1"));
+        assertEquals(3, scalar("SELECT count(*) FROM config_section_rule WHERE rule_id = 10"));
+        em.clear();
+        em.getTransaction().begin();
+        var updated = service.updateSection(200L, first.id(), new SectionWriteRequest("b", OverrideModeType.MERGE, true, 4, java.util.List.of(10L), first.recordVersion()));
+        em.getTransaction().commit();
+        assertEquals(first.recordVersion() + 1, updated.recordVersion());
+        assertEquals(1, scalar("SELECT count(*) FROM config_section_rule WHERE configuration_section_id = " + first.id() + " AND rule_id = 10 AND sort_order = 0"));
+        em.clear();
+        em.getTransaction().begin();
+        assertEquals(409, assertThrows(ClientErrorException.class, () -> service.updateSection(200L, first.id(), new SectionWriteRequest("b", OverrideModeType.MERGE, true, 4, java.util.List.of(), first.recordVersion()))).getResponse().getStatus());
+        em.getTransaction().rollback();
+    }
+
+    private void sql(String query) throws Exception {
+        try (Connection connection = source.getConnection(); var statement = connection.createStatement()) {
+            statement.execute(query);
+        }
+    }
+
+    private long scalar(String query) throws Exception {
+        try (Connection connection = source.getConnection(); var statement = connection.createStatement(); var result = statement.executeQuery(query)) {
+            assertTrue(result.next());
+            return result.getLong(1);
+        }
+    }
+
+    private static void inject(Object target, String name, Object value) throws Exception {
+        var field = target.getClass().getDeclaredField(name);
+        field.setAccessible(true);
+        field.set(target, value);
+    }
+
+    private static class TestBeanContainer implements BeanContainer {
+        @Override
+        public <B> ContainedBean<B> getBean(Class<B> type, LifecycleOptions options, BeanInstanceProducer producer) {
+            B bean = producer.produceBeanInstance(type);
+            if (bean instanceof JsonNodeConverter) {
+                try {
+                    inject(bean, "objectMapper", new ObjectMapper());
+                } catch (Exception ex) {
+                    throw new IllegalStateException(ex);
+                }
+            }
+            return new ContainedBean<>() {
+                public Class<B> getBeanClass() {
+                    return type;
+                }
+
+                public B getBeanInstance() {
+                    return bean;
+                }
+            };
+        }
+
+        @Override
+        public <B> ContainedBean<B> getBean(String name, Class<B> type, LifecycleOptions options, BeanInstanceProducer producer) {
+            return getBean(type, options, producer);
+        }
+
+        @Override
+        public void stop() {
+        }
+    }
+}

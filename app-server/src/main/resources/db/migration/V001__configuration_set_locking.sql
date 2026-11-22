@@ -1,0 +1,2 @@
+ALTER TABLE configuration_set ADD COLUMN record_version bigint NOT NULL DEFAULT 0;
+CREATE UNIQUE INDEX uq_configuration_set_global ON configuration_set (device_type_id, scope_type) WHERE organization_id IS NULL;

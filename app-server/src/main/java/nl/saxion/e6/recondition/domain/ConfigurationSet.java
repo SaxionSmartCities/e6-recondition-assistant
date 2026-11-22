@@ -16,6 +16,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import jakarta.persistence.Version;
 
 /**
  * Represents a logical container for configuration versions related to a specific device family and
@@ -39,6 +40,14 @@ public class ConfigurationSet extends AbstractIdentifiable<Long> implements Audi
       sequenceName = "configuration_set_id_seq",
       allocationSize = 1)
   private Long id;
+
+  @Version
+  @Column(name = "record_version", nullable = false)
+  private long version;
+
+  public long getVersion() {
+    return version;
+  }
 
   /** The device type this configuration set applies to. */
   @ManyToOne(fetch = FetchType.LAZY)

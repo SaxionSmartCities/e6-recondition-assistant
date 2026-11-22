@@ -20,6 +20,236 @@ servers:
 security:
   - Bearer-only: [ ]
 paths:
+  /configuration-sets:
+    post:
+      tags: [ConfigurationSets]
+      operationId: createConfigurationSet
+      summary: Create a configuration set
+      description: Global writes require a system administrator; organization writes require a system administrator or an active supervisor of that organization.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateConfigurationSetRequest'
+      responses:
+        '201':
+          description: Configuration set created, including its initial concurrency token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConfigurationSetWriteResponse'
+        '400':
+          description: Invalid input or unsupported scope combination.
+        '403':
+          description: Not authorized to write this configuration set.
+        '404':
+          description: A referenced device type or organization does not exist.
+        '409':
+          description: A configuration set with this identity already exists.
+  '/configuration-sets/{setId}':
+    put:
+      tags: [ConfigurationSets]
+      operationId: updateConfigurationSet
+      summary: Update a configuration set display name
+      description: Device type, organization and scope are immutable. The recordVersion must match the latest returned token.
+      parameters:
+        - name: setId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateConfigurationSetRequest'
+      responses:
+        '200':
+          description: Configuration set updated, including its current concurrency token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConfigurationSetWriteResponse'
+        '400':
+          description: Invalid input or missing concurrency token.
+        '403':
+          description: Not authorized to write this configuration set.
+        '404':
+          description: Configuration set not found.
+        '409':
+          description: The concurrency token is stale or the update conflicts.
+  '/configuration-sets/{setId}/versions':
+    post:
+      tags: [ConfigurationSets]
+      operationId: createDraftVersion
+      summary: Create a draft configuration version
+      description: Create an empty draft or copy sections and rule links from a version of the same set. Global writes require a system administrator; organization writes require a system administrator or an active supervisor of that organization.
+      parameters:
+        - name: setId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateDraftVersionRequest'
+      responses:
+        '201':
+          description: Draft created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DraftVersionWriteResponse'
+        '400':
+          description: Invalid input or source version belongs to another set.
+        '403':
+          description: Not authorized to write this configuration set.
+        '404':
+          description: Configuration set or source version not found.
+        '409':
+          description: Draft creation conflicts with another write.
+  '/configuration-versions/{versionId}/sections':
+    post:
+      tags: [ConfigurationSections]
+      operationId: createSection
+      summary: Create a section in a draft version
+      parameters:
+        - name: versionId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSectionRequest'
+      responses:
+        '201':
+          description: Section created with its concurrency token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SectionWriteResponse'
+        '400':
+          description: Invalid section or rule references.
+        '403':
+          description: Not authorized to write this configuration.
+        '404':
+          description: Version, section definition or rule not found.
+        '409':
+          description: The version is not a draft or the section conflicts with an existing write.
+  '/configuration-versions/{versionId}/sections/{sectionId}':
+    put:
+      tags: [ConfigurationSections]
+      operationId: updateSection
+      summary: Update a section in a draft version
+      parameters:
+        - name: versionId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: sectionId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateSectionRequest'
+      responses:
+        '200':
+          description: Section updated with its current concurrency token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SectionWriteResponse'
+        '400':
+          description: Invalid section, rule references or concurrency token.
+        '403':
+          description: Not authorized to write this configuration.
+        '404':
+          description: Version, section, section definition or rule not found.
+        '409':
+          description: The version is not a draft, the token is stale or the write conflicts.
+  '/configuration-versions/{versionId}/rules':
+    post:
+      tags: [ConfigurationRules]
+      operationId: createRule
+      summary: Create a rule in a draft version
+      parameters:
+        - name: versionId
+          in: path
+          required: true
+          schema: {type: integer, format: int64, minimum: 1}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateRuleRequest'
+      responses:
+        '201':
+          description: Rule created with its concurrency token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuleWriteResponse'
+        '400': {description: Invalid input.}
+        '403': {description: Not authorized to write this configuration.}
+        '404': {description: Version or device family not found.}
+        '409': {description: The version is not a draft or the rule conflicts with an existing write.}
+  '/configuration-versions/{versionId}/rules/{ruleId}':
+    put:
+      tags: [ConfigurationRules]
+      operationId: updateRule
+      summary: Update a rule in a draft version without changing its key
+      parameters:
+        - name: versionId
+          in: path
+          required: true
+          schema: {type: integer, format: int64, minimum: 1}
+        - name: ruleId
+          in: path
+          required: true
+          schema: {type: integer, format: int64, minimum: 1}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateRuleRequest'
+      responses:
+        '200':
+          description: Rule updated with its current concurrency token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuleWriteResponse'
+        '400': {description: Invalid input or concurrency token.}
+        '403': {description: Not authorized to write this configuration.}
+        '404': {description: 'Version, rule or device family not found.'}
+        '409': {description: 'The version is not a draft, the token is stale or the write conflicts.'}
   /users:
     summary: Path used to manage the list of users.
     description: >-
@@ -717,6 +947,166 @@ components:
           $ref: '#/components/schemas/DeviceFamily'
         sortOrder:
           type: integer
+    CreateConfigurationSetRequest:
+      type: object
+      additionalProperties: false
+      required: [deviceTypeId, scopeType, displayName]
+      properties:
+        deviceTypeId:
+          type: integer
+          format: int64
+          minimum: 1
+        organizationId:
+          type: integer
+          format: int64
+          minimum: 1
+          description: Required for organization scope; absent for global scope.
+        scopeType:
+          $ref: '#/components/schemas/ConfigSetScope'
+        displayName:
+          type: string
+          minLength: 1
+    UpdateConfigurationSetRequest:
+      type: object
+      additionalProperties: false
+      required: [displayName, recordVersion]
+      properties:
+        displayName:
+          type: string
+          minLength: 1
+        recordVersion:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Concurrency token returned by the latest successful write.
+    ConfigurationSetWriteResponse:
+      type: object
+      required: [id, displayName, recordVersion]
+      properties:
+        id:
+          type: integer
+          format: int64
+        displayName:
+          type: string
+        recordVersion:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Concurrency token to supply on the next update.
+    CreateDraftVersionRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        sourceVersionId:
+          type: integer
+          format: int64
+          minimum: 1
+          description: Optional version of the same set to copy; omit for an empty draft.
+    DraftVersionWriteResponse:
+      type: object
+      required: [id, versionNumber]
+      properties:
+        id:
+          type: integer
+          format: int64
+        versionNumber:
+          type: integer
+    CreateRuleRequest:
+      type: object
+      additionalProperties: false
+      required: [ruleKey, ruleType, displayName, global]
+      properties:
+        ruleKey: {type: string, minLength: 1}
+        ruleType:
+          $ref: '#/components/schemas/RuleType'
+        displayName: {type: string, minLength: 1}
+        description: {type: string}
+        metadata:
+          type: object
+          additionalProperties: true
+        schemaVersion: {type: string}
+        global: {type: boolean}
+        deviceFamilyId: {type: integer, format: int64, minimum: 1}
+    UpdateRuleRequest:
+      type: object
+      additionalProperties: false
+      required: [ruleType, displayName, global, recordVersion]
+      properties:
+        ruleType:
+          $ref: '#/components/schemas/RuleType'
+        displayName: {type: string, minLength: 1}
+        description: {type: string}
+        metadata:
+          type: object
+          additionalProperties: true
+        schemaVersion: {type: string}
+        global: {type: boolean}
+        deviceFamilyId: {type: integer, format: int64, minimum: 1}
+        recordVersion: {type: integer, format: int32, minimum: 0}
+    RuleWriteResponse:
+      type: object
+      required: [id, recordVersion]
+      properties:
+        id: {type: integer, format: int64}
+        recordVersion: {type: integer, format: int32, minimum: 0}
+    CreateSectionRequest:
+      type: object
+      additionalProperties: false
+      required: [sectionDefinitionKey, overrideMode, required, sortOrder, ruleIds]
+      properties:
+        sectionDefinitionKey:
+          type: string
+          minLength: 1
+        overrideMode:
+          $ref: '#/components/schemas/OverrideMode'
+        required:
+          type: boolean
+        sortOrder:
+          type: integer
+        ruleIds:
+          type: array
+          description: Ordered rule IDs; an empty list removes all rule links.
+          items:
+            type: integer
+            format: int64
+            minimum: 1
+    UpdateSectionRequest:
+      type: object
+      additionalProperties: false
+      required: [sectionDefinitionKey, overrideMode, required, sortOrder, ruleIds, recordVersion]
+      properties:
+        sectionDefinitionKey:
+          type: string
+          minLength: 1
+        overrideMode:
+          $ref: '#/components/schemas/OverrideMode'
+        required:
+          type: boolean
+        sortOrder:
+          type: integer
+        ruleIds:
+          type: array
+          description: Ordered rule IDs; an empty list removes all rule links.
+          items:
+            type: integer
+            format: int64
+            minimum: 1
+        recordVersion:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Concurrency token returned by the latest successful write.
+    SectionWriteResponse:
+      type: object
+      required: [id, recordVersion]
+      properties:
+        id:
+          type: integer
+          format: int64
+        recordVersion:
+          type: integer
+          format: int32
+          minimum: 0
     ConfigurationSet:
       title: Container for configuration versions
       type: object
