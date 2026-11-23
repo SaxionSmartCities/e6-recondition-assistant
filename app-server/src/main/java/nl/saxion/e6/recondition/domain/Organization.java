@@ -39,7 +39,7 @@ public class Organization extends AbstractIdentifiable<Long> {
     /**
      * The external id provided by the IDM.
      */
-    @Column(name = "managed_id", nullable = false)
+    @Column(name = "managed_id", nullable = false, unique = true)
     private String managedId;
 
     /**
@@ -118,17 +118,6 @@ public class Organization extends AbstractIdentifiable<Long> {
 
     public void setManagedId(String managedId) {
         this.managedId = managedId;
-    }
-
-    public final boolean isSame(Organization that) {
-        if (!(that.equals(this))) {
-            return false;
-        }
-        return Objects.equals(managedId, that.managedId) &&
-                Objects.equals(displayName, that.displayName) &&
-                Objects.equals(code, that.code) &&
-                Objects.equals(emailDomain, that.emailDomain) &&
-                status == that.status;
     }
 
     @Override

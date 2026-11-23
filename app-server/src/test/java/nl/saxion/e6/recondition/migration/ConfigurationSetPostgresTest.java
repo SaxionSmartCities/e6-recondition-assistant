@@ -1,5 +1,6 @@
 package nl.saxion.e6.recondition.migration;
 
+import static nl.saxion.e6.recondition.security.IdentityReconciliationCoordinator.POSTGRES_UNIQUE_CONSTRAINT_VIOLATION;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -150,11 +151,11 @@ class ConfigurationSetPostgresTest {
     fixtures();
     insert(10, 1, "NULL", "GLOBAL");
     SQLException global = assertThrows(SQLException.class, () -> insert(11, 1, "NULL", "GLOBAL"));
-    assertEquals("23505", global.getSQLState());
+    assertEquals(POSTGRES_UNIQUE_CONSTRAINT_VIOLATION, global.getSQLState());
     insert(12, 2, "NULL", "GLOBAL");
     insert(13, 1, "1", "ORGANIZATION");
     SQLException org = assertThrows(SQLException.class, () -> insert(14, 1, "1", "ORGANIZATION"));
-    assertEquals("23505", org.getSQLState());
+    assertEquals(POSTGRES_UNIQUE_CONSTRAINT_VIOLATION, org.getSQLState());
     insert(15, 1, "2", "ORGANIZATION");
     insert(16, 2, "1", "ORGANIZATION");
   }

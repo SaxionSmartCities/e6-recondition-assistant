@@ -29,7 +29,14 @@ class BaselineSchemaTest {
             .findFirst()
             .orElseThrow();
     assertTrue(table.contains(", record_version bigint not null"));
-    String expected = generated.replace(table, table.replace(", record_version bigint not null", ""));
+    String expected =
+        generated
+            .replace(table, table.replace(", record_version bigint not null", ""))
+            .replace("organization_id bigint not null, primary key (id), constraint unique_issuer_subject",
+                "organization_id bigint, primary key (id), constraint unique_issuer_subject")
+            .replace("email varchar(255) not null,", "email varchar(255) not null unique,")
+            .replace(", constraint unique_issuer_email unique (issuer, email)", "")
+            .replace("managed_id varchar(255) not null unique", "managed_id varchar(255) not null");
     String baseline =
         Files.readString(Path.of("src/main/resources/db/migration/V000__baseline.sql"))
             .replace("\r\n", "\n")
@@ -60,5 +67,13 @@ class BaselineSchemaTest {
     assertTrue(
         migration.contains(
             "ALTER TABLE configuration_set ADD COLUMN record_version bigint NOT NULL DEFAULT 0;"));
+  }
+
+  @Test
+  void identityConstraintsAreAddedByV004() throws Exception {
+    String migration =
+        Files.readString(Path.of("src/main/resources/db/migration/V004__user_organization_constraints.sql"));
+    assertTrue(migration.contains("ALTER TABLE app_user ALTER COLUMN organization_id SET NOT NULL;"));
+    assertTrue(migration.contains("UNIQUE (managed_id);"));
   }
 }

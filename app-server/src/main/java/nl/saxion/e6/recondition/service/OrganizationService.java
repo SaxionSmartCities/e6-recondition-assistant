@@ -3,7 +3,9 @@ package nl.saxion.e6.recondition.service;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
+import java.util.Objects;
 import java.util.Optional;
+import nl.saxion.e6.recondition.domain.OrgStatusType;
 import nl.saxion.e6.recondition.domain.Organization;
 import nl.saxion.e6.recondition.exceptions.BadRequestException;
 import nl.saxion.e6.recondition.exceptions.BusinessException;
@@ -17,6 +19,32 @@ public class OrganizationService {
 
   public Optional<Organization> getOrganizationByManagedId(String managedId) {
     return organizationDao.findByManagedId(managedId);
+  }
+
+  public Organization reconcileTokenOrganization(Organization tokenOrganization) {
+    if (tokenOrganization == null || tokenOrganization.getManagedId() == null
+        || tokenOrganization.getManagedId().isBlank()) {
+      throw new IllegalArgumentException("Token organization must have a valid managedId");
+    }
+    try {
+      var existing = getOrganizationByManagedId(tokenOrganization.getManagedId());
+      if (existing.isEmpty()) {
+        tokenOrganization.setStatus(OrgStatusType.ACTIVE);
+        return createOrganization(tokenOrganization);
+      }
+      Organization organization = existing.get();
+      if (!Objects.equals(organization.getCode(), tokenOrganization.getCode())
+          || !Objects.equals(organization.getDisplayName(), tokenOrganization.getDisplayName())
+          || !Objects.equals(organization.getEmailDomain(), tokenOrganization.getEmailDomain())) {
+        organization.setCode(tokenOrganization.getCode());
+        organization.setDisplayName(tokenOrganization.getDisplayName());
+        organization.setEmailDomain(tokenOrganization.getEmailDomain());
+        return updateOrganization(organization);
+      }
+      return organization;
+    } catch (BadRequestException | NotFoundException e) {
+      throw new IllegalStateException("Cannot synchronize token organization", e);
+    }
   }
 
   public Organization createOrganization(Organization organization) throws BadRequestException {

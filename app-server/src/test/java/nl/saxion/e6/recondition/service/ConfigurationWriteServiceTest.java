@@ -159,16 +159,15 @@ class ConfigurationWriteServiceTest {
     }
 
     @Test
-    void supervisorResourceRoleCanUpdate() {
+    void supervisorResourceRoleCannotUpdate() {
         User user = activeUser();
         user.setOrganization(organization(2, "org"));
         when(identity.getToken()).thenReturn(token);
         when(tokenMapper.extractOrganization(token)).thenReturn(organization(3, "org"));
         when(tokenMapper.extractRealmRoles(token)).thenReturn(Set.of());
-        when(tokenMapper.extractResourceRoles(token)).thenReturn(Set.of("SUPERVISOR"));
         when(sets.find(5L)).thenReturn(Optional.of(organizationSet()));
-        service.updateConfigurationSet(5L, "new", 0L);
-        verify(sets).flush();
+        assertThrows(ForbiddenException.class, () -> service.updateConfigurationSet(5L, "new", 0L));
+        verify(sets, never()).flush();
     }
 
     @Test

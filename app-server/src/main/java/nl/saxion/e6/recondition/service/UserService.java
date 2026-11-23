@@ -7,10 +7,12 @@ import jakarta.transaction.Transactional;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Validator;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 import nl.saxion.e6.recondition.domain.Organization;
 import nl.saxion.e6.recondition.domain.User;
+import nl.saxion.e6.recondition.domain.UserStatusType;
 import nl.saxion.e6.recondition.exceptions.BadRequestException;
 import nl.saxion.e6.recondition.exceptions.BusinessException;
 import nl.saxion.e6.recondition.exceptions.NotFoundException;
@@ -57,6 +59,33 @@ public class UserService {
 
   public Optional<User> getUserByIssuerSubject(String graphName, String issuer, String subject) {
     return userDao.findByIssuerSubject(graphName, issuer, subject);
+  }
+
+  @Transactional(value = Transactional.TxType.REQUIRES_NEW, rollbackOn = BusinessException.class)
+  public User reconcileTokenUser(User tokenUser) {
+    Objects.requireNonNull(tokenUser, "Token user is required");
+    Organization organization =
+        organizationService.reconcileTokenOrganization(tokenUser.getOrganization());
+    var existing = getUserByIssuerSubject(User.USER_ORGANIZATION, tokenUser.getIssuer(), tokenUser.getSubject());
+    try {
+      if (existing.isEmpty()) {
+        tokenUser.setOrganization(organization);
+        tokenUser.setStatus(UserStatusType.ACTIVE);
+        return createUser(tokenUser);
+      }
+      User user = existing.get();
+      boolean changed = !Objects.equals(user.getOrganization(), organization)
+          || !Objects.equals(user.getDisplayName(), tokenUser.getDisplayName())
+          || !Objects.equals(user.getEmail(), tokenUser.getEmail())
+          || !Objects.equals(user.getRoles(), tokenUser.getRoles());
+      user.setOrganization(organization);
+      user.setDisplayName(tokenUser.getDisplayName());
+      user.setEmail(tokenUser.getEmail());
+      user.setRoles(tokenUser.getRoles());
+      return changed ? updateUser(user) : user;
+    } catch (BadRequestException | NotFoundException e) {
+      throw new IllegalStateException("Cannot synchronize token user", e);
+    }
   }
 
   /**

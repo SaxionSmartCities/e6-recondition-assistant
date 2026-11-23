@@ -47,6 +47,27 @@ This document outlines the technical tasks required to implement the Guided Reco
 - [x] **Task 1.1.3a: Organization persistence service**
     - Separate organization creation, lookup, and updates from user management and test their validation.
     - *Link: [DP 1.2], [US-1.1]*
+- [x] **Task 1.1.3b: Synchronize token organizations**
+    - Reconcile organization attributes and user membership by external managed ID during authentication.
+    - *Link: [DP 1.2], [US-1.1]*
+- [x] **Task 1.1.3c: Enforce identity persistence constraints**
+    - Require user organization membership and enforce unique external identity keys in JPA and Flyway.
+    - *Link: [DP 1.2], [US-1.1]*
+- [x] **Task 1.1.3d: Synchronize denied identities**
+    - Commit user and organization reconciliation before enforcing locally managed statuses.
+    - *Link: [DP 1.2], [US-1.1]*
+- [x] **Task 1.1.3e: Use realm roles only**
+    - Ignore resource roles when mapping identities and authorizing configuration writes.
+    - *Link: [DP 1.2], [US-1.1], [US-1.2]*
+- [x] **Task 1.1.3f: Handle concurrent identity reconciliation**
+    - Retry verified identity creation races and optimistic locking failures in fresh transactions.
+    - *Link: [DP 1.2], [US-1.1]*
+- [ ] **Task 1.1.3g: Verify identity retry transaction integration**
+    - Exercise concurrent authentication and rollback through CDI and PostgreSQL.
+    - *Link: [DP 1.2], [US-1.1]*
+- [x] **Task 1.1.3h: Scope user email uniqueness to issuer**
+    - Enforce issuer and email uniqueness in the domain and database migration.
+    - *Link: [DP 1.2], [US-1.1]*
 - [x] **Task 1.1.4: WildFly 40 & Jakarta EE Configuration**
     - Configure PostgreSQL DataSource in WildFly.
     - Set up CDI (beans.xml) and Jakarta REST (RestApplication.java) with @LoginConfig.

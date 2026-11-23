@@ -44,10 +44,12 @@ import java.util.Set;
 @Entity
 @Table(
     name = "app_user",
-    uniqueConstraints =
+    uniqueConstraints = {
         @UniqueConstraint(
             name = "unique_issuer_subject",
-            columnNames = {"issuer", "subject"}))
+            columnNames = {"issuer", "subject"}),
+        @UniqueConstraint(name = "unique_issuer_email", columnNames = {"issuer", "email"})
+    })
 public class User extends AbstractIdentifiable<Long> {
   public static final String DEFAULT_GRAPH = "user-default-graph";
   public static final String USER_ORGANIZATION = "user-organization-graph";
@@ -60,12 +62,15 @@ public class User extends AbstractIdentifiable<Long> {
   private Long id;
 
   /** The organization the user belongs to. */
-  @ManyToOne(fetch = FetchType.LAZY)
-  @JoinColumn(name = "organization_id", foreignKey = @ForeignKey(name = "fk_user_organization"))
+  @ManyToOne(fetch = FetchType.LAZY, optional = false)
+  @JoinColumn(
+      name = "organization_id",
+      nullable = false,
+      foreignKey = @ForeignKey(name = "fk_user_organization"))
   private Organization organization;
 
-  /** Unique email for authentication. */
-  @Column(nullable = false, unique = true)
+  /** Email address, unique within the issuer. */
+  @Column(nullable = false)
   private String email;
 
   /** The trusted entity that creates and digitally signs authentication tokens (iss claim). */

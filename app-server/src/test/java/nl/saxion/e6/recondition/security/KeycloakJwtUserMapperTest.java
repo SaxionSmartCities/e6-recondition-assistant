@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -13,6 +14,7 @@ import jakarta.json.JsonObject;
 import java.util.Set;
 import nl.saxion.e6.recondition.domain.Organization;
 import nl.saxion.e6.recondition.domain.User;
+import nl.saxion.e6.recondition.exceptions.InvalidTokenClaimsException;
 import org.eclipse.microprofile.jwt.JsonWebToken;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -32,11 +34,12 @@ class KeycloakJwtUserMapperTest {
   }
 
   @Test
-  void testMapToUser_WithRealmAndResourceRoles_FiltersUnknownRoles() {
+  void testMapToUser_WithRealmAndResourceRoles_UsesKnownRealmRolesOnly() {
     JsonWebToken token = mock(JsonWebToken.class);
     when(token.getIssuer()).thenReturn("https://auth.example.com/realms/test");
     when(token.getSubject()).thenReturn("user-123");
     when(token.getClaim("email")).thenReturn("user@example.com");
+    when(token.getClaim("organization")).thenReturn(validOrganization());
 
     JsonObject realmAccess =
         Json.createObjectBuilder()
@@ -84,7 +87,7 @@ class KeycloakJwtUserMapperTest {
     assertEquals("user@example.com", user.getEmail());
 
     Set<String> roles = user.getRoles();
-    assertEquals(Set.of("operator", "technician", "supervisor"), roles);
+    assertEquals(Set.of("operator"), roles);
     assertFalse(roles.contains("manage-account"));
     assertFalse(roles.contains("view-profile"));
     assertFalse(roles.contains("offline_access"));
@@ -94,6 +97,9 @@ class KeycloakJwtUserMapperTest {
   void testMapToUser_WithUnknownResourceRolesOnly_ReturnsEmptyRoles() {
     JsonWebToken token = mock(JsonWebToken.class);
     when(token.getSubject()).thenReturn("user-456");
+    when(token.getIssuer()).thenReturn("issuer");
+    when(token.getClaim("email")).thenReturn("user@example.com");
+    when(token.getClaim("organization")).thenReturn(validOrganization());
 
     JsonObject resourceAccess =
         Json.createObjectBuilder()
@@ -118,9 +124,12 @@ class KeycloakJwtUserMapperTest {
   }
 
   @Test
-  void testMapToUser_WithAdministratorRoleInResourceAccess() {
+  void testMapToUser_WithAdministratorRoleInResourceAccess_IgnoresRole() {
     JsonWebToken token = mock(JsonWebToken.class);
     when(token.getSubject()).thenReturn("admin-user");
+    when(token.getIssuer()).thenReturn("issuer");
+    when(token.getClaim("email")).thenReturn("admin@example.com");
+    when(token.getClaim("organization")).thenReturn(validOrganization());
 
     JsonObject resourceAccess =
         Json.createObjectBuilder()
@@ -135,13 +144,15 @@ class KeycloakJwtUserMapperTest {
 
     User user = mapper.mapToUser(token);
     assertNotNull(user);
-    assertEquals(Set.of("administrator"), user.getRoles());
+    assertTrue(user.getRoles().isEmpty());
   }
 
   @Test
   void testMapToUser_WithOrganization() {
     JsonWebToken token = mock(JsonWebToken.class);
     when(token.getSubject()).thenReturn("user-org");
+    when(token.getIssuer()).thenReturn("issuer");
+    when(token.getClaim("email")).thenReturn("user@example.com");
 
     JsonObject orgClaim =
         Json.createObjectBuilder()
@@ -167,12 +178,21 @@ class KeycloakJwtUserMapperTest {
 
   @Test
   void testExtractOrganization_NullAndEmpty() {
-    assertNull(mapper.extractOrganization(null));
+    assertThrows(InvalidTokenClaimsException.class, () -> mapper.extractOrganization(null));
 
     JsonWebToken token = mock(JsonWebToken.class);
     when(token.getClaim("organization")).thenReturn(null);
     when(token.getClaim("organizations")).thenReturn(null);
-    assertNull(mapper.extractOrganization(token));
+    assertThrows(InvalidTokenClaimsException.class, () -> mapper.extractOrganization(token));
+  }
+
+  private JsonObject validOrganization() {
+    return Json.createObjectBuilder()
+        .add("org", Json.createObjectBuilder()
+            .add("id", "org-id")
+            .add("domain", "example.com")
+            .add("displayName", Json.createArrayBuilder().add("Organization")))
+        .build();
   }
 
   @Test
@@ -180,8 +200,4 @@ class KeycloakJwtUserMapperTest {
     assertTrue(mapper.extractRealmRoles(null).isEmpty());
   }
 
-  @Test
-  void testExtractResourceRoles_NullToken() {
-    assertTrue(mapper.extractResourceRoles(null).isEmpty());
-  }
 }

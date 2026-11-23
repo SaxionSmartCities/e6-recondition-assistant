@@ -431,10 +431,8 @@ public class ConfigurationWriteService {
                 && tokenOrganization != null && tokenOrganization.getManagedId() != null
                 && Objects.equals(tokenOrganization.getManagedId(), user.getOrganization().getManagedId())
                 && Objects.equals(organizationId, user.getOrganization().getId())
-                && (tokenMapper.extractRealmRoles(identity.getToken()).stream()
-                .anyMatch(role -> "SUPERVISOR".equalsIgnoreCase(role))
-                || tokenMapper.extractResourceRoles(identity.getToken()).stream()
-                .anyMatch(role -> "SUPERVISOR".equalsIgnoreCase(role)))) {
+                && tokenMapper.extractRealmRoles(identity.getToken()).stream()
+                .anyMatch(role -> "SUPERVISOR".equalsIgnoreCase(role))) {
             return;
         }
         throw new ForbiddenException();
