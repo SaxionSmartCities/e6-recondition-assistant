@@ -32,12 +32,21 @@ This document outlines the technical tasks required to implement the Guided Reco
 - [x] **Task 1.1.2a: Automatic Flyway migrations before JPA bootstrap**
     - Run migrations on the WildFly datasource before Hibernate starts, and fail deployment if migration fails.
     - *Link: [DP 1.1], [US-11.1]*
+- [x] **Task 1.1.2b: Synchronize seeded configuration sequences**
+    - Advance sequence-backed IDs after seeding without moving existing sequences backwards.
+    - *Link: [DP 1.1], [US-11.1]*
+- [x] **Task 1.1.2c: Make device seeding compatible with WildFly**
+    - Replace PostgreSQL COPY operations with inserts for Flyway migrations.
+    - *Link: [DP 1.1], [US-11.1]*
 - [x] **Task 1.1.3: OIDC & JWT Security Configuration**
     - Configure WildFly with MicroProfile JWT SmallRye.
     - Set up OIDC provider metadata (issuer, jwks-uri) in `microprofile-config.properties`.
     - Implement a `SecurityContext` filter to extract roles from JWT claims.
     - Implement RBAC mapping and enforcement in the backend and UI.
     - *Link: [DP 1.2], [US-1.1], [US-1.2]*
+- [x] **Task 1.1.3a: Organization persistence service**
+    - Separate organization creation, lookup, and updates from user management and test their validation.
+    - *Link: [DP 1.2], [US-1.1]*
 - [x] **Task 1.1.4: WildFly 40 & Jakarta EE Configuration**
     - Configure PostgreSQL DataSource in WildFly.
     - Set up CDI (beans.xml) and Jakarta REST (RestApplication.java) with @LoginConfig.
