@@ -10,6 +10,7 @@ import nl.saxion.e6.recondition.api.v1.model.CreateDraftVersionRequest;
 import nl.saxion.e6.recondition.api.v1.model.UpdateConfigurationSetRequest;
 import nl.saxion.e6.recondition.domain.ConfigSetScopeType;
 import nl.saxion.e6.recondition.mapping.ConfigurationSetWriteMapper;
+import nl.saxion.e6.recondition.service.ConfigurationReadService;
 import nl.saxion.e6.recondition.service.ConfigurationWriteService;
 
 @RequestScoped
@@ -17,6 +18,20 @@ public class ConfigurationSetsResource implements ConfigurationSetsApi {
 
   @Inject private ConfigurationWriteService configurationWriteService;
   @Inject private ConfigurationSetWriteMapper mapper;
+  @Inject private ConfigurationReadService configurationReadService;
+
+  @Override
+  public Response listConfigurationSets() {
+    return Response.ok(configurationReadService.listSets()).build();
+  }
+
+  @Override
+  public Response listConfigurationVersions(Long setId) {
+    if (setId == null || setId <= 0) {
+      return Response.status(Status.BAD_REQUEST).build();
+    }
+    return Response.ok(configurationReadService.listVersions(setId)).build();
+  }
 
   @Override
   public Response createConfigurationSet(CreateConfigurationSetRequest request) {

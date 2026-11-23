@@ -1,0 +1,203 @@
+package nl.saxion.e6.recondition.service;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.TypedQuery;
+import jakarta.security.enterprise.SecurityContext;
+import jakarta.ws.rs.BadRequestException;
+import jakarta.ws.rs.ForbiddenException;
+import jakarta.ws.rs.NotFoundException;
+import java.util.List;
+import nl.saxion.e6.recondition.domain.*;
+import nl.saxion.e6.recondition.security.KeycloakJwtUserMapper;
+import nl.saxion.e6.recondition.security.SecurityIdentity;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+@ExtendWith(MockitoExtension.class)
+class ConfigurationReadServiceTest {
+  @Mock EntityManager em;
+  @Mock SecurityIdentity identity;
+  @Mock SecurityContext securityContext;
+  @Mock KeycloakJwtUserMapper tokenMapper;
+  @Mock TypedQuery<Rule> rules;
+  @Mock TypedQuery<ConfigurationSet> sets;
+  @Mock TypedQuery<ConfigurationVersion> versions;
+  @InjectMocks ConfigurationReadService service;
+
+  private Organization org(long id, String managed) {
+    Organization org = new Organization();
+    org.setId(id);
+    org.setManagedId(managed);
+    return org;
+  }
+
+  private void user(Organization persisted, Organization token) {
+    User user = new User();
+    user.setStatus(UserStatusType.ACTIVE);
+    user.setOrganization(persisted);
+    when(identity.getRealUser()).thenReturn(user);
+    if (persisted != null) when(tokenMapper.extractOrganization(nullable(org.eclipse.microprofile.jwt.JsonWebToken.class))).thenReturn(token);
+  }
+
+  private ConfigurationSet set(ConfigSetScopeType scope, Organization owner) {
+    ConfigurationSet set = new ConfigurationSet();
+    set.setId(1L);
+    set.setScopeType(scope);
+    set.setOrganization(owner);
+    return set;
+  }
+
+  private ConfigurationVersion version(ConfigurationSet set, ConfigVersionStateType state) {
+    ConfigurationVersion version = new ConfigurationVersion();
+    version.setId(2L);
+    version.setConfigurationSet(set);
+    version.setVersionNumber(3);
+    version.setStatus(state);
+    return version;
+  }
+
+  private Rule rule(long id, Organization owner) {
+    Rule rule = new Rule();
+    rule.setId(id);
+    rule.setOrganization(owner);
+    rule.setRuleKey("key" + id);
+    rule.setDisplayName("rule" + id);
+    rule.setRuleType(RuleType.SAFETY_GATE);
+    return rule;
+  }
+
+  private ConfigSectionRule link(Rule rule, int order) {
+    ConfigSectionRule link = new ConfigSectionRule();
+    link.setRule(rule);
+    link.setSortOrder(order);
+    return link;
+  }
+
+  private ConfigurationSection section(long id, int order, List<ConfigSectionRule> links) {
+    ConfigurationSection section = new ConfigurationSection();
+    section.setId(id);
+    section.setSortOrder(order);
+    section.setOverrideMode(OverrideModeType.REPLACE);
+    ConfigSectionDefinition definition = new ConfigSectionDefinition();
+    definition.setSectionKey("section" + id);
+    section.setSectionDefinition(definition);
+    section.setRules(links);
+    return section;
+  }
+
+  @Test
+  void rejectsInactiveAndMissingRecords() {
+    assertThrows(ForbiddenException.class, () -> service.getVersion(1L));
+    user(null, null);
+    assertThrows(NotFoundException.class, () -> service.getVersion(1L));
+    assertThrows(NotFoundException.class, () -> service.listVersions(1L));
+  }
+
+  @Test
+  void draftsAndOrganizationRequireTrustedIdentity() {
+    Organization own = org(1, "own");
+    user(own, org(9, "different"));
+    when(em.find(ConfigurationVersion.class, 2L)).thenReturn(version(set(ConfigSetScopeType.ORGANIZATION, own), ConfigVersionStateType.DRAFT));
+    assertThrows(ForbiddenException.class, () -> service.getVersion(2L));
+    when(em.find(ConfigurationVersion.class, 3L)).thenReturn(version(set(ConfigSetScopeType.GLOBAL, null), ConfigVersionStateType.DRAFT));
+    assertThrows(ForbiddenException.class, () -> service.getVersion(3L));
+    when(securityContext.isCallerInRole("ADMINISTRATOR")).thenReturn(true);
+    assertEquals(2L, service.getVersion(3L).getId());
+  }
+
+  @Test
+  void ordersNestedData() {
+    Organization own = org(1, "own");
+    user(own, org(9, "own"));
+    ConfigurationVersion version = version(set(ConfigSetScopeType.ORGANIZATION, own), ConfigVersionStateType.DRAFT);
+    version.setConfigurationSections(List.of(section(2, 2, List.of()), section(1, 1,
+        List.of(link(rule(2, own), 2), link(rule(1, null), 1)))));
+    when(em.find(ConfigurationVersion.class, 2L)).thenReturn(version);
+    var result = service.getVersion(2L);
+    assertEquals(List.of(1L, 2L), result.getSections().stream().map(s -> s.getId()).toList());
+    assertEquals(List.of(1L, 2L), result.getSections().getFirst().getRules().stream().map(l -> l.getRule().getId()).toList());
+    assertEquals(0, result.getRecordVersion());
+  }
+
+  @Test
+  void rejectsCrossOrganizationLinksEvenForAdmin() {
+    Organization own = org(1, "own");
+    user(own, org(9, "own"));
+    ConfigurationVersion version = version(set(ConfigSetScopeType.ORGANIZATION, own), ConfigVersionStateType.DRAFT);
+    version.setConfigurationSections(List.of(section(1, 1, List.of(link(rule(3, org(2, "other")), 0)))));
+    when(em.find(ConfigurationVersion.class, 2L)).thenReturn(version);
+    assertThrows(ForbiddenException.class, () -> service.getVersion(2L));
+    when(securityContext.isCallerInRole("ADMINISTRATOR")).thenReturn(true);
+    assertThrows(ForbiddenException.class, () -> service.getVersion(2L));
+  }
+
+  @Test
+  void rejectsInaccessibleLinkInVersionListing() {
+    Organization own = org(1, "own");
+    user(own, org(9, "own"));
+    ConfigurationSet set = set(ConfigSetScopeType.ORGANIZATION, own);
+    ConfigurationVersion version = version(set, ConfigVersionStateType.DRAFT);
+    version.setConfigurationSections(List.of(section(1, 1, List.of(link(rule(3, org(2, "other")), 0)))));
+    when(em.find(ConfigurationSet.class, 1L)).thenReturn(set);
+    when(em.createQuery(anyString(), eq(ConfigurationVersion.class))).thenReturn(versions);
+    when(versions.setParameter("id", 1L)).thenReturn(versions);
+    when(versions.getResultList()).thenReturn(List.of(version));
+    assertThrows(ForbiddenException.class, () -> service.listVersions(1L));
+  }
+
+  @Test
+  void setQueryRestrictsTrustedOrganization() {
+    Organization own = org(1, "own");
+    user(own, org(9, "own"));
+    when(em.createQuery(anyString(), eq(ConfigurationSet.class))).thenReturn(sets);
+    service.listSets();
+    verify(em).createQuery(argThat(q -> q.contains("left join s.organization owner")
+        && q.contains("s.organization is null") && q.contains("owner.id = :accessOrganizationId")), eq(ConfigurationSet.class));
+    verify(sets).setParameter("globalScope", ConfigSetScopeType.GLOBAL);
+    verify(sets).setParameter("organizationScope", ConfigSetScopeType.ORGANIZATION);
+    verify(sets).setParameter("accessOrganizationId", 1L);
+  }
+
+  @Test
+  void validatesAndFiltersRules() {
+    Organization own = org(1, "own");
+    user(own, org(9, "own"));
+    assertThrows(BadRequestException.class, () -> service.listRules("BAD", null, null, null));
+    assertThrows(BadRequestException.class, () -> service.listRules(null, null, -1L, null));
+    assertThrows(BadRequestException.class, () -> service.listRules(null, null, null, "BAD"));
+    assertThrows(ForbiddenException.class, () -> service.listRules(null, 2L, null, null));
+    when(em.createQuery(anyString(), eq(Rule.class))).thenReturn(rules);
+    when(rules.getResultList()).thenReturn(List.of(rule(2, own)));
+    assertEquals(List.of(2L), service.listRules("ORGANIZATION", 1L, 4L, "SAFETY_GATE").stream().map(r -> r.getId()).toList());
+    verify(em).createQuery(argThat(q -> q.contains("r.organization is null") && q.contains("owner.id = :")
+        && q.contains("r.organization is not null") && q.contains("r.deviceFamily.id = :")
+        && q.contains("r.ruleType = :")), eq(Rule.class));
+    verify(rules).setParameter("accessOrganizationId", 1L);
+    verify(rules).setParameter("organizationId", 1L);
+    verify(rules).setParameter("deviceFamilyId", 4L);
+    verify(rules).setParameter("ruleType", RuleType.SAFETY_GATE);
+  }
+
+  @Test
+  void listQueriesEnforceAccessAndAdminCanSeeAll() {
+    user(null, null);
+    when(em.createQuery(anyString(), eq(ConfigurationSet.class))).thenReturn(sets);
+    when(em.createQuery(anyString(), eq(Rule.class))).thenReturn(rules);
+    service.listSets();
+    service.listRules(null, null, null, null);
+    verify(em).createQuery(argThat(q -> q.contains("s.scopeType") && q.contains("s.organization is null")), eq(ConfigurationSet.class));
+    verify(em).createQuery(argThat(q -> q.contains("r.organization is null")), eq(Rule.class));
+    when(securityContext.isCallerInRole("ADMINISTRATOR")).thenReturn(true);
+    service.listSets();
+    service.listRules(null, null, null, null);
+    verify(em).createQuery("select s from ConfigurationSet s order by s.id", ConfigurationSet.class);
+    verify(em).createQuery("select r from Rule r order by r.id", Rule.class);
+  }
+}

@@ -21,6 +21,20 @@ security:
   - Bearer-only: [ ]
 paths:
   /configuration-sets:
+    get:
+      tags: [ConfigurationSets]
+      operationId: listConfigurationSets
+      summary: List visible configuration sets
+      description: Active users can see global sets and sets belonging to their token-verified organization; administrators can see all sets.
+      responses:
+        '200':
+          description: Visible configuration sets.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ConfigurationSetRead'}
+        '403': {description: Identity is not authorized to read configuration.}
     post:
       tags: [ConfigurationSets]
       operationId: createConfigurationSet
@@ -83,6 +97,24 @@ paths:
         '409':
           description: The concurrency token is stale or the update conflicts.
   '/configuration-sets/{setId}/versions':
+    get:
+      tags: [ConfigurationSets]
+      operationId: listConfigurationVersions
+      summary: List visible versions of a configuration set
+      description: Active users can read their token-verified organization's versions and non-draft global versions; administrators can also read global drafts.
+      parameters:
+        - {name: setId, in: path, required: true, schema: {type: integer, format: int64, minimum: 1}}
+      responses:
+        '200':
+          description: Visible configuration versions.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ConfigurationVersionRead'}
+        '400': {description: Invalid ID.}
+        '403': {description: Not authorized.}
+        '404': {description: Configuration set not found.}
     post:
       tags: [ConfigurationSets]
       operationId: createDraftVersion
@@ -117,6 +149,44 @@ paths:
           description: Configuration set or source version not found.
         '409':
           description: Draft creation conflicts with another write.
+  '/configuration-versions/{versionId}':
+    get:
+      tags: [ConfigurationVersions]
+      operationId: getConfigurationVersion
+      summary: Get a configuration version and its ordered sections and linked rules
+      description: Active users can read their token-verified organization's versions and non-draft global versions; administrators can also read global drafts. Inaccessible linked rules cause the request to be denied.
+      parameters:
+        - {name: versionId, in: path, required: true, schema: {type: integer, format: int64, minimum: 1}}
+      responses:
+        '200':
+          description: Configuration version.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ConfigurationVersionRead'}
+        '400': {description: Invalid ID.}
+        '403': {description: Not authorized.}
+        '404': {description: Configuration version not found.}
+  /rules:
+    get:
+      tags: [Rules]
+      operationId: listRules
+      summary: List visible rules
+      description: Active users can see global rules and rules belonging to their token-verified organization; administrators can see all rules. Rules have no draft lifecycle, and filters do not grant access.
+      parameters:
+        - {name: scope, in: query, schema: {type: string, enum: [GLOBAL, ORGANIZATION]}}
+        - {name: organizationId, in: query, schema: {type: integer, format: int64, minimum: 1}}
+        - {name: deviceFamilyId, in: query, schema: {type: integer, format: int64, minimum: 1}}
+        - {name: ruleType, in: query, schema: {type: string, enum: [SAFETY_GATE, INSPECTION_POINT, APPROVED_ACTION]}}
+      responses:
+        '200':
+          description: Visible rules matching all supplied filters.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ConfigurationRuleRead'}
+        '400': {description: Invalid filter.}
+        '403': {description: Not authorized.}
   '/configuration-versions/{versionId}/sections':
     post:
       tags: [ConfigurationSections]
@@ -256,6 +326,7 @@ paths:
       The REST endpoint/path used to list and create zero or more `User` entities.  This path contains a
       `GET` operation to perform the list task.
     get:
+      tags: [Users]
       responses:
         '200':
           content:
@@ -274,6 +345,7 @@ paths:
       The REST endpoint/path used to get a single instance of an `User`.  This path
       contains `GET` operation used to perform the get task.
     get:
+      tags: [Users]
       responses:
         '200':
           content:
@@ -296,6 +368,7 @@ paths:
     summary: Path used to manage and search device families.
     description: REST endpoint used to search and list device families.
     get:
+      tags: [DeviceFamilies]
       summary: Search and list device families
       description: Retrieves a list of device families matching filter criteria.
       security: []
@@ -332,6 +405,7 @@ paths:
     summary: Path used to manage a single device family.
     description: REST endpoint used to retrieve a single device family by its ID.
     get:
+      tags: [DeviceFamilies]
       summary: Get a Device Family
       description: Gets the details of a single instance of a `DeviceFamily`.
       security: []
@@ -357,6 +431,7 @@ paths:
     summary: Path used to manage and search device types.
     description: REST endpoint used to search and list device types.
     get:
+      tags: [DeviceTypes]
       summary: Search and list device types
       description: Retrieves a list of device types matching search criteria.
       security: []
@@ -387,6 +462,7 @@ paths:
     summary: Path used to manage a single device type.
     description: REST endpoint used to retrieve a single device type by its ID.
     get:
+      tags: [DeviceTypes]
       summary: Get a Device Type
       description: Gets the details of a single instance of a `DeviceType`.
       security: []
@@ -410,6 +486,7 @@ paths:
           description: Device type not found.
   '/deviceTypes/{deviceTypeId}/effective-configuration':
     get:
+      tags: [DeviceTypes]
       summary: Get Effective Configuration for a Device Type
       description: >-
         Retrieves the merged, effective configuration (rules and metadata) for a specific device type,
@@ -434,6 +511,7 @@ paths:
           description: Device type not found or no published configuration available.
   /jobs:
     post:
+      tags: [Jobs]
       summary: Start a new reconditioning job
       description: Initiates a new reconditioning job workflow for a specific device and returns the first step action.
       operationId: startJob
@@ -456,6 +534,7 @@ paths:
         '404':
           description: Device type not found or no configuration available.
     get:
+      tags: [Jobs]
       summary: List and search reconditioning jobs
       description: Returns a paginated list of job queue items matching status or operator filters.
       operationId: listJobs
@@ -539,6 +618,7 @@ paths:
                           $ref: '#/components/schemas/JobQueueItem'
   /jobs/escalations:
     get:
+      tags: [Jobs]
       summary: List escalated jobs requiring supervisor or technician review.
       operationId: listEscalations
       parameters:
@@ -596,6 +676,7 @@ paths:
                           $ref: '#/components/schemas/EscalationQueueItem'
   '/jobs/{jobId}/actions':
     post:
+      tags: [Jobs]
       summary: Submit action and advance workflow step
       description: Submits operator observations, answers, or photo evidence for the current step and returns the computed next action.
       operationId: submitStepAction
@@ -635,6 +716,7 @@ paths:
           description: The action is stale, locked, in progress, or the idempotency key was reused with a different submission.
   '/jobs/{jobId}/current-action':
     get:
+      tags: [Jobs]
       summary: Get the current active step action
       description: Queries the workflow state to retrieve the current step action without mutating state.
       operationId: getCurrentAction
@@ -656,6 +738,7 @@ paths:
           description: Job not found.
   '/jobs/{jobId}/status':
     get:
+      tags: [Jobs]
       summary: Get overall job status and progress
       description: Queries the overall lifecycle status and summary of the reconditioning job.
       operationId: getJobStatus
@@ -677,6 +760,7 @@ paths:
           description: Job not found.
   '/jobs/{jobId}/escalation/resolve':
     post:
+      tags: [Jobs]
       summary: Resolve escalation or safety lock
       description: Allows a supervisor to provide an override decision (unlock, retry, scrap) with mandatory justification.
       operationId: resolveEscalation
@@ -707,6 +791,7 @@ paths:
           description: Job not found.
   /dashboard/kpi:
     get:
+      tags: [Dashboard]
       summary: Get shop floor KPI statistics
       description: Returns operational metrics for the current facility/shift.
       operationId: getShopKpiStats
@@ -1107,6 +1192,69 @@ components:
           type: integer
           format: int32
           minimum: 0
+    ConfigurationSetRead:
+      type: object
+      required: [id, recordVersion, displayName, scopeType, deviceTypeId]
+      properties:
+        id: {type: integer, format: int64}
+        recordVersion: {type: integer, format: int64}
+        displayName: {type: string}
+        scopeType: {$ref: '#/components/schemas/ConfigSetScope'}
+        deviceTypeId: {type: integer, format: int64}
+        organizationId: {type: integer, format: int64}
+    ConfigurationRuleRead:
+      type: object
+      required: [id, recordVersion, ruleKey, ruleType, displayName, global]
+      properties:
+        id: {type: integer, format: int64}
+        recordVersion: {type: integer, format: int32}
+        ruleKey: {type: string}
+        ruleType: {$ref: '#/components/schemas/RuleType'}
+        schemaVersion: {type: string}
+        displayName: {type: string}
+        description: {type: string}
+        metadata: {type: object, additionalProperties: true}
+        global: {type: boolean}
+        organizationId: {type: integer, format: int64}
+        deviceFamilyId: {type: integer, format: int64}
+    ConfigurationSectionRuleRead:
+      type: object
+      required: [sortOrder, rule]
+      properties:
+        sortOrder: {type: integer}
+        rule: {$ref: '#/components/schemas/ConfigurationRuleRead'}
+    ConfigurationSectionRead:
+      type: object
+      required: [id, recordVersion, sectionDefinitionKey, overrideMode, required, sortOrder, rules]
+      properties:
+        id: {type: integer, format: int64}
+        recordVersion: {type: integer, format: int32}
+        sectionDefinitionKey: {type: string}
+        overrideMode: {$ref: '#/components/schemas/OverrideMode'}
+        required: {type: boolean}
+        sortOrder: {type: integer}
+        rules:
+          type: array
+          description: Links ordered by their section-specific sort order.
+          items: {$ref: '#/components/schemas/ConfigurationSectionRuleRead'}
+    ConfigurationVersionRead:
+      type: object
+      required: [id, recordVersion, configurationSetId, versionNumber, status, sections]
+      properties:
+        id: {type: integer, format: int64}
+        recordVersion: {type: integer, format: int32}
+        configurationSetId: {type: integer, format: int64}
+        versionNumber: {type: integer}
+        status: {$ref: '#/components/schemas/ConfigVersionState'}
+        schemaVersion: {type: string}
+        effectiveFrom: {type: string, format: date-time}
+        effectiveTo: {type: string, format: date-time}
+        changeSummary: {type: string}
+        metadata: {type: object, additionalProperties: true}
+        sections:
+          type: array
+          description: Sections ordered by sort order.
+          items: {$ref: '#/components/schemas/ConfigurationSectionRead'}
     ConfigurationSet:
       title: Container for configuration versions
       type: object

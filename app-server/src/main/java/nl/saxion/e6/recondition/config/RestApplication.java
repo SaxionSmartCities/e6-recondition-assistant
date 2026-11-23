@@ -20,6 +20,7 @@ import nl.saxion.e6.recondition.resource.v1.ConfigurationVersionsResource;
 import nl.saxion.e6.recondition.resource.v1.DeviceFamiliesResource;
 import nl.saxion.e6.recondition.resource.v1.DeviceTypesResource;
 import nl.saxion.e6.recondition.resource.v1.JobsResource;
+import nl.saxion.e6.recondition.resource.v1.RulesResource;
 import nl.saxion.e6.recondition.resource.v1.UsersResource;
 import nl.saxion.e6.recondition.security.SecurityIdentityFilter;
 import org.eclipse.microprofile.auth.LoginConfig;
@@ -65,6 +66,7 @@ public class RestApplication extends Application {
     resources.add(DeviceFamiliesResource.class);
     resources.add(DeviceTypesResource.class);
     resources.add(JobsResource.class);
+    resources.add(RulesResource.class);
     resources.add(UsersResource.class);
 
     // Temporal test only

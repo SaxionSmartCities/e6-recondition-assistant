@@ -16,16 +16,27 @@ import nl.saxion.e6.recondition.mapping.RuleWriteMapper;
 import nl.saxion.e6.recondition.mapping.RuleWriteRequest;
 import nl.saxion.e6.recondition.mapping.SectionWriteMapper;
 import nl.saxion.e6.recondition.mapping.SectionWriteRequest;
+import nl.saxion.e6.recondition.service.ConfigurationReadService;
 import nl.saxion.e6.recondition.service.ConfigurationWriteService;
 
 @RequestScoped
 public class ConfigurationVersionsResource implements ConfigurationVersionsApi {
+    @Inject
+    private ConfigurationReadService configurationReadService;
     @Inject
     private ConfigurationWriteService configurationWriteService;
     @Inject
     private SectionWriteMapper mapper;
     @Inject
     private RuleWriteMapper ruleMapper;
+
+    @Override
+    public Response getConfigurationVersion(Long versionId) {
+        if (versionId == null || versionId <= 0) {
+            return Response.status(Status.BAD_REQUEST).build();
+        }
+        return Response.ok(configurationReadService.getVersion(versionId)).build();
+    }
 
     @Override
     public Response createRule(Long versionId, CreateRuleRequest request) {
