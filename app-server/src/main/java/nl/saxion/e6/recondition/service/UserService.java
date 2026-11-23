@@ -15,7 +15,6 @@ import nl.saxion.e6.recondition.exceptions.BadRequestException;
 import nl.saxion.e6.recondition.exceptions.BusinessException;
 import nl.saxion.e6.recondition.exceptions.NotFoundException;
 import nl.saxion.e6.recondition.filter.UserFilter;
-import nl.saxion.e6.recondition.repository.OrganizationDao;
 import nl.saxion.e6.recondition.repository.UserDao;
 import nl.saxion.e6.recondition.security.SecurityIdentity;
 import nl.saxion.e6.recondition.utils.Cursor;
@@ -45,17 +44,14 @@ public class UserService {
   @Inject private SecurityIdentity securityIdentity;
 
   @Inject private UserDao userDao;
-  @Inject private OrganizationDao organizationDao;
+  @Inject private OrganizationService organizationService;
 
   public Optional<Organization> getOrganizationByManagedId(String managedId) {
-    return organizationDao.findByManagedId(managedId);
+    return organizationService.getOrganizationByManagedId(managedId);
   }
 
   public Organization createOrganization(Organization organization) throws BadRequestException {
-    if (organization == null || organization.getManagedId() == null || organization.getManagedId().isBlank()) {
-      throw new BadRequestException("Organization must have a valid managedId");
-    }
-    return organizationDao.save(organization);
+    return organizationService.createOrganization(organization);
   }
 
 
@@ -100,7 +96,7 @@ public class UserService {
     if (user.getOrganization() == null) {
       throw new BadRequestException("Cannot create a user without an organization");
     }
-    var orgOpt = organizationDao.findByManagedId(user.getOrganization().getManagedId());
+    var orgOpt = organizationService.getOrganizationByManagedId(user.getOrganization().getManagedId());
     if (orgOpt.isEmpty()) {
       user.setOrganization(createOrganization(user.getOrganization()));
     } else {

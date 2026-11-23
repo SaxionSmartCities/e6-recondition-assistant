@@ -1,6 +1,6 @@
 openapi: 3.0.2
 info:
-  title: E6 - Reconditioner Assistant API
+  title: E6 - Reconditioning Assistant API
   version: 1.0.0
   description: API for handling the reconditioning of electrical devices, part of the European E6 project.
   contact:

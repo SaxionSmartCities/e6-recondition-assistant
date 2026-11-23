@@ -9,6 +9,24 @@
         <!-- If you are running in a production environment, add a managed
            data source, this configuration uses the JakartaEE default data source is just for development and testing! -->
         <jta-data-source>java:jboss/datasources/RA</jta-data-source>
+        <!-- somehow the automatic scanning does not work since Flyway is used. Workaround: List all entities. -->
+        <class>nl.saxion.e6.recondition.domain.ApprovalRule</class>
+        <class>nl.saxion.e6.recondition.domain.ConfigSectionDefinition</class>
+        <class>nl.saxion.e6.recondition.domain.ConfigSectionRule</class>
+        <class>nl.saxion.e6.recondition.domain.ConfigurationChangeLog</class>
+        <class>nl.saxion.e6.recondition.domain.ConfigurationMediaAsset</class>
+        <class>nl.saxion.e6.recondition.domain.ConfigurationPayload</class>
+        <class>nl.saxion.e6.recondition.domain.ConfigurationSection</class>
+        <class>nl.saxion.e6.recondition.domain.ConfigurationSet</class>
+        <class>nl.saxion.e6.recondition.domain.ConfigurationVersion</class>
+        <class>nl.saxion.e6.recondition.domain.DeviceFamily</class>
+        <class>nl.saxion.e6.recondition.domain.DeviceType</class>
+        <class>nl.saxion.e6.recondition.domain.MediaAsset</class>
+        <class>nl.saxion.e6.recondition.domain.Organization</class>
+        <class>nl.saxion.e6.recondition.domain.Rule</class>
+        <class>nl.saxion.e6.recondition.domain.RuleMediaAsset</class>
+        <class>nl.saxion.e6.recondition.domain.User</class>
+        <exclude-unlisted-classes>true</exclude-unlisted-classes>
         <properties>
             <property name="jboss.as.jpa.providerModule" value="application"/>
             <property name="wildfly.jpa.twophasebootstrap" value="false"/>
