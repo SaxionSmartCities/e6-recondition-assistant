@@ -3,7 +3,6 @@ package nl.saxion.e6.recondition.service;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
-import jakarta.security.enterprise.SecurityContext;
 import jakarta.transaction.Transactional;
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.ForbiddenException;
@@ -22,66 +21,22 @@ import nl.saxion.e6.recondition.api.v1.model.ConfigurationSetRead;
 import nl.saxion.e6.recondition.api.v1.model.ConfigurationVersionRead;
 import nl.saxion.e6.recondition.api.v1.model.OverrideMode;
 import nl.saxion.e6.recondition.domain.ConfigSetScopeType;
-import nl.saxion.e6.recondition.domain.ConfigVersionStateType;
 import nl.saxion.e6.recondition.domain.ConfigurationSection;
 import nl.saxion.e6.recondition.domain.ConfigurationSet;
 import nl.saxion.e6.recondition.domain.ConfigurationVersion;
 import nl.saxion.e6.recondition.domain.Organization;
 import nl.saxion.e6.recondition.domain.Rule;
 import nl.saxion.e6.recondition.domain.RuleType;
-import nl.saxion.e6.recondition.domain.UserStatusType;
-import nl.saxion.e6.recondition.security.KeycloakJwtUserMapper;
-import nl.saxion.e6.recondition.security.SecurityIdentity;
+import nl.saxion.e6.recondition.service.ConfigurationAuthorization.Access;
 
 @ApplicationScoped
 @Transactional
 public class ConfigurationReadService {
   @Inject private EntityManager em;
-  @Inject private SecurityIdentity identity;
-  @Inject private SecurityContext securityContext;
-  @Inject private KeycloakJwtUserMapper tokenMapper;
-
-  private record Access(boolean admin, Long organizationId) {}
-
-  private Access access() {
-    var user = identity.getRealUser();
-    if (identity.isAnonymous() || user == null || user.getStatus() != UserStatusType.ACTIVE) {
-      throw new ForbiddenException();
-    }
-    if (securityContext.isCallerInRole("ADMINISTRATOR")) {
-      return new Access(true, null);
-    }
-    Organization persisted = user.getOrganization();
-    Organization token = tokenMapper.extractOrganization(identity.getToken());
-    Long organizationId = null;
-    if (persisted != null && persisted.getId() != null && persisted.getManagedId() != null
-        && !persisted.getManagedId().isBlank() && token != null
-        && Objects.equals(persisted.getManagedId(), token.getManagedId())) {
-      organizationId = persisted.getId();
-    }
-    return new Access(false, organizationId);
-  }
-
-  private boolean ownerVisible(Access access, Organization owner) {
-    return access.admin() || owner == null
-        || (access.organizationId() != null && Objects.equals(access.organizationId(), owner.getId()));
-  }
-
-  private boolean setVisible(Access access, ConfigurationSet set) {
-    if (access.admin()) return true;
-    if (set.getScopeType() == ConfigSetScopeType.GLOBAL) return set.getOrganization() == null;
-    return set.getScopeType() == ConfigSetScopeType.ORGANIZATION
-        && set.getOrganization() != null && ownerVisible(access, set.getOrganization());
-  }
-
-  private boolean versionVisible(Access access, ConfigurationVersion version) {
-    return setVisible(access, version.getConfigurationSet())
-        && (access.admin() || version.getStatus() != ConfigVersionStateType.DRAFT
-            || version.getConfigurationSet().getScopeType() == ConfigSetScopeType.ORGANIZATION);
-  }
+  @Inject private ConfigurationAuthorization authorization;
 
   public List<ConfigurationSetRead> listSets() {
-    Access access = access();
+    Access access = authorization.access();
     String jpql = "select s from ConfigurationSet s";
     if (!access.admin() && access.organizationId() != null) jpql += " left join s.organization owner";
     if (!access.admin()) {
@@ -102,25 +57,25 @@ public class ConfigurationReadService {
   }
 
   public List<ConfigurationVersionRead> listVersions(Long setId) {
-    Access access = access();
+    Access access = authorization.access();
     ConfigurationSet set = em.find(ConfigurationSet.class, setId);
     if (set == null) throw new NotFoundException();
-    if (!setVisible(access, set)) throw new ForbiddenException();
+    if (!authorization.setVisible(access, set)) throw new ForbiddenException();
     return em.createQuery("select v from ConfigurationVersion v where v.configurationSet.id = :id order by v.versionNumber", ConfigurationVersion.class)
         .setParameter("id", setId).getResultList().stream()
-        .filter(v -> versionVisible(access, v)).map(v -> mapVersion(v, access)).toList();
+        .filter(v -> authorization.versionVisible(access, v)).map(v -> mapVersion(v, access)).toList();
   }
 
   public ConfigurationVersionRead getVersion(Long versionId) {
-    Access access = access();
+    Access access = authorization.access();
     ConfigurationVersion version = em.find(ConfigurationVersion.class, versionId);
     if (version == null) throw new NotFoundException();
-    if (!versionVisible(access, version)) throw new ForbiddenException();
+    if (!authorization.versionVisible(access, version)) throw new ForbiddenException();
     return mapVersion(version, access);
   }
 
   public List<ConfigurationRuleRead> listRules(String scope, Long organizationId, Long deviceFamilyId, String ruleType) {
-    Access access = access();
+    Access access = authorization.access();
     if ((scope != null && !Set.of("GLOBAL", "ORGANIZATION").contains(scope))
         || (organizationId != null && organizationId <= 0)
         || (deviceFamilyId != null && deviceFamilyId <= 0)
@@ -183,7 +138,7 @@ public class ConfigurationReadService {
   private ConfigurationSectionRead mapSection(ConfigurationSection section, ConfigurationSet set, Access access) {
     for (var link : section.getRules()) {
       Organization owner = link.getRule().getOrganization();
-      if (!ownerVisible(access, owner) || (owner != null && (set.getOrganization() == null
+      if (!authorization.ownerVisible(access, owner) || (owner != null && (set.getOrganization() == null
           || !Objects.equals(set.getOrganization().getId(), owner.getId())))) {
         throw new ForbiddenException();
       }

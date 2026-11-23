@@ -68,6 +68,9 @@ This document outlines the technical tasks required to implement the Guided Reco
 - [x] **Task 1.1.3h: Scope user email uniqueness to issuer**
     - Enforce issuer and email uniqueness in the domain and database migration.
     - *Link: [DP 1.2], [US-1.1]*
+- [x] **Task 1.1.3i: Centralize configuration authorization**
+    - Authorize configuration reads and writes using the reconciled identity and its realm roles.
+    - *Link: [DP 1.2], [US-1.1], [US-1.2], [US-11.2]*
 - [x] **Task 1.1.4: WildFly 40 & Jakarta EE Configuration**
     - Configure PostgreSQL DataSource in WildFly.
     - Set up CDI (beans.xml) and Jakarta REST (RestApplication.java) with @LoginConfig.
@@ -101,6 +104,10 @@ This document outlines the technical tasks required to implement the Guided Reco
     - Expose the current rule and action revision; bind submission keys to Temporal update results and reject mismatched retries.
     - Update and verify existing API tests for the revised contract.
     - *Link: [DP 1.3], [US-2.1], [US-3.1]*
+- [ ] **Task 1.2.4b: Job authorization**
+    - Define and enforce job access policies for each role and operation, including organization-scoped lists and direct job IDs.
+    - Address trusted ownership, error handling, and authorization tests as described in [JobService authorization analysis](docs/analysis/JobService-authorization.md).
+    - *Link: [DP 1.2], [DP 1.3], [DP 5.2], [US-1.1], [US-2.1], [US-8.2]*
 - [x] **Task 1.2.5: Worker Reconditioner OpenAPI Client and Keycloak Integration**
     - Transition `worker-reconditioner` from manual JSON parsing to OpenAPI typed client.
     - Implement `KeycloakTokenService` for OAuth2 client credentials grant with token caching and proactive renewal.

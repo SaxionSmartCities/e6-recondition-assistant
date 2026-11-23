@@ -6,14 +6,13 @@ import static org.mockito.Mockito.*;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.TypedQuery;
-import jakarta.security.enterprise.SecurityContext;
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.NotFoundException;
 import java.util.List;
 import nl.saxion.e6.recondition.domain.*;
-import nl.saxion.e6.recondition.security.KeycloakJwtUserMapper;
 import nl.saxion.e6.recondition.security.SecurityIdentity;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -24,12 +23,21 @@ import org.mockito.junit.jupiter.MockitoExtension;
 class ConfigurationReadServiceTest {
   @Mock EntityManager em;
   @Mock SecurityIdentity identity;
-  @Mock SecurityContext securityContext;
-  @Mock KeycloakJwtUserMapper tokenMapper;
   @Mock TypedQuery<Rule> rules;
   @Mock TypedQuery<ConfigurationSet> sets;
   @Mock TypedQuery<ConfigurationVersion> versions;
   @InjectMocks ConfigurationReadService service;
+
+  @BeforeEach
+  void setUp() throws Exception {
+    ConfigurationAuthorization authorization = new ConfigurationAuthorization();
+    var identityField = ConfigurationAuthorization.class.getDeclaredField("identity");
+    identityField.setAccessible(true);
+    identityField.set(authorization, identity);
+    var authorizationField = ConfigurationReadService.class.getDeclaredField("authorization");
+    authorizationField.setAccessible(true);
+    authorizationField.set(service, authorization);
+  }
 
   private Organization org(long id, String managed) {
     Organization org = new Organization();
@@ -38,12 +46,12 @@ class ConfigurationReadServiceTest {
     return org;
   }
 
-  private void user(Organization persisted, Organization token) {
+  private User user(Organization persisted) {
     User user = new User();
     user.setStatus(UserStatusType.ACTIVE);
     user.setOrganization(persisted);
     when(identity.getRealUser()).thenReturn(user);
-    if (persisted != null) when(tokenMapper.extractOrganization(nullable(org.eclipse.microprofile.jwt.JsonWebToken.class))).thenReturn(token);
+    return user;
   }
 
   private ConfigurationSet set(ConfigSetScopeType scope, Organization owner) {
@@ -95,7 +103,7 @@ class ConfigurationReadServiceTest {
   @Test
   void rejectsInactiveAndMissingRecords() {
     assertThrows(ForbiddenException.class, () -> service.getVersion(1L));
-    user(null, null);
+    user(null);
     assertThrows(NotFoundException.class, () -> service.getVersion(1L));
     assertThrows(NotFoundException.class, () -> service.listVersions(1L));
   }
@@ -103,19 +111,19 @@ class ConfigurationReadServiceTest {
   @Test
   void draftsAndOrganizationRequireTrustedIdentity() {
     Organization own = org(1, "own");
-    user(own, org(9, "different"));
+    User user = user(org(9, "different"));
     when(em.find(ConfigurationVersion.class, 2L)).thenReturn(version(set(ConfigSetScopeType.ORGANIZATION, own), ConfigVersionStateType.DRAFT));
     assertThrows(ForbiddenException.class, () -> service.getVersion(2L));
     when(em.find(ConfigurationVersion.class, 3L)).thenReturn(version(set(ConfigSetScopeType.GLOBAL, null), ConfigVersionStateType.DRAFT));
     assertThrows(ForbiddenException.class, () -> service.getVersion(3L));
-    when(securityContext.isCallerInRole("ADMINISTRATOR")).thenReturn(true);
+    user.setRoles(java.util.Set.of("ADMINISTRATOR"));
     assertEquals(2L, service.getVersion(3L).getId());
   }
 
   @Test
   void ordersNestedData() {
     Organization own = org(1, "own");
-    user(own, org(9, "own"));
+    user(own);
     ConfigurationVersion version = version(set(ConfigSetScopeType.ORGANIZATION, own), ConfigVersionStateType.DRAFT);
     version.setConfigurationSections(List.of(section(2, 2, List.of()), section(1, 1,
         List.of(link(rule(2, own), 2), link(rule(1, null), 1)))));
@@ -129,19 +137,19 @@ class ConfigurationReadServiceTest {
   @Test
   void rejectsCrossOrganizationLinksEvenForAdmin() {
     Organization own = org(1, "own");
-    user(own, org(9, "own"));
+    User user = user(own);
     ConfigurationVersion version = version(set(ConfigSetScopeType.ORGANIZATION, own), ConfigVersionStateType.DRAFT);
     version.setConfigurationSections(List.of(section(1, 1, List.of(link(rule(3, org(2, "other")), 0)))));
     when(em.find(ConfigurationVersion.class, 2L)).thenReturn(version);
     assertThrows(ForbiddenException.class, () -> service.getVersion(2L));
-    when(securityContext.isCallerInRole("ADMINISTRATOR")).thenReturn(true);
+    user.setRoles(java.util.Set.of("ADMINISTRATOR"));
     assertThrows(ForbiddenException.class, () -> service.getVersion(2L));
   }
 
   @Test
   void rejectsInaccessibleLinkInVersionListing() {
     Organization own = org(1, "own");
-    user(own, org(9, "own"));
+    user(own);
     ConfigurationSet set = set(ConfigSetScopeType.ORGANIZATION, own);
     ConfigurationVersion version = version(set, ConfigVersionStateType.DRAFT);
     version.setConfigurationSections(List.of(section(1, 1, List.of(link(rule(3, org(2, "other")), 0)))));
@@ -155,7 +163,7 @@ class ConfigurationReadServiceTest {
   @Test
   void setQueryRestrictsTrustedOrganization() {
     Organization own = org(1, "own");
-    user(own, org(9, "own"));
+    user(own);
     when(em.createQuery(anyString(), eq(ConfigurationSet.class))).thenReturn(sets);
     service.listSets();
     verify(em).createQuery(argThat(q -> q.contains("left join s.organization owner")
@@ -168,7 +176,7 @@ class ConfigurationReadServiceTest {
   @Test
   void validatesAndFiltersRules() {
     Organization own = org(1, "own");
-    user(own, org(9, "own"));
+    user(own);
     assertThrows(BadRequestException.class, () -> service.listRules("BAD", null, null, null));
     assertThrows(BadRequestException.class, () -> service.listRules(null, null, -1L, null));
     assertThrows(BadRequestException.class, () -> service.listRules(null, null, null, "BAD"));
@@ -187,14 +195,14 @@ class ConfigurationReadServiceTest {
 
   @Test
   void listQueriesEnforceAccessAndAdminCanSeeAll() {
-    user(null, null);
+    User user = user(null);
     when(em.createQuery(anyString(), eq(ConfigurationSet.class))).thenReturn(sets);
     when(em.createQuery(anyString(), eq(Rule.class))).thenReturn(rules);
     service.listSets();
     service.listRules(null, null, null, null);
     verify(em).createQuery(argThat(q -> q.contains("s.scopeType") && q.contains("s.organization is null")), eq(ConfigurationSet.class));
     verify(em).createQuery(argThat(q -> q.contains("r.organization is null")), eq(Rule.class));
-    when(securityContext.isCallerInRole("ADMINISTRATOR")).thenReturn(true);
+    user.setRoles(java.util.Set.of("ADMINISTRATOR"));
     service.listSets();
     service.listRules(null, null, null, null);
     verify(em).createQuery("select s from ConfigurationSet s order by s.id", ConfigurationSet.class);

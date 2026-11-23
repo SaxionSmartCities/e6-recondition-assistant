@@ -8,11 +8,9 @@ import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.OptimisticLockException;
-import jakarta.security.enterprise.SecurityContext;
 import jakarta.transaction.Transactional;
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.ClientErrorException;
-import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.core.Response;
 import nl.saxion.e6.recondition.domain.ConfigSetScopeType;
@@ -27,7 +25,6 @@ import nl.saxion.e6.recondition.domain.DeviceType;
 import nl.saxion.e6.recondition.domain.DeviceFamily;
 import nl.saxion.e6.recondition.domain.Organization;
 import nl.saxion.e6.recondition.domain.Rule;
-import nl.saxion.e6.recondition.domain.UserStatusType;
 import nl.saxion.e6.recondition.mapping.ConfigurationSetWriteResult;
 import nl.saxion.e6.recondition.mapping.DraftVersionWriteResult;
 import nl.saxion.e6.recondition.mapping.SectionWriteRequest;
@@ -39,8 +36,6 @@ import nl.saxion.e6.recondition.repository.ConfigurationSectionDao;
 import nl.saxion.e6.recondition.repository.ConfigurationSetDao;
 import nl.saxion.e6.recondition.repository.ConfigurationVersionDao;
 import nl.saxion.e6.recondition.repository.RuleDao;
-import nl.saxion.e6.recondition.security.KeycloakJwtUserMapper;
-import nl.saxion.e6.recondition.security.SecurityIdentity;
 
 import java.util.Objects;
 import java.util.ArrayList;
@@ -64,11 +59,7 @@ public class ConfigurationWriteService {
     @Inject
     private RuleDao ruleDao;
     @Inject
-    private SecurityIdentity identity;
-    @Inject
-    private SecurityContext securityContext;
-    @Inject
-    private KeycloakJwtUserMapper tokenMapper;
+    private ConfigurationAuthorization authorization;
 
     public ConfigurationSetWriteResult createConfigurationSet(
             Long deviceTypeId, Long organizationId, ConfigSetScopeType scope, String name) {
@@ -78,7 +69,7 @@ public class ConfigurationWriteService {
                 || (scope == ConfigSetScopeType.ORGANIZATION && (organizationId == null || organizationId <= 0))) {
             throw new BadRequestException("Invalid configuration set");
         }
-        authorize(scope, organizationId);
+        authorization.authorize(scope, organizationId);
         DeviceType device = em.find(DeviceType.class, deviceTypeId, LockModeType.PESSIMISTIC_WRITE);
         if (device == null) {
             throw new NotFoundException("Device type not found");
@@ -113,7 +104,7 @@ public class ConfigurationWriteService {
             throw new BadRequestException("Invalid configuration set update");
         }
         ConfigurationSet set = sets.find(id).orElseThrow(() -> new NotFoundException("Configuration set not found"));
-        authorize(set.getScopeType(), set.getOrganization() == null ? null : set.getOrganization().getId());
+        authorization.authorize(set.getScopeType(), set.getOrganization() == null ? null : set.getOrganization().getId());
         if (set.getVersion() != version) {
             throw conflict();
         }
@@ -134,7 +125,7 @@ public class ConfigurationWriteService {
         if (set == null) {
             throw new NotFoundException("Configuration set not found");
         }
-        authorize(set.getScopeType(), set.getOrganization() == null ? null : set.getOrganization().getId());
+        authorization.authorize(set.getScopeType(), set.getOrganization() == null ? null : set.getOrganization().getId());
         ConfigurationVersion source = null;
         if (sourceVersionId != null) {
             source = versions.findForUpdate(sourceVersionId)
@@ -347,7 +338,7 @@ public class ConfigurationWriteService {
         ConfigurationVersion version = versions.findForUpdate(versionId)
                 .orElseThrow(() -> new NotFoundException("Version not found"));
         ConfigurationSet set = version.getConfigurationSet();
-        authorize(set.getScopeType(), set.getOrganization() == null ? null : set.getOrganization().getId());
+        authorization.authorize(set.getScopeType(), set.getOrganization() == null ? null : set.getOrganization().getId());
         if (set.getScopeType() == ConfigSetScopeType.SITE || version.getStatus() != ConfigVersionStateType.DRAFT) {
             throw conflict();
         }
@@ -417,26 +408,6 @@ public class ConfigurationWriteService {
         remaining.values().forEach(links::remove);
     }
 
-    private void authorize(ConfigSetScopeType scope, Long organizationId) {
-        if (identity.isAnonymous() || identity.getRealUser() == null
-                || identity.getRealUser().getStatus() != UserStatusType.ACTIVE) {
-            throw new ForbiddenException();
-        }
-        if (securityContext.isCallerInRole("ADMINISTRATOR")) {
-            return;
-        }
-        var user = identity.getRealUser();
-        var tokenOrganization = tokenMapper.extractOrganization(identity.getToken());
-        if (scope == ConfigSetScopeType.ORGANIZATION && user.getOrganization() != null
-                && tokenOrganization != null && tokenOrganization.getManagedId() != null
-                && Objects.equals(tokenOrganization.getManagedId(), user.getOrganization().getManagedId())
-                && Objects.equals(organizationId, user.getOrganization().getId())
-                && tokenMapper.extractRealmRoles(identity.getToken()).stream()
-                .anyMatch(role -> "SUPERVISOR".equalsIgnoreCase(role))) {
-            return;
-        }
-        throw new ForbiddenException();
-    }
 
     private ClientErrorException conflict() {
         return new ClientErrorException("Configuration set conflict", Response.Status.CONFLICT);

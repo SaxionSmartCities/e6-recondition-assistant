@@ -10,17 +10,15 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.Persistence;
-import jakarta.security.enterprise.SecurityContext;
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.ForbiddenException;
 import java.sql.Connection;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
-import nl.saxion.e6.recondition.domain.Organization;
 import nl.saxion.e6.recondition.domain.User;
 import nl.saxion.e6.recondition.domain.support.JsonNodeConverter;
-import nl.saxion.e6.recondition.security.KeycloakJwtUserMapper;
 import nl.saxion.e6.recondition.security.SecurityIdentity;
 import org.flywaydb.core.Flyway;
 import org.hibernate.resource.beans.container.spi.BeanContainer;
@@ -37,8 +35,7 @@ class ConfigurationReadServicePostgresTest {
   private EntityManagerFactory factory;
   private EntityManager em;
   private ConfigurationReadService service;
-  private SecurityContext security;
-  private KeycloakJwtUserMapper mapper;
+  private User user;
 
   @BeforeEach
   void setUp() throws Exception {
@@ -70,15 +67,15 @@ class ConfigurationReadServicePostgresTest {
     em = factory.createEntityManager();
     em.getTransaction().begin();
     SecurityIdentity identity = mock(SecurityIdentity.class);
-    when(identity.getRealUser()).thenReturn(em.find(User.class, 1L));
-    security = mock(SecurityContext.class);
-    mapper = mock(KeycloakJwtUserMapper.class);
-    when(mapper.extractOrganization(null)).thenReturn(em.find(Organization.class, 1L));
+    user = em.find(User.class, 1L);
+    user.getOrganization().getId();
+    em.detach(user);
+    when(identity.getRealUser()).thenReturn(user);
+    ConfigurationAuthorization authorization = new ConfigurationAuthorization();
+    inject(authorization, "identity", identity);
     service = new ConfigurationReadService();
     inject(service, "em", em);
-    inject(service, "identity", identity);
-    inject(service, "securityContext", security);
-    inject(service, "tokenMapper", mapper);
+    inject(service, "authorization", authorization);
   }
 
   @AfterEach
@@ -102,13 +99,13 @@ class ConfigurationReadServicePostgresTest {
     assertThrows(BadRequestException.class, () -> service.listRules("GLOBAL", 1L, null, null));
     assertThrows(ForbiddenException.class, () -> service.getVersion(30L));
     assertEquals(List.of(10L), service.listVersions(1L).stream().map(v -> v.getId()).toList());
-    when(security.isCallerInRole("ADMINISTRATOR")).thenReturn(true);
+    user.setRoles(Set.of("administrator"));
     assertEquals(List.of(1L, 2L, 3L), service.listSets().stream().map(s -> s.getId()).toList());
     assertEquals(List.of(12L), service.listRules("ORGANIZATION", 2L, 1L, "SAFETY_GATE").stream().map(r -> r.getId()).toList());
     assertEquals(List.of(10L, 11L, 12L, 13L), service.listRules(null, null, null, null).stream().map(r -> r.getId()).toList());
     assertEquals(List.of(10L, 11L), service.listVersions(1L).stream().map(v -> v.getId()).toList());
-    when(security.isCallerInRole("ADMINISTRATOR")).thenReturn(false);
-    when(mapper.extractOrganization(null)).thenReturn(em.find(Organization.class, 2L));
+    user.setRoles(Set.of());
+    user.setOrganization(null);
     assertEquals(List.of(1L), service.listSets().stream().map(s -> s.getId()).toList());
     assertEquals(List.of(10L), service.listRules(null, null, null, null).stream().map(r -> r.getId()).toList());
     assertThrows(ForbiddenException.class, () -> service.getVersion(20L));
@@ -129,7 +126,7 @@ class ConfigurationReadServicePostgresTest {
     em.clear();
     assertThrows(ForbiddenException.class, () -> service.getVersion(20L));
     assertThrows(ForbiddenException.class, () -> service.listVersions(2L));
-    when(security.isCallerInRole("ADMINISTRATOR")).thenReturn(true);
+    user.setRoles(Set.of("administrator"));
     assertThrows(ForbiddenException.class, () -> service.getVersion(20L));
   }
 

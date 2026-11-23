@@ -4,7 +4,6 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.OptimisticLockException;
 import jakarta.persistence.TypedQuery;
-import jakarta.security.enterprise.SecurityContext;
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.ClientErrorException;
 import jakarta.ws.rs.ForbiddenException;
@@ -31,9 +30,8 @@ import nl.saxion.e6.recondition.domain.User;
 import nl.saxion.e6.recondition.domain.UserStatusType;
 import nl.saxion.e6.recondition.repository.ConfigurationSetDao;
 import nl.saxion.e6.recondition.repository.ConfigurationVersionDao;
-import nl.saxion.e6.recondition.security.KeycloakJwtUserMapper;
 import nl.saxion.e6.recondition.security.SecurityIdentity;
-import org.eclipse.microprofile.jwt.JsonWebToken;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -76,15 +74,20 @@ class ConfigurationWriteServiceTest {
     @Mock
     SecurityIdentity identity;
     @Mock
-    SecurityContext securityContext;
-    @Mock
-    KeycloakJwtUserMapper tokenMapper;
-    @Mock
-    JsonWebToken token;
-    @Mock
     TypedQuery<Long> query;
     @InjectMocks
     ConfigurationWriteService service;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        ConfigurationAuthorization authorization = new ConfigurationAuthorization();
+        var identityField = ConfigurationAuthorization.class.getDeclaredField("identity");
+        identityField.setAccessible(true);
+        identityField.set(authorization, identity);
+        var authorizationField = ConfigurationWriteService.class.getDeclaredField("authorization");
+        authorizationField.setAccessible(true);
+        authorizationField.set(service, authorization);
+    }
 
     private User activeUser() {
         User user = new User();
@@ -94,8 +97,7 @@ class ConfigurationWriteServiceTest {
     }
 
     private void admin() {
-        activeUser();
-        when(securityContext.isCallerInRole("ADMINISTRATOR")).thenReturn(true);
+        activeUser().setRoles(Set.of("ADMINISTRATOR"));
     }
 
     private Organization organization(long id, String managedId) {
@@ -139,16 +141,14 @@ class ConfigurationWriteServiceTest {
         User user = new User();
         when(identity.getRealUser()).thenReturn(user);
         assertThrows(ForbiddenException.class, () -> service.createConfigurationSet(1L, null, ConfigSetScopeType.GLOBAL, "name"));
-        verifyNoInteractions(em, sets, securityContext);
+        verifyNoInteractions(em, sets);
     }
 
     @Test
-    void supervisorWithMatchingOrganizationAndRealmRoleCanUpdate() {
+    void supervisorWithMatchingOrganizationCanUpdate() {
         User user = activeUser();
         user.setOrganization(organization(2, "org"));
-        when(identity.getToken()).thenReturn(token);
-        when(tokenMapper.extractOrganization(token)).thenReturn(organization(99, "org"));
-        when(tokenMapper.extractRealmRoles(token)).thenReturn(Set.of("supervisor"));
+        user.setRoles(Set.of("supervisor"));
         ConfigurationSet set = organizationSet();
         when(sets.find(5L)).thenReturn(Optional.of(set));
         var result = service.updateConfigurationSet(5L, "new", 0L);
@@ -159,38 +159,29 @@ class ConfigurationWriteServiceTest {
     }
 
     @Test
-    void supervisorResourceRoleCannotUpdate() {
+    void userWithoutSupervisorRoleCannotUpdate() {
         User user = activeUser();
         user.setOrganization(organization(2, "org"));
-        when(identity.getToken()).thenReturn(token);
-        when(tokenMapper.extractOrganization(token)).thenReturn(organization(3, "org"));
-        when(tokenMapper.extractRealmRoles(token)).thenReturn(Set.of());
         when(sets.find(5L)).thenReturn(Optional.of(organizationSet()));
         assertThrows(ForbiddenException.class, () -> service.updateConfigurationSet(5L, "new", 0L));
         verify(sets, never()).flush();
     }
 
     @Test
-    void deniesMissingOrMismatchedTokenOrganizationAndWrongTarget() {
+    void deniesMissingOrganizationAndWrongTarget() {
         User user = activeUser();
+        user.setRoles(Set.of("SUPERVISOR"));
+        assertThrows(ForbiddenException.class, () -> service.createConfigurationSet(1L, 2L, ConfigSetScopeType.ORGANIZATION, "name"));
         user.setOrganization(organization(2, "org"));
-        when(identity.getToken()).thenReturn(token);
-        when(tokenMapper.extractOrganization(token)).thenReturn(null, organization(3, "other"), organization(3, null), organization(3, "org"));
-        assertThrows(ForbiddenException.class, () -> service.createConfigurationSet(1L, 2L, ConfigSetScopeType.ORGANIZATION, "name"));
-        assertThrows(ForbiddenException.class, () -> service.createConfigurationSet(1L, 2L, ConfigSetScopeType.ORGANIZATION, "name"));
-        assertThrows(ForbiddenException.class, () -> service.createConfigurationSet(1L, 2L, ConfigSetScopeType.ORGANIZATION, "name"));
         assertThrows(ForbiddenException.class, () -> service.createConfigurationSet(1L, 3L, ConfigSetScopeType.ORGANIZATION, "name"));
         verifyNoInteractions(em, sets);
     }
 
     @Test
-    void deniesDatabaseRoleWithoutTokenRoleAndDeniesGlobalSupervisor() {
+    void deniesGlobalSupervisor() {
         User user = activeUser();
         user.setOrganization(organization(2, "org"));
         user.setRoles(Set.of("SUPERVISOR"));
-        when(identity.getToken()).thenReturn(token);
-        when(tokenMapper.extractOrganization(token)).thenReturn(organization(2, "org"));
-        assertThrows(ForbiddenException.class, () -> service.createConfigurationSet(1L, 2L, ConfigSetScopeType.ORGANIZATION, "name"));
         assertThrows(ForbiddenException.class, () -> service.createConfigurationSet(1L, null, ConfigSetScopeType.GLOBAL, "name"));
         verifyNoInteractions(em, sets);
     }

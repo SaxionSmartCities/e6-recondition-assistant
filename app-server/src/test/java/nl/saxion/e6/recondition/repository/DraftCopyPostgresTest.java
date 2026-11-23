@@ -15,11 +15,11 @@ import jakarta.enterprise.inject.spi.CDI;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.Persistence;
-import jakarta.security.enterprise.SecurityContext;
 import jakarta.ws.rs.BadRequestException;
 
 import java.sql.Connection;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import nl.saxion.e6.recondition.domain.User;
@@ -33,6 +33,7 @@ import nl.saxion.e6.recondition.mapping.RuleWriteRequest;
 import jakarta.ws.rs.ClientErrorException;
 import nl.saxion.e6.recondition.domain.support.JsonNodeConverter;
 import nl.saxion.e6.recondition.security.SecurityIdentity;
+import nl.saxion.e6.recondition.service.ConfigurationAuthorization;
 import nl.saxion.e6.recondition.service.ConfigurationWriteService;
 import org.flywaydb.core.Flyway;
 import org.hibernate.resource.beans.container.spi.BeanContainer;
@@ -77,9 +78,11 @@ class DraftCopyPostgresTest {
         factory = Persistence.createEntityManagerFactory("migration-metadata", Map.of("jakarta.persistence.nonJtaDataSource", source, "hibernate.hbm2ddl.auto", "validate", "hibernate.resource.beans.container", new TestBeanContainer()));
         em = factory.createEntityManager();
         SecurityIdentity identity = mock(SecurityIdentity.class);
-        when(identity.getRealUser()).thenReturn(em.find(User.class, 1L));
-        SecurityContext security = mock(SecurityContext.class);
-        when(security.isCallerInRole("ADMINISTRATOR")).thenReturn(true);
+        User user = em.find(User.class, 1L);
+        user.setRoles(Set.of("administrator"));
+        when(identity.getRealUser()).thenReturn(user);
+        ConfigurationAuthorization authorization = new ConfigurationAuthorization();
+        inject(authorization, "identity", identity);
         CDI<Object> container = mock(CDI.class);
         Instance<SecurityIdentity> identities = mock(Instance.class);
         when(identities.isResolvable()).thenReturn(true);
@@ -101,8 +104,7 @@ class DraftCopyPostgresTest {
         RuleDao rules = new RuleDao();
         inject(rules, "em", em);
         inject(service, "ruleDao", rules);
-        inject(service, "identity", identity);
-        inject(service, "securityContext", security);
+        inject(service, "authorization", authorization);
     }
 
     @AfterEach
