@@ -5,6 +5,7 @@ import jakarta.enterprise.inject.Typed;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
+import java.util.List;
 import java.util.Optional;
 import nl.saxion.e6.recondition.domain.ConfigSetScopeType;
 import nl.saxion.e6.recondition.domain.ConfigurationVersion;
@@ -29,6 +30,11 @@ public class ConfigurationVersionDao extends AbstractDao<ConfigurationVersion, L
   @Override
   protected EntityManager getEntityManager() {
     return em;
+  }
+
+  public List<ConfigurationVersion> listBySet(Long setId) {
+    return em.createQuery("select v from ConfigurationVersion v where v.configurationSet.id = :id order by v.versionNumber", ConfigurationVersion.class)
+        .setParameter("id", setId).getResultList();
   }
 
   public Optional<ConfigurationVersion> findForUpdate(Long id) {

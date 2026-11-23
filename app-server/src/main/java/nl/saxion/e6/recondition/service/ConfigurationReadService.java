@@ -2,7 +2,6 @@ package nl.saxion.e6.recondition.service;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
-import jakarta.persistence.EntityManager;
 import jakarta.transaction.Transactional;
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.ForbiddenException;
@@ -20,56 +19,41 @@ import nl.saxion.e6.recondition.api.v1.model.ConfigurationSectionRuleRead;
 import nl.saxion.e6.recondition.api.v1.model.ConfigurationSetRead;
 import nl.saxion.e6.recondition.api.v1.model.ConfigurationVersionRead;
 import nl.saxion.e6.recondition.api.v1.model.OverrideMode;
-import nl.saxion.e6.recondition.domain.ConfigSetScopeType;
 import nl.saxion.e6.recondition.domain.ConfigurationSection;
 import nl.saxion.e6.recondition.domain.ConfigurationSet;
 import nl.saxion.e6.recondition.domain.ConfigurationVersion;
 import nl.saxion.e6.recondition.domain.Organization;
 import nl.saxion.e6.recondition.domain.Rule;
 import nl.saxion.e6.recondition.domain.RuleType;
+import nl.saxion.e6.recondition.repository.ConfigurationSetDao;
+import nl.saxion.e6.recondition.repository.ConfigurationVersionDao;
+import nl.saxion.e6.recondition.repository.RuleDao;
 import nl.saxion.e6.recondition.service.ConfigurationAuthorization.Access;
 
 @ApplicationScoped
 @Transactional
 public class ConfigurationReadService {
-  @Inject private EntityManager em;
+  @Inject private ConfigurationSetDao setDao;
+  @Inject private ConfigurationVersionDao versionDao;
+  @Inject private RuleDao ruleDao;
   @Inject private ConfigurationAuthorization authorization;
 
   public List<ConfigurationSetRead> listSets() {
     Access access = authorization.access();
-    String jpql = "select s from ConfigurationSet s";
-    if (!access.admin() && access.organizationId() != null) jpql += " left join s.organization owner";
-    if (!access.admin()) {
-      jpql += " where (s.scopeType = :globalScope and s.organization is null)";
-      if (access.organizationId() != null) {
-        jpql += " or (s.scopeType = :organizationScope and owner.id = :accessOrganizationId)";
-      }
-    }
-    var query = em.createQuery(jpql + " order by s.id", ConfigurationSet.class);
-    if (!access.admin()) {
-      query.setParameter("globalScope", ConfigSetScopeType.GLOBAL);
-      if (access.organizationId() != null) {
-        query.setParameter("organizationScope", ConfigSetScopeType.ORGANIZATION);
-        query.setParameter("accessOrganizationId", access.organizationId());
-      }
-    }
-    return query.getResultList().stream().map(this::mapSet).toList();
+    return setDao.listVisible(access.admin(), access.organizationId()).stream().map(this::mapSet).toList();
   }
 
   public List<ConfigurationVersionRead> listVersions(Long setId) {
     Access access = authorization.access();
-    ConfigurationSet set = em.find(ConfigurationSet.class, setId);
-    if (set == null) throw new NotFoundException();
+    ConfigurationSet set = setDao.find(setId).orElseThrow(NotFoundException::new);
     if (!authorization.setVisible(access, set)) throw new ForbiddenException();
-    return em.createQuery("select v from ConfigurationVersion v where v.configurationSet.id = :id order by v.versionNumber", ConfigurationVersion.class)
-        .setParameter("id", setId).getResultList().stream()
+    return versionDao.listBySet(setId).stream()
         .filter(v -> authorization.versionVisible(access, v)).map(v -> mapVersion(v, access)).toList();
   }
 
   public ConfigurationVersionRead getVersion(Long versionId) {
     Access access = authorization.access();
-    ConfigurationVersion version = em.find(ConfigurationVersion.class, versionId);
-    if (version == null) throw new NotFoundException();
+    ConfigurationVersion version = versionDao.find(versionId).orElseThrow(NotFoundException::new);
     if (!authorization.versionVisible(access, version)) throw new ForbiddenException();
     return mapVersion(version, access);
   }
@@ -84,27 +68,9 @@ public class ConfigurationReadService {
     if (organizationId != null && !access.admin() && !Objects.equals(access.organizationId(), organizationId)) {
       throw new ForbiddenException();
     }
-    var predicates = new java.util.ArrayList<String>();
-    if (!access.admin()) {
-      predicates.add(access.organizationId() == null ? "r.organization is null"
-          : "(r.organization is null or owner.id = :accessOrganizationId)");
-    }
-    if ("GLOBAL".equals(scope)) predicates.add("r.organization is null");
-    if ("ORGANIZATION".equals(scope)) predicates.add("r.organization is not null");
-    if (organizationId != null) predicates.add("owner.id = :organizationId");
-    if (deviceFamilyId != null) predicates.add("r.deviceFamily.id = :deviceFamilyId");
-    if (ruleType != null) predicates.add("r.ruleType = :ruleType");
-    String jpql = "select r from Rule r";
-    if ((!access.admin() && access.organizationId() != null) || organizationId != null) {
-      jpql += " left join r.organization owner";
-    }
-    if (!predicates.isEmpty()) jpql += " where " + String.join(" and ", predicates);
-    var query = em.createQuery(jpql + " order by r.id", Rule.class);
-    if (!access.admin() && access.organizationId() != null) query.setParameter("accessOrganizationId", access.organizationId());
-    if (organizationId != null) query.setParameter("organizationId", organizationId);
-    if (deviceFamilyId != null) query.setParameter("deviceFamilyId", deviceFamilyId);
-    if (ruleType != null) query.setParameter("ruleType", RuleType.valueOf(ruleType));
-    return query.getResultList().stream().map(this::mapRule).toList();
+    return ruleDao.listVisible(access.admin(), access.organizationId(), scope, organizationId,
+        deviceFamilyId, ruleType == null ? null : RuleType.valueOf(ruleType)).stream()
+        .map(this::mapRule).toList();
   }
 
   private ConfigurationSetRead mapSet(ConfigurationSet set) {

@@ -1,0 +1,51 @@
+package nl.saxion.e6.recondition.repository;
+
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
+import jakarta.persistence.TypedQuery;
+import nl.saxion.e6.recondition.domain.ConfigSetScopeType;
+import nl.saxion.e6.recondition.domain.ConfigurationSet;
+import nl.saxion.e6.recondition.domain.DeviceType;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+@ExtendWith(MockitoExtension.class)
+class ConfigurationWriteDaoTest {
+  @Mock EntityManager em;
+  @Mock TypedQuery<Long> query;
+  @InjectMocks ConfigurationSetDao sets;
+  @InjectMocks DeviceTypeDao deviceTypes;
+
+  @Test
+  void findsParentsWithPessimisticWriteLocks() {
+    DeviceType device = new DeviceType();
+    ConfigurationSet set = new ConfigurationSet();
+    when(em.find(DeviceType.class, 1L, LockModeType.PESSIMISTIC_WRITE)).thenReturn(device);
+    when(em.find(ConfigurationSet.class, 2L, LockModeType.PESSIMISTIC_WRITE)).thenReturn(set);
+    assertSame(device, deviceTypes.findForUpdate(1L).orElseThrow());
+    assertSame(set, sets.findForUpdate(2L).orElseThrow());
+  }
+
+  @Test
+  void checksGlobalAndOrganizationDuplicates() {
+    when(em.createQuery(anyString(), eq(Long.class))).thenReturn(query);
+    when(query.setParameter(anyString(), org.mockito.ArgumentMatchers.any())).thenReturn(query);
+    when(query.getSingleResult()).thenReturn(0L, 1L);
+    assertFalse(sets.exists(1L, null, ConfigSetScopeType.GLOBAL));
+    assertTrue(sets.exists(1L, 2L, ConfigSetScopeType.ORGANIZATION));
+    verify(em).createQuery(org.mockito.ArgumentMatchers.argThat(q -> q.contains("s.organization is null")), eq(Long.class));
+    verify(em).createQuery(org.mockito.ArgumentMatchers.argThat(q -> q.contains("s.organization.id = :organization")), eq(Long.class));
+    verify(query).setParameter("organization", 2L);
+  }
+}

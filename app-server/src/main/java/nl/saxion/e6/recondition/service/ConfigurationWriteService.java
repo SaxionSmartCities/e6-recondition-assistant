@@ -5,8 +5,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.LockModeType;
 import jakarta.persistence.OptimisticLockException;
 import jakarta.transaction.Transactional;
 import jakarta.ws.rs.BadRequestException;
@@ -32,10 +30,14 @@ import nl.saxion.e6.recondition.mapping.SectionWriteResult;
 import nl.saxion.e6.recondition.mapping.RuleWriteRequest;
 import nl.saxion.e6.recondition.mapping.RuleWriteResult;
 import nl.saxion.e6.recondition.repository.ConfigSectionRuleDao;
+import nl.saxion.e6.recondition.repository.ConfigSectionDefinitionDao;
 import nl.saxion.e6.recondition.repository.ConfigurationSectionDao;
 import nl.saxion.e6.recondition.repository.ConfigurationSetDao;
 import nl.saxion.e6.recondition.repository.ConfigurationVersionDao;
 import nl.saxion.e6.recondition.repository.RuleDao;
+import nl.saxion.e6.recondition.repository.DeviceTypeDao;
+import nl.saxion.e6.recondition.repository.DeviceFamilyDao;
+import nl.saxion.e6.recondition.repository.OrganizationDao;
 
 import java.util.Objects;
 import java.util.ArrayList;
@@ -47,7 +49,13 @@ import java.util.List;
 @Transactional
 public class ConfigurationWriteService {
     @Inject
-    private EntityManager em;
+    private DeviceTypeDao deviceTypes;
+    @Inject
+    private DeviceFamilyDao deviceFamilies;
+    @Inject
+    private OrganizationDao organizations;
+    @Inject
+    private ConfigSectionDefinitionDao definitions;
     @Inject
     private ConfigurationSetDao sets;
     @Inject
@@ -70,23 +78,11 @@ public class ConfigurationWriteService {
             throw new BadRequestException("Invalid configuration set");
         }
         authorization.authorize(scope, organizationId);
-        DeviceType device = em.find(DeviceType.class, deviceTypeId, LockModeType.PESSIMISTIC_WRITE);
-        if (device == null) {
-            throw new NotFoundException("Device type not found");
-        }
-        Organization organization = organizationId == null ? null : em.find(Organization.class, organizationId);
-        if (organizationId != null && organization == null) {
-            throw new NotFoundException("Organization not found");
-        }
-        String organizationCondition = organizationId == null
-                ? "s.organization is null" : "s.organization.id = :organization";
-        var query = em.createQuery("select count(s) from ConfigurationSet s where s.deviceType.id = :device and s.scopeType = :scope and " + organizationCondition, Long.class)
-                .setParameter("device", deviceTypeId).setParameter("scope", scope);
-        if (organizationId != null) {
-            query.setParameter("organization", organizationId);
-        }
-        Long count = query.getSingleResult();
-        if (count > 0) {
+        DeviceType device = deviceTypes.findForUpdate(deviceTypeId)
+                .orElseThrow(() -> new NotFoundException("Device type not found"));
+        Organization organization = organizationId == null ? null : organizations.find(organizationId)
+                .orElseThrow(() -> new NotFoundException("Organization not found"));
+        if (sets.exists(deviceTypeId, organizationId, scope)) {
             throw conflict();
         }
         ConfigurationSet set = new ConfigurationSet();
@@ -121,10 +117,8 @@ public class ConfigurationWriteService {
         if (setId == null || setId <= 0 || (sourceVersionId != null && sourceVersionId <= 0)) {
             throw new BadRequestException("Invalid draft request");
         }
-        ConfigurationSet set = em.find(ConfigurationSet.class, setId, LockModeType.PESSIMISTIC_WRITE);
-        if (set == null) {
-            throw new NotFoundException("Configuration set not found");
-        }
+        ConfigurationSet set = sets.findForUpdate(setId)
+                .orElseThrow(() -> new NotFoundException("Configuration set not found"));
         authorization.authorize(set.getScopeType(), set.getOrganization() == null ? null : set.getOrganization().getId());
         ConfigurationVersion source = null;
         if (sourceVersionId != null) {
@@ -153,14 +147,14 @@ public class ConfigurationWriteService {
                 copy.setOverrideMode(original.getOverrideMode());
                 copy.setRequired(original.getRequired());
                 copy.setSortOrder(original.getSortOrder());
-                em.persist(copy);
+                sections.save(copy);
                 for (ConfigSectionRule originalLink : original.getRules()) {
                     ConfigSectionRule link = new ConfigSectionRule();
                     link.setConfigurationSection(copy);
                     link.setRule(originalLink.getRule());
                     link.setSortOrder(originalLink.getSortOrder());
                     link.setId(new ConfigSectionRuleId(copy.getId(), originalLink.getRule().getId()));
-                    em.persist(link);
+                    links.save(link);
                 }
             }
         }
@@ -292,10 +286,8 @@ public class ConfigurationWriteService {
     private void applyRule(Rule rule, ConfigurationSet set, RuleWriteRequest request) {
         DeviceFamily family = null;
         if (request.deviceFamilyId() != null) {
-            family = em.find(DeviceFamily.class, request.deviceFamilyId());
-            if (family == null) {
-                throw new NotFoundException("Device family not found");
-            }
+            family = deviceFamilies.find(request.deviceFamilyId())
+                    .orElseThrow(() -> new NotFoundException("Device family not found"));
         }
         if (!request.global() && (family == null || set.getDeviceType().getDeviceFamily() == null
                 || !Objects.equals(family.getId(), set.getDeviceType().getDeviceFamily().getId()))) {
@@ -346,10 +338,8 @@ public class ConfigurationWriteService {
     }
 
     private ConfigSectionDefinition resolveDefinition(ConfigurationVersion version, String key) {
-        ConfigSectionDefinition definition = em.find(ConfigSectionDefinition.class, key);
-        if (definition == null) {
-            throw new NotFoundException("Section definition not found");
-        }
+        ConfigSectionDefinition definition = definitions.find(key)
+                .orElseThrow(() -> new NotFoundException("Section definition not found"));
         checkOrganization(version.getConfigurationSet(), definition.getOrganization());
         return definition;
     }
@@ -358,10 +348,7 @@ public class ConfigurationWriteService {
         List<Rule> rules = new ArrayList<>();
         ConfigurationSet set = version.getConfigurationSet();
         for (Long id : ids) {
-            Rule rule = em.find(Rule.class, id);
-            if (rule == null) {
-                throw new NotFoundException("Rule not found");
-            }
+            Rule rule = ruleDao.find(id).orElseThrow(() -> new NotFoundException("Rule not found"));
             checkOrganization(set, rule.getOrganization());
             if (rule.getRuleType() != definition.getRuleType()
                     || (!rule.isGlobal() && (rule.getDeviceFamily() == null

@@ -191,6 +191,9 @@ This document outlines the technical tasks required to implement the Guided Reco
 - [x] **Task 2.2.1b: Configuration read endpoints**
     - Define read contracts and resources for sets, versions and filtered rules; integrate an authorized read service.
     - *Link: [DP 2.3], [US-11.2]*
+- [x] **Task 2.2.1c: Separate configuration persistence from services**
+    - Move configuration queries and writes into DAOs while preserving authorization and transaction locking.
+    - *Link: [DP 2.3], [US-11.2]*
 - [ ] **Task 2.2.2: Angular Operator Shell & Dynamic Bridge**
     - Implement the navigation guard, sidebar, and breadcrumb components.
     - Demonstrate dynamic step rendering by loading a config-defined "Static Content" step.

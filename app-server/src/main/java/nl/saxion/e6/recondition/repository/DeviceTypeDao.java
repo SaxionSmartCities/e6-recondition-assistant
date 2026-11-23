@@ -4,6 +4,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Typed;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.criteria.Predicate;
 import nl.saxion.e6.recondition.domain.DeviceType;
 import nl.saxion.e6.recondition.domain.DeviceType_;
@@ -14,6 +15,7 @@ import org.hibernate.Session;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 @ApplicationScoped
 @Typed(DeviceTypeDao.class)
@@ -28,6 +30,10 @@ public class DeviceTypeDao extends AbstractDao<DeviceType, Long> {
   @Override
   protected EntityManager getEntityManager() {
     return em;
+  }
+
+  public Optional<DeviceType> findForUpdate(Long id) {
+    return Optional.ofNullable(em.find(DeviceType.class, id, LockModeType.PESSIMISTIC_WRITE));
   }
 
   public List<DeviceType> searchDeviceTypeByDisplayName(String contains) {

@@ -1,9 +1,6 @@
 package nl.saxion.e6.recondition.service;
 
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.LockModeType;
 import jakarta.persistence.OptimisticLockException;
-import jakarta.persistence.TypedQuery;
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.ClientErrorException;
 import jakarta.ws.rs.ForbiddenException;
@@ -15,6 +12,10 @@ import nl.saxion.e6.recondition.domain.RuleType;
 import nl.saxion.e6.recondition.mapping.SectionWriteRequest;
 import nl.saxion.e6.recondition.mapping.RuleWriteRequest;
 import nl.saxion.e6.recondition.repository.RuleDao;
+import nl.saxion.e6.recondition.repository.DeviceTypeDao;
+import nl.saxion.e6.recondition.repository.DeviceFamilyDao;
+import nl.saxion.e6.recondition.repository.OrganizationDao;
+import nl.saxion.e6.recondition.repository.ConfigSectionDefinitionDao;
 import nl.saxion.e6.recondition.repository.ConfigurationSectionDao;
 import nl.saxion.e6.recondition.repository.ConfigSectionRuleDao;
 import nl.saxion.e6.recondition.domain.ConfigSectionRule;
@@ -48,8 +49,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
@@ -60,7 +59,13 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class ConfigurationWriteServiceTest {
     @Mock
-    EntityManager em;
+    DeviceTypeDao deviceTypes;
+    @Mock
+    DeviceFamilyDao deviceFamilies;
+    @Mock
+    OrganizationDao organizations;
+    @Mock
+    ConfigSectionDefinitionDao definitions;
     @Mock
     ConfigurationSetDao sets;
     @Mock
@@ -73,8 +78,6 @@ class ConfigurationWriteServiceTest {
     RuleDao ruleDao;
     @Mock
     SecurityIdentity identity;
-    @Mock
-    TypedQuery<Long> query;
     @InjectMocks
     ConfigurationWriteService service;
 
@@ -130,7 +133,7 @@ class ConfigurationWriteServiceTest {
         assertThrows(BadRequestException.class, () -> service.updateConfigurationSet(1L, null, 0L));
         assertThrows(BadRequestException.class, () -> service.updateConfigurationSet(1L, "name", null));
         assertThrows(BadRequestException.class, () -> service.updateConfigurationSet(1L, "name", -1L));
-        verifyNoInteractions(em, sets);
+        verifyNoInteractions(deviceTypes, sets);
     }
 
     @Test
@@ -141,7 +144,7 @@ class ConfigurationWriteServiceTest {
         User user = new User();
         when(identity.getRealUser()).thenReturn(user);
         assertThrows(ForbiddenException.class, () -> service.createConfigurationSet(1L, null, ConfigSetScopeType.GLOBAL, "name"));
-        verifyNoInteractions(em, sets);
+        verifyNoInteractions(deviceTypes, sets);
     }
 
     @Test
@@ -174,7 +177,7 @@ class ConfigurationWriteServiceTest {
         assertThrows(ForbiddenException.class, () -> service.createConfigurationSet(1L, 2L, ConfigSetScopeType.ORGANIZATION, "name"));
         user.setOrganization(organization(2, "org"));
         assertThrows(ForbiddenException.class, () -> service.createConfigurationSet(1L, 3L, ConfigSetScopeType.ORGANIZATION, "name"));
-        verifyNoInteractions(em, sets);
+        verifyNoInteractions(deviceTypes, sets);
     }
 
     @Test
@@ -183,17 +186,14 @@ class ConfigurationWriteServiceTest {
         user.setOrganization(organization(2, "org"));
         user.setRoles(Set.of("SUPERVISOR"));
         assertThrows(ForbiddenException.class, () -> service.createConfigurationSet(1L, null, ConfigSetScopeType.GLOBAL, "name"));
-        verifyNoInteractions(em, sets);
+        verifyNoInteractions(deviceTypes, sets);
     }
 
     @Test
     void adminCreatesSetAndFlushes() {
         admin();
         DeviceType device = new DeviceType();
-        when(em.find(DeviceType.class, 1L, LockModeType.PESSIMISTIC_WRITE)).thenReturn(device);
-        when(em.createQuery(anyString(), eq(Long.class))).thenReturn(query);
-        when(query.setParameter(anyString(), any())).thenReturn(query);
-        when(query.getSingleResult()).thenReturn(0L);
+        when(deviceTypes.findForUpdate(1L)).thenReturn(Optional.of(device));
         doAnswer(invocation -> {
             ((ConfigurationSet) invocation.getArgument(0)).setId(7L);
             return null;
@@ -206,7 +206,11 @@ class ConfigurationWriteServiceTest {
         assertSame(device, captor.getValue().getDeviceType());
         assertEquals(ConfigSetScopeType.GLOBAL, captor.getValue().getScopeType());
         assertNull(captor.getValue().getOrganization());
-        verify(query, never()).setParameter(eq("organization"), any());
+        verify(sets).exists(1L, null, ConfigSetScopeType.GLOBAL);
+        var order = org.mockito.Mockito.inOrder(deviceTypes, sets);
+        order.verify(deviceTypes).findForUpdate(1L);
+        order.verify(sets).exists(1L, null, ConfigSetScopeType.GLOBAL);
+        order.verify(sets).save(any());
         verify(sets).flush();
     }
 
@@ -214,12 +218,10 @@ class ConfigurationWriteServiceTest {
     void missingReferencesAndDuplicateAreRejected() {
         admin();
         assertThrows(NotFoundException.class, () -> service.createConfigurationSet(1L, 2L, ConfigSetScopeType.ORGANIZATION, "name"));
-        when(em.find(DeviceType.class, 1L, LockModeType.PESSIMISTIC_WRITE)).thenReturn(new DeviceType());
+        when(deviceTypes.findForUpdate(1L)).thenReturn(Optional.of(new DeviceType()));
         assertThrows(NotFoundException.class, () -> service.createConfigurationSet(1L, 2L, ConfigSetScopeType.ORGANIZATION, "name"));
-        when(em.find(Organization.class, 2L)).thenReturn(organization(2, "org"));
-        when(em.createQuery(anyString(), eq(Long.class))).thenReturn(query);
-        when(query.setParameter(anyString(), any())).thenReturn(query);
-        when(query.getSingleResult()).thenReturn(1L);
+        when(organizations.find(2L)).thenReturn(Optional.of(organization(2, "org")));
+        when(sets.exists(1L, 2L, ConfigSetScopeType.ORGANIZATION)).thenReturn(true);
         assertEquals(409, assertThrows(ClientErrorException.class, () -> service.createConfigurationSet(1L, 2L, ConfigSetScopeType.ORGANIZATION, "name")).getResponse().getStatus());
         verify(sets, never()).save(any());
     }
@@ -241,7 +243,7 @@ class ConfigurationWriteServiceTest {
         assertThrows(BadRequestException.class, () -> service.createDraft(1L, 0L));
         assertThrows(NotFoundException.class, () -> service.createDraft(5L, null));
         ConfigurationSet set = organizationSet();
-        when(em.find(ConfigurationSet.class, 5L, LockModeType.PESSIMISTIC_WRITE)).thenReturn(set);
+        when(sets.findForUpdate(5L)).thenReturn(Optional.of(set));
         assertThrows(ForbiddenException.class, () -> service.createDraft(5L, 7L));
         verifyNoInteractions(versions);
         admin();
@@ -260,7 +262,7 @@ class ConfigurationWriteServiceTest {
     void draftCopiesSectionsAndLinksWithoutChangingSource() {
         admin();
         ConfigurationSet set = organizationSet();
-        when(em.find(ConfigurationSet.class, 5L, LockModeType.PESSIMISTIC_WRITE)).thenReturn(set);
+        when(sets.findForUpdate(5L)).thenReturn(Optional.of(set));
         ConfigurationVersion source = new ConfigurationVersion();
         source.setConfigurationSet(set);
         ConfigurationSection section = new ConfigurationSection();
@@ -278,20 +280,26 @@ class ConfigurationWriteServiceTest {
         doAnswer(invocation -> { ((ConfigurationVersion) invocation.getArgument(0)).setId(9L); return null; })
                 .when(versions).save(any());
         doAnswer(invocation -> {
-            Object value = invocation.getArgument(0);
-            if (value instanceof ConfigurationSection copy) copy.setId(10L);
-            return null;
-        }).when(em).persist(any());
+            ConfigurationSection copy = invocation.getArgument(0);
+            copy.setId(10L);
+            return copy;
+        }).when(sections).save(any());
         var result = service.createDraft(5L, 7L);
+        var order = org.mockito.Mockito.inOrder(sets, versions);
+        order.verify(sets).findForUpdate(5L);
+        order.verify(versions).findForUpdate(7L);
+        order.verify(versions).nextVersionNumber(5L);
         assertEquals(9L, result.id());
         assertEquals(3, result.versionNumber());
         ArgumentCaptor<ConfigurationVersion> draft = ArgumentCaptor.forClass(ConfigurationVersion.class);
         verify(versions).save(draft.capture());
         assertEquals(ConfigVersionStateType.DRAFT, draft.getValue().getStatus());
-        ArgumentCaptor<Object> persisted = ArgumentCaptor.forClass(Object.class);
-        verify(em, org.mockito.Mockito.times(2)).persist(persisted.capture());
-        ConfigurationSection copy = (ConfigurationSection) persisted.getAllValues().get(0);
-        ConfigSectionRule link = (ConfigSectionRule) persisted.getAllValues().get(1);
+        ArgumentCaptor<ConfigurationSection> sectionCopy = ArgumentCaptor.forClass(ConfigurationSection.class);
+        ArgumentCaptor<ConfigSectionRule> linkCopy = ArgumentCaptor.forClass(ConfigSectionRule.class);
+        verify(sections).save(sectionCopy.capture());
+        verify(links).save(linkCopy.capture());
+        ConfigurationSection copy = sectionCopy.getValue();
+        ConfigSectionRule link = linkCopy.getValue();
         assertSame(draft.getValue(), copy.getConfigurationVersion());
         assertEquals(8, copy.getSortOrder());
         assertEquals(true, copy.getRequired());
@@ -400,13 +408,13 @@ class ConfigurationWriteServiceTest {
         definition.setSectionKey("a");
         definition.setRuleType(RuleType.SAFETY_GATE);
         definition.setOrganization(organization(3, "other"));
-        when(em.find(ConfigSectionDefinition.class, "a")).thenReturn(definition);
+        when(definitions.find("a")).thenReturn(Optional.of(definition));
         assertThrows(BadRequestException.class, () -> service.createSection(7L, sectionRequest(List.of(), null)));
         definition.setOrganization(null);
         Rule rule = new Rule();
         rule.setRuleType(RuleType.INSPECTION_POINT);
         rule.setGlobal(true);
-        when(em.find(Rule.class, 1L)).thenReturn(rule);
+        when(ruleDao.find(1L)).thenReturn(Optional.of(rule));
         assertThrows(BadRequestException.class, () -> service.createSection(7L, sectionRequest(List.of(1L), null)));
         verify(sections, never()).save(any());
     }
@@ -419,14 +427,14 @@ class ConfigurationWriteServiceTest {
         ConfigSectionDefinition definition = new ConfigSectionDefinition();
         definition.setSectionKey("a");
         definition.setRuleType(RuleType.SAFETY_GATE);
-        when(em.find(ConfigSectionDefinition.class, "a")).thenReturn(definition);
+        when(definitions.find("a")).thenReturn(Optional.of(definition));
         when(sections.definitionExists(7L, "a", null)).thenReturn(true, false);
         assertEquals(409, assertThrows(ClientErrorException.class, () -> service.createSection(7L, sectionRequest(List.of(), null))).getResponse().getStatus());
         assertThrows(NotFoundException.class, () -> service.createSection(7L, sectionRequest(List.of(1L), null)));
         Rule rule = new Rule();
         rule.setRuleType(RuleType.SAFETY_GATE);
         rule.setOrganization(organization(3, "other"));
-        when(em.find(Rule.class, 1L)).thenReturn(rule);
+        when(ruleDao.find(1L)).thenReturn(Optional.of(rule));
         assertThrows(BadRequestException.class, () -> service.createSection(7L, sectionRequest(List.of(1L), null)));
         rule.setOrganization(null);
         DeviceFamily family = new DeviceFamily();
@@ -444,10 +452,11 @@ class ConfigurationWriteServiceTest {
     @Test
     void createsEmptyDraftAndRejectsNumberOverflow() {
         admin();
-        when(em.find(ConfigurationSet.class, 5L, LockModeType.PESSIMISTIC_WRITE)).thenReturn(organizationSet());
+        when(sets.findForUpdate(5L)).thenReturn(Optional.of(organizationSet()));
         when(versions.nextVersionNumber(5L)).thenReturn(1).thenThrow(new ArithmeticException());
         assertEquals(1, service.createDraft(5L, null).versionNumber());
         assertEquals(409, assertThrows(ClientErrorException.class, () -> service.createDraft(5L, null)).getResponse().getStatus());
-        verify(em, never()).persist(any());
+        verify(sections, never()).save(any());
+        verify(links, never()).save(any());
     }
 }

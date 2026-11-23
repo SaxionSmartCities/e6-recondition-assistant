@@ -11,6 +11,9 @@ import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.NotFoundException;
 import java.util.List;
 import nl.saxion.e6.recondition.domain.*;
+import nl.saxion.e6.recondition.repository.ConfigurationSetDao;
+import nl.saxion.e6.recondition.repository.ConfigurationVersionDao;
+import nl.saxion.e6.recondition.repository.RuleDao;
 import nl.saxion.e6.recondition.security.SecurityIdentity;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -30,6 +33,15 @@ class ConfigurationReadServiceTest {
 
   @BeforeEach
   void setUp() throws Exception {
+    ConfigurationSetDao setDao = new ConfigurationSetDao();
+    ConfigurationVersionDao versionDao = new ConfigurationVersionDao();
+    RuleDao ruleDao = new RuleDao();
+    inject(setDao, "em", em);
+    inject(versionDao, "em", em);
+    inject(ruleDao, "em", em);
+    inject(service, "setDao", setDao);
+    inject(service, "versionDao", versionDao);
+    inject(service, "ruleDao", ruleDao);
     ConfigurationAuthorization authorization = new ConfigurationAuthorization();
     var identityField = ConfigurationAuthorization.class.getDeclaredField("identity");
     identityField.setAccessible(true);
@@ -37,6 +49,12 @@ class ConfigurationReadServiceTest {
     var authorizationField = ConfigurationReadService.class.getDeclaredField("authorization");
     authorizationField.setAccessible(true);
     authorizationField.set(service, authorization);
+  }
+
+  private static void inject(Object target, String name, Object value) throws Exception {
+    var field = target.getClass().getDeclaredField(name);
+    field.setAccessible(true);
+    field.set(target, value);
   }
 
   private Organization org(long id, String managed) {

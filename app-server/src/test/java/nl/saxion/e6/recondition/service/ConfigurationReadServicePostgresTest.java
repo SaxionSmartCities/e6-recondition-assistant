@@ -19,6 +19,9 @@ import java.util.Set;
 import java.util.UUID;
 import nl.saxion.e6.recondition.domain.User;
 import nl.saxion.e6.recondition.domain.support.JsonNodeConverter;
+import nl.saxion.e6.recondition.repository.ConfigurationSetDao;
+import nl.saxion.e6.recondition.repository.ConfigurationVersionDao;
+import nl.saxion.e6.recondition.repository.RuleDao;
 import nl.saxion.e6.recondition.security.SecurityIdentity;
 import org.flywaydb.core.Flyway;
 import org.hibernate.resource.beans.container.spi.BeanContainer;
@@ -74,7 +77,15 @@ class ConfigurationReadServicePostgresTest {
     ConfigurationAuthorization authorization = new ConfigurationAuthorization();
     inject(authorization, "identity", identity);
     service = new ConfigurationReadService();
-    inject(service, "em", em);
+    ConfigurationSetDao setDao = new ConfigurationSetDao();
+    ConfigurationVersionDao versionDao = new ConfigurationVersionDao();
+    RuleDao ruleDao = new RuleDao();
+    inject(setDao, "em", em);
+    inject(versionDao, "em", em);
+    inject(ruleDao, "em", em);
+    inject(service, "setDao", setDao);
+    inject(service, "versionDao", versionDao);
+    inject(service, "ruleDao", ruleDao);
     inject(service, "authorization", authorization);
   }
 
