@@ -39,6 +39,14 @@ public class ConfigurationVersionsResource implements ConfigurationVersionsApi {
     }
 
     @Override
+    public Response listConfigurationVersionSectionDefinitions(Long versionId) {
+        if (versionId == null || versionId <= 0) {
+            return Response.status(Status.BAD_REQUEST).build();
+        }
+        return Response.ok(configurationReadService.listSectionDefinitions(versionId)).build();
+    }
+
+    @Override
     public Response createRule(Long versionId, CreateRuleRequest request) {
         if (versionId == null || versionId <= 0 || request == null) {
             return Response.status(Status.BAD_REQUEST).build();

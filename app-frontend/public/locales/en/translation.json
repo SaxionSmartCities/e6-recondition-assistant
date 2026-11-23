@@ -9,6 +9,18 @@
   "confirm": "Confirm",
   "cancel": "Cancel",
   "busy": "Please wait...",
+  "configuration": {
+    "title": "Configurations", "search": "Search device types", "deviceType": "Device type",
+    "emptySets": "No configurations found.", "newGlobal": "New global configuration name", "create": "Create",
+    "organizationUnavailable": "Organization writes are unavailable until an authorized organization source is provided.",
+    "versions": "Versions", "backSets": "Back to configurations", "rename": "Rename", "save": "Save", "latestName": "Latest server name",
+    "emptyVersions": "No versions found.", "copy": "Copy version (optional)", "createDraft": "Create draft",
+    "backVersions": "Back to versions", "version": "Version", "editable": "Draft editor", "readOnly": "Read-only",
+    "emptySections": "No sections in this version.", "edit": "Edit", "order": "Order", "required": "Required", "mode": "Override mode", "up": "Move up", "down": "Move down",
+    "existingRule": "Existing rule", "linkRule": "Link rule", "removeRule": "Remove rule", "reviewLatest": "Review the latest server section below before replacing it with your inputs.", "confirmOverwrite": "Use my inputs with the latest version",
+    "definition": "Section definition", "addSection": "Add section", "addRule": "Add rule", "editRule": "Edit rule", "ruleKey": "Rule key", "ruleName": "Rule name", "ruleType": "Rule type", "description": "Description", "metadata": "Metadata (JSON object)", "schema": "Schema version", "family": "Device family ID (optional)", "saveRule": "Save rule", "retryLink": "Retry linking", "linkPending": "Rule {{id}} was created but is not yet linked. Retry linking; do not create it again.",
+    "discard": "Discard unsaved changes?", "reconcile": "Load the latest state while keeping your inputs? Compare the server values before saving.", "validation": "Invalid values. Check the form and retry.", "denied": "Access denied.", "missing": "Resource not found.", "conflict": "Another change was saved. Preserve your input and reload to reconcile.", "network": "Request failed. Check your connection and retry.", "retry": "Reload"
+  },
   "landing": {
     "heroTitle": "Standardized, Traceable & Guided Reconditioning",
     "heroSubtitle": "Empowering repair operators and technicians with role-adaptive workflow guidance, safety hard-stops, and traceable quality verification.",

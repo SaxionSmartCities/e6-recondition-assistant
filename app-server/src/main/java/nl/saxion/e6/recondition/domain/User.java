@@ -19,6 +19,7 @@ import jakarta.persistence.NamedSubgraph;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+
 import java.util.HashSet;
 import java.util.Objects;
 import java.util.Set;
@@ -160,8 +161,9 @@ public class User extends AbstractIdentifiable<Long> {
   }
 
   public void setRoles(Set<String> roles) {
-    this.roles = roles;
-  }
+    Set<String> copy = new HashSet<>(Objects.requireNonNull(roles, "roles"));
+    this.roles.clear();
+    this.roles.addAll(copy);  }
 
   public boolean isSame(User other) {
     return Objects.equals(issuer, other.issuer) && Objects.equals(subject, other.subject);

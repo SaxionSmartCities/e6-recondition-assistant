@@ -71,6 +71,9 @@ This document outlines the technical tasks required to implement the Guided Reco
 - [x] **Task 1.1.3i: Centralize configuration authorization**
     - Authorize configuration reads and writes using the reconciled identity and its realm roles.
     - *Link: [DP 1.2], [US-1.1], [US-1.2], [US-11.2]*
+- [x] **Task 1.1.3j: Explain missing organization during authentication**
+    - Return and display a safe, actionable authentication error when an account has no organization.
+    - *Link: [DP 1.2], [US-1.1]*
 - [x] **Task 1.1.4: WildFly 40 & Jakarta EE Configuration**
     - Configure PostgreSQL DataSource in WildFly.
     - Set up CDI (beans.xml) and Jakarta REST (RestApplication.java) with @LoginConfig.
@@ -122,6 +125,9 @@ This document outlines the technical tasks required to implement the Guided Reco
 - [x] **Task 1.2.6: Frontend endpoint service facades**
     - Add typed user, device family, and device type facades over the generated API client.
     - *Link: [DP 1.5], [US-1.1], [US-2.1]*
+- [x] **Task 1.2.6a: Centralize frontend backend clients**
+    - Share the app server client and authentication configuration across frontend services.
+    - *Link: [DP 1.5], [DP 2.3], [US-1.1], [US-11.2]*
 
 ### 1.3 Frontend Design System & Theming Migration (Mantine & Tailwind)
 - [x] **Task 1.3.1: Mantine 7 Theme & Tailwind CSS v4 Token Synchronization**
@@ -194,6 +200,9 @@ This document outlines the technical tasks required to implement the Guided Reco
 - [x] **Task 2.2.1c: Separate configuration persistence from services**
     - Move configuration queries and writes into DAOs while preserving authorization and transaction locking.
     - *Link: [DP 2.3], [US-11.2]*
+- [ ] **Task 2.2.1d: Configuration editor and authorized definition catalog**
+    - Implement the draft workspace and authorized selection support described in [Configuration Editor](docs/design/configuration-editor.md), including conflict recovery and tests.
+    - *Link: [DP 2.3], [DP 5.4], [US-11.2], [US-11.3]*
 - [ ] **Task 2.2.2: Angular Operator Shell & Dynamic Bridge**
     - Implement the navigation guard, sidebar, and breadcrumb components.
     - Demonstrate dynamic step rendering by loading a config-defined "Static Content" step.
@@ -264,6 +273,9 @@ This document outlines the technical tasks required to implement the Guided Reco
     - *Link: [DP 5.1], [US-11.3], [US-11.4]*
 - [ ] **Task 5.1.2: Configuration Management UI**
     - Build "Rule Builder" and Organization management screens.
+    - *Link: [DP 5.4], [US-11.2]*
+- [x] **Task 5.1.2a: Authorized section-definition catalog**
+    - Expose definitions applicable to an authorized configuration version for the configuration editor.
     - *Link: [DP 5.4], [US-11.2]*
 - [ ] **Task 5.1.3: Approved Effective Configuration Snapshots**
     - Implement organization/device-type approval, scheduled activation, provenance and job pinning as described in `docs/design/effective-configuration-approval.md`.

@@ -22,6 +22,7 @@ import nl.saxion.e6.recondition.mapping.SectionWriteMapper;
 import nl.saxion.e6.recondition.mapping.SectionWriteRequest;
 import nl.saxion.e6.recondition.mapping.SectionWriteResult;
 import nl.saxion.e6.recondition.service.ConfigurationWriteService;
+import nl.saxion.e6.recondition.service.ConfigurationReadService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -38,10 +39,24 @@ import org.mockito.junit.jupiter.MockitoExtension;
 class ConfigurationVersionsResourceTest {
     @Mock
     private ConfigurationWriteService service;
+    @Mock
+    private ConfigurationReadService readService;
     @Spy
     private SectionWriteMapper mapper = Mappers.getMapper(SectionWriteMapper.class);
     @InjectMocks
     private ConfigurationVersionsResource resource;
+
+    @Test
+    void catalogValidatesIdAndDelegates() {
+        assertEquals(400, resource.listConfigurationVersionSectionDefinitions(null).getStatus());
+        assertEquals(400, resource.listConfigurationVersionSectionDefinitions(0L).getStatus());
+        verifyNoInteractions(readService);
+        when(readService.listSectionDefinitions(1L)).thenReturn(List.of());
+        Response response = resource.listConfigurationVersionSectionDefinitions(1L);
+        assertEquals(200, response.getStatus());
+        assertEquals(List.of(), response.getEntity());
+        verify(readService).listSectionDefinitions(1L);
+    }
 
     @Test
     void createPreservesOrderAndMapsResult() {

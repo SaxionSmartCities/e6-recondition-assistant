@@ -69,30 +69,30 @@ public class KeycloakJwtUserMapper {
         }
 
         if (orgClaim == null || orgClaim.isEmpty()) {
-            throw new InvalidTokenClaimsException("No organizations in token: ");
+            throw new MissingOrganizationException();
         }
         if (orgClaim.size() > 1) {
-            throw new InvalidTokenClaimsException("Multiple organizations in token: " + orgClaim);
+            throw new InvalidTokenClaimsException("Multiple organizations in token");
         }
 
         String orgName = orgClaim.keySet().iterator().next();
         if (orgName == null || orgName.isBlank()) {
-            throw new InvalidTokenClaimsException("Organization short name or code is missing in token: " + orgClaim);
+            throw new InvalidTokenClaimsException("Organization short name or code is missing in token");
         }
         JsonValue orgValue = orgClaim.get(orgName);
 
         if (orgValue == null || orgValue.getValueType() != JsonValue.ValueType.OBJECT) {
-            throw new InvalidTokenClaimsException("Organization value is not an object in token: " + orgClaim);
+            throw new InvalidTokenClaimsException("Organization value is not an object in token");
         }
         JsonObject orgObject = orgValue.asJsonObject();
         String managedId = orgObject.getString("id", null);
         if (managedId == null || managedId.isBlank()) {
-            throw new InvalidTokenClaimsException("Organization id is missing in token: " + orgClaim);
+            throw new InvalidTokenClaimsException("Organization id is missing in token");
         }
 
         String domain = orgObject.getString("domain", null);
         if (domain == null || domain.isBlank()) {
-            throw new InvalidTokenClaimsException("Organization email domain is missing in token: " + orgClaim);
+            throw new InvalidTokenClaimsException("Organization email domain is missing in token");
         }
 
         JsonArray displayNameArray = orgObject.getJsonArray("displayName");
@@ -101,7 +101,7 @@ public class KeycloakJwtUserMapper {
             displayName = displayNameArray.getString(0);
         }
         if (displayName == null || displayName.isBlank()) {
-            throw new InvalidTokenClaimsException("Organization display name is missing in token: " + orgClaim);
+            throw new InvalidTokenClaimsException("Organization display name is missing in token");
         }
 
         Organization orgData = new Organization();

@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AxiosAdapter } from 'axios';
 
 vi.mock('../lib/keycloak', () => ({ default: { authenticated: true, token: 'old', updateToken: vi.fn() } }));
+vi.mock('react-toastify', () => ({ toast: { error: vi.fn() } }));
 import keycloak from '../lib/keycloak';
+import { toast } from 'react-toastify';
 import { api, appServerApi, AuthenticationError } from './api';
 
 const auth = vi.mocked(keycloak);
@@ -42,6 +44,22 @@ describe('generated authentication', () => {
     if (scenario === 'logout') vi.mocked(auth.updateToken).mockImplementation(async () => { auth.authenticated = false; return false; });
     await expect(appServerApi.getUser('me')).rejects.toBeInstanceOf(AuthenticationError);
     expect(adapter).not.toHaveBeenCalled();
+  });
+});
+
+describe('backend authentication errors', () => {
+  it('displays the missing organization reason and preserves the rejection', async () => {
+    const error = { isAxiosError: true, response: { status: 401, data: { errorCode: 'MISSING_ORGANIZATION', message: 'Your account has no organization. Please contact your administrator.' } } };
+    api.defaults.adapter = vi.fn().mockRejectedValue(error);
+    await expect(appServerApi.getUser('me')).rejects.toBe(error);
+    expect(toast.error).toHaveBeenCalledWith(error.response.data.message, { toastId: 'missing-organization' });
+  });
+
+  it('does not display arbitrary server error messages', async () => {
+    vi.mocked(toast.error).mockClear();
+    api.defaults.adapter = vi.fn().mockRejectedValue({ isAxiosError: true, response: { status: 401, data: { errorCode: 'INVALID_TOKEN_CLAIMS', message: 'sensitive' } } });
+    await expect(appServerApi.getUser('me')).rejects.toBeDefined();
+    expect(toast.error).not.toHaveBeenCalled();
   });
 });
 

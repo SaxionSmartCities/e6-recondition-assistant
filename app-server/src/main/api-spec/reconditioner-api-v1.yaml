@@ -166,6 +166,25 @@ paths:
         '400': {description: Invalid ID.}
         '403': {description: Not authorized.}
         '404': {description: Configuration version not found.}
+  '/configuration-versions/{versionId}/section-definitions':
+    get:
+      tags: [ConfigurationVersions]
+      operationId: listConfigurationVersionSectionDefinitions
+      summary: List section definitions applicable to a configuration version
+      description: Requires access to the version. Returns global definitions and definitions owned by the version's organization; global versions receive only global definitions.
+      parameters:
+        - {name: versionId, in: path, required: true, schema: {type: integer, format: int64, minimum: 1}}
+      responses:
+        '200':
+          description: Applicable definitions ordered by key.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ConfigurationSectionDefinitionRead'}
+        '400': {description: Invalid ID.}
+        '403': {description: Not authorized.}
+        '404': {description: Configuration version not found.}
   /rules:
     get:
       tags: [Rules]
@@ -1202,6 +1221,14 @@ components:
         scopeType: {$ref: '#/components/schemas/ConfigSetScope'}
         deviceTypeId: {type: integer, format: int64}
         organizationId: {type: integer, format: int64}
+    ConfigurationSectionDefinitionRead:
+      type: object
+      required: [key, displayName, ruleType]
+      properties:
+        key: {type: string}
+        displayName: {type: string}
+        ruleType: {$ref: '#/components/schemas/RuleType'}
+        organizationId: {type: integer, format: int64, nullable: true}
     ConfigurationRuleRead:
       type: object
       required: [id, recordVersion, ruleKey, ruleType, displayName, global]

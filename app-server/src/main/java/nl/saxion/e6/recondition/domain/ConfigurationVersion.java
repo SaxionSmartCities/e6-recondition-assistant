@@ -1,7 +1,6 @@
 package nl.saxion.e6.recondition.domain;
 
 import jakarta.persistence.Column;
-import jakarta.persistence.Convert;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EntityListeners;
@@ -20,13 +19,13 @@ import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
 import jakarta.persistence.UniqueConstraint;
 import jakarta.persistence.Version;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import nl.saxion.e6.recondition.domain.support.JsonNodeConverter;
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
 
 /**
  * Immutable version record for a configuration set. Acts as a manifest that links to specific rule
@@ -103,7 +102,6 @@ public class ConfigurationVersion extends AbstractIdentifiable<Long> implements 
 
   /** Optional JSON metadata for type-specific properties. */
   @Column(name = "metadata", columnDefinition = "jsonb")
-  @Convert(converter = JsonNodeConverter.class)
   @JdbcTypeCode(SqlTypes.JSON)
   private Map<String, Object> metadata;
 

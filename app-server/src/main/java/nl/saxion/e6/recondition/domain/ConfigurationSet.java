@@ -19,7 +19,7 @@ import jakarta.persistence.UniqueConstraint;
 import jakarta.persistence.Version;
 
 /**
- * Represents a logical container for configuration versions related to a specific device family and
+ * Represents a logical container for configuration versions related to a specific device type and
  * organization. Supports layered configuration by allowing global base configurations and
  * organization-specific overrides.
  */

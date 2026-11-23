@@ -12,6 +12,7 @@ import jakarta.ws.rs.NotFoundException;
 import java.util.List;
 import nl.saxion.e6.recondition.domain.*;
 import nl.saxion.e6.recondition.repository.ConfigurationSetDao;
+import nl.saxion.e6.recondition.repository.ConfigSectionDefinitionDao;
 import nl.saxion.e6.recondition.repository.ConfigurationVersionDao;
 import nl.saxion.e6.recondition.repository.RuleDao;
 import nl.saxion.e6.recondition.security.SecurityIdentity;
@@ -29,6 +30,7 @@ class ConfigurationReadServiceTest {
   @Mock TypedQuery<Rule> rules;
   @Mock TypedQuery<ConfigurationSet> sets;
   @Mock TypedQuery<ConfigurationVersion> versions;
+  @Mock TypedQuery<ConfigSectionDefinition> definitions;
   @InjectMocks ConfigurationReadService service;
 
   @BeforeEach
@@ -36,12 +38,15 @@ class ConfigurationReadServiceTest {
     ConfigurationSetDao setDao = new ConfigurationSetDao();
     ConfigurationVersionDao versionDao = new ConfigurationVersionDao();
     RuleDao ruleDao = new RuleDao();
+    ConfigSectionDefinitionDao definitionDao = new ConfigSectionDefinitionDao();
     inject(setDao, "em", em);
     inject(versionDao, "em", em);
     inject(ruleDao, "em", em);
+    inject(definitionDao, "em", em);
     inject(service, "setDao", setDao);
     inject(service, "versionDao", versionDao);
     inject(service, "ruleDao", ruleDao);
+    inject(service, "sectionDefinitionDao", definitionDao);
     ConfigurationAuthorization authorization = new ConfigurationAuthorization();
     var identityField = ConfigurationAuthorization.class.getDeclaredField("identity");
     identityField.setAccessible(true);
@@ -116,6 +121,73 @@ class ConfigurationReadServiceTest {
     section.setSectionDefinition(definition);
     section.setRules(links);
     return section;
+  }
+
+  @Test
+  void sectionDefinitionsRequireVersionAccessBeforeQuerying() {
+    assertThrows(ForbiddenException.class, () -> service.listSectionDefinitions(2L));
+    user(org(1, "own"));
+    assertThrows(NotFoundException.class, () -> service.listSectionDefinitions(2L));
+    when(em.find(ConfigurationVersion.class, 2L)).thenReturn(
+        version(set(ConfigSetScopeType.ORGANIZATION, org(2, "other")), ConfigVersionStateType.DRAFT));
+    assertThrows(ForbiddenException.class, () -> service.listSectionDefinitions(2L));
+    when(em.find(ConfigurationVersion.class, 3L)).thenReturn(
+        version(set(ConfigSetScopeType.GLOBAL, null), ConfigVersionStateType.DRAFT));
+    assertThrows(ForbiddenException.class, () -> service.listSectionDefinitions(3L));
+    verify(em, never()).createQuery(anyString(), eq(ConfigSectionDefinition.class));
+  }
+
+  @Test
+  void sectionDefinitionsUseVersionOwnerEvenForAdmin() {
+    User admin = user(org(1, "own"));
+    admin.setRoles(java.util.Set.of("ADMINISTRATOR"));
+    Organization owner = org(2, "other");
+    when(em.find(ConfigurationVersion.class, 2L)).thenReturn(
+        version(set(ConfigSetScopeType.ORGANIZATION, owner), ConfigVersionStateType.DRAFT));
+    when(em.createQuery(anyString(), eq(ConfigSectionDefinition.class))).thenReturn(definitions);
+    when(definitions.setParameter("organizationId", 2L)).thenReturn(definitions);
+    ConfigSectionDefinition global = new ConfigSectionDefinition();
+    global.setSectionKey("global");
+    global.setDisplayName("Global");
+    global.setRuleType(RuleType.SAFETY_GATE);
+    ConfigSectionDefinition local = new ConfigSectionDefinition();
+    local.setSectionKey("local");
+    local.setDisplayName("Local");
+    local.setRuleType(RuleType.APPROVED_ACTION);
+    local.setOrganization(owner);
+    when(definitions.getResultList()).thenReturn(List.of(global, local));
+    var result = service.listSectionDefinitions(2L);
+    assertEquals(List.of("global", "local"), result.stream().map(d -> d.getKey()).toList());
+    assertEquals("Global", result.getFirst().getDisplayName());
+    assertNull(result.getFirst().getOrganizationId());
+    assertEquals(2L, result.getLast().getOrganizationId());
+    assertEquals("APPROVED_ACTION", result.getLast().getRuleType().name());
+    verify(em).createQuery(argThat(q -> q.contains("d.organization is null or d.organization.id = :organizationId")
+        && q.contains("order by d.sectionKey")), eq(ConfigSectionDefinition.class));
+    verify(definitions).setParameter("organizationId", 2L);
+  }
+
+  @Test
+  void ownOrganizationDraftCatalogIsAccessible() {
+    Organization owner = org(1, "own");
+    user(owner);
+    when(em.find(ConfigurationVersion.class, 2L)).thenReturn(
+        version(set(ConfigSetScopeType.ORGANIZATION, owner), ConfigVersionStateType.DRAFT));
+    when(em.createQuery(anyString(), eq(ConfigSectionDefinition.class))).thenReturn(definitions);
+    when(definitions.setParameter("organizationId", 1L)).thenReturn(definitions);
+    assertTrue(service.listSectionDefinitions(2L).isEmpty());
+    verify(definitions).setParameter("organizationId", 1L);
+  }
+
+  @Test
+  void globalVersionCatalogOnlyQueriesGlobalDefinitions() {
+    user(org(1, "own"));
+    when(em.find(ConfigurationVersion.class, 2L)).thenReturn(
+        version(set(ConfigSetScopeType.GLOBAL, null), ConfigVersionStateType.PUBLISHED));
+    when(em.createQuery(anyString(), eq(ConfigSectionDefinition.class))).thenReturn(definitions);
+    assertTrue(service.listSectionDefinitions(2L).isEmpty());
+    verify(em).createQuery("select d from ConfigSectionDefinition d where d.organization is null order by d.sectionKey", ConfigSectionDefinition.class);
+    verify(definitions, never()).setParameter(anyString(), any());
   }
 
   @Test

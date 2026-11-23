@@ -1,7 +1,6 @@
 package nl.saxion.e6.recondition.domain;
 
 import jakarta.persistence.Column;
-import jakarta.persistence.Convert;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EntityListeners;
@@ -17,10 +16,10 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
-import java.util.Map;
-import nl.saxion.e6.recondition.domain.support.JsonNodeConverter;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
+
+import java.util.Map;
 
 /**
  * Stores the definition of a business rule for a specific section (e.g., Safety Gate, Inspection
@@ -60,7 +59,6 @@ public class Rule extends AbstractIdentifiable<Long> implements Auditable {
 
   /** Optional JSON metadata for type-specific properties (e.g., risk_action, photo_required). */
   @Column(name = "metadata", columnDefinition = "jsonb")
-  @Convert(converter = JsonNodeConverter.class)
   @JdbcTypeCode(SqlTypes.JSON)
   private Map<String, Object> metadata;
 

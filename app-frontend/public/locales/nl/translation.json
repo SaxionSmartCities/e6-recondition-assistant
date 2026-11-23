@@ -9,6 +9,18 @@
   "confirm": "Bevestigen",
   "cancel": "Annuleren",
   "busy": "Even geduld...",
+  "configuration": {
+    "title": "Configuraties", "search": "Zoek apparaattypen", "deviceType": "Apparaattype",
+    "emptySets": "Geen configuraties gevonden.", "newGlobal": "Naam nieuwe globale configuratie", "create": "Aanmaken",
+    "organizationUnavailable": "Organisatiewijzigingen zijn niet beschikbaar zonder geautoriseerde organisatiebron.",
+    "versions": "Versies", "backSets": "Terug naar configuraties", "rename": "Naam wijzigen", "save": "Opslaan", "latestName": "Nieuwste naam op de server",
+    "emptyVersions": "Geen versies gevonden.", "copy": "Versie kopiëren (optioneel)", "createDraft": "Concept aanmaken",
+    "backVersions": "Terug naar versies", "version": "Versie", "editable": "Concept bewerken", "readOnly": "Alleen lezen",
+    "emptySections": "Geen secties in deze versie.", "edit": "Bewerken", "order": "Volgorde", "required": "Verplicht", "mode": "Overschrijfmodus", "up": "Omhoog", "down": "Omlaag",
+    "existingRule": "Bestaande regel", "linkRule": "Regel koppelen", "removeRule": "Regel verwijderen", "reviewLatest": "Bekijk hieronder de nieuwste serversectie voordat u deze vervangt met uw invoer.", "confirmOverwrite": "Mijn invoer met de nieuwste versie gebruiken",
+    "definition": "Sectiedefinitie", "addSection": "Sectie toevoegen", "addRule": "Regel toevoegen", "editRule": "Regel bewerken", "ruleKey": "Regelsleutel", "ruleName": "Regelnaam", "ruleType": "Regeltype", "description": "Beschrijving", "metadata": "Metadata (JSON-object)", "schema": "Schemaversie", "family": "Apparaatfamilie-ID (optioneel)", "saveRule": "Regel opslaan", "retryLink": "Koppelen opnieuw proberen", "linkPending": "Regel {{id}} is aangemaakt maar nog niet gekoppeld. Probeer opnieuw te koppelen; maak de regel niet opnieuw aan.",
+    "discard": "Niet-opgeslagen wijzigingen verwerpen?", "reconcile": "Laad de nieuwste gegevens met behoud van uw invoer? Vergelijk de serverwaarden voor het opslaan.", "validation": "Ongeldige waarden. Controleer het formulier en probeer opnieuw.", "denied": "Toegang geweigerd.", "missing": "Bron niet gevonden.", "conflict": "Er is een andere wijziging opgeslagen. Bewaar uw invoer en laad opnieuw om te vergelijken.", "network": "Verzoek mislukt. Controleer de verbinding en probeer opnieuw.", "retry": "Opnieuw laden"
+  },
   "landing": {
     "heroTitle": "Gestandaardiseerde, Traceerbare & Begeleide Revisie",
     "heroSubtitle": "Ondersteuning voor operators en technici met rol-adaptieve werkstroombegeleiding, veiligheidsstops en traceerbare kwaliteitsborging.",

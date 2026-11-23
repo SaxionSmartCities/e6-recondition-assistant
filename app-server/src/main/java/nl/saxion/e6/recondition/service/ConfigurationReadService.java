@@ -15,6 +15,7 @@ import nl.saxion.e6.recondition.api.v1.model.ConfigSetScope;
 import nl.saxion.e6.recondition.api.v1.model.ConfigVersionState;
 import nl.saxion.e6.recondition.api.v1.model.ConfigurationRuleRead;
 import nl.saxion.e6.recondition.api.v1.model.ConfigurationSectionRead;
+import nl.saxion.e6.recondition.api.v1.model.ConfigurationSectionDefinitionRead;
 import nl.saxion.e6.recondition.api.v1.model.ConfigurationSectionRuleRead;
 import nl.saxion.e6.recondition.api.v1.model.ConfigurationSetRead;
 import nl.saxion.e6.recondition.api.v1.model.ConfigurationVersionRead;
@@ -26,6 +27,7 @@ import nl.saxion.e6.recondition.domain.Organization;
 import nl.saxion.e6.recondition.domain.Rule;
 import nl.saxion.e6.recondition.domain.RuleType;
 import nl.saxion.e6.recondition.repository.ConfigurationSetDao;
+import nl.saxion.e6.recondition.repository.ConfigSectionDefinitionDao;
 import nl.saxion.e6.recondition.repository.ConfigurationVersionDao;
 import nl.saxion.e6.recondition.repository.RuleDao;
 import nl.saxion.e6.recondition.service.ConfigurationAuthorization.Access;
@@ -36,6 +38,7 @@ public class ConfigurationReadService {
   @Inject private ConfigurationSetDao setDao;
   @Inject private ConfigurationVersionDao versionDao;
   @Inject private RuleDao ruleDao;
+  @Inject private ConfigSectionDefinitionDao sectionDefinitionDao;
   @Inject private ConfigurationAuthorization authorization;
 
   public List<ConfigurationSetRead> listSets() {
@@ -56,6 +59,19 @@ public class ConfigurationReadService {
     ConfigurationVersion version = versionDao.find(versionId).orElseThrow(NotFoundException::new);
     if (!authorization.versionVisible(access, version)) throw new ForbiddenException();
     return mapVersion(version, access);
+  }
+
+  public List<ConfigurationSectionDefinitionRead> listSectionDefinitions(Long versionId) {
+    Access access = authorization.access();
+    ConfigurationVersion version = versionDao.find(versionId).orElseThrow(NotFoundException::new);
+    if (!authorization.versionVisible(access, version)) throw new ForbiddenException();
+    Organization owner = version.getConfigurationSet().getOrganization();
+    return sectionDefinitionDao.listApplicable(owner == null ? null : owner.getId()).stream()
+        .map(definition -> new ConfigurationSectionDefinitionRead()
+            .key(definition.getSectionKey()).displayName(definition.getDisplayName())
+            .ruleType(nl.saxion.e6.recondition.api.v1.model.RuleType.valueOf(definition.getRuleType().name()))
+            .organizationId(definition.getOrganization() == null ? null : definition.getOrganization().getId()))
+        .toList();
   }
 
   public List<ConfigurationRuleRead> listRules(String scope, Long organizationId, Long deviceFamilyId, String ruleType) {
