@@ -1,0 +1,25 @@
+# JobService authorization analysis
+
+## Current observations
+
+`JobsResource` restricts callers by role, but `JobService` does not enforce job ownership or organization access. In particular:
+
+- `listJobs` accepts an optional caller-provided organization filter; omitting it leaves the query unscoped.
+- Reads, action submissions, and escalation resolution use a supplied job ID without an organization or ownership check.
+- `startJob` assumes a real user and organization exist.
+
+These observations describe the implementation at the time of this analysis and should be rechecked before implementation.
+
+## Recommended approach
+
+Use a separate `JobAuthorization` based on `SecurityIdentity`. The extraction pattern in `ConfigurationAuthorization` is useful, but its configuration scopes and draft rules do not describe job access and should not be reused directly.
+
+First confirm the intended permissions for operators, supervisors, and administrators for starting, listing, reading, submitting actions, and resolving escalations. Do not assume configuration permissions apply. Explicitly decide whether access depends on individual ownership, organization membership, or both, and what administrator access means.
+
+Scope Temporal visibility queries to the authorized population before counting and paging; never rely solely on a caller-supplied filter. Authorize direct job IDs using trusted ownership metadata before accessing the workflow. Deny missing or unverifiable ownership, and account for Temporal visibility consistency when selecting the metadata source. Handle missing identities and organizations explicitly.
+
+Preserve authorization exceptions through broad exception handlers in `JobService` and `JobsResource` so denied requests do not become server errors.
+
+## Verification
+
+Test each operation and role, including cross-organization access, ownership decisions, missing identity or organization, direct job IDs, missing or unverifiable ownership, and denied requests through the REST layer. Verify list filters, counts, and pagination remain scoped, including when a caller omits or attempts to change the organization filter. Cover the chosen metadata source's consistency and failure behavior.
