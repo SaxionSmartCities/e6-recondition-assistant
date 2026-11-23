@@ -1,0 +1,263 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Link, useBlocker, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Alert, Button, Checkbox, Container, Group, Select, Stack, Text, TextInput, Title } from '@mantine/core';
+import { useTranslation } from 'react-i18next';
+import axios from 'axios';
+import type { ConfigurationSetRead, ConfigurationVersionRead, DeviceType, OverrideMode, ConfigurationRuleRead, RuleType } from '@api/model';
+import { useAuth } from '../../context/useAuth';
+import { deviceTypesService } from '../../services/device-types.service';
+import { configurationSets, configurationVersions, configurationSections, configurationRules, rulesCatalog, sectionDefinitions } from '../../services/configurations.service';
+
+function errorKey(error: unknown): 'validation' | 'denied' | 'missing' | 'conflict' | 'network' {
+  if (axios.isAxiosError(error)) {
+    switch (error.response?.status) {
+      case 400: return 'validation';
+      case 403: return 'denied';
+      case 404: return 'missing';
+      case 409: return 'conflict';
+    }
+  }
+  return 'network';
+}
+
+function useRequest<T>(load: () => Promise<T>, enabled: boolean) {
+  const [data, setData] = useState<T>();
+  const [error, setError] = useState<unknown>();
+  const [loading, setLoading] = useState(false);
+  const reload = useCallback(async () => {
+    setLoading(true);
+    setError(undefined);
+    try { setData(await load()); return true; } catch (e) { setError(e); return false; } finally { setLoading(false); }
+  }, [load]);
+  useEffect(() => { if (enabled) void reload(); }, [enabled, reload]);
+  return { data, error, setError, loading, reload };
+}
+
+function Message({ error, retry }: { error: unknown; retry?: () => void }) {
+  const { t } = useTranslation();
+  if (!error) return null;
+  return <Alert color="red" role="alert">{t(`configuration.${errorKey(error)}`)} {retry && <Button size="xs" onClick={retry}>{t('configuration.retry')}</Button>}</Alert>;
+}
+
+function Gate({ children }: { children: React.ReactNode }) {
+  const { user, loading, initialized, login } = useAuth();
+  const { t } = useTranslation();
+  if (loading || !initialized) return <Text>{t('busy')}</Text>;
+  if (!user) return <Button onClick={() => void login()}>{t('logIn')}</Button>;
+  return children;
+}
+
+function useUnsavedChanges(dirty: boolean) {
+  const { t } = useTranslation();
+  useBlocker(useCallback(() => dirty && !window.confirm(t('configuration.discard')), [dirty, t]));
+  useEffect(() => {
+    const handler = (e: BeforeUnloadEvent) => { if (dirty) e.preventDefault(); };
+    window.addEventListener('beforeunload', handler);
+    return () => window.removeEventListener('beforeunload', handler);
+  }, [dirty]);
+}
+
+export function SetsPage() {
+  const { user } = useAuth();
+  const { t } = useTranslation();
+  const [params, setParams] = useSearchParams();
+  const [search, setSearch] = useState('');
+  const [name, setName] = useState('');
+  const [saving, setSaving] = useState(false);
+  useUnsavedChanges(!!name.trim());
+  const loadSets = useCallback(async () => (await configurationSets.listConfigurationSets()).data, []);
+  const loadTypes = useCallback(() => deviceTypesService.searchDeviceTypes(search), [search]);
+  const sets = useRequest(loadSets, !!user);
+  const types = useRequest(loadTypes, !!user);
+  const selected = params.get('deviceType') ?? '';
+  const filtered = sets.data?.filter((s) => !selected || s.deviceTypeId === Number(selected));
+  async function create() {
+    if (!selected || !name.trim()) return;
+    setSaving(true);
+    try {
+      await configurationSets.createConfigurationSet({ deviceTypeId: Number(selected), scopeType: 'GLOBAL', displayName: name.trim() });
+      setName(''); await sets.reload();
+    } catch (e) { sets.setError(e); } finally { setSaving(false); }
+  }
+  return <Container size="md" py="xl"><Gate><Stack>
+    <Title>{t('configuration.title')}</Title>
+    <TextInput label={t('configuration.search')} value={search} onChange={(e) => setSearch(e.currentTarget.value)} />
+    <Select label={t('configuration.deviceType')} clearable value={selected || null} onChange={(value) => setParams(value ? { deviceType: value } : {})} data={(types.data ?? []).filter((d: DeviceType) => d.id != null).map((d) => ({ value: String(d.id), label: d.displayName || String(d.id) }))} />
+    <Message error={types.error} retry={() => void types.reload()} /><Message error={sets.error} retry={() => void sets.reload()} />
+    {(sets.loading || types.loading) && <Text>{t('busy')}</Text>}
+    {filtered?.length === 0 && <Text>{t('configuration.emptySets')}</Text>}
+    {filtered?.map((set) => <Link key={set.id} to={`/configurations/sets/${set.id}${selected ? `?deviceType=${selected}` : ''}`}>{set.displayName} — {set.scopeType}</Link>)}
+    {user?.hasRole('administrator') && <Group align="end"><TextInput label={t('configuration.newGlobal')} value={name} onChange={(e) => setName(e.currentTarget.value)} /><Button disabled={!selected || !name.trim()} loading={saving} onClick={() => void create()}>{t('configuration.create')}</Button></Group>}
+    <Text size="sm">{t('configuration.organizationUnavailable')}</Text>
+  </Stack></Gate></Container>;
+}
+
+export function VersionsPage() {
+  const { user } = useAuth();
+  const { t } = useTranslation();
+  const { setId } = useParams();
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const [source, setSource] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [name, setName] = useState('');
+  const [renameConflict, setRenameConflict] = useState(false);
+  const [renameReview, setRenameReview] = useState(false);
+  useUnsavedChanges(!!name.trim());
+  const load = useCallback(async () => {
+    const [sets, versions] = await Promise.all([configurationSets.listConfigurationSets(), configurationSets.listConfigurationVersions(Number(setId))]);
+    const set = sets.data.find((item) => item.id === Number(setId));
+    if (!set) throw new Error('missing');
+    return { set, versions: versions.data };
+  }, [setId]);
+  const result = useRequest(load, !!user && !!setId);
+  const writable = !!user?.hasRole('administrator') && result.data?.set.scopeType !== 'SITE';
+  async function create() {
+    setSaving(true);
+    try {
+      const response = await configurationSets.createDraftVersion(Number(setId), source ? { sourceVersionId: Number(source) } : {});
+      navigate(`/configurations/versions/${response.data.id}${params.toString() ? `?${params}` : ''}`);
+    } catch (e) { result.setError(e); } finally { setSaving(false); }
+  }
+  async function rename(set: ConfigurationSetRead) {
+    if (!name.trim()) return;
+    setSaving(true);
+    try { await configurationSets.updateConfigurationSet(set.id, { displayName: name.trim(), recordVersion: set.recordVersion }); setName(''); await result.reload(); }
+    catch (e) { result.setError(e); if (errorKey(e) === 'conflict') { setRenameConflict(true); setRenameReview(false); } } finally { setSaving(false); }
+  }
+  return <Container size="md" py="xl"><Gate><Stack>
+    <Link to={`/configurations${params.toString() ? `?${params}` : ''}`}>{t('configuration.backSets')}</Link>
+    <Title>{result.data?.set.displayName ?? t('configuration.versions')}</Title>
+    {result.loading && <Text>{t('busy')}</Text>}<Message error={result.error} retry={() => void result.reload().then((ok) => { if (ok && renameConflict) setRenameReview(true); })} />
+    {renameConflict && renameReview && <Alert color="yellow"><Text>{t('configuration.latestName')}: {result.data?.set.displayName}</Text><Button onClick={() => setRenameConflict(false)}>{t('configuration.confirmOverwrite')}</Button></Alert>}
+    {result.data && <><Text>{result.data.set.scopeType}</Text>
+      {writable && <Group align="end"><TextInput label={t('configuration.rename')} value={name} onChange={(e) => setName(e.currentTarget.value)} /><Button disabled={renameConflict || !name.trim()} loading={saving} onClick={() => void rename(result.data!.set)}>{t('configuration.save')}</Button></Group>}
+      {result.data.versions.length === 0 && <Text>{t('configuration.emptyVersions')}</Text>}
+      {result.data.versions.map((v) => <Link key={v.id} to={`/configurations/versions/${v.id}${params.toString() ? `?${params}` : ''}`}>#{v.versionNumber} — {v.status}</Link>)}
+      {writable && <Group align="end"><Select label={t('configuration.copy')} clearable value={source} onChange={setSource} data={result.data.versions.map((v) => ({ value: String(v.id), label: `#${v.versionNumber} — ${v.status}` }))} /><Button disabled={!!name.trim()} loading={saving} onClick={() => void create()}>{t('configuration.createDraft')}</Button></Group>}
+    </>}
+  </Stack></Gate></Container>;
+}
+
+export function VersionPage() {
+  const { user } = useAuth();
+  const { t } = useTranslation();
+  const { versionId } = useParams();
+  const [params] = useSearchParams();
+  const load = useCallback(async () => {
+    const version = (await configurationVersions.getConfigurationVersion(Number(versionId))).data;
+    const sets = (await configurationSets.listConfigurationSets()).data;
+    return { version, set: sets.find((s) => s.id === version.configurationSetId) };
+  }, [versionId]);
+  const result = useRequest(load, !!user && !!versionId);
+  const loadDefinitions = useCallback(() => sectionDefinitions(Number(versionId)), [versionId]);
+  const definitions = useRequest(loadDefinitions, !!user && !!versionId && result.data?.version.status === 'DRAFT');
+  const loadRules = useCallback(async () => (await rulesCatalog.listRules()).data, []);
+  const catalog = useRequest(loadRules, !!user && !!versionId && result.data?.version.status === 'DRAFT');
+  const [editing, setEditing] = useState<number | null>(null);
+  const [order, setOrder] = useState('0');
+  const [required, setRequired] = useState(false);
+  const [mode, setMode] = useState<OverrideMode>('INHERIT');
+  const [ruleIds, setRuleIds] = useState<number[]>([]);
+  const [dirty, setDirty] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [definition, setDefinition] = useState<string | null>(null);
+  const [rule, setRule] = useState<ConfigurationRuleRead | 'new' | null>(null);
+  const [ruleKey, setRuleKey] = useState('');
+  const [ruleName, setRuleName] = useState('');
+  const [description, setDescription] = useState('');
+  const [metadata, setMetadata] = useState('{}');
+  const [schema, setSchema] = useState('');
+  const [family, setFamily] = useState('');
+  const [ruleType, setRuleType] = useState<RuleType>('SAFETY_GATE');
+  const [createdRuleId, setCreatedRuleId] = useState<number | null>(null);
+  const [selectedRule, setSelectedRule] = useState<string | null>(null);
+  const [conflicted, setConflicted] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
+  useUnsavedChanges(dirty || !!createdRuleId);
+  const writable = result.data?.version.status === 'DRAFT' && result.data.set?.scopeType !== 'SITE' && !!result.data.set && !!user?.hasRole('administrator');
+  function choose(section: ConfigurationVersionRead['sections'][number]) {
+    if ((dirty || createdRuleId) && !window.confirm(t('configuration.discard'))) return;
+    setEditing(section.id); setOrder(String(section.sortOrder)); setRequired(section.required); setMode(section.overrideMode); setRuleIds(section.rules.map((r) => r.rule.id)); setRule(null); setCreatedRuleId(null); setDirty(false); setConflicted(false); setReviewing(false);
+  }
+  async function createSection() {
+    if (!definition || dirty) return;
+    setSaving(true);
+    try { await configurationSections.createSection(Number(versionId), { sectionDefinitionKey: definition, overrideMode: 'INHERIT', required: false, sortOrder: result.data?.version.sections.length ?? 0, ruleIds: [] }); setDefinition(null); await result.reload(); }
+    catch (e) { result.setError(e); } finally { setSaving(false); }
+  }
+  function chooseRule(selected: ConfigurationRuleRead | 'new') {
+    if ((dirty || createdRuleId) && !window.confirm(t('configuration.discard'))) return;
+    setRule(selected); setCreatedRuleId(null);
+    setRuleKey(selected === 'new' ? '' : selected.ruleKey); setRuleName(selected === 'new' ? '' : selected.displayName);
+    setDescription(selected === 'new' ? '' : selected.description ?? ''); setMetadata(JSON.stringify(selected === 'new' ? {} : selected.metadata ?? {}, null, 2));
+    setSchema(selected === 'new' ? '' : selected.schemaVersion ?? ''); setFamily(selected === 'new' ? '' : String(selected.deviceFamilyId ?? ''));
+    const section = result.data?.version.sections.find((s) => s.id === editing);
+    setRuleType(selected === 'new' ? definitions.data?.find((d) => d.key === section?.sectionDefinitionKey)?.ruleType ?? 'SAFETY_GATE' : selected.ruleType);
+    setDirty(false);
+  }
+  async function saveRule() {
+    const section = result.data?.version.sections.find((s) => s.id === editing);
+    if (!section || !rule || !ruleName.trim() || (rule === 'new' && !ruleKey.trim())) return;
+    let parsed: Record<string, unknown>;
+    try { parsed = JSON.parse(metadata); if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error(); }
+    catch { result.setError({ response: { status: 400 }, isAxiosError: true }); return; }
+    if (family && (!Number.isInteger(Number(family)) || Number(family) <= 0)) { result.setError({ response: { status: 400 }, isAxiosError: true }); return; }
+    const fields = { ruleType, displayName: ruleName.trim(), description, metadata: parsed, schemaVersion: schema || undefined, global: rule === 'new' ? result.data?.set?.scopeType === 'GLOBAL' : rule.global, deviceFamilyId: family ? Number(family) : undefined };
+    setSaving(true);
+    try {
+      if (rule === 'new') {
+        const id = createdRuleId ?? (await configurationRules.createRule(Number(versionId), { ...fields, ruleKey: ruleKey.trim() })).data.id;
+        setCreatedRuleId(id);
+        if (!section.rules.some((r) => r.rule.id === id)) await configurationSections.updateSection(Number(versionId), section.id, { sectionDefinitionKey: section.sectionDefinitionKey, overrideMode: section.overrideMode, required: section.required, sortOrder: section.sortOrder, ruleIds: [...section.rules.map((r) => r.rule.id), id], recordVersion: section.recordVersion });
+      } else {
+        const latestRule = section.rules.find((entry) => entry.rule.id === rule.id)?.rule;
+        if (!latestRule) throw new Error('Rule no longer linked');
+        await configurationRules.updateRule(Number(versionId), rule.id, { ...fields, recordVersion: latestRule.recordVersion });
+      }
+      setRule(null); setCreatedRuleId(null); setEditing(null); setDirty(false); await result.reload();
+    } catch (e) { result.setError(e); setDirty(true); if (errorKey(e) === 'conflict') { setConflicted(true); setReviewing(false); } } finally { setSaving(false); }
+  }
+  async function save() {
+    const section = result.data?.version.sections.find((s) => s.id === editing);
+    if (!section || !Number.isInteger(Number(order)) || !order.trim()) return;
+    setSaving(true);
+    try {
+      await configurationSections.updateSection(Number(versionId), section.id, { sectionDefinitionKey: section.sectionDefinitionKey, overrideMode: mode, required, sortOrder: Number(order), ruleIds, recordVersion: section.recordVersion });
+      setDirty(false); setEditing(null); await result.reload();
+    } catch (e) { result.setError(e); if (errorKey(e) === 'conflict') { setConflicted(true); setReviewing(false); } } finally { setSaving(false); }
+  }
+  function move(index: number, delta: number) {
+    const target = index + delta;
+    if (target < 0 || target >= ruleIds.length) return;
+    const next = [...ruleIds]; [next[index], next[target]] = [next[target], next[index]]; setRuleIds(next); setDirty(true);
+  }
+  return <Container size="md" py="xl"><Gate><Stack>
+    {result.data && <Link to={`/configurations/sets/${result.data.version.configurationSetId}${params.toString() ? `?${params}` : ''}`}>{t('configuration.backVersions')}</Link>}
+    <Title>{t('configuration.version')} {result.data?.version.versionNumber}</Title>
+    {result.loading && <Text>{t('busy')}</Text>}<Message error={result.error} retry={() => { if (!dirty || window.confirm(t('configuration.reconcile'))) void result.reload().then((ok) => { if (ok && conflicted) setReviewing(true); }); }} />
+    {conflicted && reviewing && <Alert color="yellow"><Text>{t('configuration.reviewLatest')}</Text><pre style={{ whiteSpace: 'pre-wrap' }}>{JSON.stringify(result.data?.version.sections.find((s) => s.id === editing) ?? null, null, 2)}</pre><Button onClick={() => setConflicted(false)}>{t('configuration.confirmOverwrite')}</Button></Alert>}
+    {result.data && <><Text fw={700}>{result.data.version.status} — {writable ? t('configuration.editable') : t('configuration.readOnly')}</Text>
+      {writable && <Group align="end"><Select label={t('configuration.definition')} value={definition} onChange={setDefinition} data={(definitions.data ?? []).filter((d) => !result.data!.version.sections.some((s) => s.sectionDefinitionKey === d.key)).map((d) => ({ value: d.key, label: d.displayName }))} /><Button disabled={!definition || dirty} loading={saving} onClick={() => void createSection()}>{t('configuration.addSection')}</Button><Message error={definitions.error} retry={() => void definitions.reload()} /></Group>}
+      {result.data.version.sections.length === 0 && <Text>{t('configuration.emptySections')}</Text>}
+      {result.data.version.sections.map((section) => <Stack key={section.id} gap="xs"><Group><Text fw={600}>{section.sortOrder}. {section.sectionDefinitionKey}</Text>{writable && <Button size="xs" onClick={() => choose(section)}>{t('configuration.edit')}</Button>}</Group>
+        {section.rules.map(({ rule: item }) => <Group key={item.id}><Text>• {item.displayName} ({item.ruleKey}, {item.ruleType})</Text>{writable && editing === section.id && <Button size="xs" onClick={() => chooseRule(item)}>{t('configuration.editRule')}</Button>}</Group>)}
+        {editing === section.id && !rule && <Stack><TextInput type="number" label={t('configuration.order')} value={order} onChange={(e) => { setOrder(e.currentTarget.value); setDirty(true); }} /><Checkbox label={t('configuration.required')} checked={required} onChange={(e) => { setRequired(e.currentTarget.checked); setDirty(true); }} /><Select label={t('configuration.mode')} value={mode} data={['INHERIT', 'REPLACE', 'MERGE', 'APPEND', 'LOCKED']} onChange={(v) => { if (v) { setMode(v as OverrideMode); setDirty(true); } }} />
+          {ruleIds.map((id, index) => <Group key={id}><Text>{section.rules.find((r) => r.rule.id === id)?.rule.displayName ?? catalog.data?.find((r) => r.id === id)?.displayName ?? id}</Text><Button size="xs" disabled={index === 0} onClick={() => move(index, -1)}>{t('configuration.up')}</Button><Button size="xs" disabled={index === ruleIds.length - 1} onClick={() => move(index, 1)}>{t('configuration.down')}</Button><Button size="xs" onClick={() => { setRuleIds(ruleIds.filter((item) => item !== id)); setDirty(true); }}>{t('configuration.removeRule')}</Button></Group>)}
+          <Group align="end"><Select label={t('configuration.existingRule')} value={selectedRule} onChange={setSelectedRule} data={(catalog.data ?? []).filter((item) => item.global && (item.organizationId == null || item.organizationId === result.data!.set?.organizationId) && item.ruleType === definitions.data?.find((d) => d.key === section.sectionDefinitionKey)?.ruleType && !ruleIds.includes(item.id)).map((item) => ({ value: String(item.id), label: `${item.displayName} (${item.ruleKey})` }))} /><Button disabled={!selectedRule} onClick={() => { if (selectedRule && !ruleIds.includes(Number(selectedRule))) { setRuleIds([...ruleIds, Number(selectedRule)]); setDirty(true); } setSelectedRule(null); }}>{t('configuration.linkRule')}</Button></Group><Message error={catalog.error} retry={() => void catalog.reload()} />
+          <Button disabled={conflicted || !dirty || !order.trim() || !Number.isInteger(Number(order))} loading={saving} onClick={() => void save()}>{t('configuration.save')}</Button></Stack>}
+        {editing === section.id && <><Button size="xs" onClick={() => chooseRule('new')}>{t('configuration.addRule')}</Button>{rule && <Stack>
+          {createdRuleId && <Alert color="yellow">{t('configuration.linkPending', { id: createdRuleId })}</Alert>}
+          <TextInput label={t('configuration.ruleKey')} disabled={rule !== 'new' || !!createdRuleId} value={ruleKey} onChange={(e) => { setRuleKey(e.currentTarget.value); setDirty(true); }} />
+          <TextInput label={t('configuration.ruleName')} disabled={!!createdRuleId} value={ruleName} onChange={(e) => { setRuleName(e.currentTarget.value); setDirty(true); }} />
+          <Select label={t('configuration.ruleType')} disabled={!!createdRuleId} value={ruleType} data={['SAFETY_GATE', 'INSPECTION_POINT', 'APPROVED_ACTION']} onChange={(v) => { if (v) { setRuleType(v as RuleType); setDirty(true); } }} />
+          <TextInput label={t('configuration.description')} disabled={!!createdRuleId} value={description} onChange={(e) => { setDescription(e.currentTarget.value); setDirty(true); }} />
+          <TextInput label={t('configuration.metadata')} disabled={!!createdRuleId} value={metadata} onChange={(e) => { setMetadata(e.currentTarget.value); setDirty(true); }} />
+          <TextInput label={t('configuration.schema')} disabled={!!createdRuleId} value={schema} onChange={(e) => { setSchema(e.currentTarget.value); setDirty(true); }} />
+          <TextInput label={t('configuration.family')} disabled={!!createdRuleId} value={family} onChange={(e) => { setFamily(e.currentTarget.value); setDirty(true); }} />
+          <Button loading={saving} disabled={conflicted || !ruleName.trim() || (rule === 'new' && !ruleKey.trim())} onClick={() => void saveRule()}>{createdRuleId ? t('configuration.retryLink') : t('configuration.saveRule')}</Button>
+        </Stack>}</>}
+      </Stack>)}
+    </>}
+  </Stack></Gate></Container>;
+}
