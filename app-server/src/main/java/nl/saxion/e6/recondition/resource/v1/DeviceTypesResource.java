@@ -1,6 +1,7 @@
 package nl.saxion.e6.recondition.resource.v1;
 
 import jakarta.annotation.security.PermitAll;
+import jakarta.annotation.security.RolesAllowed;
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.core.Response;
@@ -8,15 +9,16 @@ import jakarta.ws.rs.core.Response.Status;
 import nl.saxion.e6.recondition.api.v1.DeviceTypesApi;
 import nl.saxion.e6.recondition.domain.DeviceFamily;
 import nl.saxion.e6.recondition.domain.DeviceType;
+import nl.saxion.e6.recondition.domain.UserStatusType;
 import nl.saxion.e6.recondition.exceptions.NotFoundException;
 import nl.saxion.e6.recondition.filter.DeviceTypeFilter;
 import nl.saxion.e6.recondition.mapping.DeviceTypeMapper;
 import nl.saxion.e6.recondition.repository.DeviceTypeDao;
+import nl.saxion.e6.recondition.repository.OrganizationDao;
 import nl.saxion.e6.recondition.security.SecurityIdentity;
 import nl.saxion.e6.recondition.service.ConfigurationService;
 import nl.saxion.e6.recondition.service.DeviceService;
 import nl.saxion.e6.recondition.utils.Cursor;
-import org.hibernate.Hibernate;
 import org.slf4j.Logger;
 
 import java.util.Collections;
@@ -26,6 +28,7 @@ import java.util.List;
 public class DeviceTypesResource implements DeviceTypesApi {
 
   @Inject private DeviceTypeDao deviceTypeDao;
+  @Inject private OrganizationDao organizationDao;
   @Inject private DeviceService deviceService;
   @Inject private DeviceTypeMapper deviceTypeMapper;
   @Inject private ConfigurationService configurationService;
@@ -73,18 +76,35 @@ public class DeviceTypesResource implements DeviceTypesApi {
     }
   }
 
+  @RolesAllowed({"operator", "technician", "supervisor", "administrator", "service-worker"})
   @Override
-  public Response getEffectiveConfiguration(Long deviceTypeId) {
+  public Response getEffectiveConfiguration(Long deviceTypeId, Long organizationId) {
     logger.debug("Getting effective configuration for device type id {}", deviceTypeId);
     try {
+      boolean worker = securityIdentity.isWorker();
+      if (!worker && (securityIdentity.isAnonymous() || securityIdentity.getRealUser() == null)) {
+        return Response.status(Status.UNAUTHORIZED).build();
+      }
+      var user = worker ? null : securityIdentity.getRealUser();
+      if (!worker && user.getStatus() != UserStatusType.ACTIVE) {
+        return Response.status(Status.FORBIDDEN).build();
+      }
+      if (!worker && organizationId != null && user.getRoles().stream().noneMatch("ADMINISTRATOR"::equalsIgnoreCase)) {
+        return Response.status(Status.FORBIDDEN).build();
+      }
+      if ((worker && organizationId == null) || (organizationId != null && organizationId <= 0)) {
+        return Response.status(Status.BAD_REQUEST).build();
+      }
+      var organization = organizationId == null ? user.getOrganization()
+          : organizationDao.find(organizationId).orElse(null);
+      if (organization == null) {
+        return Response.status(organizationId == null ? Status.FORBIDDEN : Status.NOT_FOUND).build();
+      }
       var deviceType =
           deviceTypeDao
               .find(deviceTypeId)
               .orElseThrow(() -> new NotFoundException("Device type not found: " + deviceTypeId));
 
-      var user = securityIdentity.getRealUser();
-      var organization = (user != null) ? user.getOrganization() : null;
-      logger.debug("Organization initialized? {}", Hibernate.isInitialized(organization));
       var domPayload =
           configurationService.getEffectiveConfigurationPayload(deviceType, organization);
       var apiPayload = domPayload.getPayload();
@@ -97,4 +117,5 @@ public class DeviceTypesResource implements DeviceTypesApi {
       return Response.status(Status.INTERNAL_SERVER_ERROR).build();
     }
   }
+
 }

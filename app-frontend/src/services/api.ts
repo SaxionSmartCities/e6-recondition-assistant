@@ -7,6 +7,8 @@ import { ConfigurationVersionsApi } from '@api/api/configuration-versions-api';
 import { ConfigurationSectionsApi } from '@api/api/configuration-sections-api';
 import { ConfigurationRulesApi } from '@api/api/configuration-rules-api';
 import { RulesApi } from '@api/api/rules-api';
+import { DeviceTypesApi } from '@api/api/device-types-api';
+import { OrganizationsApi } from '@api/api/organizations-api';
 import { Configuration } from '@api/configuration';
 
 const backendUrl = import.meta.env.VITE_BACKEND_API_URL || import.meta.env.VITE_API_BASE_URL || '';
@@ -52,4 +54,6 @@ export const appServerApi = Object.assign(new DefaultApi(config, undefined, api)
   configurationSections: new ConfigurationSectionsApi(config, undefined, api),
   configurationRules: new ConfigurationRulesApi(config, undefined, api),
   rulesCatalog: new RulesApi(config, undefined, api),
+  deviceTypes: new DeviceTypesApi(config, undefined, api),
+  organizations: new OrganizationsApi(config, undefined, api),
 });

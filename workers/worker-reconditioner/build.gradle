@@ -7,6 +7,7 @@ dependencies {
     implementation project(':common')
     implementation 'jakarta.platform:jakarta.jakartaee-api:11.0.0'
     implementation 'org.eclipse.microprofile.config:microprofile-config-api:3.1.2'
+    implementation 'com.nimbusds:oauth2-oidc-sdk:11.39'
     runtimeOnly 'io.smallrye.config:smallrye-config:3.12.4'
     implementation "io.temporal:temporal-sdk:${temporalVersion}"
     implementation "org.mapstruct:mapstruct:${mapstructVersion}"
@@ -51,7 +52,7 @@ openApiGenerate {
 }
 
 openApiValidate {
-    inputSpec = '$projectDir/../../app-server/src/main/api-spec/reconditioner-api-v1.yaml'
+    inputSpec = "$projectDir/../../app-server/src/main/api-spec/reconditioner-api-v1.yaml"
     recommend = true
 }
 

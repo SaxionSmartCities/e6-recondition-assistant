@@ -266,6 +266,7 @@ class ConfigurationWriteServiceTest {
         ConfigurationVersion source = new ConfigurationVersion();
         source.setConfigurationSet(set);
         ConfigurationSection section = new ConfigurationSection();
+        section.setSectionDefinition(new ConfigSectionDefinition());
         section.setRequired(true);
         section.setSortOrder(8);
         Rule rule = new Rule();
@@ -317,6 +318,72 @@ class ConfigurationWriteServiceTest {
 
     private RuleWriteRequest ruleRequest(RuleType type, Integer token) {
         return new RuleWriteRequest("key", type, "Name", null, java.util.Map.of("a", List.of("x")), "1", true, null, token);
+    }
+
+    @Test
+    void supervisorCannotEditGloballyOwnedLinkedRule() {
+        var draft = sectionDraft();
+        User user = activeUser();
+        user.setRoles(Set.of("SUPERVISOR"));
+        user.setOrganization(draft.getConfigurationSet().getOrganization());
+        Rule original = new Rule();
+        original.setGlobal(true);
+        when(ruleDao.find(1L)).thenReturn(Optional.of(original));
+        when(ruleDao.findLinksInVersion(7L, 1L)).thenReturn(List.of(new ConfigSectionRule()));
+        assertThrows(ForbiddenException.class, () -> service.updateRule(7L, 1L, ruleRequest(RuleType.SAFETY_GATE, 0)));
+        verify(ruleDao, never()).save(any());
+    }
+
+    @Test
+    void supervisorCanReferenceGlobalRuleInOwnedDraft() {
+        var draft = sectionDraft();
+        User user = activeUser();
+        user.setRoles(Set.of("SUPERVISOR"));
+        user.setOrganization(draft.getConfigurationSet().getOrganization());
+        ConfigSectionDefinition definition = new ConfigSectionDefinition();
+        definition.setSectionKey("a");
+        definition.setRuleType(RuleType.SAFETY_GATE);
+        when(definitions.find("a")).thenReturn(Optional.of(definition));
+        Rule rule = new Rule();
+        rule.setId(1L);
+        rule.setGlobal(true);
+        rule.setRuleType(RuleType.SAFETY_GATE);
+        when(ruleDao.find(1L)).thenReturn(Optional.of(rule));
+        doAnswer(invocation -> { ((ConfigurationSection) invocation.getArgument(0)).setId(3L); return invocation.getArgument(0); })
+                .when(sections).save(any());
+        service.createSection(7L, sectionRequest(List.of(1L), null));
+        ArgumentCaptor<ConfigSectionRule> saved = ArgumentCaptor.forClass(ConfigSectionRule.class);
+        verify(links).save(saved.capture());
+        assertSame(rule, saved.getValue().getRule());
+    }
+
+    @Test
+    void supervisorCanCopyEditOwnRuleWithGlobalApplicability() {
+        var draft = sectionDraft();
+        User user = activeUser();
+        user.setRoles(Set.of("SUPERVISOR"));
+        user.setOrganization(draft.getConfigurationSet().getOrganization());
+        Rule original = new Rule();
+        original.setRuleKey("key");
+        original.setGlobal(true);
+        original.setOrganization(draft.getConfigurationSet().getOrganization());
+        ConfigSectionDefinition definition = new ConfigSectionDefinition();
+        definition.setRuleType(RuleType.SAFETY_GATE);
+        ConfigurationSection section = new ConfigurationSection();
+        section.setId(3L);
+        section.setSectionDefinition(definition);
+        ConfigSectionRule link = new ConfigSectionRule();
+        link.setConfigurationSection(section);
+        link.setRule(original);
+        when(ruleDao.find(1L)).thenReturn(Optional.of(original));
+        when(ruleDao.findLinksInVersion(7L, 1L)).thenReturn(List.of(link));
+        doAnswer(invocation -> { ((Rule) invocation.getArgument(0)).setId(2L); return null; }).when(ruleDao).save(any());
+        when(sections.incrementVersion(section, 0)).thenReturn(true);
+        assertEquals(2L, service.updateRule(7L, 1L, ruleRequest(RuleType.SAFETY_GATE, 0)).id());
+        ArgumentCaptor<Rule> saved = ArgumentCaptor.forClass(Rule.class);
+        verify(ruleDao).save(saved.capture());
+        assertSame(original.getOrganization(), saved.getValue().getOrganization());
+        verify(links).remove(link);
     }
 
     @Test

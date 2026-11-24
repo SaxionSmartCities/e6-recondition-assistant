@@ -5,7 +5,6 @@ import jakarta.inject.Inject;
 import jakarta.ws.rs.ForbiddenException;
 import java.util.Objects;
 import nl.saxion.e6.recondition.domain.ConfigSetScopeType;
-import nl.saxion.e6.recondition.domain.ConfigVersionStateType;
 import nl.saxion.e6.recondition.domain.ConfigurationSet;
 import nl.saxion.e6.recondition.domain.ConfigurationVersion;
 import nl.saxion.e6.recondition.domain.Organization;
@@ -22,6 +21,9 @@ public class ConfigurationAuthorization {
   Access access() {
     User user = identity.getRealUser();
     if (identity.isAnonymous() || user == null || user.getStatus() != UserStatusType.ACTIVE) {
+      throw new ForbiddenException();
+    }
+    if (!hasRole(user, "ADMINISTRATOR") && !hasRole(user, "SUPERVISOR")) {
       throw new ForbiddenException();
     }
     Organization organization = user.getOrganization();
@@ -41,9 +43,15 @@ public class ConfigurationAuthorization {
   }
 
   boolean versionVisible(Access access, ConfigurationVersion version) {
-    return setVisible(access, version.getConfigurationSet())
-        && (access.admin() || version.getStatus() != ConfigVersionStateType.DRAFT
-            || version.getConfigurationSet().getScopeType() == ConfigSetScopeType.ORGANIZATION);
+    return setVisible(access, version.getConfigurationSet());
+  }
+
+  void authorizeRuleOwner(Organization owner) {
+    Access access = access();
+    if (!access.admin() && (owner == null || access.organizationId() == null
+        || !Objects.equals(access.organizationId(), owner.getId()))) {
+      throw new ForbiddenException();
+    }
   }
 
   void authorize(ConfigSetScopeType scope, Long organizationId) {

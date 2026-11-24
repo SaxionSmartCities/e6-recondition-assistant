@@ -1,13 +1,18 @@
 package nl.saxion.e6.recondition.security;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import jakarta.ws.rs.core.SecurityContext;
 import nl.saxion.e6.recondition.exceptions.InvalidTokenClaimsException;
 import nl.saxion.e6.recondition.jaxrs.ErrorResponse;
 import org.eclipse.microprofile.jwt.JsonWebToken;
@@ -22,14 +27,26 @@ import org.mockito.junit.jupiter.MockitoExtension;
 class SecurityIdentityFilterTest {
   @Mock private SecurityIdentityFactory factory;
   @Mock private ContainerRequestContext context;
+  @Mock private SecurityIdentityHolder holder;
+  @Mock private SecurityIdentity identity;
   @InjectMocks private SecurityIdentityFilter filter;
+
+  @Test
+  void humanRequestsAreNotRestrictedByWorkerGate() {
+    when(holder.getSecurityIdentity()).thenReturn(identity);
+    SecurityContext securityContext = mock(SecurityContext.class);
+    when(context.getSecurityContext()).thenReturn(securityContext);
+    filter.filter(context);
+    verify(factory).createSecurityIdentity(securityContext);
+    verify(context, never()).abortWith(any());
+  }
 
   @Test
   void missingOrganizationHasActionableResponse() {
     InvalidTokenClaimsException exception = org.junit.jupiter.api.Assertions.assertThrows(
         InvalidTokenClaimsException.class,
         () -> new KeycloakJwtUserMapper().extractOrganization(mock(JsonWebToken.class)));
-    doThrow(exception).when(factory).createSecurityIdentity();
+    doThrow(exception).when(factory).createSecurityIdentity(nullable(SecurityContext.class));
 
     filter.filter(context);
 
@@ -45,7 +62,7 @@ class SecurityIdentityFilterTest {
   @Test
   void otherInvalidClaimsDoNotExposeTokenContents() {
     doThrow(new InvalidTokenClaimsException("secret claim contents"))
-        .when(factory).createSecurityIdentity();
+        .when(factory).createSecurityIdentity(nullable(SecurityContext.class));
 
     filter.filter(context);
 

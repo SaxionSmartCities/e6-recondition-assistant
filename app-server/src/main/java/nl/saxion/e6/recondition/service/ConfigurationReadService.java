@@ -118,6 +118,12 @@ public class ConfigurationReadService {
   }
 
   private ConfigurationSectionRead mapSection(ConfigurationSection section, ConfigurationSet set, Access access) {
+    Organization definitionOwner = section.getSectionDefinition().getOrganization();
+    if (!authorization.ownerVisible(access, definitionOwner) || (definitionOwner != null
+        && (set.getOrganization() == null
+            || !Objects.equals(set.getOrganization().getId(), definitionOwner.getId())))) {
+      throw new ForbiddenException();
+    }
     for (var link : section.getRules()) {
       Organization owner = link.getRule().getOrganization();
       if (!authorization.ownerVisible(access, owner) || (owner != null && (set.getOrganization() == null

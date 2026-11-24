@@ -34,7 +34,7 @@ class KeycloakJwtUserMapperTest {
   }
 
   @Test
-  void testMapToUser_WithRealmAndResourceRoles_UsesKnownRealmRolesOnly() {
+  void testMapToUser_WithGroupsAndOtherRoles_UsesKnownGroupsOnly() {
     JsonWebToken token = mock(JsonWebToken.class);
     when(token.getIssuer()).thenReturn("https://auth.example.com/realms/test");
     when(token.getSubject()).thenReturn("user-123");
@@ -46,7 +46,7 @@ class KeycloakJwtUserMapperTest {
             .add(
                 "roles",
                 Json.createArrayBuilder()
-                    .add("operator")
+                    .add("administrator")
                     .add("offline_access")
                     .add("default-roles-test")
                     .build())
@@ -80,6 +80,7 @@ class KeycloakJwtUserMapperTest {
 
     when(token.getClaim("realm_access")).thenReturn(realmAccess);
     when(token.getClaim("resource_access")).thenReturn(resourceAccess);
+    when(token.getGroups()).thenReturn(Set.of("operator", "offline_access", "default-roles-test"));
 
     User user = mapper.mapToUser(token);
     assertNotNull(user);
@@ -91,6 +92,7 @@ class KeycloakJwtUserMapperTest {
     assertFalse(roles.contains("manage-account"));
     assertFalse(roles.contains("view-profile"));
     assertFalse(roles.contains("offline_access"));
+    assertFalse(roles.contains("administrator"));
   }
 
   @Test
@@ -196,8 +198,14 @@ class KeycloakJwtUserMapperTest {
   }
 
   @Test
-  void testExtractRealmRoles_NullToken() {
-    assertTrue(mapper.extractRealmRoles(null).isEmpty());
+  void testMapToUser_NullGroups_ReturnsEmptyRoles() {
+    JsonWebToken token = mock(JsonWebToken.class);
+    when(token.getIssuer()).thenReturn("issuer");
+    when(token.getClaim("email")).thenReturn("user@example.com");
+    when(token.getClaim("organization")).thenReturn(validOrganization());
+    when(token.getGroups()).thenReturn(null);
+
+    assertTrue(mapper.mapToUser(token).getRoles().isEmpty());
   }
 
 }

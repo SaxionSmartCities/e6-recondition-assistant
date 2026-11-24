@@ -6,6 +6,7 @@ import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
 import nl.saxion.e6.recondition.domain.Organization;
 
+import java.util.List;
 import java.util.Optional;
 
 @ApplicationScoped
@@ -33,6 +34,11 @@ public class OrganizationDao extends AbstractDao<Organization, Long> {
           String.format("Multiple Organizations found for same ManagedId: %s", managedId));
     }
     return Optional.ofNullable(results.isEmpty() ? null : results.getFirst());
+  }
+
+  public List<Organization> listAll() {
+    return em.createQuery("select org from Organization org order by org.displayName, org.id", Organization.class)
+        .getResultList();
   }
 
 }

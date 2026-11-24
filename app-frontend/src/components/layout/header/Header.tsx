@@ -37,6 +37,13 @@ function Header() {
           >
             {t('menuHome')}
           </NavLink>
+          <NavLink to="/configurations" className={({ isActive }) =>
+            `no-underline font-semibold text-base px-4 py-2 rounded-md transition-colors duration-200 sm:px-2 sm:py-1 sm:text-sm ${
+              isActive ? 'text-brand-500 bg-brand-500/15 font-bold' : 'text-slate-600 hover:text-brand-500 hover:bg-brand-500/10'
+            }`
+          }>
+            {t('configuration.title')}
+          </NavLink>
         </nav>
       )}
 

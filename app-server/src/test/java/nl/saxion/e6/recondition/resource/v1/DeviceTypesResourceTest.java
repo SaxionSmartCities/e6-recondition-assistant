@@ -2,10 +2,12 @@ package nl.saxion.e6.recondition.resource.v1;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
+import jakarta.annotation.security.RolesAllowed;
 import jakarta.ws.rs.core.Response;
 import java.util.List;
 import java.util.Optional;
@@ -13,9 +15,11 @@ import nl.saxion.e6.recondition.domain.ConfigurationPayload;
 import nl.saxion.e6.recondition.domain.DeviceType;
 import nl.saxion.e6.recondition.domain.Organization;
 import nl.saxion.e6.recondition.domain.User;
+import nl.saxion.e6.recondition.domain.UserStatusType;
 import nl.saxion.e6.recondition.exceptions.NotFoundException;
 import nl.saxion.e6.recondition.mapping.DeviceTypeMapper;
 import nl.saxion.e6.recondition.repository.DeviceTypeDao;
+import nl.saxion.e6.recondition.repository.OrganizationDao;
 import nl.saxion.e6.recondition.security.SecurityIdentity;
 import nl.saxion.e6.recondition.service.ConfigurationService;
 import nl.saxion.e6.recondition.service.DeviceService;
@@ -30,7 +34,15 @@ import org.slf4j.Logger;
 @ExtendWith(MockitoExtension.class)
 class DeviceTypesResourceTest {
 
+  @Test
+  void effectiveConfigurationDeclaresWorkerAndHumanContainerRoles() throws Exception {
+    var method = DeviceTypesResource.class.getMethod("getEffectiveConfiguration", Long.class, Long.class);
+    var roles = List.of(method.getAnnotation(RolesAllowed.class).value());
+    assertTrue(roles.containsAll(List.of("service-worker", "operator", "technician", "supervisor", "administrator")));
+  }
+
   @Mock private DeviceTypeDao deviceTypeDao;
+  @Mock private OrganizationDao organizationDao;
   @Mock private DeviceService deviceService;
   @Mock private DeviceTypeMapper deviceTypeMapper;
   @Mock private ConfigurationService configurationService;
@@ -38,6 +50,7 @@ class DeviceTypesResourceTest {
   @Mock private Logger logger;
 
   @InjectMocks private DeviceTypesResource devicesResource;
+
 
   @Test
   void testGetDeviceType_Success() {
@@ -156,6 +169,7 @@ class DeviceTypesResourceTest {
     deviceType.setId(deviceTypeId);
 
     User user = new User();
+    user.setStatus(UserStatusType.ACTIVE);
     Organization organization = new Organization();
     user.setOrganization(organization);
 
@@ -168,7 +182,7 @@ class DeviceTypesResourceTest {
         .thenReturn(domPayload);
 
     // Act
-    Response response = devicesResource.getEffectiveConfiguration(deviceTypeId);
+    Response response = devicesResource.getEffectiveConfiguration(deviceTypeId, null);
 
     // Assert
     assertEquals(Response.Status.OK.getStatusCode(), response.getStatus());
@@ -180,10 +194,14 @@ class DeviceTypesResourceTest {
   void testGetEffectiveConfiguration_DeviceTypeNotFound() {
     // Arrange
     Long deviceTypeId = 1L;
+    User user = new User();
+    user.setStatus(UserStatusType.ACTIVE);
+    user.setOrganization(new Organization());
+    when(securityIdentity.getRealUser()).thenReturn(user);
     when(deviceTypeDao.find(deviceTypeId)).thenReturn(Optional.empty());
 
     // Act
-    Response response = devicesResource.getEffectiveConfiguration(deviceTypeId);
+    Response response = devicesResource.getEffectiveConfiguration(deviceTypeId, null);
 
     // Assert
     assertEquals(Response.Status.NOT_FOUND.getStatusCode(), response.getStatus());
@@ -193,12 +211,66 @@ class DeviceTypesResourceTest {
   void testGetEffectiveConfiguration_InternalServerError() {
     // Arrange
     Long deviceTypeId = 1L;
+    User user = new User();
+    user.setStatus(UserStatusType.ACTIVE);
+    user.setOrganization(new Organization());
+    when(securityIdentity.getRealUser()).thenReturn(user);
     when(deviceTypeDao.find(deviceTypeId)).thenThrow(new RuntimeException("Database error"));
 
     // Act
-    Response response = devicesResource.getEffectiveConfiguration(deviceTypeId);
+    Response response = devicesResource.getEffectiveConfiguration(deviceTypeId, null);
 
     // Assert
     assertEquals(Response.Status.INTERNAL_SERVER_ERROR.getStatusCode(), response.getStatus());
+  }
+
+  @Test
+  void effectiveConfigurationAuthorizationAndValidation() {
+    when(securityIdentity.isAnonymous()).thenReturn(true, false);
+    assertEquals(401, devicesResource.getEffectiveConfiguration(1L, null).getStatus());
+    User user = new User();
+    user.setStatus(UserStatusType.ACTIVE);
+    user.setOrganization(new Organization());
+    when(securityIdentity.getRealUser()).thenReturn(user);
+    assertEquals(403, devicesResource.getEffectiveConfiguration(1L, 3L).getStatus());
+    user.setRoles(java.util.Set.of("ADMINISTRATOR"));
+    assertEquals(400, devicesResource.getEffectiveConfiguration(1L, 0L).getStatus());
+    when(organizationDao.find(3L)).thenReturn(Optional.empty());
+    assertEquals(404, devicesResource.getEffectiveConfiguration(1L, 3L).getStatus());
+    user.setStatus(UserStatusType.DISABLED);
+    assertEquals(403, devicesResource.getEffectiveConfiguration(1L, 3L).getStatus());
+  }
+
+  @Test
+  void administratorPreviewUsesSelectedOrganization() throws NotFoundException {
+    User user = new User();
+    user.setStatus(UserStatusType.ACTIVE);
+    user.setRoles(java.util.Set.of("ADMINISTRATOR"));
+    Organization selected = new Organization();
+    DeviceType device = new DeviceType();
+    ConfigurationPayload payload = new ConfigurationPayload();
+    payload.setPayload("selected");
+    when(securityIdentity.getRealUser()).thenReturn(user);
+    when(organizationDao.find(3L)).thenReturn(Optional.of(selected));
+    when(deviceTypeDao.find(1L)).thenReturn(Optional.of(device));
+    when(configurationService.getEffectiveConfigurationPayload(device, selected)).thenReturn(payload);
+    assertEquals("selected", devicesResource.getEffectiveConfiguration(1L, 3L).getEntity());
+  }
+
+  @Test
+  void workerRequiresAndUsesSelectedOrganization() throws NotFoundException {
+    when(securityIdentity.isWorker()).thenReturn(true);
+    assertEquals(400, devicesResource.getEffectiveConfiguration(1L, null).getStatus());
+    assertEquals(400, devicesResource.getEffectiveConfiguration(1L, -1L).getStatus());
+    when(organizationDao.find(4L)).thenReturn(Optional.empty());
+    assertEquals(404, devicesResource.getEffectiveConfiguration(1L, 4L).getStatus());
+    Organization selected = new Organization();
+    DeviceType device = new DeviceType();
+    ConfigurationPayload payload = new ConfigurationPayload();
+    payload.setPayload("worker configuration");
+    when(organizationDao.find(3L)).thenReturn(Optional.of(selected));
+    when(deviceTypeDao.find(1L)).thenReturn(Optional.of(device));
+    when(configurationService.getEffectiveConfigurationPayload(device, selected)).thenReturn(payload);
+    assertEquals("worker configuration", devicesResource.getEffectiveConfiguration(1L, 3L).getEntity());
   }
 }

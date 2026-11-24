@@ -204,6 +204,17 @@ Workers are configured in their respective `*Worker.java` files:
 
 For Wildfly the workers are also defined in `TemporalWorkerManagers.java`.
 
+For reconditioner configuration access, configure WildFly to recognize the
+`service-worker` container role for the worker service account and include the
+same role in the token's standard MP JWT `groups` claim. Both are required to
+prevent the identity store from granting human fallback roles. Configure
+`nl.saxion.e6.recondition.security.worker.audience` to an audience present in its
+access token in the server's MicroProfile configuration. Access is denied when
+the audience is unset or the token does not match. Grant the role only to trusted
+worker service accounts: any holder can request effective configurations for any
+organization and device type. No application user is created for the worker.
+Verify container role mapping, human roles and JWT audience enforcement in the deployed server before use.
+
 ### Database migrations
 
 Deploy `app-server/build/libs/ra.war` to WildFly with the PostgreSQL datasource

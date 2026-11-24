@@ -287,6 +287,34 @@ class ConfigurationServiceTest {
   }
 
   @Test
+  void effectivePayloadUsesRequestedOrganizationsPublishedVersion() throws Exception {
+    DeviceType device = new DeviceType();
+    Organization first = new Organization();
+    first.setId(1L);
+    Organization second = new Organization();
+    second.setId(2L);
+    ConfigurationVersion firstVersion = new ConfigurationVersion();
+    firstVersion.setId(10L);
+    ConfigurationVersion secondVersion = new ConfigurationVersion();
+    secondVersion.setId(20L);
+    ConfigurationPayload firstPayload = new ConfigurationPayload();
+    firstPayload.setPayload("first");
+    ConfigurationPayload secondPayload = new ConfigurationPayload();
+    secondPayload.setPayload("second");
+    when(configurationVersionDao.findEffective(device, first, ConfigSetScopeType.ORGANIZATION))
+        .thenReturn(Optional.of(firstVersion));
+    when(configurationVersionDao.findEffective(device, second, ConfigSetScopeType.ORGANIZATION))
+        .thenReturn(Optional.of(secondVersion));
+    when(configurationVersionDao.findEffective(device, null, ConfigSetScopeType.GLOBAL))
+        .thenReturn(Optional.empty());
+    when(configurationPayloadDao.find(10L)).thenReturn(Optional.of(firstPayload));
+    when(configurationPayloadDao.find(20L)).thenReturn(Optional.of(secondPayload));
+
+    assertEquals("first", configurationService.getEffectiveConfigurationPayload(device, first).getPayload());
+    assertEquals("second", configurationService.getEffectiveConfigurationPayload(device, second).getPayload());
+  }
+
+  @Test
   void testGetEffectiveConfigurationPayload_NotCached() throws Exception {
     // Arrange
     DeviceType deviceType = new DeviceType();

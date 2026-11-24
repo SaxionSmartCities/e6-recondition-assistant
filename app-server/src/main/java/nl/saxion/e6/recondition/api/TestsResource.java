@@ -14,12 +14,18 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import org.slf4j.Logger;
 
+import java.util.Arrays;
+
 @Path("/tests")
 @RequestScoped
 @PermitAll
 // @Logging
 public class TestsResource {
   @Inject private Logger log;
+  @Inject
+  private jakarta.ws.rs.core.SecurityContext securityContextRest;
+  @Inject
+  private jakarta.security.enterprise.SecurityContext securityContextEnterprise;
 
   @GET
   @Path("/rte")
@@ -68,7 +74,19 @@ public class TestsResource {
   @Path("/check")
   @Produces(MediaType.APPLICATION_JSON)
   public Response check() {
-    log.debug("User: " + "It's me");
+    String name  = securityContextEnterprise.getCallerPrincipal().getName();
+    var roles =  new String[] {"operator", "technician", "supervisor", "administrator", "service-worker"};
+    var myRoles = Arrays.stream(roles)
+            .filter (role -> securityContextEnterprise.isCallerInRole(role))
+            .toList();
+    log.debug("Enterprise: User: {}, roles[{}]", name, String.join(", ", myRoles));
+
+    name  = securityContextRest.getUserPrincipal().getName();
+    myRoles = Arrays.stream(roles)
+            .filter (role -> securityContextRest.isUserInRole(role))
+            .toList();
+
+    log.debug("REST: User: {}, roles[{}]", name, String.join(", ", myRoles));
     return Response.ok().build();
   }
 }

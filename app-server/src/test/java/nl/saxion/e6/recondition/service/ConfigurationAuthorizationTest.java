@@ -79,7 +79,7 @@ class ConfigurationAuthorizationTest {
   void visibilityRespectsScopeOwnerAndDrafts() {
     Organization own = org(1);
     Organization other = org(2);
-    User user = activeUser(own);
+    User user = activeUser(own, "SUPERVISOR");
     var access = authorization.access();
     assertTrue(authorization.ownerVisible(access, null));
     assertTrue(authorization.ownerVisible(access, org(1)));
@@ -92,7 +92,7 @@ class ConfigurationAuthorizationTest {
     assertFalse(authorization.setVisible(access, set(ConfigSetScopeType.ORGANIZATION, other)));
     assertFalse(authorization.setVisible(access, set(ConfigSetScopeType.ORGANIZATION, null)));
     assertFalse(authorization.setVisible(access, set(ConfigSetScopeType.SITE, own)));
-    assertFalse(authorization.versionVisible(access, version(global, ConfigVersionStateType.DRAFT)));
+    assertTrue(authorization.versionVisible(access, version(global, ConfigVersionStateType.DRAFT)));
     assertTrue(authorization.versionVisible(access, version(global, ConfigVersionStateType.PUBLISHED)));
     assertTrue(authorization.versionVisible(access, version(owned, ConfigVersionStateType.DRAFT)));
     user.setRoles(Set.of("administrator"));
@@ -108,6 +108,7 @@ class ConfigurationAuthorizationTest {
     assertThrows(ForbiddenException.class, () -> authorization.authorize(ConfigSetScopeType.ORGANIZATION, 1L));
     user.setOrganization(org(1));
     user.setRoles(Set.of());
+    assertThrows(ForbiddenException.class, () -> authorization.access());
     assertThrows(ForbiddenException.class, () -> authorization.authorize(ConfigSetScopeType.ORGANIZATION, 1L));
   }
 }

@@ -519,6 +519,14 @@ paths:
           schema:
             type: integer
             format: int64
+        - name: organizationId
+          in: query
+          required: false
+          description: Organization to preview; active administrators and workers may supply this parameter. Workers must supply it; omission for humans uses the caller's organization.
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
       responses:
         '200':
           description: Successful response containing the effective configuration version.
@@ -526,8 +534,32 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ConfigurationVersion'
+        '400':
+          description: Invalid organization ID, or missing organization ID for a worker.
+        '401':
+          description: Authentication required.
+        '403':
+          description: Caller is inactive, has no organization, or cannot select an organization.
         '404':
-          description: Device type not found or no published configuration available.
+          description: Organization or device type not found, or no published configuration available.
+  /organizations:
+    get:
+      tags: [Organizations]
+      operationId: listOrganizations
+      summary: List organizations for an active administrator
+      responses:
+        '200':
+          description: Organization IDs and display names.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/OrganizationSummary'
+        '401':
+          description: Authentication required.
+        '403':
+          description: Active administrator required.
   /jobs:
     post:
       tags: [Jobs]
@@ -833,6 +865,15 @@ components:
       type: openIdConnect
       description: Reconditioning Assistant Keycloak server.
   schemas:
+    OrganizationSummary:
+      type: object
+      required: [id, displayName]
+      properties:
+        id:
+          type: integer
+          format: int64
+        displayName:
+          type: string
     OrgStatus:
       title: Status of an organization
       type: string

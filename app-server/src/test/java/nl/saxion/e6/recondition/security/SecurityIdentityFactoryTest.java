@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import jakarta.ws.rs.ForbiddenException;
+import jakarta.ws.rs.core.SecurityContext;
 import java.lang.reflect.Field;
 import java.util.Set;
 import nl.saxion.e6.recondition.domain.OrgStatusType;
@@ -27,6 +28,7 @@ class SecurityIdentityFactoryTest {
   private JsonWebToken token;
   private IdentityReconciliationCoordinator coordinator;
   private SecurityIdentityHolder securityIdentityHolder;
+  private SecurityContext securityContext;
 
   @BeforeEach
   void setUp() throws Exception {
@@ -34,10 +36,12 @@ class SecurityIdentityFactoryTest {
     token = mock(JsonWebToken.class);
     coordinator = mock(IdentityReconciliationCoordinator.class);
     securityIdentityHolder = new SecurityIdentityHolder();
+    securityContext = mock(SecurityContext.class);
 
     setField(factory, "token", token);
     setField(factory, "reconciliationCoordinator", coordinator);
     setField(factory, "securityIdentityHolder", securityIdentityHolder);
+    setField(factory, "workerConfiguration", new WorkerIdentityConfiguration());
   }
 
   private void setField(Object target, String fieldName, Object value) throws Exception {
@@ -49,18 +53,19 @@ class SecurityIdentityFactoryTest {
   @Test
   void testCreateSecurityIdentity_AnonymousWhenTokenIsNull() throws Exception {
     setField(factory, "token", null);
-    factory.createSecurityIdentity();
+    factory.createSecurityIdentity(securityContext);
 
     SecurityIdentity identity = securityIdentityHolder.getSecurityIdentity();
     assertTrue(identity.isAnonymous());
     assertEquals(AnonymousSecurityIdentity.INSTANCE, identity);
     verifyNoInteractions(coordinator);
+    verifyNoInteractions(securityContext);
   }
 
   @Test
   void testCreateSecurityIdentity_AnonymousWhenTokenNameIsAnonymous() {
     when(token.getName()).thenReturn("anonymous");
-    factory.createSecurityIdentity();
+    factory.createSecurityIdentity(securityContext);
 
     SecurityIdentity identity = securityIdentityHolder.getSecurityIdentity();
     assertTrue(identity.isAnonymous());
@@ -71,7 +76,7 @@ class SecurityIdentityFactoryTest {
   @Test
   void testCreateSecurityIdentity_AnonymousWhenTokenNameIsNull() {
     when(token.getName()).thenReturn(null);
-    factory.createSecurityIdentity();
+    factory.createSecurityIdentity(securityContext);
 
     assertSame(AnonymousSecurityIdentity.INSTANCE, securityIdentityHolder.getSecurityIdentity());
     verifyNoInteractions(coordinator);
@@ -84,13 +89,14 @@ class SecurityIdentityFactoryTest {
     dbUser.setId(10L);
     prepareReconciliation(tokenUser, dbUser);
 
-    factory.createSecurityIdentity();
+    factory.createSecurityIdentity(securityContext);
 
     SecurityIdentity identity = securityIdentityHolder.getSecurityIdentity();
     assertFalse(identity.isAnonymous());
     assertSame(dbUser, identity.getRealUser());
     assertSame(token, identity.getToken());
     verify(coordinator).reconcile(token);
+    verify(securityContext).isUserInRole("service-worker");
   }
 
   @Test
@@ -99,7 +105,7 @@ class SecurityIdentityFactoryTest {
     User dbUser = user(UserStatusType.DISABLED, OrgStatusType.ACTIVE);
     prepareReconciliation(tokenUser, dbUser);
 
-    assertThrows(ForbiddenException.class, () -> factory.createSecurityIdentity());
+    assertThrows(ForbiddenException.class, () -> factory.createSecurityIdentity(securityContext));
 
     verify(coordinator).reconcile(token);
     assertSame(AnonymousSecurityIdentity.INSTANCE, securityIdentityHolder.getSecurityIdentity());
@@ -111,7 +117,7 @@ class SecurityIdentityFactoryTest {
     User dbUser = user(UserStatusType.ACTIVE, OrgStatusType.INACTIVE);
     prepareReconciliation(tokenUser, dbUser);
 
-    assertThrows(ForbiddenException.class, () -> factory.createSecurityIdentity());
+    assertThrows(ForbiddenException.class, () -> factory.createSecurityIdentity(securityContext));
 
     verify(coordinator).reconcile(token);
     assertSame(AnonymousSecurityIdentity.INSTANCE, securityIdentityHolder.getSecurityIdentity());

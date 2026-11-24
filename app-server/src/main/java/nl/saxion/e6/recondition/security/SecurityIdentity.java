@@ -38,5 +38,9 @@ public interface SecurityIdentity {
    */
   boolean isAnonymous();
 
+  default boolean isWorker() {
+    return false;
+  }
+
 
 }

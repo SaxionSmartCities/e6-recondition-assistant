@@ -5,23 +5,23 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.Mockito.mock;
 
 import nl.saxion.e6.recondition.api.ApiClient;
-import nl.saxion.e6.recondition.api.v1.DefaultApi;
-import nl.saxion.e6.reconditioner.auth.KeycloakTokenService;
+import nl.saxion.e6.recondition.api.v1.DeviceTypesApi;
+import nl.saxion.e6.reconditioner.auth.OAuthTokenService;
 import org.junit.jupiter.api.Test;
 
 class ApiClientProducerTest {
 
   @Test
-  void testProduceApiClientAndDefaultApi() {
+  void testProduceApiClientAndDeviceTypesApi() {
     ApiClientProducer producer = new ApiClientProducer();
-    KeycloakTokenService tokenService = mock(KeycloakTokenService.class);
+    OAuthTokenService tokenService = mock(OAuthTokenService.class);
 
     ApiClient apiClient = producer.produceApiClient(tokenService);
     assertNotNull(apiClient);
     assertNotNull(apiClient.getBasePath());
 
-    DefaultApi defaultApi = producer.produceDefaultApi(apiClient);
-    assertNotNull(defaultApi);
-    assertEquals(apiClient, defaultApi.getApiClient());
+    DeviceTypesApi deviceTypesApi = producer.produceDeviceTypesApi(apiClient);
+    assertNotNull(deviceTypesApi);
+    assertEquals(apiClient, deviceTypesApi.getApiClient());
   }
 }

@@ -8,13 +8,13 @@ import java.util.Objects;
 
 /**
  * Jakarta REST client filter that dynamically injects an OAuth2 Bearer token
- * retrieved from {@link KeycloakTokenService} into the Authorization HTTP header.
+ * retrieved from {@link OAuthTokenService} into the Authorization HTTP header.
  */
 public class BearerAuthFilter implements ClientRequestFilter {
 
-  private final KeycloakTokenService tokenService;
+  private final OAuthTokenService tokenService;
 
-  public BearerAuthFilter(KeycloakTokenService tokenService) {
+  public BearerAuthFilter(OAuthTokenService tokenService) {
     this.tokenService = Objects.requireNonNull(tokenService, "tokenService must not be null");
   }
 

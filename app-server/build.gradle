@@ -69,7 +69,7 @@ openApiGenerate {
 }
 
 openApiValidate {
-    inputSpec = '$projectDir/src/main/api-spec/reconditioner-api-v1.yaml'
+    inputSpec = "$projectDir/src/main/api-spec/reconditioner-api-v1.yaml"
     recommend = true
 }
 

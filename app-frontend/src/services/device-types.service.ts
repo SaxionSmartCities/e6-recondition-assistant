@@ -10,8 +10,8 @@ export class DeviceTypesService {
     return (await appServerApi.getDeviceType(deviceTypeId)).data;
   }
 
-  async getEffectiveConfiguration(deviceTypeId: number): Promise<ConfigurationVersion> {
-    return (await appServerApi.getEffectiveConfiguration(deviceTypeId)).data;
+  async getEffectiveConfiguration(deviceTypeId: number, organizationId?: number): Promise<ConfigurationVersion> {
+    return (await appServerApi.deviceTypes.getEffectiveConfiguration(deviceTypeId, organizationId)).data;
   }
 }
 

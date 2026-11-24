@@ -3,6 +3,7 @@ package nl.saxion.e6.recondition.security;
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.ForbiddenException;
+import jakarta.ws.rs.core.SecurityContext;
 import nl.saxion.e6.recondition.domain.OrgStatusType;
 import nl.saxion.e6.recondition.domain.User;
 import nl.saxion.e6.recondition.domain.UserStatusType;
@@ -11,13 +12,23 @@ import org.eclipse.microprofile.jwt.JsonWebToken;
 @RequestScoped
 public class SecurityIdentityFactory {
 
+  @SuppressWarnings("CdiInjectionPointsInspection")
   @Inject private JsonWebToken token;
   @Inject private IdentityReconciliationCoordinator reconciliationCoordinator;
   @Inject private SecurityIdentityHolder securityIdentityHolder;
+  @Inject private WorkerIdentityConfiguration workerConfiguration;
 
-  public void createSecurityIdentity() {
+  public void createSecurityIdentity(SecurityContext securityContext) {
     if (token == null || token.getName() == null || "anonymous".equals(token.getName())) {
       securityIdentityHolder.setSecurityIdentity(AnonymousSecurityIdentity.INSTANCE);
+      return;
+    }
+
+    if (securityContext != null && securityContext.isUserInRole("service-worker")) {
+      if (!workerConfiguration.hasRequiredAudience(token)) {
+        throw new ForbiddenException("Worker audience is invalid or not configured");
+      }
+      securityIdentityHolder.setSecurityIdentity(new WorkerSecurityIdentity(token));
       return;
     }
 

@@ -141,6 +141,10 @@ public class ConfigurationWriteService {
         versions.save(draft);
         if (source != null) {
             for (ConfigurationSection original : source.getConfigurationSections()) {
+                checkOrganization(set, original.getSectionDefinition().getOrganization());
+                for (ConfigSectionRule originalLink : original.getRules()) {
+                    checkOrganization(set, originalLink.getRule().getOrganization());
+                }
                 ConfigurationSection copy = new ConfigurationSection();
                 copy.setConfigurationVersion(draft);
                 copy.setSectionDefinition(original.getSectionDefinition());
@@ -187,6 +191,7 @@ public class ConfigurationWriteService {
         if (!Objects.equals(section.getConfigurationVersion().getId(), versionId)) {
             throw new NotFoundException("Section not found in version");
         }
+        checkOrganization(version.getConfigurationSet(), section.getSectionDefinition().getOrganization());
         if (section.getVersion() != request.recordVersion()) {
             throw conflict();
         }
@@ -229,6 +234,7 @@ public class ConfigurationWriteService {
         if (existing.isEmpty()) {
             throw new NotFoundException("Rule not referenced in version");
         }
+        authorization.authorizeRuleOwner(original.getOrganization());
         checkOrganization(version.getConfigurationSet(), original.getOrganization());
         if (!original.isGlobal() && (original.getDeviceFamily() == null
                 || version.getConfigurationSet().getDeviceType().getDeviceFamily() == null
@@ -246,6 +252,7 @@ public class ConfigurationWriteService {
         copy.setRuleKey(original.getRuleKey());
         applyRule(copy, version.getConfigurationSet(), request);
         for (ConfigSectionRule link : existing) {
+            checkOrganization(version.getConfigurationSet(), link.getConfigurationSection().getSectionDefinition().getOrganization());
             if (link.getConfigurationSection().getSectionDefinition().getRuleType() != copy.getRuleType()) {
                 throw new BadRequestException("Rule is not applicable to this section");
             }

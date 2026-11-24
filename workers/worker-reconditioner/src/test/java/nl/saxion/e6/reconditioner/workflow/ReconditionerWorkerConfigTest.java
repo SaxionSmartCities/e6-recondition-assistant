@@ -9,44 +9,44 @@ class ReconditionerWorkerConfigTest {
 
   @Test
   void resolvesDefaultWhenAddressIsAbsent() {
-    assumeTrue(System.getenv("TEMPORAL_ADDRESS") == null);
-    assumeTrue(System.getProperty("TEMPORAL_ADDRESS") == null);
+    assumeTrue(System.getenv("TEMPORAL_SERVICE_ADDRESS") == null);
+    assumeTrue(System.getProperty("temporal.service-address") == null);
     assertEquals("localhost:7233", ReconditionerWorker.temporalServiceAddress());
   }
 
   @Test
   void resolvesSystemPropertyAndRestoresIt() {
-    String previous = System.getProperty("TEMPORAL_ADDRESS");
+    String previous = System.getProperty("temporal.service-address");
     try {
-      System.setProperty("TEMPORAL_ADDRESS", "temporal.example:7233");
+      System.setProperty("temporal.service-address", "temporal.example:7233");
       assertEquals("temporal.example:7233", ReconditionerWorker.temporalServiceAddress());
     } finally {
       if (previous == null) {
-        System.clearProperty("TEMPORAL_ADDRESS");
+        System.clearProperty("temporal.service-address");
       } else {
-        System.setProperty("TEMPORAL_ADDRESS", previous);
+        System.setProperty("temporal.service-address", previous);
       }
     }
   }
 
   @Test
   void resolvesDefaultWhenTaskQueueIsAbsent() {
-    assumeTrue(System.getenv("TASK_QUEUE") == null);
-    assumeTrue(System.getProperty("TASK_QUEUE") == null);
+    assumeTrue(System.getenv("TEMPORAL_TASK_QUEUE") == null);
+    assumeTrue(System.getProperty("temporal.task-queue") == null);
     assertEquals("reconditioner-task-queue", ReconditionerWorker.taskQueue());
   }
 
   @Test
   void resolvesTaskQueueSystemPropertyAndRestoresIt() {
-    String previous = System.getProperty("TASK_QUEUE");
+    String previous = System.getProperty("temporal.task-queue");
     try {
-      System.setProperty("TASK_QUEUE", "custom-task-queue");
+      System.setProperty("temporal.task-queue", "custom-task-queue");
       assertEquals("custom-task-queue", ReconditionerWorker.taskQueue());
     } finally {
       if (previous == null) {
-        System.clearProperty("TASK_QUEUE");
+        System.clearProperty("temporal.task-queue");
       } else {
-        System.setProperty("TASK_QUEUE", previous);
+        System.setProperty("temporal.task-queue", previous);
       }
     }
   }

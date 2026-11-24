@@ -32,13 +32,15 @@ describe('endpoint service facades', () => {
   it('forwards device type operations including effective configuration', async () => {
     const search = vi.spyOn(appServerApi, 'searchDeviceTypes').mockResolvedValue({ data: [{ id: 3 }] } as never);
     const get = vi.spyOn(appServerApi, 'getDeviceType').mockResolvedValue({ data: { id: 3 } } as never);
-    const configuration = vi.spyOn(appServerApi, 'getEffectiveConfiguration').mockResolvedValue({ data: { id: 4 } } as never);
+    const configuration = vi.spyOn(appServerApi.deviceTypes, 'getEffectiveConfiguration').mockResolvedValue({ data: { id: 4 } } as never);
     expect(await deviceTypesService.searchDeviceTypes('vac', 0)).toEqual([{ id: 3 }]);
     expect(search).toHaveBeenCalledWith('vac', 0);
     expect(await deviceTypesService.getDeviceType(3)).toEqual({ id: 3 });
     expect(get).toHaveBeenCalledWith(3);
     expect(await deviceTypesService.getEffectiveConfiguration(3)).toEqual({ id: 4 });
-    expect(configuration).toHaveBeenCalledWith(3);
+    expect(configuration).toHaveBeenCalledWith(3, undefined);
+    await deviceTypesService.getEffectiveConfiguration(3, 5);
+    expect(configuration).toHaveBeenLastCalledWith(3, 5);
     await deviceTypesService.searchDeviceTypes();
     expect(search).toHaveBeenLastCalledWith(undefined, undefined);
   });
@@ -47,7 +49,7 @@ describe('endpoint service facades', () => {
     const error = new Error('unavailable');
     vi.spyOn(appServerApi, 'getUser').mockRejectedValue(error);
     vi.spyOn(appServerApi, 'getDeviceFamily').mockRejectedValue(error);
-    vi.spyOn(appServerApi, 'getEffectiveConfiguration').mockRejectedValue(error);
+    vi.spyOn(appServerApi.deviceTypes, 'getEffectiveConfiguration').mockRejectedValue(error);
     await expect(usersService.getUser('missing')).rejects.toBe(error);
     await expect(deviceFamiliesService.getDeviceFamily(1)).rejects.toBe(error);
     await expect(deviceTypesService.getEffectiveConfiguration(1)).rejects.toBe(error);

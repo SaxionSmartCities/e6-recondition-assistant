@@ -3,9 +3,9 @@ package nl.saxion.e6.reconditioner.client;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Produces;
 import nl.saxion.e6.recondition.api.ApiClient;
-import nl.saxion.e6.recondition.api.v1.DefaultApi;
+import nl.saxion.e6.recondition.api.v1.DeviceTypesApi;
 import nl.saxion.e6.reconditioner.auth.BearerAuthFilter;
-import nl.saxion.e6.reconditioner.auth.KeycloakTokenService;
+import nl.saxion.e6.reconditioner.auth.OAuthTokenService;
 import org.eclipse.microprofile.config.ConfigProvider;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -21,7 +21,7 @@ public class ApiClientProducer {
 
   @Produces
   @ApplicationScoped
-  public ApiClient produceApiClient(KeycloakTokenService tokenService) {
+  public ApiClient produceApiClient(OAuthTokenService tokenService) {
     String basePath = resolveConfig("APP_SERVER_URL", "app-server.url", DEFAULT_APP_SERVER_URL);
     logger.info("Initializing ApiClient with base path: {}", basePath);
 
@@ -33,8 +33,8 @@ public class ApiClientProducer {
 
   @Produces
   @ApplicationScoped
-  public DefaultApi produceDefaultApi(ApiClient apiClient) {
-    return new DefaultApi(apiClient);
+  public DeviceTypesApi produceDeviceTypesApi(ApiClient apiClient) {
+    return new DeviceTypesApi(apiClient);
   }
 
   private static String resolveConfig(String envKey, String propertyKey, String defaultValue) {

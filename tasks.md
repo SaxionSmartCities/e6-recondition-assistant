@@ -59,6 +59,9 @@ This document outlines the technical tasks required to implement the Guided Reco
 - [x] **Task 1.1.3e: Use realm roles only**
     - Ignore resource roles when mapping identities and authorizing configuration writes.
     - *Link: [DP 1.2], [US-1.1], [US-1.2]*
+- [x] **Task 1.1.3k: Map user roles from JWT groups**
+    - Use MicroProfile JWT groups and retain filtering to known application roles.
+    - *Link: [DP 1.2], [US-1.1], [US-1.2]*
 - [x] **Task 1.1.3f: Handle concurrent identity reconciliation**
     - Retry verified identity creation races and optimistic locking failures in fresh transactions.
     - *Link: [DP 1.2], [US-1.1]*
@@ -113,10 +116,16 @@ This document outlines the technical tasks required to implement the Guided Reco
     - *Link: [DP 1.2], [DP 1.3], [DP 5.2], [US-1.1], [US-2.1], [US-8.2]*
 - [x] **Task 1.2.5: Worker Reconditioner OpenAPI Client and Keycloak Integration**
     - Transition `worker-reconditioner` from manual JSON parsing to OpenAPI typed client.
-    - Implement `KeycloakTokenService` for OAuth2 client credentials grant with token caching and proactive renewal.
+    - Implement `OAuthTokenService` for OAuth2 client credentials grant with token caching and proactive renewal.
     - Implement `ApiClientProducer` with dynamic Bearer auth filter.
     - Implement `WorkflowConfigMapper` with MapStruct and refactor `ReconditionerActivitiesImpl`.
     - Integrate Weld CDI SE container bootstrap in `ReconditionerWorker` for automated dependency injection.
+    - *Link: [DP 1.2], [US-11.2]*
+- [x] **Task 1.2.5a: Use Nimbus for worker OAuth token requests**
+    - Replace manual client-credentials protocol handling while retaining token caching.
+    - *Link: [DP 1.2], [US-11.2]*
+- [x] **Task 1.2.5b: Use neutral worker OAuth configuration names**
+    - Rename the token service and worker authentication properties.
     - *Link: [DP 1.2], [US-11.2]*
 - [ ] **Task 1.2.3: Job Intake UI**
     - Login page/redirect to OIDC provider.
@@ -203,6 +212,13 @@ This document outlines the technical tasks required to implement the Guided Reco
 - [ ] **Task 2.2.1d: Configuration editor and authorized definition catalog**
     - Implement the draft workspace and authorized selection support described in [Configuration Editor](docs/design/configuration-editor.md), including conflict recovery and tests.
     - *Link: [DP 2.3], [DP 5.4], [US-11.2], [US-11.3]*
+- [x] **Task 2.2.1e: Rule catalog view**
+    - Browse and filter visible rules with URL-backed selection and responsive details.
+    - *Link: [DP 2.3], [US-11.2], [configuration views plan, step 5](.junie/plans/configuration-views-navigation.md)*
+- [ ] **Task 2.2.1f: Effective configuration view**
+    - Preview resolved device configurations with authorized organization selection and URL-backed context.
+    - Resolve worker configuration via the device-types endpoint using the audience-restricted `service-worker` container role; verify deployed role mapping and HTTP behavior.
+    - *Link: [DP 5.1], [DP 5.4], [US-11.3], [US-11.4], [configuration views plan, step 6](.junie/plans/configuration-views-navigation.md)*
 - [ ] **Task 2.2.2: Angular Operator Shell & Dynamic Bridge**
     - Implement the navigation guard, sidebar, and breadcrumb components.
     - Demonstrate dynamic step rendering by loading a config-defined "Static Content" step.
@@ -279,6 +295,7 @@ This document outlines the technical tasks required to implement the Guided Reco
     - *Link: [DP 5.4], [US-11.2]*
 - [ ] **Task 5.1.3: Approved Effective Configuration Snapshots**
     - Implement organization/device-type approval, scheduled activation, provenance and job pinning as described in `docs/design/effective-configuration-approval.md`.
+    - Store immutable, deduplicated merged configuration snapshots for reproducible jobs.
     - *Link: [DP 5.1], [DP 5.4], [US-11.3], [US-11.4]*
 
 ### 5.2 Oversight & Compliance

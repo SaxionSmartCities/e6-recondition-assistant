@@ -3,7 +3,6 @@ package nl.saxion.e6.recondition.security;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.json.JsonArray;
 import jakarta.json.JsonObject;
-import jakarta.json.JsonString;
 import jakarta.json.JsonValue;
 import nl.saxion.e6.recondition.domain.Organization;
 import nl.saxion.e6.recondition.domain.RoleType;
@@ -53,12 +52,13 @@ public class KeycloakJwtUserMapper {
             user.setOrganization(org);
         }
 
-        user.setRoles(filterKnownRoles(extractRealmRoles(token)));
+        user.setRoles(filterKnownRoles(token.getGroups()));
 
         return user;
     }
 
     public Organization extractOrganization(JsonWebToken token) {
+        // This is Keycloak specific fuunctionality!
         if (token == null) {
             throw new InvalidTokenClaimsException("Cannot extract organization, token is null");
         }
@@ -113,25 +113,7 @@ public class KeycloakJwtUserMapper {
         return orgData;
     }
 
-    public Set<String> extractRealmRoles(JsonWebToken token) {
-        if (token == null) {
-            return Collections.emptySet();
-        }
 
-        JsonObject realmAccess = token.getClaim("realm_access");
-        if (realmAccess == null || realmAccess.isEmpty()) {
-            return Collections.emptySet();
-        }
-
-        JsonArray rolesArray = realmAccess.getJsonArray("roles");
-        if (rolesArray == null || rolesArray.isEmpty()) {
-            return Collections.emptySet();
-        }
-
-        return rolesArray.getValuesAs(JsonString.class).stream()
-                .map(JsonString::getString)
-                .collect(Collectors.toUnmodifiableSet());
-    }
 
     public Set<String> filterKnownRoles(Set<String> roles) {
         if (roles == null || roles.isEmpty()) {

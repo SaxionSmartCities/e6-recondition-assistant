@@ -16,19 +16,20 @@ import nl.saxion.e6.recondition.jaxrs.ErrorResponse;
 public class SecurityIdentityFilter implements ContainerRequestFilter {
 
     @Inject private SecurityIdentityFactory securityIdentityFactory;
+    @Inject private SecurityIdentityHolder securityIdentityHolder;
 
     @Override
     public void filter(ContainerRequestContext requestContext) {
         // Guarantees creation of either an authenticated AppSecurityIdentity
         // or an AnonymousSecurityIdentity, setting it into SecurityIdentityHolder
         try {
-            securityIdentityFactory.createSecurityIdentity();
+            securityIdentityFactory.createSecurityIdentity(requestContext.getSecurityContext());
         } catch (InvalidTokenClaimsException e) {
             boolean missingOrganization = e instanceof MissingOrganizationException;
             String code = missingOrganization ? "MISSING_ORGANIZATION" : "INVALID_TOKEN_CLAIMS";
             String message = missingOrganization
                     ? "Your account has no organization. Please contact your administrator."
-                    : "Your account information is invalid. Please contact your administrator - reason: " + e.getMessage();
+                    : "Your account information is invalid. Please contact your administrator.";
             requestContext.abortWith(Response.status(Response.Status.UNAUTHORIZED)
                     .header("WWW-Authenticate", "Bearer error=\"invalid_token\"")
                     .type(MediaType.APPLICATION_JSON)

@@ -7,7 +7,7 @@ import io.temporal.worker.Worker;
 import io.temporal.worker.WorkerFactory;
 import jakarta.enterprise.inject.se.SeContainer;
 import jakarta.enterprise.inject.se.SeContainerInitializer;
-import nl.saxion.e6.reconditioner.auth.KeycloakTokenService;
+import nl.saxion.e6.reconditioner.auth.OAuthTokenService;
 import nl.saxion.e6.reconditioner.client.ApiClientProducer;
 import org.eclipse.microprofile.config.ConfigProvider;
 import org.slf4j.Logger;
@@ -32,14 +32,14 @@ public class ReconditionerWorker {
   static String taskQueue() {
     return ConfigProvider.getConfig()
             .getOptionalValue("temporal.task-queue", String.class)
-            .orElse("reconditioning-task-queue");
+            .orElse("reconditioner-task-queue");
   }
 
   public static void main(String[] args) {
     logger.info("Initializing CDI container for Reconditioner Worker...");
     SeContainer container =
         SeContainerInitializer.newInstance()
-            .addPackages(true, ReconditionerWorker.class, ApiClientProducer.class, KeycloakTokenService.class)
+            .addPackages(true, ReconditionerWorker.class, ApiClientProducer.class, OAuthTokenService.class)
             .initialize();
 
     ReconditionerActivities activities = container.select(ReconditionerActivitiesImpl.class).get();

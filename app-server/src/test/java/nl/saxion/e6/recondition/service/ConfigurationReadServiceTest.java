@@ -73,6 +73,7 @@ class ConfigurationReadServiceTest {
     User user = new User();
     user.setStatus(UserStatusType.ACTIVE);
     user.setOrganization(persisted);
+    user.setRoles(java.util.Set.of("SUPERVISOR"));
     when(identity.getRealUser()).thenReturn(user);
     return user;
   }
@@ -131,9 +132,6 @@ class ConfigurationReadServiceTest {
     when(em.find(ConfigurationVersion.class, 2L)).thenReturn(
         version(set(ConfigSetScopeType.ORGANIZATION, org(2, "other")), ConfigVersionStateType.DRAFT));
     assertThrows(ForbiddenException.class, () -> service.listSectionDefinitions(2L));
-    when(em.find(ConfigurationVersion.class, 3L)).thenReturn(
-        version(set(ConfigSetScopeType.GLOBAL, null), ConfigVersionStateType.DRAFT));
-    assertThrows(ForbiddenException.class, () -> service.listSectionDefinitions(3L));
     verify(em, never()).createQuery(anyString(), eq(ConfigSectionDefinition.class));
   }
 
@@ -205,7 +203,7 @@ class ConfigurationReadServiceTest {
     when(em.find(ConfigurationVersion.class, 2L)).thenReturn(version(set(ConfigSetScopeType.ORGANIZATION, own), ConfigVersionStateType.DRAFT));
     assertThrows(ForbiddenException.class, () -> service.getVersion(2L));
     when(em.find(ConfigurationVersion.class, 3L)).thenReturn(version(set(ConfigSetScopeType.GLOBAL, null), ConfigVersionStateType.DRAFT));
-    assertThrows(ForbiddenException.class, () -> service.getVersion(3L));
+    assertEquals(2L, service.getVersion(3L).getId());
     user.setRoles(java.util.Set.of("ADMINISTRATOR"));
     assertEquals(2L, service.getVersion(3L).getId());
   }
@@ -222,6 +220,18 @@ class ConfigurationReadServiceTest {
     assertEquals(List.of(1L, 2L), result.getSections().stream().map(s -> s.getId()).toList());
     assertEquals(List.of(1L, 2L), result.getSections().getFirst().getRules().stream().map(l -> l.getRule().getId()).toList());
     assertEquals(0, result.getRecordVersion());
+  }
+
+  @Test
+  void rejectsForeignSectionDefinitionInDirectVersionRead() {
+    Organization own = org(1, "own");
+    user(own);
+    ConfigurationVersion version = version(set(ConfigSetScopeType.ORGANIZATION, own), ConfigVersionStateType.DRAFT);
+    ConfigurationSection section = section(1, 0, List.of());
+    section.getSectionDefinition().setOrganization(org(2, "other"));
+    version.setConfigurationSections(List.of(section));
+    when(em.find(ConfigurationVersion.class, 2L)).thenReturn(version);
+    assertThrows(ForbiddenException.class, () -> service.getVersion(2L));
   }
 
   @Test

@@ -16,7 +16,7 @@ class BearerAuthFilterTest {
 
   @Test
   void testFilter_InjectsBearerToken() throws IOException {
-    KeycloakTokenService tokenService = mock(KeycloakTokenService.class);
+    OAuthTokenService tokenService = mock(OAuthTokenService.class);
     when(tokenService.getAccessToken()).thenReturn("my-secret-token");
 
     ClientRequestContext requestContext = mock(ClientRequestContext.class);
@@ -32,7 +32,7 @@ class BearerAuthFilterTest {
 
   @Test
   void testFilter_BlankToken_DoesNotInjectHeader() throws IOException {
-    KeycloakTokenService tokenService = mock(KeycloakTokenService.class);
+    OAuthTokenService tokenService = mock(OAuthTokenService.class);
     when(tokenService.getAccessToken()).thenReturn("   ");
 
     ClientRequestContext requestContext = mock(ClientRequestContext.class);
