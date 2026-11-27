@@ -33,6 +33,7 @@ describe('EscalationQuickActionModal', () => {
         item={mockItem}
         onClose={vi.fn()}
         onSubmit={vi.fn()}
+        canResolve
       />,
     );
 
@@ -59,6 +60,7 @@ describe('EscalationQuickActionModal', () => {
         item={mockItem}
         onClose={vi.fn()}
         onSubmit={handleSubmit}
+        canResolve
       />,
     );
 
@@ -84,6 +86,7 @@ describe('EscalationQuickActionModal', () => {
         onClose={handleClose}
         onSubmit={handleSubmit}
         supervisorId={12}
+        canResolve
       />,
     );
 
@@ -108,5 +111,35 @@ describe('EscalationQuickActionModal', () => {
         'Tested and verified insulation with secondary multimeter. Passed safety margin.',
       supervisorId: 12,
     });
+  });
+
+  it('shows escalation details without resolution controls for operators', () => {
+    renderWithTheme(<EscalationQuickActionModal opened item={mockItem} onClose={vi.fn()} onSubmit={vi.fn()} />);
+    expect(screen.getByText(/Only a technician, supervisor or administrator/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Confirm & Apply/i })).not.toBeInTheDocument();
+    expect(screen.getByText(/Insulation resistance below/i)).toBeInTheDocument();
+  });
+
+  it('submits retry with trimmed justification and preserves it when the request fails', async () => {
+    const submit = vi.fn().mockRejectedValue(new Error('network error'));
+    const close = vi.fn();
+    renderWithTheme(<EscalationQuickActionModal opened item={mockItem} onClose={close} onSubmit={submit} canResolve />);
+    fireEvent.click(screen.getByRole('radio', { name: /Retry failed step/i }));
+    const input = screen.getByPlaceholderText(/Document technical reasoning/i);
+    fireEvent.change(input, { target: { value: '  Repaired connector  ' } });
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: /Confirm & Apply/i })));
+    expect(submit).toHaveBeenCalledWith(expect.objectContaining({ decision: 'RETRY_STEP', justificationText: 'Repaired connector' }));
+    expect(screen.getByText(/check the job status before trying again/i)).toBeInTheDocument();
+    expect(input).toHaveValue('  Repaired connector  ');
+    expect(close).not.toHaveBeenCalled();
+  });
+
+  it('rejects short justification', async () => {
+    const submit = vi.fn();
+    renderWithTheme(<EscalationQuickActionModal opened item={mockItem} onClose={vi.fn()} onSubmit={submit} canResolve />);
+    fireEvent.change(screen.getByPlaceholderText(/Document technical reasoning/i), { target: { value: ' ab ' } });
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: /Confirm & Apply/i })));
+    expect(submit).not.toHaveBeenCalled();
+    expect(screen.getByText(/min 5 characters/i)).toBeInTheDocument();
   });
 });

@@ -71,4 +71,8 @@ public interface ReconditionerWorkflow {
    */
   @QueryMethod
   JobStatus getJobStatus();
+
+  /** Returns a single snapshot of the workflow's current status and progress. */
+  @QueryMethod
+  JobStatusInfo getStatusInfo();
 }

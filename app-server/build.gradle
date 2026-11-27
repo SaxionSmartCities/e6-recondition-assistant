@@ -68,6 +68,7 @@ openApiGenerate {
     configOptions['useJakartaEe'] = 'true'
     configOptions['useJsonbAnnotations'] = 'true'
     configOptions['useSwaggerAnnotations'] = 'true'
+    configOptions['useTags'] = 'true'
     configOptions['withXml'] = 'false'
 }
 

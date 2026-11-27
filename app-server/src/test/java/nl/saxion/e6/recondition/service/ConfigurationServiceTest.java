@@ -1,6 +1,7 @@
 package nl.saxion.e6.recondition.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -338,6 +339,38 @@ class ConfigurationServiceTest {
         assertSame(secondPayload, configurationService.getEffectiveConfigurationPayload(device, second));
         verify(configurationVersionMapper).mapEffectiveConfiguration(firstVersion);
         verify(configurationVersionMapper).mapEffectiveConfiguration(secondVersion);
+    }
+
+    @Test
+    void pinnedPayloadRemainsUnchangedWhenEffectiveVersionChanges() throws Exception {
+        DeviceType device = new DeviceType();
+        Organization organization = new Organization();
+        ConfigurationVersion oldVersion = new ConfigurationVersion();
+        ConfigurationVersion newVersion = new ConfigurationVersion();
+        var oldMapped = new nl.saxion.e6.recondition.api.v1.model.ConfigurationVersion();
+        oldMapped.setChangeSummary("original");
+        var newMapped = new nl.saxion.e6.recondition.api.v1.model.ConfigurationVersion();
+        newMapped.setChangeSummary("updated");
+        String oldJson = objectMapper.writeValueAsString(oldMapped);
+        String newJson = objectMapper.writeValueAsString(newMapped);
+        ConfigurationPayload oldPayload = payload(oldJson, "1.0.0");
+        oldPayload.setId(41L);
+        ConfigurationPayload newPayload = payload(newJson, "1.0.0");
+        newPayload.setId(42L);
+        when(configurationVersionDao.findEffective(device, null, ConfigSetScopeType.GLOBAL))
+                .thenReturn(Optional.empty());
+        when(configurationVersionDao.findEffective(device, organization, ConfigSetScopeType.ORGANIZATION))
+                .thenReturn(Optional.of(oldVersion), Optional.of(newVersion));
+        when(configurationVersionMapper.mapEffectiveConfiguration(oldVersion)).thenReturn(oldMapped);
+        when(configurationVersionMapper.mapEffectiveConfiguration(newVersion)).thenReturn(newMapped);
+        when(configurationPayloadDao.findByChecksum(checksum(oldJson))).thenReturn(Optional.of(oldPayload));
+        when(configurationPayloadDao.findByChecksum(checksum(newJson))).thenReturn(Optional.of(newPayload));
+        when(configurationPayloadDao.find(41L)).thenReturn(Optional.of(oldPayload));
+
+        ConfigurationPayload pinned = configurationService.getEffectiveConfigurationPayload(device, organization);
+        assertSame(newPayload, configurationService.getEffectiveConfigurationPayload(device, organization));
+        assertEquals(oldJson, configurationService.getConfigurationPayloadById(pinned.getId()).getPayload());
+        assertNotEquals(oldJson, newPayload.getPayload());
     }
 
     @Test

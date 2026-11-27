@@ -39,10 +39,6 @@ api.interceptors.response.use(undefined, (error: unknown) => {
       toast.error('Your account has no organization. Please contact your administrator.', {
         toastId: 'missing-organization',
       });
-    } else {
-      toast.error(error.response.data?.message, {
-        toastId: 'invalid-organization',
-      });
     }
   }
   return Promise.reject(error);

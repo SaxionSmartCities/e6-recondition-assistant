@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { jobsService } from './jobs.service';
+import { jobsService, MOCK_ESCALATIONS } from './jobs.service';
 import { appServerApi, AuthenticationError } from './api';
 import { AxiosError } from 'axios';
 
@@ -9,7 +9,7 @@ describe('JobsService', () => {
     jobsService.resetLookupCache();
     vi.spyOn(appServerApi, 'getShopKpiStats').mockRejectedValue(new Error('offline'));
     vi.spyOn(appServerApi, 'listJobs').mockRejectedValue(new Error('offline'));
-    vi.spyOn(appServerApi, 'listEscalations').mockRejectedValue(new Error('offline'));
+    vi.spyOn(appServerApi, 'listEscalations').mockResolvedValue({ data: { data: MOCK_ESCALATIONS, totalCount: MOCK_ESCALATIONS.length } } as never);
     vi.spyOn(appServerApi, 'startJob').mockRejectedValue(new Error('offline'));
     vi.spyOn(appServerApi, 'resolveEscalation').mockRejectedValue(new Error('offline'));
     jobsService.resetMockData();
@@ -121,6 +121,12 @@ describe('JobsService', () => {
     expect(appServerApi.getShopKpiStats).toHaveBeenCalledWith();
   });
 
+  it('propagates escalation queue failures instead of displaying simulated jobs', async () => {
+    const error = new Error('offline');
+    vi.mocked(appServerApi.listEscalations).mockRejectedValueOnce(error);
+    await expect(jobsService.getEscalations()).rejects.toBe(error);
+  });
+
   it('falls back to state on a later page failure', async () => {
     vi.mocked(appServerApi.listJobs)
       .mockResolvedValueOnce({ data: { data: [{ jobId: 'one' }], totalCount: 2 } } as never)
@@ -164,17 +170,31 @@ describe('JobsService', () => {
     await expect(jobsService.getActiveJobs()).rejects.toBe(error);
   });
 
-  it('uses fallback for other Axios failures and resets changed state', async () => {
+  it.each([
+    ['network', () => new Error('offline')],
+    ['500', () => new AxiosError('server error', undefined, undefined, undefined, { status: 500 } as never)],
+    ['400', () => new AxiosError('bad request', undefined, undefined, undefined, { status: 400 } as never)],
+  ])('propagates %s job creation failures without changing fallback state', async (_label, makeError) => {
     const initialActive = await jobsService.getActiveJobs();
     const initialKpi = await jobsService.getKpiStats();
-    vi.mocked(appServerApi.startJob).mockRejectedValueOnce(
-      new AxiosError('server error', undefined, undefined, undefined, { status: 500 } as never),
-    );
-    await jobsService.createIntakeJob({ deviceIdentifier: 'serial', deviceTypeId: 42 });
-    expect(await jobsService.getActiveJobs()).toHaveLength(initialActive.length + 1);
-    jobsService.resetMockData();
+    const error = makeError();
+    const request = { deviceIdentifier: 'serial', deviceTypeId: 42 };
+    vi.mocked(appServerApi.startJob).mockRejectedValueOnce(error);
+    await expect(jobsService.createIntakeJob(request)).rejects.toBe(error);
+    expect(appServerApi.startJob).toHaveBeenCalledOnce();
+    expect(appServerApi.startJob).toHaveBeenCalledWith(request);
     expect(await jobsService.getActiveJobs()).toEqual(initialActive);
     expect(await jobsService.getKpiStats()).toEqual(initialKpi);
+  });
+
+  it.each([
+    ['network', () => new Error('offline')],
+    ['500', () => new AxiosError('server error', undefined, undefined, undefined, { status: 500 } as never)],
+    ['409', () => new AxiosError('conflict', undefined, undefined, undefined, { status: 409 } as never)],
+  ])('propagates %s escalation failures', async (_label, makeError) => {
+    const error = makeError();
+    vi.mocked(appServerApi.resolveEscalation).mockRejectedValueOnce(error);
+    await expect(jobsService.resolveEscalation({ jobId: 'job-1', decision: 'SCRAP_DEVICE', justificationText: 'unsafe' })).rejects.toBe(error);
   });
 
   it('fetches shop KPI statistics', async () => {
@@ -211,29 +231,11 @@ describe('JobsService', () => {
     expect(vacuum?.name).toBe('Vacuum Cleaners');
   });
 
-  it('creates an intake job and reflects in active jobs and KPIs', async () => {
-    const initialKpi = await jobsService.getKpiStats();
-    const initialActiveJobs = await jobsService.getActiveJobs();
-
-    const result = await jobsService.createIntakeJob({
-      deviceIdentifier: 'DEV-TEST-1234',
-      deviceTypeId: 42,
-    });
-
-    expect(result.jobId).toContain('JOB-2026-');
-    expect(result.status).toBe('IN_PROGRESS');
-
-    const updatedActiveJobs = await jobsService.getActiveJobs();
-    expect(updatedActiveJobs.length).toBe(initialActiveJobs.length + 1);
-    expect(updatedActiveJobs[0].deviceId).toBe('DEV-TEST-1234');
-
-    const updatedKpi = await jobsService.getKpiStats();
-    expect(updatedKpi.activeJobsCount).toBe(initialKpi.activeJobsCount + 1);
-  });
 
   it('resolves escalation with UNLOCK_RESUME by moving job to active queue', async () => {
     const escalations = await jobsService.getEscalations();
     const targetJob = escalations[0];
+    vi.mocked(appServerApi.resolveEscalation).mockResolvedValueOnce({ data: { status: 'IN_PROGRESS' } } as never);
 
     const result = await jobsService.resolveEscalation({
       jobId: targetJob.jobId,
@@ -244,18 +246,13 @@ describe('JobsService', () => {
 
     expect(result.status).toBe('IN_PROGRESS');
 
-    const remainingEscalations = await jobsService.getEscalations();
-    expect(remainingEscalations.some((e) => e.jobId === targetJob.jobId)).toBe(false);
-
-    const activeJobs = await jobsService.getActiveJobs();
-    const movedJob = activeJobs.find((j) => j.jobId === targetJob.jobId);
-    expect(movedJob).toBeDefined();
-    expect(movedJob?.status).toBe('IN_PROGRESS');
+    expect(appServerApi.resolveEscalation).toHaveBeenCalledWith(targetJob.jobId, expect.objectContaining({ decision: 'UNLOCK_AND_PROCEED' }));
   });
 
   it('resolves escalation with SCRAP_RECYCLE by moving job to completed/scrapped', async () => {
     const escalations = await jobsService.getEscalations();
     const targetJob = escalations[1];
+    vi.mocked(appServerApi.resolveEscalation).mockResolvedValueOnce({ data: { status: 'SCRAPPED' } } as never);
 
     const result = await jobsService.resolveEscalation({
       jobId: targetJob.jobId,
@@ -266,10 +263,7 @@ describe('JobsService', () => {
 
     expect(result.status).toBe('SCRAPPED');
 
-    const completed = await jobsService.getRecentCompleted();
-    const scrappedJob = completed.find((j) => j.jobId === targetJob.jobId);
-    expect(scrappedJob).toBeDefined();
-    expect(scrappedJob?.status).toBe('SCRAPPED');
+    expect(appServerApi.resolveEscalation).toHaveBeenCalledWith(targetJob.jobId, expect.objectContaining({ decision: 'SCRAP_DEVICE' }));
   });
 
   it('uses generated search and mutation contracts and returns their actions', async () => {
@@ -285,11 +279,12 @@ describe('JobsService', () => {
     expect(appServerApi.resolveEscalation).toHaveBeenCalledWith('job-1', { decision: 'SCRAP_DEVICE', justificationText: 'unsafe', supervisorId: 12 });
   });
 
-  it('moves technician resolutions into the fallback active queue and rejects unknown jobs', async () => {
+  it('submits technician resolutions and propagates unknown job errors', async () => {
     const target = (await jobsService.getEscalations())[0];
+    vi.mocked(appServerApi.resolveEscalation).mockResolvedValueOnce({ data: { status: 'TECH_REVIEW' } } as never);
     const result = await jobsService.resolveEscalation({ jobId: target.jobId, decision: 'ROUTE_TECHNICIAN', justificationText: 'Needs repair' });
     expect(result.status).toBe('TECH_REVIEW');
-    expect((await jobsService.getActiveJobs()).find((job) => job.jobId === target.jobId)?.status).toBe('TECH_REVIEW');
-    await expect(jobsService.resolveEscalation({ jobId: 'missing', decision: 'SCRAP_DEVICE', justificationText: 'unsafe' })).rejects.toThrow('unavailable offline');
+    expect(appServerApi.resolveEscalation).toHaveBeenCalledWith(target.jobId, expect.objectContaining({ decision: 'ROUTE_TECHNICIAN' }));
+    await expect(jobsService.resolveEscalation({ jobId: 'missing', decision: 'SCRAP_DEVICE', justificationText: 'unsafe' })).rejects.toThrow('offline');
   });
 });

@@ -3,6 +3,7 @@ package nl.saxion.e6.reconditioner.workflow;
 import io.temporal.api.enums.v1.IndexedValueType;
 import io.temporal.client.UpdateOptions;
 import io.temporal.client.WorkflowClient;
+import io.temporal.client.WorkflowFailedException;
 import io.temporal.client.WorkflowOptions;
 import io.temporal.client.WorkflowStub;
 import io.temporal.client.WorkflowUpdateException;
@@ -33,6 +34,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.when;
 
 class ReconditionerWorkflowTest {
@@ -79,7 +81,7 @@ class ReconditionerWorkflowTest {
     }
 
     private static WorkflowRuleConfig inspection(String key) {
-        return rule(key, "INSPECTION_POINT", Map.of("fixable", true));
+        return rule(key, "INSPECTION_POINT", Map.of("fixable", true, "corrective_action", "Repair " + key));
     }
 
     private ReconditionerWorkflow start(WorkflowSectionConfig... sections) {
@@ -209,7 +211,7 @@ class ReconditionerWorkflowTest {
         assertEquals(JobStatus.COMPLETED, completed.status());
         ReconditionerWorkflowOutput output = WorkflowStub.fromTyped(workflow).getResult(ReconditionerWorkflowOutput.class);
         assertEquals("COMPLETED", output.finalStatus());
-        assertEquals("A", output.finalGrade());
+        assertNull(output.finalGrade());
         verify(activities).storeMediaAssetReference("job-1", "initial-evidence", "http://storage/photo.jpg", "image/jpeg");
     }
 
@@ -354,6 +356,47 @@ class ReconditionerWorkflowTest {
     }
 
     @Test
+    void missingRepairConfigurationEscalatesInsteadOfInventingARepair() {
+        ReconditionerWorkflow workflow = start(section("inspection", "INSPECTION_POINT",
+                rule("housing", "INSPECTION_POINT", Map.of())));
+        StepAction result = submit(workflow, workflow.getCurrentAction(), Map.of("housing", false));
+        assertEquals(JobStatus.AWAITING_SUPERVISOR, result.status());
+        assertEquals("escalation-review", result.stepKey());
+    }
+
+    @Test
+    void emptyRuleSectionDoesNotPassSilently() {
+        when(activities.loadConfigurationSnapshot(42L)).thenReturn(new WorkflowConfig(1L, 1, "1.0.0",
+                List.of(section("safety", "SAFETY_GATE"))));
+        testEnv.start();
+        ReconditionerWorkflow workflow = client.newWorkflowStub(
+                ReconditionerWorkflow.class, WorkflowOptions.newBuilder().setTaskQueue(TASK_QUEUE).build());
+        WorkflowClient.start(workflow::run, new ReconditionerWorkflowInput("job-1", 1L, "SN-1", 100L, 10L, 42L));
+        WorkflowFailedException failure = assertThrows(WorkflowFailedException.class,
+                () -> WorkflowStub.fromTyped(workflow).getResult(ReconditionerWorkflowOutput.class));
+        var cause = (io.temporal.failure.ApplicationFailure) failure.getCause();
+        assertEquals("InvalidConfiguration", cause.getType());
+        assertTrue(cause.isNonRetryable());
+        assertTrue(cause.getOriginalMessage().contains("safety"));
+    }
+
+    @Test
+    void searchAttributesTrackEscalationRetryAndCompletion() {
+        ReconditionerWorkflow workflow = start(section("safety", "SAFETY_GATE", safety("battery")));
+        submit(workflow, workflow.getCurrentAction(), Map.of("battery", true));
+        workflow.resolveEscalation(new EscalationResolution(500L, "RETRY_STEP", "Inspect again"));
+        testEnv.sleep(Duration.ofMillis(100));
+        submit(workflow, workflow.getCurrentAction(), Map.of("battery", false));
+        WorkflowStub.fromTyped(workflow).getResult(ReconditionerWorkflowOutput.class);
+        List<String> statuses = testEnv.getWorkflowExecutionHistory(WorkflowStub.fromTyped(workflow).getExecution())
+                .getEvents().stream().filter(event -> event.hasUpsertWorkflowSearchAttributesEventAttributes())
+                .map(event -> event.getUpsertWorkflowSearchAttributesEventAttributes().getSearchAttributes()
+                        .getIndexedFieldsOrThrow("JobStatus").getData().toStringUtf8())
+                .toList();
+        assertEquals(List.of("\"IN_PROGRESS\"", "\"AWAITING_SUPERVISOR\"", "\"IN_PROGRESS\"", "\"COMPLETED\""), statuses);
+    }
+
+    @Test
     void approvedActionRequiresConfirmation() {
         ReconditionerWorkflow workflow = start(
                 section("actions", "APPROVED_ACTION", rule("clean", "APPROVED_ACTION", Map.of())));
@@ -364,27 +407,83 @@ class ReconditionerWorkflowTest {
     }
 
     @Test
-    void correctiveRetestReturnsToFailedRuleAndThenContinues() {
+    void statusInfoReportsProgressAndCompletion() {
+        ReconditionerWorkflow workflow = start(section("inspection", "INSPECTION_POINT", inspection("first"), inspection("second")));
+        StepAction first = workflow.getCurrentAction();
+        assertEquals(new JobStatusInfo("job-1", JobStatus.IN_PROGRESS, "inspection", 0, null), workflow.getStatusInfo());
+        StepAction second = submit(workflow, first, Map.of("first", true));
+        assertEquals(new JobStatusInfo("job-1", JobStatus.IN_PROGRESS, "inspection", 1, null), workflow.getStatusInfo());
+        StepAction completed = submit(workflow, second, Map.of("second", true));
+        assertEquals(new JobStatusInfo("job-1", JobStatus.COMPLETED, completed.stepKey(), 2, null), workflow.getStatusInfo());
+    }
+
+    @Test
+    void statusInfoReportsEscalationAndScrapWithoutGrade() {
+        ReconditionerWorkflow workflow = start(section("safety", "SAFETY_GATE", safety("hazard")));
+        StepAction escalation = submit(workflow, workflow.getCurrentAction(), Map.of("hazard", true));
+        JobStatusInfo info = workflow.getStatusInfo();
+        assertEquals(JobStatus.AWAITING_SUPERVISOR, info.status());
+        assertEquals(escalation.stepKey(), info.currentStepKey());
+        assertNull(info.finalGrade());
+        workflow.resolveEscalation(new EscalationResolution(500L, "SCRAP_DEVICE", "Unsafe"));
+        WorkflowStub.fromTyped(workflow).getResult(ReconditionerWorkflowOutput.class);
+        info = workflow.getStatusInfo();
+        assertEquals(JobStatus.SCRAPPED, info.status());
+        assertEquals("device-scrapped", info.currentStepKey());
+        assertNull(info.finalGrade());
+    }
+
+    @Test
+    void mappedCorrectiveActionDrivesRetestAndCompletion() {
+        var apiRule = new nl.saxion.e6.recondition.api.v1.model.Rule()
+                .ruleKey("filter").metadata(Map.of("fixable", true, "corrective_action", "Clean the filter"));
+        var apiSection = new nl.saxion.e6.recondition.api.v1.model.ConfigurationSection()
+                .sectionDefinition(new nl.saxion.e6.recondition.api.v1.model.ConfigSectionDefinition()
+                        .sectionKey("inspection").ruleType(nl.saxion.e6.recondition.api.v1.model.RuleType.INSPECTION_POINT))
+                .rules(List.of(apiRule));
+        var version = new nl.saxion.e6.recondition.api.v1.model.ConfigurationVersion()
+                .versionNumber(1).schemaVersion("1.0.0").configurationSections(List.of(apiSection));
+        WorkflowConfig config = org.mapstruct.factory.Mappers.getMapper(WorkflowConfigMapper.class).toWorkflowConfig(version);
+        ReconditionerWorkflow workflow = start(config.sections().get(0));
+        StepAction corrective = submit(workflow, workflow.getCurrentAction(), Map.of("filter", false));
+        assertEquals("corrective-actions", corrective.stepKey());
+        assertTrue(corrective.rules().get(0).description().contains("Clean the filter"));
+        StepAction retest = submit(workflow, corrective, Map.of("corrective-fix-confirm", true));
+        assertRule(retest, "inspection", "filter");
+        assertEquals(JobStatus.COMPLETED, submit(workflow, retest, Map.of("filter", true)).status());
+    }
+
+    @Test
+    void correctiveRetestReturnsToFailedRuleAndThenContinues() throws Exception {
         ReconditionerWorkflow workflow = start(section("inspection", "INSPECTION_POINT", inspection("first"), inspection("second")));
         StepAction second = submit(workflow, workflow.getCurrentAction(), Map.of("first", true));
+        assertEquals(1, workflow.getStatusInfo().totalStepsCompleted());
         StepAction corrective = submit(workflow, second, Map.of("second", false));
+        assertEquals(1, workflow.getStatusInfo().totalStepsCompleted());
         assertEquals("corrective-actions", corrective.stepKey());
         StepAction retest = submit(workflow, corrective, Map.of("corrective-fix-confirm", true));
+        assertEquals(1, workflow.getStatusInfo().totalStepsCompleted());
         assertRule(retest, "inspection", "second");
         assertTrue(retest.displayName().contains("Retest"));
         assertNotEquals(second.actionRevision(), retest.actionRevision());
         assertThrows(WorkflowUpdateException.class, () -> submit(workflow, second, Map.of("second", true)));
         assertEquals(JobStatus.COMPLETED, submit(workflow, retest, Map.of("second", true)).status());
+        assertEquals(2, WorkflowStub.fromTyped(workflow).getResult(ReconditionerWorkflowOutput.class).totalStepsCompleted());
+        WorkflowReplayer.replayWorkflowExecution(
+                testEnv.getWorkflowExecutionHistory(WorkflowStub.fromTyped(workflow).getExecution()),
+                ReconditionerWorkflowImpl.class);
     }
 
     @Test
     void repeatedDefectEscalatesInsteadOfRestartingCorrectiveLoop() {
         ReconditionerWorkflow workflow = start(section("inspection", "INSPECTION_POINT", inspection("housing")));
         StepAction corrective = submit(workflow, workflow.getCurrentAction(), Map.of("housing", false));
+        assertEquals(0, workflow.getStatusInfo().totalStepsCompleted());
         StepAction retest = submit(workflow, corrective, Map.of("corrective-fix-confirm", true));
         StepAction escalation = submit(workflow, retest, Map.of("housing", false));
         assertEquals(JobStatus.AWAITING_SUPERVISOR, escalation.status());
         assertEquals("escalation-review", escalation.stepKey());
+        assertEquals(0, workflow.getStatusInfo().totalStepsCompleted());
     }
 
     @Test
@@ -392,6 +491,7 @@ class ReconditionerWorkflowTest {
         ReconditionerWorkflow workflow = start(section("safety", "SAFETY_GATE", safety("first"), safety("second")));
         StepAction second = submit(workflow, workflow.getCurrentAction(), Map.of("first", false));
         submit(workflow, second, Map.of("second", true));
+        assertEquals(1, workflow.getStatusInfo().totalStepsCompleted());
         workflow.resolveEscalation(new EscalationResolution(500L, "RETRY_STEP", "Repeat check"));
         testEnv.sleep(Duration.ofMillis(100));
         StepAction retry = workflow.getCurrentAction();
@@ -399,6 +499,74 @@ class ReconditionerWorkflowTest {
         assertNotEquals(second.actionRevision(), retry.actionRevision());
         assertThrows(WorkflowUpdateException.class, () -> submit(workflow, second, Map.of("second", false)));
         assertEquals(JobStatus.COMPLETED, submit(workflow, retry, Map.of("second", false)).status());
+        assertEquals(2, WorkflowStub.fromTyped(workflow).getResult(ReconditionerWorkflowOutput.class).totalStepsCompleted());
+    }
+
+    @Test
+    void rejectsUnsupportedEmptyLaterSectionDuringInitialization() {
+        when(activities.loadConfigurationSnapshot(42L)).thenReturn(new WorkflowConfig(1L, 1, "1.0.0",
+                List.of(section("first", "INSPECTION_POINT", inspection("first")), section("empty", "INSPECTION_POINT"))));
+        testEnv.start();
+        ReconditionerWorkflow workflow = client.newWorkflowStub(
+                ReconditionerWorkflow.class, WorkflowOptions.newBuilder().setTaskQueue(TASK_QUEUE).build());
+        WorkflowClient.start(workflow::run, new ReconditionerWorkflowInput("job-1", 1L, "SN-1", 100L, 10L, 42L));
+        WorkflowFailedException failure = assertThrows(WorkflowFailedException.class,
+                () -> WorkflowStub.fromTyped(workflow).getResult(ReconditionerWorkflowOutput.class));
+        var cause = (io.temporal.failure.ApplicationFailure) failure.getCause();
+        assertEquals("InvalidConfiguration", cause.getType());
+        assertTrue(cause.isNonRetryable());
+        assertTrue(cause.getOriginalMessage().contains("empty"));
+        assertTrue(cause.getOriginalMessage().contains("no rules"));
+    }
+
+    @Test
+    void rejectsEmptyConfiguration() {
+        when(activities.loadConfigurationSnapshot(42L)).thenReturn(new WorkflowConfig(1L, 1, "1.0.0", List.of()));
+        testEnv.start();
+        ReconditionerWorkflow workflow = client.newWorkflowStub(
+                ReconditionerWorkflow.class, WorkflowOptions.newBuilder().setTaskQueue(TASK_QUEUE).build());
+        WorkflowClient.start(workflow::run, new ReconditionerWorkflowInput("job-1", 1L, "SN-1", 100L, 10L, 42L));
+        WorkflowFailedException failure = assertThrows(WorkflowFailedException.class,
+                () -> WorkflowStub.fromTyped(workflow).getResult(ReconditionerWorkflowOutput.class));
+        var cause = (io.temporal.failure.ApplicationFailure) failure.getCause();
+        assertEquals("MissingConfiguration", cause.getType());
+        assertTrue(cause.isNonRetryable());
+    }
+
+    @Test
+    void retriesSnapshotLoadAndKeepsLoadedConfiguration() throws Exception {
+        WorkflowConfig pinned = new WorkflowConfig(null, 1, "1.0.0",
+                List.of(section("inspection", "INSPECTION_POINT", inspection("first"), inspection("second"))),
+                List.of(10L, 20L));
+        when(activities.loadConfigurationSnapshot(42L))
+                .thenThrow(new RuntimeException("temporary failure"))
+                .thenReturn(pinned);
+        testEnv.start();
+        ReconditionerWorkflow workflow = client.newWorkflowStub(
+                ReconditionerWorkflow.class, WorkflowOptions.newBuilder().setTaskQueue(TASK_QUEUE).build());
+        WorkflowClient.start(workflow::run, new ReconditionerWorkflowInput("job-1", 1L, "SN-1", 100L, 10L, 42L));
+        StepAction initial = null;
+        for (int i = 0; i < 100 && initial == null; i++) {
+            initial = workflow.getCurrentAction();
+            if (initial == null) testEnv.sleep(Duration.ofMillis(100));
+        }
+        assertNotNull(initial);
+        assertRule(initial, "inspection", "first");
+        when(activities.loadConfigurationSnapshot(42L)).thenReturn(
+                new WorkflowConfig(99L, 2, "1.0.0", List.of(section("changed", "INSPECTION_POINT", inspection("new")))));
+        StepAction second = submit(workflow, initial, Map.of("first", true));
+        assertRule(second, "inspection", "second");
+        assertEquals(JobStatus.COMPLETED, submit(workflow, second, Map.of("second", true)).status());
+        verify(activities, times(2)).loadConfigurationSnapshot(42L);
+        var resultPayload = testEnv.getWorkflowExecutionHistory(WorkflowStub.fromTyped(workflow).getExecution())
+                .getEvents().stream()
+                .filter(event -> event.hasActivityTaskCompletedEventAttributes()
+                        && event.getActivityTaskCompletedEventAttributes().getResult().getPayloadsCount() > 0)
+                .findFirst().orElseThrow().getActivityTaskCompletedEventAttributes().getResult().getPayloads(0);
+        WorkflowConfig recorded = new com.fasterxml.jackson.databind.ObjectMapper()
+                .readValue(resultPayload.getData().toStringUtf8(), WorkflowConfig.class);
+        assertEquals(List.of(10L, 20L), recorded.sourceVersionIds());
+        assertNull(recorded.configurationVersionId());
     }
 
     @Test

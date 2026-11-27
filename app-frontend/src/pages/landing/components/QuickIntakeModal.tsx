@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Modal,
   TextInput,
@@ -15,13 +15,15 @@ import {
 } from '@heroicons/react/24/outline';
 import { useTranslation } from 'react-i18next';
 import type { IntakeJobRequest } from '../../../models/landing';
-import type { DeviceType } from '@api/model';
+import type { DeviceType, OrganizationSummary } from '@api/model';
 
 export interface QuickIntakeModalProps {
   opened: boolean;
   onClose: () => void;
   onSubmit: (request: IntakeJobRequest) => Promise<void> | void;
   searchDeviceTypes: (search: string) => Promise<DeviceType[]>;
+  administrator?: boolean;
+  loadOrganizations?: () => Promise<OrganizationSummary[]>;
   loading?: boolean;
 }
 
@@ -30,6 +32,8 @@ export const QuickIntakeModal: React.FC<QuickIntakeModalProps> = ({
   onClose,
   onSubmit,
   searchDeviceTypes,
+  administrator = false,
+  loadOrganizations,
   loading = false,
 }) => {
   const { t } = useTranslation();
@@ -41,10 +45,24 @@ export const QuickIntakeModal: React.FC<QuickIntakeModalProps> = ({
   const [searchError, setSearchError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [organizationId, setOrganizationId] = useState<string | null>(null);
+  const [organizations, setOrganizations] = useState<OrganizationSummary[]>([]);
+  const [organizationError, setOrganizationError] = useState(false);
+
+  useEffect(() => {
+    if (!opened || !administrator || !loadOrganizations) return;
+    let active = true;
+    setOrganizations([]);
+    setOrganizationError(false);
+    loadOrganizations().then((items) => { if (active) setOrganizations(items); })
+      .catch(() => { if (active) setOrganizationError(true); });
+    return () => { active = false; };
+  }, [opened, administrator, loadOrganizations]);
 
   const resetState = () => {
     setDeviceId('');
     setDeviceTypeId(null);
+    setOrganizationId(null);
     setSearch('');
     setDeviceTypes([]);
     setSearchError(null);
@@ -72,11 +90,17 @@ export const QuickIntakeModal: React.FC<QuickIntakeModalProps> = ({
       return;
     }
 
+    if (administrator && !organizations.some((org) => String(org.id) === organizationId)) {
+      setError('Select an organization');
+      return;
+    }
+
     try {
       setSubmitting(true);
       await onSubmit({
         deviceIdentifier: deviceId.trim(),
         deviceTypeId: Number(deviceTypeId),
+        ...(administrator ? { organizationId: Number(organizationId) } : {}),
       });
       resetState();
       onClose();
@@ -133,6 +157,13 @@ export const QuickIntakeModal: React.FC<QuickIntakeModalProps> = ({
               {error}
             </Alert>
           )}
+
+          {administrator && <>
+            {organizationError && <Alert color="danger">Organizations are unavailable. Close and reopen to retry.</Alert>}
+            <Select label="Organization" placeholder="Select organization..." required searchable
+              data={organizations.filter((org) => Number.isSafeInteger(org.id)).map((org) => ({ value: String(org.id), label: org.displayName }))}
+              value={organizationId} onChange={setOrganizationId} />
+          </>}
 
           <TextInput
             label={t('landing.intake.barcodeLabel', 'Device Serial Number / Barcode')}

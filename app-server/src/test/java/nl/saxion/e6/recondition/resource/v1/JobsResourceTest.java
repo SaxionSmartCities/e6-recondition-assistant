@@ -84,7 +84,8 @@ class JobsResourceTest {
     apiAction.setStepKey("initial-evidence");
     apiAction.setDisplayName("Intake Evidence");
 
-    when(jobService.startJob(1L, "SN-TEST-1234")).thenReturn(domainAction);
+    request.setOrganizationId(42L);
+    when(jobService.startJob(1L, "SN-TEST-1234", 42L)).thenReturn(domainAction);
     when(stepActionMapper.map(domainAction)).thenReturn(apiAction);
 
     try (Response response = jobsResource.startJob(request)) {
@@ -99,13 +100,12 @@ class JobsResourceTest {
   @Test
   void testStartJob_DeviceTypeNotFound() throws Exception {
     StartJobRequest request = new StartJobRequest(999L, "SN-UNKNOWN");
-    when(jobService.startJob(999L, "SN-UNKNOWN"))
+    when(jobService.startJob(999L, "SN-UNKNOWN", null))
         .thenThrow(new NotFoundException("Device type not found: 999"));
 
-    WebApplicationException exception =
-        assertThrows(WebApplicationException.class, () -> jobsResource.startJob(request));
-    assertNotNull(exception.getCause());
-    assertTrue(exception.getCause() instanceof NotFoundException);
+    try (Response response = jobsResource.startJob(request)) {
+      assertEquals(404, response.getStatus());
+    }
   }
 
   @Test
@@ -130,9 +130,37 @@ class JobsResourceTest {
   @Test
   void testStartJob_ServerError() throws Exception {
     StartJobRequest request = new StartJobRequest(1L, "SN-123");
-    when(jobService.startJob(1L, "SN-123")).thenThrow(new RuntimeException("Unexpected error"));
+    when(jobService.startJob(1L, "SN-123", null)).thenThrow(new RuntimeException("Unexpected error"));
 
     assertThrows(ServerErrorException.class, () -> jobsResource.startJob(request));
+  }
+
+  @Test
+  void startupUncertaintyReturnsJobId() throws Exception {
+    when(jobService.startJob(1L, "SN-123", null))
+        .thenThrow(new nl.saxion.e6.recondition.service.JobStartupException(
+            "job-123", "START_UNCERTAIN", "Job may exist", true));
+    try (Response response = jobsResource.startJob(new StartJobRequest(1L, "SN-123"))) {
+      assertEquals(504, response.getStatus());
+      assertEquals("job-123", ((java.util.Map<?, ?>) response.getEntity()).get("jobId"));
+    }
+  }
+
+  @Test
+  void startupConfigurationFailuresAreExplicit() throws Exception {
+    when(jobService.startJob(1L, "SN-123", null))
+        .thenThrow(new nl.saxion.e6.recondition.service.JobStartupException(
+            "job-123", "MissingConfiguration", "Missing", false))
+        .thenThrow(new nl.saxion.e6.recondition.service.JobStartupException(
+            "job-123", "InvalidConfiguration", "Unsupported", false));
+    try (Response response = jobsResource.startJob(new StartJobRequest(1L, "SN-123"))) {
+      assertEquals(404, response.getStatus());
+      assertEquals("MissingConfiguration", ((java.util.Map<?, ?>) response.getEntity()).get("code"));
+    }
+    try (Response response = jobsResource.startJob(new StartJobRequest(1L, "SN-123"))) {
+      assertEquals(422, response.getStatus());
+      assertEquals("InvalidConfiguration", ((java.util.Map<?, ?>) response.getEntity()).get("code"));
+    }
   }
 
   @Test
@@ -319,7 +347,7 @@ class JobsResourceTest {
     String jobId = "job-123";
     when(jobService.getCurrentStepAction(jobId)).thenReturn(null);
 
-    assertThrows(ServerErrorException.class, () -> jobsResource.getCurrentAction(jobId));
+    assertThrows(jakarta.ws.rs.NotFoundException.class, () -> jobsResource.getCurrentAction(jobId));
   }
 
   @Test
@@ -327,13 +355,35 @@ class JobsResourceTest {
     String jobId = "job-123";
     nl.saxion.e6.reconditioner.workflow.JobStatusInfo info =
         new nl.saxion.e6.reconditioner.workflow.JobStatusInfo(
-            jobId, JobStatus.IN_PROGRESS, "safety-gate", 0, null);
+            jobId, JobStatus.IN_PROGRESS, "safety-gate", 3, null);
 
     when(jobService.getJobStatusInfo(jobId)).thenReturn(info);
 
     Response response = jobsResource.getJobStatus(jobId);
 
     assertEquals(Response.Status.OK.getStatusCode(), response.getStatus());
+    var body = (nl.saxion.e6.recondition.api.v1.model.JobStatusInfo) response.getEntity();
+    assertNotNull(body);
+    assertEquals(jobId, body.getJobId());
+    assertEquals(nl.saxion.e6.recondition.api.v1.model.JobStatus.IN_PROGRESS, body.getStatus());
+    assertEquals("safety-gate", body.getCurrentStepKey());
+    assertEquals(3, body.getTotalStepsCompleted());
+    assertNull(body.getFinalGrade());
+  }
+
+  @Test
+  void testGetJobStatus_Completed() {
+    when(jobService.getJobStatusInfo("job-123")).thenReturn(
+        new nl.saxion.e6.reconditioner.workflow.JobStatusInfo(
+            "job-123", JobStatus.COMPLETED, null, 5, "A"));
+
+    try (Response response = jobsResource.getJobStatus("job-123")) {
+      var body = (nl.saxion.e6.recondition.api.v1.model.JobStatusInfo) response.getEntity();
+      assertEquals(nl.saxion.e6.recondition.api.v1.model.JobStatus.COMPLETED, body.getStatus());
+      assertNull(body.getCurrentStepKey());
+      assertEquals(5, body.getTotalStepsCompleted());
+      assertEquals("A", body.getFinalGrade());
+    }
   }
 
   @Test

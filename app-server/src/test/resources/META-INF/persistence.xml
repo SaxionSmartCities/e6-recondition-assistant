@@ -13,6 +13,7 @@
         <class>nl.saxion.e6.recondition.domain.ConfigurationVersion</class>
         <class>nl.saxion.e6.recondition.domain.DeviceFamily</class>
         <class>nl.saxion.e6.recondition.domain.DeviceType</class>
+        <class>nl.saxion.e6.recondition.domain.JobAudit</class>
         <class>nl.saxion.e6.recondition.domain.MediaAsset</class>
         <class>nl.saxion.e6.recondition.domain.Organization</class>
         <class>nl.saxion.e6.recondition.domain.Rule</class>

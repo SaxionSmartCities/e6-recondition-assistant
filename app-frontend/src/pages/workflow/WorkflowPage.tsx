@@ -10,49 +10,66 @@ export default function WorkflowPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [answer, setAnswer] = useState<boolean | null>(null);
-  const [reference, setReference] = useState('');
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
   const uncertain = useRef<number | null>(null);
+  const storageKey = `workflow-uncertain:${jobId}`;
+
+  const rememberUncertain = useCallback((revision: number | null) => {
+    uncertain.current = revision;
+    try {
+      if (revision === null) sessionStorage.removeItem(storageKey);
+      else sessionStorage.setItem(storageKey, String(revision));
+    } catch {
+      // The in-memory guard still applies if browser storage is unavailable.
+    }
+  }, [storageKey]);
 
   const load = useCallback(async () => {
     setLoading(true);
     setAction(null);
     try {
       const current = await jobsService.getCurrentAction(jobId);
-      if (uncertain.current !== null && current.actionRevision !== uncertain.current) uncertain.current = null;
+      if (uncertain.current !== null && current.actionRevision > uncertain.current) rememberUncertain(null);
       setAction(current);
       setAnswer(null);
-      setReference('');
     } catch (e) {
       setError(`Could not load current action: ${e instanceof Error ? e.message : 'Unknown error'}`);
     } finally {
       setLoading(false);
     }
-  }, [jobId]);
+  }, [jobId, rememberUncertain]);
 
-  useEffect(() => { uncertain.current = null; void load(); }, [load]);
+  useEffect(() => {
+    try {
+      const saved = sessionStorage.getItem(storageKey);
+      uncertain.current = saved !== null && Number.isSafeInteger(Number(saved)) ? Number(saved) : null;
+    } catch {
+      uncertain.current = null;
+    }
+    void load();
+  }, [load, storageKey]);
 
   const submit = async () => {
-    if (!action || inFlight.current || uncertain.current !== null) return;
+    if (!action || !canSubmit || inFlight.current || uncertain.current !== null) return;
     const rule = action.rules?.[0];
     const submission: StepSubmission = {
       stepKey: action.stepKey,
       actionRevision: action.actionRevision,
       ...(rule ? { answers: { [rule.ruleKey]: answer } } : {}),
-      ...(!rule && action.photoRequired ? { assetReferences: [reference.trim()] } : {}),
     };
     inFlight.current = true;
+    rememberUncertain(action.actionRevision);
     setBusy(true);
     setError('');
     try {
       const next = await jobsService.submitStepAction(jobId, crypto.randomUUID(), submission);
+      rememberUncertain(null);
       setAction(next);
       setAnswer(null);
-      setReference('');
     } catch (e) {
       const rejected = axios.isAxiosError(e) && [400, 401, 403, 404].includes(e.response?.status ?? 0);
-      uncertain.current = rejected ? null : action.actionRevision;
+      if (rejected) rememberUncertain(null);
       setError(`Submission ${rejected ? 'rejected' : 'failed or its result is uncertain'}: ${e instanceof Error ? e.message : 'Unknown error'}. Reloading the current action.`);
       await load();
     } finally {
@@ -69,10 +86,9 @@ export default function WorkflowPage() {
   const unsupported = rules.length > 1 || (rule && !['SAFETY_GATE', 'INSPECTION_POINT', 'APPROVED_ACTION'].includes(type ?? ''));
   const unsupportedRisk = type === 'SAFETY_GATE' && answer === true &&
     String(rule?.metadata?.risk_action ?? '').toUpperCase() !== 'LOCK_JOB';
-  const evidenceBlocked = !!rule && action?.photoRequired;
+  const evidenceBlocked = !!action?.photoRequired;
   const canSubmit = action && !locked && !completed && !unsupported && !unsupportedRisk && !evidenceBlocked &&
-    uncertain.current === null && (!rule || answer !== null) &&
-    (rule || !action.photoRequired || reference.trim().length > 0);
+    uncertain.current === null && (!rule || answer !== null);
 
   return (
     <div className="mx-auto w-full max-w-3xl p-6 space-y-4">
@@ -90,12 +106,11 @@ export default function WorkflowPage() {
           {rule && <><h3>{rule.promptText}</h3><p>{rule.description}</p></>}
           {unsupported && <p role="alert">Blocked: unsupported rule action.</p>}
           {unsupportedRisk && <p role="alert">Blocked: unsupported safety risk action.</p>}
-          {evidenceBlocked && <p role="alert">Blocked: required rule evidence cannot yet be stored durably.</p>}
+          {evidenceBlocked && <p role="alert">Blocked: required photo evidence cannot yet be stored durably. Contact a supervisor.</p>}
           {uncertain.current !== null && <p role="alert">The previous submission may still be processing. Reload until the action changes; do not submit it again.</p>}
-          {!unsupported && !evidenceBlocked && rule && (type === 'SAFETY_GATE' ?
-            <fieldset><legend>Answer</legend><label><input type="radio" name="answer" checked={answer === true} onChange={() => setAnswer(true)} /> Yes</label>{' '}<label><input type="radio" name="answer" checked={answer === false} onChange={() => setAnswer(false)} /> No</label></fieldset> :
+          {!unsupported && !evidenceBlocked && rule && (type !== 'APPROVED_ACTION' ?
+            <fieldset><legend>Answer</legend><label><input type="radio" name="answer" checked={answer === true} onChange={() => setAnswer(true)} /> {type === 'INSPECTION_POINT' ? 'Pass' : 'Yes'}</label>{' '}<label><input type="radio" name="answer" checked={answer === false} onChange={() => setAnswer(false)} /> {type === 'INSPECTION_POINT' ? 'Defect' : 'No'}</label></fieldset> :
             <label><input type="checkbox" checked={answer === true} onChange={(e) => setAnswer(e.target.checked ? true : null)} /> Done</label>)}
-          {!rule && action.photoRequired && <label>Existing evidence reference (no upload provided)<input className="block border p-2" value={reference} onChange={(e) => setReference(e.target.value)} /></label>}
           <button className="rounded bg-blue-700 px-4 py-2 text-white disabled:opacity-50" type="button" disabled={!canSubmit || busy} onClick={() => void submit()}>{busy ? 'Submitting…' : 'Submit'}</button>
         </>}
         <button className="block underline" type="button" disabled={busy} onClick={() => { setError(''); void load(); }}>Reload current action</button>

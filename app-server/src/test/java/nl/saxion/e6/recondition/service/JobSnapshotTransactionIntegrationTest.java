@@ -86,6 +86,10 @@ class JobSnapshotTransactionIntegrationTest {
         setField("workflowClient", client);
         setField("temporalTaskQueue", "test");
         var user = mock(User.class);
+        var authorization = mock(JobAuthorization.class);
+        when(authorization.access(false)).thenReturn(user);
+        when(authorization.startOrganization(user, null)).thenReturn(organization);
+        setField("authorization", authorization);
         var family = mock(DeviceFamily.class);
         when(devices.findDeviceType(1L)).thenReturn(Optional.of(device));
         when(identity.getRealUser()).thenReturn(user);
@@ -145,6 +149,7 @@ class JobSnapshotTransactionIntegrationTest {
             return payload;
         });
         var workflow = mock(ReconditionerWorkflow.class);
+        when(workflow.getCurrentAction()).thenReturn(mock(nl.saxion.e6.reconditioner.workflow.StepAction.class));
         when(client.newWorkflowStub(eq(ReconditionerWorkflow.class), any(WorkflowOptions.class))).thenReturn(workflow);
         var manager = TransactionManager.transactionManager();
         manager.begin();
@@ -176,7 +181,7 @@ class JobSnapshotTransactionIntegrationTest {
         manager.begin();
         var outer = manager.getTransaction();
         try {
-            assertThrows(CreateException.class, () -> jobs.startJob(1L, "serial"));
+            assertThrows(NotFoundException.class, () -> jobs.startJob(1L, "serial"));
             assertSame(outer, manager.getTransaction());
             assertFalse(snapshotVisible(5L));
             verifyNoInteractions(client);

@@ -31,6 +31,7 @@ class BaselineSchemaTest {
     assertTrue(table.contains(", record_version bigint not null"));
     String expected =
         generated
+            .replaceAll("(?m)^create table job_audit_event .*;\\n", "")
             .replace(table, table.replace(", record_version bigint not null", ""))
             .replace("organization_id bigint not null, primary key (id), constraint unique_issuer_subject",
                 "organization_id bigint, primary key (id), constraint unique_issuer_subject")
@@ -82,5 +83,12 @@ class BaselineSchemaTest {
         Files.readString(Path.of("src/main/resources/db/migration/V004__user_organization_constraints.sql"));
     assertTrue(migration.contains("ALTER TABLE app_user ALTER COLUMN organization_id SET NOT NULL;"));
     assertTrue(migration.contains("UNIQUE (managed_id);"));
+  }
+
+  @Test
+  void jobAuditIsAddedByV006() throws Exception {
+    String migration = Files.readString(Path.of("src/main/resources/db/migration/V006__job_audit.sql"));
+    assertTrue(migration.contains("CREATE TABLE job_audit_event"));
+    assertTrue(migration.contains("PRIMARY KEY (job_id, event_id)"));
   }
 }

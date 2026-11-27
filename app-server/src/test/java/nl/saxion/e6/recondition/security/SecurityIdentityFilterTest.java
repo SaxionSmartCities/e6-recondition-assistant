@@ -33,7 +33,6 @@ class SecurityIdentityFilterTest {
 
   @Test
   void humanRequestsAreNotRestrictedByWorkerGate() {
-    when(holder.getSecurityIdentity()).thenReturn(identity);
     SecurityContext securityContext = mock(SecurityContext.class);
     when(context.getSecurityContext()).thenReturn(securityContext);
     filter.filter(context);

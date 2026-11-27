@@ -231,7 +231,7 @@ paths:
         '403': {description: Not authorized.}
   '/configuration-versions/{versionId}/sections':
     post:
-      tags: [ConfigurationSections]
+      tags: [ConfigurationVersions]
       operationId: createSection
       summary: Create a section in a draft version
       parameters:
@@ -265,7 +265,7 @@ paths:
           description: The version is not a draft or the section conflicts with an existing write.
   '/configuration-versions/{versionId}/sections/{sectionId}':
     put:
-      tags: [ConfigurationSections]
+      tags: [ConfigurationVersions]
       operationId: updateSection
       summary: Update a section in a draft version
       parameters:
@@ -306,7 +306,7 @@ paths:
           description: The version is not a draft, the token is stale or the write conflicts.
   '/configuration-versions/{versionId}/rules':
     post:
-      tags: [ConfigurationRules]
+      tags: [ConfigurationVersions]
       operationId: createRule
       summary: Create a rule in a draft version
       parameters:
@@ -333,7 +333,7 @@ paths:
         '409': {description: The version is not a draft or the rule conflicts with an existing write.}
   '/configuration-versions/{versionId}/rules/{ruleId}':
     put:
-      tags: [ConfigurationRules]
+      tags: [ConfigurationVersions]
       operationId: updateRule
       summary: Update a rule in a draft version without changing its key
       parameters:
@@ -604,9 +604,41 @@ paths:
               schema:
                 $ref: '#/components/schemas/StepAction'
         '400':
-          description: Invalid request parameters.
+          description: Invalid request parameters, missing administrator organization selection, or inactive organization.
+        '403':
+          description: Caller is not authorized for the requested organization.
         '404':
-          description: Device type not found or no configuration available.
+          description: Organization, device type or configuration not found. If initialization failed after starting a workflow, a JSON error includes jobId, code, and message; otherwise the response is plain text.
+        '422':
+          description: The pinned configuration is invalid or unsupported. The response includes jobId, code, and message if a workflow was started.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [jobId, code, message]
+                properties:
+                  jobId:
+                    type: string
+                  code:
+                    type: string
+                  message:
+                    type: string
+        '500':
+          description: Initialization failed for a reason other than configuration. If the workflow failed after starting, a JSON error includes jobId, code, and message.
+        '504':
+          description: Start or initialization could not be confirmed. The job may exist; use the returned jobId to check it before retrying.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [jobId, code, message]
+                properties:
+                  jobId:
+                    type: string
+                  code:
+                    type: string
+                  message:
+                    type: string
     get:
       tags: [Jobs]
       summary: List and search reconditioning jobs
@@ -748,6 +780,176 @@ paths:
                         type: array
                         items:
                           $ref: '#/components/schemas/EscalationQueueItem'
+  '/jobs/{jobId}/audit-events':
+    parameters:
+      - name: jobId
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags: [JobAudit]
+      summary: Append a job audit event
+      description: Requires the service-worker role and an authenticated worker token with issuer and subject. Repeating an event ID with identical event data and actor is idempotent.
+      operationId: appendJobAuditEvent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JobAuditEventInput'
+      responses:
+        '204':
+          description: Event recorded or identical event already present.
+        '400':
+          description: Invalid job ID or event.
+        '401':
+          description: Authentication required.
+        '403':
+          description: Worker identity is invalid or job ownership is unavailable.
+        '404':
+          description: Job not found.
+        '409':
+          description: Event ID already used with different data or actor.
+    get:
+      tags: [JobAudit]
+      summary: List job audit events
+      description: Requires an active operator, technician, supervisor, or administrator. Non-administrators must belong to the job's organization. Events are ordered by recorded time then event ID.
+      operationId: listJobAuditEvents
+      responses:
+        '200':
+          description: Audit events for the job.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/JobAuditEvent'
+        '400':
+          description: Job ID is blank.
+        '401':
+          description: Authentication required.
+        '403':
+          description: Insufficient permissions, organization mismatch, or job ownership unavailable.
+        '404':
+          description: Job not found.
+  '/jobs/{jobId}/evidence/{evidenceId}':
+    parameters:
+      - name: jobId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: evidenceId
+        in: path
+        required: true
+        description: Canonical lowercase UUID.
+        schema:
+          type: string
+          format: uuid
+    put:
+      tags: [JobEvidence]
+      summary: Upload job evidence
+      description: Requires an active operator, technician, supervisor, or administrator; non-administrators must belong to the job's organization. Upload 1 byte to 5 MiB of JPEG or PNG with a matching image signature. Reusing an ID for the same job, organization, content type and SHA-256 is idempotent.
+      operationId: uploadJobEvidence
+      requestBody:
+        required: true
+        content:
+          image/jpeg:
+            schema:
+              type: string
+              format: binary
+          image/png:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '200':
+          description: Stored evidence metadata, including for an identical retry.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobEvidenceMetadata'
+        '400':
+          description: Invalid UUID, size, content type, or image signature.
+        '401':
+          description: Authentication required.
+        '403':
+          description: Insufficient permissions, organization mismatch, or job ownership unavailable.
+        '404':
+          description: Job not found.
+        '409':
+          description: Evidence ID already used for different evidence or a different job or organization.
+        '415':
+          description: Unsupported request media type.
+    get:
+      tags: [JobEvidence]
+      summary: Get job evidence metadata
+      description: Requires an active operator, technician, supervisor, or administrator; non-administrators must belong to the job's organization.
+      operationId: getJobEvidenceMetadata
+      responses:
+        '200':
+          description: Evidence metadata.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobEvidenceMetadata'
+        '400':
+          description: Evidence ID is not a canonical UUID.
+        '401':
+          description: Authentication required.
+        '403':
+          description: Insufficient permissions, organization mismatch, or job ownership unavailable.
+        '404':
+          description: Job or evidence not found, or evidence belongs to another job or organization.
+  '/jobs/{jobId}/evidence/{evidenceId}/content':
+    get:
+      tags: [JobEvidence]
+      summary: Download job evidence content
+      description: Requires an active operator, technician, supervisor, or administrator; non-administrators must belong to the job's organization.
+      operationId: getJobEvidenceContent
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: evidenceId
+          in: path
+          required: true
+          description: Canonical lowercase UUID.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Original image bytes with the stored content type.
+          headers:
+            X-Content-Type-Options:
+              description: Always nosniff.
+              schema:
+                type: string
+            Cache-Control:
+              description: Always no-store.
+              schema:
+                type: string
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+        '400':
+          description: Evidence ID is not a canonical UUID.
+        '401':
+          description: Authentication required.
+        '403':
+          description: Insufficient permissions, organization mismatch, or job ownership unavailable.
+        '404':
+          description: Job or evidence not found, or evidence belongs to another job or organization.
   '/jobs/{jobId}/actions':
     post:
       tags: [Jobs]
@@ -1567,6 +1769,10 @@ components:
         deviceIdentifier:
           type: string
           description: Unique device identifier (serial number or barcode).
+        organizationId:
+          type: integer
+          format: int64
+          description: Required for administrators; other users may omit it or specify only their own active organization.
     JobExecutionState:
       title: >-
         State of a job run by the workflow engine, used for querying. 
@@ -1711,6 +1917,67 @@ components:
           $ref: '#/components/schemas/EscalationDecision'
         justificationText:
           type: string
+    JobAuditEventInput:
+      type: object
+      required: [eventId, eventType, detail]
+      properties:
+        eventId:
+          type: string
+          minLength: 1
+          maxLength: 255
+          description: Must not be blank; unique within the job.
+        eventType:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Must not be blank.
+        detail:
+          type: string
+          description: Event detail; may be empty but not null.
+    JobAuditEvent:
+      type: object
+      required: [jobId, eventId, organizationId, eventType, detail, actorIssuer, actorSubject, recordedAt]
+      properties:
+        jobId:
+          type: string
+        eventId:
+          type: string
+        organizationId:
+          type: integer
+          format: int64
+        eventType:
+          type: string
+        detail:
+          type: string
+        actorIssuer:
+          type: string
+        actorSubject:
+          type: string
+        recordedAt:
+          type: string
+          description: Database timestamp rendered as a string.
+    JobEvidenceMetadata:
+      type: object
+      required: [evidenceId, jobId, organizationId, contentType, sha256, size]
+      properties:
+        evidenceId:
+          type: string
+          format: uuid
+        jobId:
+          type: string
+        organizationId:
+          type: integer
+          format: int64
+        contentType:
+          type: string
+          enum: [image/jpeg, image/png]
+        sha256:
+          type: string
+          description: Lowercase hexadecimal SHA-256 digest of the image bytes.
+        size:
+          type: integer
+          format: int32
+          description: Image size in bytes.
     JobStatusInfo:
       title: Overall status summary of a job
       type: object
@@ -1724,8 +1991,13 @@ components:
           $ref: '#/components/schemas/JobStatus'
         currentStepKey:
           type: string
+          nullable: true
+          description: Current active step key, or null when no step is active.
         totalStepsCompleted:
           format: int32
           type: integer
+          description: Number of steps completed by the workflow.
         finalGrade:
           type: string
+          nullable: true
+          description: Final grade when available; null otherwise.

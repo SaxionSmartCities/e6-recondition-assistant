@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { MantineProvider } from '@mantine/core';
 import type Keycloak from 'keycloak-js';
@@ -7,7 +7,7 @@ import { theme } from '../../theme/theme';
 import LandingPage from './LandingPage';
 import OidcUser from '../../models/oidc-user';
 import * as AuthModule from '../../context/useAuth';
-import { jobsService } from '../../services/jobs.service';
+import { jobsService, MOCK_KPI_STATS, MOCK_ACTIVE_JOBS, MOCK_ESCALATIONS, MOCK_RECENT_COMPLETED } from '../../services/jobs.service';
 import { appServerApi } from '../../services/api';
 
 const mockNavigate = vi.fn();
@@ -32,10 +32,10 @@ const renderLandingPage = () => {
 describe('LandingPage Integration', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
-    vi.spyOn(appServerApi, 'getShopKpiStats').mockRejectedValue(new Error('offline'));
-    vi.spyOn(appServerApi, 'listJobs').mockRejectedValue(new Error('offline'));
-    vi.spyOn(appServerApi, 'listEscalations').mockRejectedValue(new Error('offline'));
-    jobsService.resetMockData();
+    vi.spyOn(jobsService, 'getKpiStats').mockResolvedValue(MOCK_KPI_STATS);
+    vi.spyOn(jobsService, 'getActiveJobs').mockResolvedValue(MOCK_ACTIVE_JOBS);
+    vi.spyOn(jobsService, 'getEscalations').mockResolvedValue(MOCK_ESCALATIONS);
+    vi.spyOn(jobsService, 'getRecentCompleted').mockResolvedValue(MOCK_RECENT_COMPLETED);
   });
 
   it('renders LandingHero for unauthenticated visitors', () => {
@@ -166,4 +166,33 @@ describe('LandingPage Integration', () => {
       expect(screen.getByText('Quick Device Intake')).toBeInTheDocument();
     });
   });
+
+  it.each(['technician', 'supervisor', 'administrator', 'operator'])(
+    'uses the authenticated %s role for escalation resolution',
+    async (role) => {
+      const user = new OidcUser({ name: 'Test User', roles: [role] });
+      vi.spyOn(AuthModule, 'useAuth').mockReturnValue({
+        user, login: vi.fn(), logout: vi.fn(), register: vi.fn(), refresh: vi.fn(),
+        loading: false, initialized: true, initAuth: vi.fn().mockResolvedValue(true),
+        keycloak: {} as unknown as Keycloak, hasValidToken: vi.fn().mockReturnValue(true),
+      });
+      const resolve = vi.spyOn(appServerApi, 'resolveEscalation').mockRejectedValue({
+        isAxiosError: true, response: { status: 403 },
+      });
+      renderLandingPage();
+      await screen.findByText(/Completed Today/i);
+      fireEvent.click(screen.getByRole('tab', { name: /Escalations/i }));
+      const row = (await screen.findByText('JOB-2026-0884')).closest('tr')!;
+      fireEvent.click(within(row).getByRole('button', { name: /Review & Resolve/i }));
+      if (role === 'operator') {
+        expect(screen.queryByRole('button', { name: /Confirm & Apply/i })).not.toBeInTheDocument();
+        expect(resolve).not.toHaveBeenCalled();
+      } else {
+        fireEvent.change(screen.getByPlaceholderText(/Document technical reasoning/i), { target: { value: 'Verified repair' } });
+        fireEvent.click(screen.getByRole('button', { name: /Confirm & Apply/i }));
+        await waitFor(() => expect(resolve).toHaveBeenCalledOnce());
+        expect(await screen.findByText(/Check your role and organization/i)).toBeInTheDocument();
+      }
+    },
+  );
 });

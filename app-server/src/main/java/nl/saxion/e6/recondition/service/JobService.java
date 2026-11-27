@@ -2,6 +2,10 @@ package nl.saxion.e6.recondition.service;
 
 import io.temporal.api.enums.v1.WorkflowExecutionStatus;
 import io.temporal.client.WorkflowClient;
+import io.temporal.client.WorkflowStub;
+import io.temporal.client.WorkflowFailedException;
+import io.temporal.failure.ApplicationFailure;
+import io.grpc.Context;
 import io.temporal.client.WorkflowExecutionMetadata;
 import io.temporal.client.WorkflowOptions;
 import io.temporal.client.UpdateOptions;
@@ -38,11 +42,19 @@ import org.slf4j.Logger;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
 
 
 @ApplicationScoped
 public class JobService {
+    private static final java.util.concurrent.ScheduledExecutorService STARTUP_DEADLINES =
+            java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> {
+                Thread thread = new Thread(r, "job-start-deadlines");
+                thread.setDaemon(true);
+                return thread;
+            });
     @Inject
     private Logger logger;
     /*
@@ -56,6 +68,10 @@ public class JobService {
     private JobConfigurationSnapshotService snapshotService;
     @Inject
     private WorkflowClient workflowClient;
+    @Inject
+    private JobAuthorization authorization;
+    @Inject
+    private JobEvidenceService evidenceService;
 
     @ConfigProperty(name = "temporal.task-queue")
     private String temporalTaskQueue;
@@ -65,19 +81,24 @@ public class JobService {
      * Encapsulates WorkflowOptions, task queue, and stub execution.
      */
     public StepAction startJob(@NotNull Long deviceTypeId, @NotNull @NotBlank String deviceId) throws NotFoundException, CreateException {
+        return startJob(deviceTypeId, deviceId, null);
+    }
+
+    public StepAction startJob(@NotNull Long deviceTypeId, @NotNull @NotBlank String deviceId, Long selectedOrganizationId) throws NotFoundException, CreateException {
+        var caller = authorization.access(false);
+        var targetOrganization = authorization.startOrganization(caller, selectedOrganizationId);
         if (logger.isDebugEnabled()) {
             logger.debug("Starting reconditioning job for deviceTypeId: {} and deviceId: {}", deviceTypeId, deviceId);
         }
         DeviceType deviceType = deviceService.findDeviceType(deviceTypeId)
                 .orElseThrow(() -> new NotFoundException("Device type not found: " + deviceTypeId));
         try {
-            var user = securityIdentity.getRealUser();
-            Long operatorId = user.getId();
-            Long organizationId = user.getOrganization().getId();
+            Long operatorId = caller.getId();
+            Long organizationId = targetOrganization.getId();
             // Pin in a separate transaction so the snapshot commits before the workflow starts.
             // A worker may otherwise try to load it before an enclosing transaction commits.
             Long configurationPayloadId = java.util.Objects.requireNonNull(
-                    snapshotService.pin(deviceType, user.getOrganization()), "Configuration snapshot has no ID");
+                    snapshotService.pin(deviceType, targetOrganization), "Configuration snapshot has no ID");
             // FIXME The job id (or workflowId) should have a business meaning for deduplication
             // FIXME Perhaps the client should create the job id
             String jobId = "job-" + UUID.randomUUID();
@@ -100,9 +121,47 @@ public class JobService {
             ReconditionerWorkflow workflowStub =
                     workflowClient.newWorkflowStub(ReconditionerWorkflow.class, options);
 
-            // Start workflow asynchronously
-            WorkflowClient.start(workflowStub::run, workflowInput);
-            return workflowStub.getCurrentAction();
+            Context.CancellableContext deadline = Context.current().withDeadlineAfter(5, TimeUnit.SECONDS,
+                    STARTUP_DEADLINES);
+            Context previous = deadline.attach();
+            try {
+                WorkflowClient.start(workflowStub::run, workflowInput);
+                while (!deadline.isCancelled()) {
+                    try {
+                        StepAction action = workflowStub.getCurrentAction();
+                        if (action != null) return action;
+                    } catch (io.temporal.client.WorkflowException e) {
+                        if (deadline.isCancelled()) break;
+                    }
+                    try {
+                        WorkflowStub.fromTyped(workflowStub).getResult(100, TimeUnit.MILLISECONDS, Object.class);
+                        throw new JobStartupException(jobId, "WORKFLOW_FINISHED", "Workflow finished before initialization", false);
+                    } catch (TimeoutException ignored) {
+                        // The workflow is still running; query again until the shared deadline.
+                    } catch (WorkflowFailedException e) {
+                        for (Throwable cause = e; cause != null; cause = cause.getCause()) {
+                            if (cause instanceof ApplicationFailure failure
+                                    && ("MissingConfiguration".equals(failure.getType())
+                                    || "InvalidConfiguration".equals(failure.getType()))) {
+                                throw new JobStartupException(jobId, failure.getType(), failure.getOriginalMessage(), false);
+                            }
+                        }
+                        throw new JobStartupException(jobId, "INITIALIZATION_FAILED", "Workflow initialization failed", false);
+                    }
+                }
+                throw new JobStartupException(jobId, "START_UNCERTAIN", "Job start or initialization timed out; the job may exist", true);
+            } catch (JobStartupException e) {
+                throw e;
+            } catch (Exception e) {
+                throw new JobStartupException(jobId, "START_UNCERTAIN", "Job start or initialization could not be confirmed; the job may exist", true);
+            } finally {
+                deadline.detach(previous);
+                deadline.cancel(null);
+            }
+        } catch (JobStartupException e) {
+            throw e;
+        } catch (NotFoundException e) {
+            throw e;
         } catch (Exception e) {
             logger.error("Error starting reconditioning job", e);
             throw new CreateException("Failed to create job", e);
@@ -110,6 +169,7 @@ public class JobService {
     }
 
     public StepAction getCurrentStepAction (@NotBlank String jobId){
+        authorization.authorizeJob(jobId, false);
         WorkflowOptions options = WorkflowOptions.newBuilder()
                     .setTaskQueue(temporalTaskQueue)
                     .setWorkflowId(jobId)
@@ -124,6 +184,10 @@ public class JobService {
      */
     public StepAction submitStepAction (@NotBlank String jobId, @NotBlank String idempotencyKey,
                                         @NotNull StepSubmission submission){
+        var caller = authorization.authorizeJob(jobId, false);
+        evidenceService.validateReferences(jobId, submission.assetReferences());
+        submission = new StepSubmission(submission.stepKey(), caller.getId(), submission.answers(),
+                submission.assetReferences(), submission.operatorNotes(), submission.actionRevision());
         var options = UpdateOptions.<StepSubmissionResult>newBuilder()
                 .setUpdateName("submitStepActionIdempotently")
                 .setUpdateId("step-action:" + idempotencyKey)
@@ -155,11 +219,10 @@ public class JobService {
      * Queries workflow execution for current state.
      */
     public JobStatusInfo getJobStatusInfo (@NotBlank String jobId){
+        authorization.authorizeJob(jobId, false);
         ReconditionerWorkflow workflowStub =
                 workflowClient.newWorkflowStub(ReconditionerWorkflow.class, jobId);
-        JobStatus status = workflowStub.getJobStatus();
-        StepAction action = workflowStub.getCurrentAction();
-        return new JobStatusInfo(jobId, status, action != null ? action.stepKey() : null, 0, null);
+        return workflowStub.getStatusInfo();
     }
 
     public JobExecutionStatus mapExecutionStatus(WorkflowExecutionStatus temporalStatus) {
@@ -257,6 +320,7 @@ public class JobService {
      * Queries visibility store and aggregates workflow state into domain summaries.
      */
     public PagedResult<JobSummary> listJobs (@NotNull @Valid JobFilter filter, @NotNull Cursor cursor){
+        authorization.scope(filter, false);
         int pageIndex = cursor.getOffset();
         int pageSize = cursor.getMaxResults();
 
@@ -289,6 +353,7 @@ public class JobService {
     }
 
     public PagedResult<EscalationSummary> listEscalations (@NotNull @Valid JobFilter filter, @NotNull Cursor cursor) {
+        authorization.scope(filter, true);
         filter.setEscalated(true);
         var jobs = listJobs(filter, cursor);
         try {
@@ -299,6 +364,8 @@ public class JobService {
                     })
                     .toList();
             return new PagedResult<>(escalations, cursor, jobs.getTotalCount());
+        } catch (jakarta.ws.rs.WebApplicationException e) {
+            throw e;
         } catch (Exception e) {
             throw new SystemException("Error retrieving escalation list", e);
         }
@@ -308,6 +375,8 @@ public class JobService {
      * Resolves a supervisor escalation for a blocked workflow.
      */
     public StepAction resolveEscalation (@NotBlank String jobId, @NotNull EscalationResolution resolution){
+        var caller = authorization.authorizeJob(jobId, true);
+        resolution = new EscalationResolution(caller.getId(), resolution.decision(), resolution.justificationText());
         try {
             ReconditionerWorkflow workflowStub =
                     workflowClient.newWorkflowStub(ReconditionerWorkflow.class, jobId);

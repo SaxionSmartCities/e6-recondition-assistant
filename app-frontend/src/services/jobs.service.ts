@@ -98,14 +98,9 @@ export class JobsService {
   }
 
   async getEscalations(): Promise<EscalationQueueItem[]> {
-    try {
-      const items = await readPages<EscalationQueueItem>(async (page) =>
-        (await appServerApi.listEscalations('OPEN', undefined, undefined, page, PAGE_SIZE)).data);
-      return this.enrichQueue(items);
-    } catch (error) {
-      rethrowAuthenticationError(error);
-      return this.fallback.getEscalations();
-    }
+    const items = await readPages<EscalationQueueItem>(async (page) =>
+      (await appServerApi.listEscalations('OPEN', undefined, undefined, page, PAGE_SIZE)).data);
+    return this.enrichQueue(items);
   }
 
   async getRecentCompleted(): Promise<JobQueueItem[]> {
@@ -136,22 +131,12 @@ export class JobsService {
   }
 
   async createIntakeJob(request: IntakeJobRequest): Promise<Omit<StepAction, 'actionRevision'>> {
-    try {
-      return (await appServerApi.startJob(request)).data;
-    } catch (error) {
-      rethrowAuthenticationError(error);
-      return this.fallback.createIntakeJob(request);
-    }
+    return (await appServerApi.startJob(request)).data;
   }
 
   async resolveEscalation(request: EscalationResolutionRequest): Promise<Omit<StepAction, 'actionRevision'>> {
-    try {
-      const { jobId, ...resolution } = request;
-      return (await appServerApi.resolveEscalation(jobId, resolution)).data;
-    } catch (error) {
-      rethrowAuthenticationError(error);
-      return this.fallback.resolveEscalation(request);
-    }
+    const { jobId, ...resolution } = request;
+    return (await appServerApi.resolveEscalation(jobId, resolution)).data;
   }
 
   resetMockData(): void {

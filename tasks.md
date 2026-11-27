@@ -104,9 +104,10 @@ This document outlines the technical tasks required to implement the Guided Reco
 - [x] **Task 1.2.1: Minimal ReconditionerWorkflow**
     - Implement `ReconditionerWorkflowImpl` with dynamic state machine and synchronous `@UpdateMethod` steering.
     - *Link: [DP 1.3], [US-2.1], [US-3.1]*
-- [x] **Task 1.2.2: Basic Intake Activities & Asset Store**
+- [ ] **Task 1.2.2: Basic Intake Activities & Asset Store**
     - `recordAuditTrail`: Persist workflow transitions.
-    - `storeMediaAssetReference`: Media asset reference registration.
+    - `storeMediaAssetReference`: Replace logging with durable step-associated media registration.
+    - Attribute human actions to authenticated actors and verify audit persistence against PostgreSQL.
     - `loadEffectiveConfiguration`: Effective configuration retrieval from app-server.
     - *Link: [DP 1.1], [DP 1.3], [US-11.1], [US-2.2]*
 - [x] **Task 1.2.4: Jobs REST API Endpoints**
@@ -115,13 +116,25 @@ This document outlines the technical tasks required to implement the Guided Reco
 - [x] **Task 1.2.4c: Pin jobs to immutable configuration snapshots**
     - Deduplicate complete merged payloads, commit a snapshot before starting each job, and retrieve it by ID using the trusted worker identity.
     - *Link: [DP 1.3], [DP 2.2], [US-2.1], [US-11.2]*
+- [ ] **Task 1.2.4d: Verify snapshot and startup recovery**
+    - Verify snapshot pinning against PostgreSQL after configuration changes and replay historical Temporal workflow histories.
+    - Verify startup deadlines against a live Temporal outage and prevent duplicate jobs after uncertain start retries.
+    - *Link: [DP 1.3], [DP 2.2], [US-2.1], [US-11.2]*
 - [ ] **Task 1.2.4a: Revision-aware idempotent action submissions**
     - Expose the current rule and action revision; bind submission keys to Temporal update results and reject mismatched retries.
     - Update and verify existing API tests for the revised contract.
     - *Link: [DP 1.3], [US-2.1], [US-3.1]*
+- [ ] **Task 1.2.4e: Verify safe workflow progression and status**
+    - Validate configured answers and corrective/retest paths, lifecycle indexing, progress, and terminal outcomes.
+    - Replay pre-change production histories and verify legacy completion grades; cover remaining concurrency interleavings.
+    - Verify real end-to-end completion, defect/retest and safety escalation journeys across roles and tenants; complete durable evidence, human attribution and supervisor notification.
+    - Rule-level photo evidence remains blocked until durable evidence storage is available.
+    - *Link: [DP 1.3], [US-2.1], [US-3.1]*
 - [ ] **Task 1.2.4b: Job authorization**
     - Define and enforce job access policies for each role and operation, including organization-scoped lists and direct job IDs.
     - Address trusted ownership, error handling, and authorization tests as described in [JobService authorization analysis](docs/analysis/JobService-authorization.md).
+    - Step 1: Enforce identity, role inheritance, tenant-scoped listing and Temporal-owned direct job access; derive update actors from identity. Existing jobs without organization metadata fail closed; administrators select an active organization for job creation and snapshots.
+    - Allow system-wide administrators without an organization claim to authenticate safely.
     - *Link: [DP 1.2], [DP 1.3], [DP 5.2], [US-1.1], [US-2.1], [US-8.2]*
 - [x] **Task 1.2.5: Worker Reconditioner OpenAPI Client and Keycloak Integration**
     - Transition `worker-reconditioner` from manual JSON parsing to OpenAPI typed client.
@@ -282,6 +295,11 @@ This document outlines the technical tasks required to implement the Guided Reco
     - *Link: [DP 4.4], [US-9.1], [US-10.1], [US-10.2]*
 
 ### 4.2 Media & Evidence Enhancement
+- [ ] **Task 4.2.1a: Durable job evidence**
+    - Store bounded uploads and validate evidence ownership; connect rule-required evidence and durable step associations.
+    - Verify PostgreSQL storage, retries, deployment limits, retention and failure handling end to end.
+    - TODO: Replace PostgreSQL photo-byte storage with the planned file service when available, retaining job-scoped evidence metadata.
+    - *Link: [DP 4.3], [US-2.2], [US-5.2], [US-9.2]*
 - [x] **Task 4.2.1: Media Metadata Processing Activity**
     - Handle uploaded photo references in workflow.
     - *Link: [DP 4.3], [US-5.2], [US-9.2]*

@@ -11,6 +11,7 @@ import type {
   EscalationResolutionRequest,
 } from '../../models/landing';
 import { jobsService } from '../../services/jobs.service';
+import { appServerApi } from '../../services/api';
 import LandingHero from './components/LandingHero';
 import StationHeader from './components/StationHeader';
 import KpiStatsGrid from './components/KpiStatsGrid';
@@ -19,6 +20,8 @@ import JobQueueSection from './components/JobQueueSection';
 import QuickIntakeModal from './components/QuickIntakeModal';
 import EscalationQuickActionModal from './components/EscalationQuickActionModal';
 import { EscalationQueueItem, JobQueueItem, ShopKpiStats } from '@api/model';
+
+const loadOrganizations = () => appServerApi.organizations.listOrganizations().then((response) => response.data);
 
 export const LandingPage: React.FC = () => {
   const { t } = useTranslation();
@@ -142,7 +145,11 @@ export const LandingPage: React.FC = () => {
   };
 
   const handleResolveEscalation = async (request: EscalationResolutionRequest) => {
-    const action = await jobsService.resolveEscalation(request);
+    if (!user || !(user.hasRole('technician') || user.hasRole('supervisor') || user.hasRole('administrator'))) {
+      throw new Error('You do not have permission to resolve escalations.');
+    }
+    const { jobId, ...resolution } = request;
+    const action = (await appServerApi.resolveEscalation(jobId, resolution)).data;
 
     toast.success(
       t('landing.escalationModal.successNotification', {
@@ -221,6 +228,8 @@ export const LandingPage: React.FC = () => {
         onClose={() => setIntakeModalOpen(false)}
         onSubmit={handleCreateIntakeJob}
         searchDeviceTypes={(search) => jobsService.searchDeviceTypes(search)}
+        administrator={user.hasRole('administrator')}
+        loadOrganizations={loadOrganizations}
       />
 
       {/* Supervisor Escalation Resolution Modal */}
@@ -232,6 +241,7 @@ export const LandingPage: React.FC = () => {
           setSelectedEscalation(null);
         }}
         onSubmit={handleResolveEscalation}
+        canResolve={user.hasRole('technician') || user.hasRole('supervisor') || user.hasRole('administrator')}
       />
     </Container>
   );

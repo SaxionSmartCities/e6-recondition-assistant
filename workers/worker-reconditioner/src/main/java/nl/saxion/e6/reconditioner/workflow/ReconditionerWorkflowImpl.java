@@ -38,6 +38,8 @@ public class ReconditionerWorkflowImpl implements ReconditionerWorkflow {
   private boolean actionInFlight = false;
   private int totalStepsCompleted = 0;
   private String finalGrade = "A";
+  private boolean safeProgression;
+  private boolean validatedProgress;
 
   private long nextActionRevision = 0;
   private final Map<Integer, Map<Integer, Map<Long, Map<String, Object>>>> stepAnswers =
@@ -45,12 +47,19 @@ public class ReconditionerWorkflowImpl implements ReconditionerWorkflow {
   private boolean inCorrectiveActionLoop = false;
   private String stepNeedingRetest = null;
 
-  //FIXME Status is not updated often enough
   private void updateJobStatus(JobStatus newStatus) {
     this.status = newStatus;
     Workflow.upsertTypedSearchAttributes(
             JobSearchAttributes.JOB_STATUS.valueSet(this.status.toString())
     );
+  }
+
+  private void transitionStatus(JobStatus newStatus) {
+    if (safeProgression) {
+      updateJobStatus(newStatus);
+    } else {
+      status = newStatus;
+    }
   }
 
   @Override
@@ -75,9 +84,18 @@ public class ReconditionerWorkflowImpl implements ReconditionerWorkflow {
 
     if (config == null || config.sections() == null || config.sections().isEmpty()) {
       throw ApplicationFailure.newNonRetryableFailure(
-          "No effective workflow configuration available", "MissingConfiguration");
+          "No effective workflow configuration available; configure at least one section", "MissingConfiguration");
     }
     this.sections = new ArrayList<>(config.sections());
+
+    safeProgression = Workflow.getVersion("safe-progression-status-v1", Workflow.DEFAULT_VERSION, 1) == 1;
+    validatedProgress = Workflow.getVersion("validated-config-and-completed-count-v1", Workflow.DEFAULT_VERSION, 1) == 1;
+    if (validatedProgress) {
+      validateConfigurationSections();
+    }
+    if (safeProgression) {
+      finalGrade = null;
+    }
 
     updateJobStatus(JobStatus.IN_PROGRESS);
     this.currentSectionIndex = 0;
@@ -129,7 +147,7 @@ public class ReconditionerWorkflowImpl implements ReconditionerWorkflow {
     RuleEvaluationResult evalResult = inCorrectiveActionLoop
         ? RuleEvaluationResult.pass() : evaluateSectionRules(currentSection, submission.answers());
     if (evalResult.isHardSafetyViolation()) {
-      status = JobStatus.AWAITING_SUPERVISOR;
+      transitionStatus(JobStatus.AWAITING_SUPERVISOR);
       currentAction =
           new StepAction(
               jobId,
@@ -168,7 +186,9 @@ public class ReconditionerWorkflowImpl implements ReconditionerWorkflow {
         submission.operatorId() != null ? submission.operatorId() : operatorId,
         "{ \"stepKey\": \"" + submission.stepKey() + "\" }");
 
-    totalStepsCompleted++;
+    if (!validatedProgress) {
+      totalStepsCompleted++;
+    }
 
     // 1. If currently in corrective action loop
     if (inCorrectiveActionLoop) {
@@ -183,7 +203,6 @@ public class ReconditionerWorkflowImpl implements ReconditionerWorkflow {
     // 2. Evaluate rules for current section
     if (evalResult.isHardSafetyViolation()) {
       logger.warn("Safety violation detected in step {}: {}", currentSection.sectionKey(), evalResult.violationReason());
-      status = JobStatus.AWAITING_SUPERVISOR;
       activities.recordAuditTrail(
           jobId,
           currentSection.sectionKey(),
@@ -204,7 +223,7 @@ public class ReconditionerWorkflowImpl implements ReconditionerWorkflow {
       } else {
         // Non-fixable or repeated failure -> Escalate
         logger.warn("Unresolved or non-fixable defect in step {}, escalating", currentSection.sectionKey());
-        status = JobStatus.AWAITING_SUPERVISOR;
+        transitionStatus(JobStatus.AWAITING_SUPERVISOR);
         activities.recordAuditTrail(
             jobId,
             currentSection.sectionKey(),
@@ -231,10 +250,34 @@ public class ReconditionerWorkflowImpl implements ReconditionerWorkflow {
 
     // Step passed successfully! Reset any retest tracker
     stepNeedingRetest = null;
+    if (validatedProgress) {
+      totalStepsCompleted++;
+    }
 
     return advanceCursor();
     } finally {
       actionInFlight = false;
+    }
+  }
+
+  private void validateConfigurationSections() {
+    for (int i = 0; i < sections.size(); i++) {
+      WorkflowSectionConfig section = sections.get(i);
+      if (section == null || section.sectionKey() == null || section.sectionKey().isBlank()) {
+        throw ApplicationFailure.newNonRetryableFailure(
+            "Configuration section at index " + i + " is missing a section key", "InvalidConfiguration");
+      }
+      if (section.rules() == null || section.rules().isEmpty()) {
+        if (!"PHOTO".equalsIgnoreCase(section.ruleType())
+            && !"QUALITY_GATE".equalsIgnoreCase(section.ruleType())) {
+          throw ApplicationFailure.newNonRetryableFailure(
+              "Configuration section '" + section.sectionKey() + "' has no rules; add rules or use a supported section-only type (PHOTO or QUALITY_GATE)",
+              "InvalidConfiguration");
+        }
+      } else if (section.rules().stream().anyMatch(rule -> rule == null)) {
+        throw ApplicationFailure.newNonRetryableFailure(
+            "Configuration section '" + section.sectionKey() + "' contains a null rule", "InvalidConfiguration");
+      }
     }
   }
 
@@ -251,9 +294,10 @@ public class ReconditionerWorkflowImpl implements ReconditionerWorkflow {
       return currentAction;
     } else {
       // Reconditioning completed successfully
-      status = JobStatus.COMPLETED;
+      transitionStatus(JobStatus.COMPLETED);
       activities.recordAuditTrail(
-          jobId, "job-completed", "JOB_COMPLETED", operatorId, "{\"finalGrade\":\"" + finalGrade + "\"}");
+          jobId, "job-completed", "JOB_COMPLETED", operatorId,
+          safeProgression ? "{}" : "{\"finalGrade\":\"" + finalGrade + "\"}");
 
       currentAction =
           new StepAction(
@@ -266,7 +310,8 @@ public class ReconditionerWorkflowImpl implements ReconditionerWorkflow {
               false,
               Collections.emptyList(),
               status,
-              "Device successfully reconditioned with final grade: " + finalGrade,
+              safeProgression ? "Device successfully reconditioned; grade not assessed."
+                  : "Device successfully reconditioned with final grade: " + finalGrade,
               ++nextActionRevision);
 
       isCompleted = true;
@@ -309,6 +354,11 @@ public class ReconditionerWorkflowImpl implements ReconditionerWorkflow {
     } else if (answers != null && !answers.isEmpty()) {
       throw new IllegalArgumentException("Section-only actions do not accept rule answers");
     }
+    if (safeProgression && (prompts == null || prompts.isEmpty())
+        && !"PHOTO".equalsIgnoreCase(sections.get(currentSectionIndex).ruleType())
+        && !"QUALITY_GATE".equalsIgnoreCase(sections.get(currentSectionIndex).ruleType())) {
+      throw new IllegalStateException("Unsupported empty section: " + currentAction.stepKey());
+    }
     if (currentAction.photoRequired()
         && (submission.assetReferences() == null || submission.assetReferences().isEmpty())) {
       throw new IllegalArgumentException(
@@ -319,6 +369,13 @@ public class ReconditionerWorkflowImpl implements ReconditionerWorkflow {
   @Override
   public void resolveEscalation(EscalationResolution resolution) {
     Workflow.await(() -> !actionInFlight);
+    if (safeProgression && (resolution == null || resolution.supervisorId() == null
+        || resolution.supervisorId() <= 0 || resolution.justificationText() == null
+        || resolution.justificationText().isBlank() || resolution.decision() == null
+        || !List.of("UNLOCK_AND_PROCEED", "RETRY_STEP", "SCRAP_DEVICE").contains(resolution.decision()))) {
+      logger.warn("Ignoring invalid escalation resolution");
+      return;
+    }
     logger.info("Supervisor resolving escalation with decision: {}", resolution.decision());
 
     if (status != JobStatus.AWAITING_SUPERVISOR) {
@@ -337,19 +394,19 @@ public class ReconditionerWorkflowImpl implements ReconditionerWorkflow {
 
     switch (resolution.decision()) {
       case "UNLOCK_AND_PROCEED" -> {
-        status = JobStatus.IN_PROGRESS;
+        transitionStatus(JobStatus.IN_PROGRESS);
         stepNeedingRetest = null;
         inCorrectiveActionLoop = false;
         advanceCursor();
       }
       case "RETRY_STEP" -> {
-        status = JobStatus.IN_PROGRESS;
+        transitionStatus(JobStatus.IN_PROGRESS);
         inCorrectiveActionLoop = false;
         stepNeedingRetest = null;
         currentAction = buildStepActionForSection(sections.get(currentSectionIndex));
       }
       case "SCRAP_DEVICE" -> {
-        status = JobStatus.SCRAPPED;
+        transitionStatus(JobStatus.SCRAPPED);
         isCompleted = true;
         currentAction =
             new StepAction(
@@ -383,6 +440,16 @@ public class ReconditionerWorkflowImpl implements ReconditionerWorkflow {
   @Override
   public JobStatus getJobStatus() {
     return status;
+  }
+
+  @Override
+  public JobStatusInfo getStatusInfo() {
+    return new JobStatusInfo(
+        jobId,
+        status,
+        currentAction == null ? null : currentAction.stepKey(),
+        totalStepsCompleted,
+        null);
   }
 
   // --- Helper Methods ---
@@ -463,12 +530,15 @@ public class ReconditionerWorkflowImpl implements ReconditionerWorkflow {
 
   private StepAction buildCorrectiveAction(WorkflowSectionConfig failedSection, String defect) {
     List<StepRulePrompt> prompts = new ArrayList<>();
+    String instructions = safeProgression
+        ? (String) failedSection.rules().get(currentRuleIndex).metadata().get("corrective_action")
+        : "Perform approved fix for: " + defect + ", then confirm to proceed to retest.";
     prompts.add(
         new StepRulePrompt(
             "corrective-fix-confirm",
             "APPROVED_ACTION",
             "Confirm Corrective Action Applied",
-            "Perform approved fix for: " + defect + ", then confirm to proceed to retest.",
+            instructions,
             Collections.emptyMap()));
 
     return new StepAction(
@@ -544,11 +614,15 @@ public class ReconditionerWorkflowImpl implements ReconditionerWorkflow {
       } else if ("INSPECTION_POINT".equalsIgnoreCase(rule.ruleType())) {
         // For standard inspection / test, FALSE / FAIL / DEFECT indicates a defect
         if (isNegative(answer)) {
-          boolean fixable = true;
+          boolean fixable = !safeProgression;
           if (rule.metadata() != null && rule.metadata().containsKey("fixable")) {
             fixable =
                 Boolean.TRUE.equals(rule.metadata().get("fixable"))
                     || "true".equalsIgnoreCase(String.valueOf(rule.metadata().get("fixable")));
+          }
+          if (safeProgression) {
+            Object action = rule.metadata() == null ? null : rule.metadata().get("corrective_action");
+            fixable = fixable && action instanceof String && !((String) action).isBlank();
           }
           return RuleEvaluationResult.defect(rule.displayName() + " defect identified", fixable);
         }

@@ -8,7 +8,7 @@ package nl.saxion.e6.reconditioner.workflow;
  * @param finalGrade Assigned classification grade or null if failed/scrapped
  * @param startTimeMillis Start timestamp in epoch milliseconds
  * @param endTimeMillis End timestamp in epoch milliseconds
- * @param totalStepsCompleted Number of steps successfully processed
+ * @param totalStepsCompleted Successfully passed configured actions; older executions may count submissions
  */
 public record ReconditionerWorkflowOutput(
     String jobId,

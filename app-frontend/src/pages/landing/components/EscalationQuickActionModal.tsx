@@ -18,6 +18,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import type { EscalationResolutionRequest } from '../../../models/landing';
 import { EscalationDecision, EscalationQueueItem } from '@api/model';
+import axios from 'axios';
 
 export interface EscalationQuickActionModalProps {
   opened: boolean;
@@ -26,6 +27,7 @@ export interface EscalationQuickActionModalProps {
   onSubmit: (request: EscalationResolutionRequest) => Promise<void> | void;
   supervisorId?: number;
   loading?: boolean;
+  canResolve?: boolean;
 }
 
 export const EscalationQuickActionModal: React.FC<EscalationQuickActionModalProps> = ({
@@ -35,6 +37,7 @@ export const EscalationQuickActionModal: React.FC<EscalationQuickActionModalProp
   onSubmit,
   supervisorId,
   loading = false,
+  canResolve = false,
 }) => {
   const { t } = useTranslation();
 
@@ -61,10 +64,12 @@ export const EscalationQuickActionModal: React.FC<EscalationQuickActionModalProp
     e.preventDefault();
     setError(null);
 
+    if (!canResolve || submitting || loading) return;
+
     if (!justification.trim() || justification.trim().length < 5) {
       setError(
         t(
-          'landing.escalationModal.justificationRequired',
+          'landing.escalationModal.justificationMinimum',
           'A written justification (min 5 characters) is mandatory for audit and compliance.',
         ),
       );
@@ -82,8 +87,16 @@ export const EscalationQuickActionModal: React.FC<EscalationQuickActionModalProp
       resetState();
       onClose();
     } catch (err: unknown) {
-      const message =
-        err instanceof Error ? err.message : 'Failed to apply resolution. Please try again.';
+      const status = axios.isAxiosError(err) ? err.response?.status : undefined;
+      const message = status === 401
+        ? 'Your session has expired. Sign in again before resolving this escalation.'
+        : status === 403
+          ? 'You cannot resolve this escalation. Check your role and organization with an administrator.'
+          : status === 404
+            ? 'This job was not found. Refresh the dashboard and check its status.'
+            : status === 400 || status === 409
+              ? 'This resolution was rejected or is no longer current. Refresh the dashboard and review the job again.'
+              : 'Resolution could not be confirmed. Refresh and check the job status before trying again.';
       setError(message);
     } finally {
       setSubmitting(false);
@@ -113,7 +126,7 @@ export const EscalationQuickActionModal: React.FC<EscalationQuickActionModalProp
               icon={<ExclamationCircleIcon className="w-5 h-5" />}
               color="danger"
               radius="md"
-              title="Validation Error"
+              title="Resolution not applied"
             >
               {error}
             </Alert>
@@ -157,6 +170,8 @@ export const EscalationQuickActionModal: React.FC<EscalationQuickActionModalProp
             )}
           </Paper>
 
+          {!canResolve && <Alert color="blue">Only a technician, supervisor or administrator can resolve this escalation.</Alert>}
+          {canResolve && <>
           {/* Resolution Decisions */}
           <Radio.Group
             value={decision}
@@ -171,6 +186,11 @@ export const EscalationQuickActionModal: React.FC<EscalationQuickActionModalProp
                   'landing.escalationModal.unlockResume',
                   'Unlock & Resume Workflow (Override Hard-Stop)',
                 )}
+                color="brand"
+              />
+              <Radio
+                value="RETRY_STEP"
+                label="Retry failed step"
                 color="brand"
               />
               <Radio
@@ -223,6 +243,7 @@ export const EscalationQuickActionModal: React.FC<EscalationQuickActionModalProp
               {t('landing.escalationModal.submit', 'Confirm & Apply Resolution')}
             </Button>
           </Group>
+          </>}
         </Stack>
       </form>
     </Modal>

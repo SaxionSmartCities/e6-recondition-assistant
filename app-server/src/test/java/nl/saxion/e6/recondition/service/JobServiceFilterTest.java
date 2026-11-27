@@ -26,6 +26,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 class JobServiceFilterTest {
   @Mock private WorkflowClient client;
   @Mock private WorkflowExecutionCount count;
+  @Mock private JobAuthorization authorization;
   @InjectMocks private JobService service;
 
   @Test
