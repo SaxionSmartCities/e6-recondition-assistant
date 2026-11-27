@@ -2,7 +2,7 @@
 
 ## Current observations
 
-`JobsResource` restricts callers by role, but `JobService` does not enforce job ownership or organization access. In particular:
+`RoleType` includes `OPERATOR`, `TECHNICIAN`, `SUPERVISOR`, and `ADMINISTRATOR`. The class-level `JobsResource` restriction permits operator, technician and supervisor, but excludes administrator; this does not implement the target system-wide superuser role. `JobService` does not enforce job ownership or organization access. In particular:
 
 - `listJobs` accepts an optional caller-provided organization filter; omitting it leaves the query unscoped.
 - Reads, action submissions, and escalation resolution use a supplied job ID without an organization or ownership check.
@@ -14,7 +14,9 @@ These observations describe the implementation at the time of this analysis and 
 
 Use a separate `JobAuthorization` based on `SecurityIdentity`. The extraction pattern in `ConfigurationAuthorization` is useful, but its configuration scopes and draft rules do not describe job access and should not be reused directly.
 
-First confirm the intended permissions for operators, supervisors, and administrators for starting, listing, reading, submitting actions, and resolving escalations. Do not assume configuration permissions apply. Explicitly decide whether access depends on individual ownership, organization membership, or both, and what administrator access means.
+The target has four roles: Operators execute the basic workflow; Technicians review escalations within their own organization; Supervisors include Technician capabilities within their own organization and manage its configuration; Administrators are system-wide superusers managing global and organization configuration. This target is not currently enforced by the job API.
+
+Confirm the exact permissions for all four roles for starting, listing, reading, submitting actions, approving jobs, and resolving escalations. Do not assume configuration permissions apply. Explicitly decide whether job access depends on individual ownership, organization membership, or both, and how the administrator's system-wide access applies to each operation.
 
 Scope Temporal visibility queries to the authorized population before counting and paging; never rely solely on a caller-supplied filter. Authorize direct job IDs using trusted ownership metadata before accessing the workflow. Deny missing or unverifiable ownership, and account for Temporal visibility consistency when selecting the metadata source. Handle missing identities and organizations explicitly.
 

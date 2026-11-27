@@ -67,7 +67,7 @@ Reconditioning must **not invalidate original CE conformity**.
 - Mandatory safety gates
 - Locking of devices with unresolved risks
 - Evidence-based quality gates
-- Supervisor-controlled overrides with audit trail
+- Technician or supervisor escalation review within their own organization; unlocking or redirecting requires justification and an audit trail, with safety restrictions still applicable
 
 **Configuration Links:**
 - Safety Gate Configuration

@@ -25,9 +25,9 @@ graph TD
     PerformanceValidation -.->|Failure| Escalation
     FinalQualityGate -.->|Failure| Escalation
 
-    Escalation --> SupervisorReview[Supervisor Review]
-    SupervisorReview -->|Unlock| Reassembly
-    SupervisorReview -->|Reject/Scrap| End
+    Escalation --> SupervisorReview[Technician or Supervisor Review<br/>Own Organization]
+    SupervisorReview -->|Authorized unlock with justification| Reassembly
+    SupervisorReview -->|Supervisor reject/scrap| End
 
     subgraph "Intake & Preparation"
         InitialEvidence
@@ -84,7 +84,7 @@ application allows flexibility in the subdivision in sections and naming them.
 | **reassembly** | Finishing checklist and reinstallation confirmation. |
 | **final-quality-gate** | Repeated functional tests and outcome classification. |
 | **escalation-handling** | Automatic or manual "Hard Stop" locking of a job. |
-| **supervisor-review** | Manual override, unlock, or final rejection by a manager. |
+| **supervisor-review** | Review by a technician or supervisor in their own organization; unlocking or redirecting requires justification and an audit record. |
 
 ---
 *Derived from `docs/analysis/sectionType_vs_ruleType_Analysis.md`*

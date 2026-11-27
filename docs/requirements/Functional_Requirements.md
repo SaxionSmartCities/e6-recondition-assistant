@@ -36,22 +36,34 @@ Out of scope by default (handled via escalation):
 
 ## 2. User Roles & Authentication
 
-The application delegates authentication to an external Identity and Access Management (IAM) provider using **OpenID Connect (OIDC)**.
+The application delegates authentication to an external Identity and Access Management (IAM) provider using **OpenID
+Connect (OIDC)**. All roles are also bound to the organization of the person that has the role.
+This association does not limit the Administrator's system-wide authority.
 
 ### 2.1 Operator (Non-Technical)
 - Executes guided workflows
 - Makes observation-based selections only
 - Cannot override safety, quality, or routing rules
 
-### 2.2 Supervisor
-- Handles escalations
+### 2.2 Technician
+- Inherits capabilities of Operator
+- Reviews and handles escalated jobs (within their own organization)
 - Can unlock or redirect jobs with justification
-- Monitors process quality
 
-### 2.3 Administrator
-- Configures device categories and workflows
+### 2.3 Supervisor
+- Inherits capabilities of Technician within their own organization
+- Monitors process quality
+- Manages organization configurations and organization rules, including reference media concerning his organization configurations
+- Manages users and permissions within his own organization
+
+### 2.4 Administrator
+- Is the system-wide superuser and manages global and organization configurations
+- Configures device families and types
 - Maintains rules, instructions, and reference media
 - Manages users and permissions
+- Monitors process quality system-wide
+
+These are intended role boundaries; implementation of organization and job authorization must be verified separately. Detailed job ownership and approval authority remain to be defined.
 
 ---
 
@@ -125,7 +137,7 @@ Additional safety checks (e.g. pressure, heat, sharp parts).
 If any safety risk is confirmed:
 - Job is immediately locked
 - Operator receives clear physical handling instructions
-- Supervisor is notified
+- The Supervisor is notified; escalation is available for Technician or Supervisor review in the job's organization
 
 Operators shall not override safety locks.
 
@@ -216,7 +228,8 @@ Escalation rules per category.
 ### 11.2 Escalation Handling
 - Job is locked
 - Final evidence is captured
-- Supervisor workflow is initiated
+- Review by a Technician or Supervisor in the job's organization is initiated
+- Unlocking or redirecting requires justification and an audit record; safety restrictions still apply
 
 ---
 
@@ -269,6 +282,8 @@ Data shall be immutable after job closure and linked to:
 
 ## 15. Supervisor & Management Functions
 
+Supervisor functions are limited to the Supervisor's own organization. Supervisors can also perform the Technician escalation-review capabilities described in section 11.
+
 ### 15.1 Dashboards
 The system shall support monitoring of:
 - Escalations
@@ -313,7 +328,7 @@ The system shall support a multi-stage lifecycle for configurations:
 The system shall support a layered configuration model to allow for both standardization and localization.
 
 1. **Base Configuration**: Administrators shall be able to define global standard workflows and rules for each device family.
-2. **Organization Overrides**: Specific organizations shall be able to define overrides for a base configuration.
+2. **Organization Overrides**: Supervisors shall be able to define overrides for their own organization; Administrators shall be able to manage overrides for any organization. Approval and safety safeguards remain applicable.
 3. **Inheritance Logic**: The system shall support different override modes for configuration sections:
     - **Inherit**: Use the base configuration value.
     - **Replace**: Completely replace the base section with organization-specific content.
@@ -395,5 +410,6 @@ The application shall:
 
 ### 13.2 Authorization
 - Access control shall be enforced via JSON Web Tokens (JWT).
-- Roles (Operator, Supervisor, Administrator) shall be mapped from IAM token claims.
+- Roles (Operator, Technician, Supervisor, Administrator) shall be mapped from IAM token claims.
+- Technician and Supervisor organization boundaries and Administrator system-wide authority are authorization requirements, not a claim that current job endpoints enforce them.
 - All API requests must be authorized with a valid bearer token.

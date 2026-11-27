@@ -42,7 +42,7 @@ The goal of this project is to develop a **Guided Reconditioning Application** u
 ### Iteration 5: Advanced Configuration & Supervisor Oversight
 *Goal: Enable enterprise-scale management and exception handling.*
 1.  **Layered Configuration Resolver**: Implement the complex logic for merging Global Base vs. Organization-level overrides.
-2.  **Escalation Management**: Develop the Supervisor dashboard for reviewing and unlocking stalled jobs.
+2.  **Escalation Management**: Support Technician and Supervisor review, unlocking and redirection of escalations in their own organization, with justification and audit records for unlocks and redirects. Implement and verify organization authorization rather than assuming it is enforced.
 3.  **Audit & Compliance**: Ensure immutable audit logging of all actions and versions for regulatory requirements.
 4.  **Admin Tools**: Build interfaces for managing the complex configuration layers and rule sets.
 

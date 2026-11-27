@@ -15,6 +15,8 @@ Global configuration corrections should not require republishing every organizat
 
 ## Decisions and requirements
 
+In the target role model, Operators execute the basic workflow; Technicians review escalations in their own organization; Supervisors include Technician capabilities within their own organization; and Administrators are system-wide superusers managing global and organization configuration. These configuration approval proposals do not determine exact job ownership or job approval permissions.
+
 1. Publish new immutable base versions independently of organization overrides. A new base produces a candidate effective configuration, not an automatic change to an organization's active procedures.
 2. An authorized reviewer approves the exact merged snapshot for an organization and device type. Review should show the effective difference from the current approved configuration, including the effects of overrides. Approval of a source version is distinct from approval of the merged snapshot.
 3. Supervisors may approve, schedule activation and revoke snapshots only for their own organization. Administrators may perform all actions for any organization; their actions must be durably audited. The same person may approve and schedule activation.

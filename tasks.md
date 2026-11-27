@@ -62,6 +62,9 @@ This document outlines the technical tasks required to implement the Guided Reco
 - [x] **Task 1.1.3k: Map user roles from JWT groups**
     - Use MicroProfile JWT groups and retain filtering to known application roles.
     - *Link: [DP 1.2], [US-1.1], [US-1.2]*
+- [x] **Task 1.1.3l: Align role documentation**
+    - Document the four intended roles, inherited capabilities, organization scopes, escalation handling and configuration authority, distinguishing current authorization gaps.
+    - *Link: [DP 1.2], [DP 5.2], [US-1.2], [US-8.2]*
 - [x] **Task 1.1.3f: Handle concurrent identity reconciliation**
     - Retry verified identity creation races and optimistic locking failures in fresh transactions.
     - *Link: [DP 1.2], [US-1.1]*

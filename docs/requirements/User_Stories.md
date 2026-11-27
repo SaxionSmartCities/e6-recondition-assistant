@@ -23,13 +23,14 @@ The following stories form the Minimum Viable Product (MVP).
 - Session management based on OIDC tokens
 
 #### US‑1.2 Role-Based Access Control (RBAC) [M]
-**As an administrator**, I want the system to map roles from OIDC claims to application roles (Operator, Supervisor, Administrator), **so that** users' permissions are automatically synchronized with the central IAM.
+**As an administrator**, I want the system to map roles from OIDC claims to application roles (Operator, Technician, Supervisor, Administrator), **so that** users' permissions are automatically synchronized with the central IAM.
 
 **Acceptance criteria**
 - Role mapping configuration (IAM Group -> App Role)
 - Operator: Can execute workflows
-- Supervisor: Can review and unlock escalated jobs
-- Administrator: Can manage users and system settings
+- Technician: Inherits Operator capabilities and can review, unlock, or redirect escalated jobs in their own organization with justification
+- Supervisor: Inherits Technician capabilities and manages configurations, reference media, users, and permissions in their own organization
+- Administrator: System-wide superuser who can manage users, system settings, and global and organization configurations
 
 ---
 
@@ -140,11 +141,11 @@ The following stories form the Minimum Viable Product (MVP).
 - Job is locked
 
 #### US‑8.2 Supervisor review [M]
-**As a supervisor**, I want to see and manage all escalated devices, **so that** I can decide on specialist repair or disposal.
+**As a supervisor**, I want to see and manage escalated devices in my organization, **so that** I can decide on specialist repair or disposal.
 
 **Acceptance criteria**
-- Escalated jobs listed separately
-- Interface to review, unlock, or redirect jobs
+- Escalated jobs listed separately for the supervisor's organization
+- Technicians and supervisors can review, unlock, or redirect escalated jobs in their own organization; unlocking or redirecting requires justification and an audit record
 
 ---
 
@@ -256,7 +257,7 @@ The following stories form the Minimum Viable Product (MVP).
 ### EPIC 8 – Escalation & Exception Handling
 
 #### US‑8.3 Justification logging [S]
-**As a supervisor**, I want to record a mandatory reason when overriding or unlocking an escalated job, **so that** there is accountability for exceptions.
+**As a supervisor**, I want to record a mandatory reason when overriding or unlocking an escalated job in my organization, **so that** there is accountability for exceptions.
 
 **Acceptance criteria**
 - Text input required for overrides
@@ -278,14 +279,14 @@ The following stories form the Minimum Viable Product (MVP).
 ### EPIC 11 – Administration & Monitoring
 
 #### US‑11.2 Workflow Configuration [S]
-**As an administrator**, I want an interface to manage device categories, rules, and instructions, **so that** I can update the business logic without changing code.
+**As an administrator**, I want an interface to manage device categories, rules, and instructions system-wide, **so that** I can update the business logic without changing code.
 
 **Acceptance criteria**
 - CRUD operations for workflow configurations
 - Version control for changes
 
 #### US‑11.3 Layered Configuration Management [S]
-**As an administrator**, I want to manage global base configurations and organization-level overrides, **so that** different locations can have specific rules while sharing common standards.
+**As an administrator**, I want to manage global base configurations and organization-level overrides system-wide, **so that** different locations can have specific rules while sharing common standards.
 
 **Acceptance criteria**
 - Support for multiple configuration layers
@@ -334,7 +335,7 @@ The following stories form the Minimum Viable Product (MVP).
 - Role-based publishing permissions
 
 #### US‑11.6 Supervision dashboards [C]
-**As a manager**, I want to see dashboards for escalations, failure rates, and performance, **so that** I can identify bottlenecks and quality issues across the organization.
+**As a supervisor**, I want to see dashboards for escalations, failure rates, and performance in my organization, **so that** I can identify bottlenecks and quality issues across the organization.
 
 **Acceptance criteria**
 - Real-time charts and metrics

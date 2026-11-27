@@ -11,7 +11,7 @@ To prioritize the delivery of these functions, the MoSCoW method is used:
 - **Won't Have (W):** Requirements that are out of scope for the current application but may be considered for future versions.
 
 ## 1. User Authentication & Role Management
-- **[M] Role-Based Access Control (RBAC):** Implementation of Operator, Supervisor, and Administrator roles.
+- **[M] Role-Based Access Control (RBAC):** Operator, Technician, Supervisor, and Administrator roles. Technicians review escalations in their own organization; supervisors are limited to their own organization and can do technician work. Administrators are system-wide superusers who manage global and organization configurations.
 - **[M] User Login:** Secure authentication for all users.
 
 ## 2. Job Lifecycle Management
@@ -47,8 +47,8 @@ To prioritize the delivery of these functions, the MoSCoW method is used:
 
 ## 8. Escalation & Exception Handling
 - **[M] Automatic Escalation Triggers:** System-driven locking for failed tests or persistent risks.
-- **[M] Supervisor Workflow:** Interface for supervisors to review, unlock, or redirect escalated jobs.
-- **[S] Justification Logging:** Mandatory recording of supervisor override reasons.
+- **[M] Escalation Review:** Technicians and supervisors can review, unlock, or redirect escalated jobs in their own organization, subject to safety safeguards.
+- **[S] Justification Logging:** Mandatory recording and audit of unlock or redirect reasons.
 
 ## 9. Reassembly & Quality Assurance
 - **[M] Mandatory Finishing Checklist:** Confirmation of parts reinstallation and cleaning.
@@ -60,10 +60,10 @@ To prioritize the delivery of these functions, the MoSCoW method is used:
 - **[M] Job Closure:** Finalization and locking of the immutable job record.
 
 ## 11. Administration & Monitoring
-- **[S] Workflow Configuration:** Admin interface to manage device categories, rules, and instructions.
-- **[S] Layered Configuration Management:** Support for global Base configurations and Organization-level overrides.
+- **[S] Workflow Configuration:** Administrator interface to manage device categories, rules, and instructions system-wide.
+- **[S] Layered Configuration Management:** Administrator management of global Base configurations and Organization-level overrides.
 - **[S] Effective Configuration Resolution:** Automatic runtime merging of configuration layers for specific jobs.
 - **[C] Configuration Approval Workflow:** Multi-stage approval process (Draft/Pending/Published) for workflow changes.
-- **[C] Supervision Dashboards:** Monitoring of escalations, failure rates, and performance.
+- **[C] Supervision Dashboards:** Monitoring of escalations, failure rates, and performance within the supervisor's organization.
 - **[M] Audit Logging:** Traceable logs of all user actions linked to Device ID, Operator, and Workflow version.
 - **[C] Multi-language Support:** Base infrastructure for localized UI.

@@ -16,7 +16,16 @@ building a guided work system around them.
 > **Replace skill with system.** The application, process, and tools must absorb technical complexity so 
 > employees only need to observe, follow instructions, and make simple selections.
 
-Employees should never be required to diagnose, calculate, or reason technically.
+Operators should never be required to diagnose, calculate, or reason technically.
+
+## Roles and scope
+
+- **Operator:** follows guided, observation-based workflows without overriding safety or quality gates.
+- **Technician:** inherits Operator capabilities, reviews escalations in their own organization, and can unlock or redirect jobs with justification.
+- **Supervisor:** works only within their own organization, inherits Technician capabilities, and manages its configurations, reference media, users, and permissions.
+- **Administrator:** system-wide superuser who manages global and organization configurations as well as system settings and users.
+
+These are requirements for the role model, not a claim that authorization is already enforced. Existing safety and configuration approval safeguards remain applicable.
 
 ---
 
@@ -130,6 +139,7 @@ Learning occurs *through outcomes*, not training sessions.
 - Visibility of returns or rejections (where appropriate)
 
 ### Supervisor Feedback
+- Limited to the supervisor's own organization
 - Error rates per step
 - Escalation frequency
 - Workflow bottlenecks
@@ -161,6 +171,6 @@ All other knowledge is delivered **just-in-time** by the system.
 
 ## 10. Key Takeaway
 
-> **If an employee needs to think technically, the support model is insufficient.**
+> **If an operator needs to think technically, the support model is insufficient.**
 
 A well-designed guided system enables safe, scalable, and consistent reconditioning by non-technical staff.

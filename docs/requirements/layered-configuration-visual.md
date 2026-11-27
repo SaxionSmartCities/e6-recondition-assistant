@@ -13,11 +13,11 @@ graph TD
     end
 
     subgraph "Layer 2: Organization Overrides"
-        Organization[<b>Organization-Specific Overrides</b><br/>Defined by Supervisor<br/>Can add, remove, or modify rules]
+        Organization[<b>Organization-Specific Overrides</b><br/>Managed by Administrator or own-organization Supervisor<br/>Subject to applicable safeguards]
     end
 
     subgraph "Layer 3: Site Overrides"
-        Site[<b>Site-Specific Overrides</b><br/>Defined by Supervisor<br/>Can add, remove, or modify rules]
+        Site[<b>Site-Specific Overrides</b><br/>Subject to applicable safeguards]
     end
 
     subgraph "Layer 4: Effective Configuration"
@@ -40,7 +40,7 @@ graph TD
 Rules (Safety Gates, Inspection Points, etc.) are defined once in a central repository. This allows the same "Mains Cable Check" rule to be reused across 40+ different device families, ensuring consistency and simplifying updates.
 
 ### 2. Configuration Versions
-Each Device Family has a **Base Configuration Set**. When an organization needs to customize the workflow (e.g., adding a specific brand-related check), they create an **Organization Override Set**. 
+Each Device Family has a **Base Configuration Set**. When an organization needs to customize the workflow (e.g., adding a specific brand-related check), its supervisor or an administrator manages an **Organization Override Set**. Approval requirements and locked safety sections remain applicable.
 
 ### 3. Override Modes
 When an Organization layer interacts with the Base layer, it does so at the **Section** level using specific modes:

@@ -5,7 +5,7 @@ Welcome to the RepairAssistent documentation. This guide provides an overview of
 ## 1. Core Concepts & Requirements
 - **[High Level Requirements](High_level_requirements.md)**: Describes the "Replace skill with system" principle and the five-layer support model for non-technical staff.
 - **[Functional Requirements](Functional_Requirements.md)**: Detailed functional specifications for the guided application, covering job lifecycle, device classification, and safety gates.
-- **[User Stories](User_Stories.md)**: Agile user stories mapped to epics, translating functional requirements into deliverable features for operators and supervisors.
+- **[User Stories](User_Stories.md)**: Agile user stories mapped to epics, including operator, technician, supervisor, and administrator responsibilities.
 - **[Layered Configuration Model](layered-configuration-visual.md)**: Visual explanation of how global and organization-specific configurations are resolved.
 
 ## 2. Process & Compliance

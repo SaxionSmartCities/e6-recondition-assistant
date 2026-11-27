@@ -33,6 +33,10 @@ The system is divided into four primary layers:
 *   **Token Validation:** The backend validates incoming JWTs against the OIDC provider's public keys.
 *   **Identity Propagation:** User identity and roles are extracted from JWT claims and used for RBAC.
 
+The target role model has four roles: Operators execute the basic workflow; Technicians inherit Operator capabilities and review, unlock or redirect escalations within their own organization; Supervisors inherit Technician capabilities within their own organization and manage its configuration, reference media, users and permissions; Administrators are system-wide superusers managing global and organization configuration. Unlocks and redirects require justification and an audit record, and safety restrictions still apply. Exact job ownership and approval permissions still need to be specified; configuration privileges must not be used to infer them.
+
+This is a target, not a description of enforced access. The implemented `RoleType` includes `TECHNICIAN`, but the class-level `JobsResource` role restriction excludes `administrator`. The [JobService authorization analysis](../analysis/JobService-authorization.md) identifies unscoped job access risks that require server-side authorization.
+
 ---
 
 ## 3. Data Strategy (PostgreSQL)
@@ -54,7 +58,7 @@ The interaction between the UI and the backend follows a **Signal-Driven** patte
 2.  **Waiting State:** The workflow presents a step to the operator and enters a `Workflow.await` state.
 3.  **Operator Signal:** When the operator completes a task (e.g., "Visual Inspection"), the UI sends a **Signal** containing the data/evidence.
 4.  **Automatic Decisioning:** The workflow resumes, validates the input via an activity, and determines the next step (Proceed, Retest, or Escalate).
-5.  **Supervisor Intervention:** For escalated jobs, a Supervisor sends an "Unlock" or "Redirect" signal, accompanied by a mandatory justification string stored in the audit log.
+5.  **Escalation Review:** A Technician reviews escalated jobs within their own organization; a Supervisor also has Technician capabilities within that organization. An authorized intervention such as "Unlock" or "Redirect" requires a justification stored in the audit log. Exact job ownership and approval permissions remain to be decided.
 
 ---
 

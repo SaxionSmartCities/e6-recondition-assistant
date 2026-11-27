@@ -133,7 +133,8 @@ Immediate escalation if:
 
 Responsibility:
 - System initiates escalation
-- Supervisor determines salvage or discard
+- Technician or supervisor reviews the escalation within their own organization
+- Supervisor determines salvage or discard within their own organization
 
 ---
 

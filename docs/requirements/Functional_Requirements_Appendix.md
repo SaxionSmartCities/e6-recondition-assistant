@@ -128,7 +128,7 @@ Examples:
 
 For each condition:
 - Immediate action required
-- Responsibility (system or supervisor)
+- Responsibility (system, technician, or supervisor); technician and supervisor review is limited to their own organization
 
 ---
 
