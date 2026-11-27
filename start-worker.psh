@@ -1,0 +1,4 @@
+$env:TEMPORAL_SERVICE_ADDRESS = 'localhost:7233'
+$env:TEMPORAL_TASK_QUEUE = 'reconditioner-task-queue'
+$env:OAUTH_WORKER_CLIENT_SECRET = Read-Host 'Client secret' -AsSecureString | ConvertFrom-SecureString -AsPlainText
+.\gradlew.bat ':workers:worker-reconditioner:run'
