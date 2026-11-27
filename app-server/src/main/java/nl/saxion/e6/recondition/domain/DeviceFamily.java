@@ -4,6 +4,9 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.JoinTable;
+import jakarta.persistence.ManyToMany;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotNull;
@@ -64,6 +67,14 @@ public class DeviceFamily extends AbstractIdentifiable<Long> {
   /** Set of device types belonging to this family. */
   @OneToMany(mappedBy = "deviceFamily", fetch = FetchType.LAZY)
   private Set<DeviceType> deviceTypes = new HashSet<>();
+
+  /** Risk characteristics potentially relevant to this family. */
+  @ManyToMany(fetch = FetchType.LAZY)
+  @JoinTable(
+      name = "risk_characteristic_device_family",
+      joinColumns = @JoinColumn(name = "device_family_id"),
+      inverseJoinColumns = @JoinColumn(name = "risk_characteristic_id"))
+  private Set<RiskCharacteristic> riskCharacteristics = new HashSet<>();
 
   public DeviceFamily() {
   }
@@ -135,5 +146,13 @@ public class DeviceFamily extends AbstractIdentifiable<Long> {
 
   public void setDeviceTypes(Set<DeviceType> deviceTypes) {
     this.deviceTypes = deviceTypes;
+  }
+
+  public Set<RiskCharacteristic> getRiskCharacteristics() {
+    return riskCharacteristics;
+  }
+
+  public void setRiskCharacteristics(Set<RiskCharacteristic> riskCharacteristics) {
+    this.riskCharacteristics = riskCharacteristics;
   }
 }

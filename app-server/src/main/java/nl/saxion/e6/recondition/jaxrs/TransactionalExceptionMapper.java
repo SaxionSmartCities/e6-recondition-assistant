@@ -11,6 +11,7 @@ import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 import java.util.List;
 import nl.saxion.e6.recondition.utils.ExceptionUtil;
+import nl.saxion.e6.recondition.service.RiskCharacteristicService;
 import org.slf4j.Logger;
 
 /**
@@ -30,6 +31,12 @@ public class TransactionalExceptionMapper implements ExceptionMapper<Transaction
     Response rsp = null;
     Throwable dspExc = e.getCause() != null ? e.getCause() : e;
     Response.StatusType status = null;
+    if (RiskCharacteristicService.isDatabaseConflict(e)) {
+      return Response.status(Response.Status.CONFLICT)
+          .type(MediaType.APPLICATION_JSON)
+          .entity(new ErrorResponse(Response.Status.CONFLICT, "Data conflicts with existing records"))
+          .build();
+    }
     if (dspExc instanceof SecurityException) {
       status = Response.Status.FORBIDDEN;
     } else if (dspExc instanceof WebApplicationException) {
@@ -40,6 +47,10 @@ public class TransactionalExceptionMapper implements ExceptionMapper<Transaction
       List<Throwable> causes = ExceptionUtil.listCauses(e);
       if (causes.stream().anyMatch(t -> t instanceof OptimisticLockException)) {
         status = Response.Status.CONFLICT;
+      } else if (causes.stream().anyMatch(t -> t instanceof WebApplicationException)) {
+        status = causes.stream().filter(t -> t instanceof WebApplicationException)
+            .map(t -> ((WebApplicationException) t).getResponse().getStatusInfo())
+            .findFirst().orElse(Response.Status.INTERNAL_SERVER_ERROR);
       } else if (causes.stream().anyMatch(t -> t instanceof ConstraintViolationException)) {
         status = Response.Status.BAD_REQUEST;
       } else {

@@ -4,6 +4,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Typed;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.criteria.Predicate;
 import nl.saxion.e6.recondition.domain.DeviceFamily;
 import nl.saxion.e6.recondition.domain.DeviceFamily_;
@@ -16,6 +17,7 @@ import org.hibernate.Session;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 
 @ApplicationScoped
 @Typed(DeviceFamilyDao.class)
@@ -30,6 +32,10 @@ public class DeviceFamilyDao extends AbstractDao<DeviceFamily, Long> {
   @Override
   protected EntityManager getEntityManager() {
     return em;
+  }
+
+  public Optional<DeviceFamily> findForUpdate(Long id) {
+    return Optional.ofNullable(em.find(DeviceFamily.class, id, LockModeType.PESSIMISTIC_WRITE));
   }
 
   public List<String> listEuCategories(boolean useEu10, boolean standardOnly) {

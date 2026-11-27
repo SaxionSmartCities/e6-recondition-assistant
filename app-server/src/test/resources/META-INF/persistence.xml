@@ -16,6 +16,8 @@
         <class>nl.saxion.e6.recondition.domain.JobAudit</class>
         <class>nl.saxion.e6.recondition.domain.MediaAsset</class>
         <class>nl.saxion.e6.recondition.domain.Organization</class>
+        <class>nl.saxion.e6.recondition.domain.RiskCharacteristic</class>
+        <class>nl.saxion.e6.recondition.domain.RiskCharacteristicDeviceType</class>
         <class>nl.saxion.e6.recondition.domain.Rule</class>
         <class>nl.saxion.e6.recondition.domain.RuleMediaAsset</class>
         <class>nl.saxion.e6.recondition.domain.User</class>

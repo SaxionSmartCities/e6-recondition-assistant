@@ -1,0 +1,44 @@
+package nl.saxion.e6.recondition.repository;
+
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.inject.Typed;
+import jakarta.inject.Inject;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
+
+import java.util.List;
+import java.util.Optional;
+
+import nl.saxion.e6.recondition.domain.RiskCharacteristic;
+
+@ApplicationScoped
+@Typed(RiskCharacteristicDao.class)
+public class RiskCharacteristicDao extends AbstractDao<RiskCharacteristic, Long> {
+    @Inject
+    private EntityManager em;
+
+    public RiskCharacteristicDao() {
+        super(RiskCharacteristic.class);
+    }
+
+    @Override
+    protected EntityManager getEntityManager() {
+        return em;
+    }
+
+    public Optional<RiskCharacteristic> findForUpdate(Long id) {
+        return Optional.ofNullable(em.find(RiskCharacteristic.class, id, LockModeType.PESSIMISTIC_WRITE));
+    }
+
+    public List<RiskCharacteristic> listOrdered() {
+        return em.createQuery("select r from RiskCharacteristic r order by r.code, r.id", RiskCharacteristic.class)
+                .getResultList();
+    }
+
+    public boolean isReferenced(Long id) {
+        return em.createQuery("select count(f) from DeviceFamily f join f.riskCharacteristics r where r.id = :id", Long.class)
+                .setParameter("id", id).getSingleResult() > 0
+                || em.createQuery("select count(o) from RiskCharacteristicDeviceType o where o.riskCharacteristic.id = :id", Long.class)
+                .setParameter("id", id).getSingleResult() > 0;
+    }
+}

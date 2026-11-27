@@ -81,6 +81,9 @@ public class DeviceType extends AbstractIdentifiable<Long> {
   @OneToMany(mappedBy = "deviceType", fetch = FetchType.LAZY)
   private Set<ConfigurationSet> configurationSets = new HashSet<>();
 
+  @OneToMany(mappedBy = "deviceType", fetch = FetchType.LAZY)
+  private Set<RiskCharacteristicDeviceType> riskCharacteristicOverrides = new HashSet<>();
+
   @Override
   public Long getId() {
     return id;
@@ -120,6 +123,15 @@ public class DeviceType extends AbstractIdentifiable<Long> {
 
   public void setConfigurationSets(Set<ConfigurationSet> configurationSets) {
     this.configurationSets = configurationSets;
+  }
+
+  public Set<RiskCharacteristicDeviceType> getRiskCharacteristicOverrides() {
+    return riskCharacteristicOverrides;
+  }
+
+  public void setRiskCharacteristicOverrides(
+      Set<RiskCharacteristicDeviceType> riskCharacteristicOverrides) {
+    this.riskCharacteristicOverrides = riskCharacteristicOverrides;
   }
 
   @Override

@@ -23,6 +23,7 @@ import nl.saxion.e6.recondition.resource.v1.JobAuditResource;
 import nl.saxion.e6.recondition.resource.v1.JobsResource;
 import nl.saxion.e6.recondition.resource.v1.JobEvidenceResource;
 import nl.saxion.e6.recondition.resource.v1.OrganizationsResource;
+import nl.saxion.e6.recondition.resource.v1.RiskCharacteristicsResource;
 import nl.saxion.e6.recondition.resource.v1.RulesResource;
 import nl.saxion.e6.recondition.resource.v1.UsersResource;
 import nl.saxion.e6.recondition.security.SecurityIdentityFilter;
@@ -72,6 +73,7 @@ public class RestApplication extends Application {
     resources.add(JobAuditResource.class);
     resources.add(JobEvidenceResource.class);
     resources.add(OrganizationsResource.class);
+    resources.add(RiskCharacteristicsResource.class);
     resources.add(RulesResource.class);
     resources.add(UsersResource.class);
 

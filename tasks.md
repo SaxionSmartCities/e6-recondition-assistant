@@ -343,6 +343,22 @@ This document outlines the technical tasks required to implement the Guided Reco
 - [ ] **Task 6.1.1: Risk Profiling Engine**
     - Implement logic to derive risk profiles from device attributes and adapt workflow steps.
     - *Link: [DP 6.1], [US-3.2]*
+- [x] **Task 6.1.1a: Risk characteristic domain model**
+    - Define reusable risk characteristics with generated identifiers and bounded fields.
+    - *Link: [DP 6.1], [US-3.2]*
+- [x] **Task 6.1.1b: Family risk characteristics**
+    - Associate device families with potentially relevant risk characteristics.
+    - *Link: [DP 6.1], [US-3.2]*
+- [x] **Task 6.1.1c: Device type risk overrides**
+    - Store per-characteristic include or exclude overrides for device types.
+    - Expose overrides through a lazy inverse collection on the device type.
+    - *Link: [DP 6.1], [US-3.2]*
+- [x] **Task 6.1.1d: Risk management API and effective resolution**
+    - Implement catalogue CRUD, family associations, type include/exclude override management and effective risk characteristic resolution as proposed in [Configuration sections and operator answers](docs/design/configuration-sections-and-operator-answers.md#proposed-risk-management-api).
+    - *Link: [DP 6.1], [US-3.2]*
+- [ ] **Task 6.1.1e: Risk management operational safeguards**
+    - Implement risk-specific approval and auditing, and pin the resolved risk configuration or its version to jobs.
+    - *Link: [DP 6.1], [US-3.2]*
 - [ ] **Task 6.1.2: Physical Handling Guidance UI**
     - Display specific instructions and visual cues for hazardous devices.
     - *Link: [DP 6.4], [US-4.3]*

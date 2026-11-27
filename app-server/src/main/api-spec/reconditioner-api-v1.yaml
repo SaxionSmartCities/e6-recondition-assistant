@@ -20,6 +20,229 @@ servers:
 security:
   - Bearer-only: [ ]
 paths:
+  /risk-characteristics:
+    get:
+      tags: [RiskManagement]
+      operationId: listRiskManagementCharacteristics
+      summary: List risk characteristics
+      description: Requires authentication. Results are ordered by code and then id.
+      responses:
+        '200':
+          description: Risk characteristics.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/RiskCharacteristic'}
+        '401': {description: Authentication required.}
+    post:
+      tags: [RiskManagement]
+      operationId: createRiskManagementCharacteristic
+      summary: Create a risk characteristic
+      description: Requires an authenticated administrator.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RiskCharacteristicInput'}
+      responses:
+        '201':
+          description: Risk characteristic created.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RiskCharacteristic'}
+        '400': {description: Invalid input.}
+        '401': {description: Authentication required.}
+        '403': {description: Administrator role required.}
+        '409': {description: Risk characteristic code already exists.}
+  '/risk-characteristics/{id}':
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: integer, format: int64, minimum: 1}
+    get:
+      tags: [RiskManagement]
+      operationId: getRiskManagementCharacteristic
+      summary: Get a risk characteristic
+      description: Requires authentication.
+      responses:
+        '200':
+          description: Risk characteristic.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RiskCharacteristic'}
+        '400': {description: Invalid id.}
+        '401': {description: Authentication required.}
+        '404': {description: Risk characteristic not found.}
+    put:
+      tags: [RiskManagement]
+      operationId: updateRiskManagementCharacteristic
+      summary: Replace a risk characteristic
+      description: Requires an authenticated administrator.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RiskCharacteristicInput'}
+      responses:
+        '200':
+          description: Updated risk characteristic.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RiskCharacteristic'}
+        '400': {description: Invalid id or input.}
+        '401': {description: Authentication required.}
+        '403': {description: Administrator role required.}
+        '404': {description: Risk characteristic not found.}
+        '409': {description: Risk characteristic code already exists.}
+    delete:
+      tags: [RiskManagement]
+      operationId: deleteRiskManagementCharacteristic
+      summary: Delete a risk characteristic
+      description: Requires an authenticated administrator. Referenced characteristics cannot be deleted.
+      responses:
+        '204': {description: Risk characteristic deleted.}
+        '400': {description: Invalid id.}
+        '401': {description: Authentication required.}
+        '403': {description: Administrator role required.}
+        '404': {description: Risk characteristic not found.}
+        '409': {description: Risk characteristic is referenced by a family or type override.}
+  '/device-families/{familyId}/risk-characteristics':
+    parameters:
+      - name: familyId
+        in: path
+        required: true
+        schema: {type: integer, format: int64, minimum: 1}
+    get:
+      tags: [RiskManagement]
+      operationId: listRiskManagementFamilyCharacteristics
+      summary: List family risk characteristics
+      description: Requires authentication. Results are ordered by code and then id.
+      responses:
+        '200':
+          description: Risk characteristics associated with the family.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/RiskCharacteristic'}
+        '400': {description: Invalid family id.}
+        '401': {description: Authentication required.}
+        '404': {description: Device family not found.}
+  '/device-families/{familyId}/risk-characteristics/{riskId}':
+    parameters:
+      - name: familyId
+        in: path
+        required: true
+        schema: {type: integer, format: int64, minimum: 1}
+      - name: riskId
+        in: path
+        required: true
+        schema: {type: integer, format: int64, minimum: 1}
+    put:
+      tags: [RiskManagement]
+      operationId: associateRiskManagementFamilyCharacteristic
+      summary: Associate a risk characteristic with a family
+      description: Requires an authenticated administrator. Adding an existing association is a no-op.
+      responses:
+        '204': {description: Association present.}
+        '400': {description: Invalid family or risk id.}
+        '401': {description: Authentication required.}
+        '403': {description: Administrator role required.}
+        '404': {description: Device family or risk characteristic not found.}
+    delete:
+      tags: [RiskManagement]
+      operationId: disassociateRiskManagementFamilyCharacteristic
+      summary: Remove a family risk association
+      description: Requires an authenticated administrator. Removing an absent association is a no-op.
+      responses:
+        '204': {description: Association absent.}
+        '400': {description: Invalid family or risk id.}
+        '401': {description: Authentication required.}
+        '403': {description: Administrator role required.}
+        '404': {description: Device family or risk characteristic not found.}
+  '/device-types/{typeId}/risk-characteristic-overrides':
+    parameters:
+      - name: typeId
+        in: path
+        required: true
+        schema: {type: integer, format: int64, minimum: 1}
+    get:
+      tags: [RiskManagement]
+      operationId: listRiskManagementTypeOverrides
+      summary: List type risk characteristic overrides
+      description: Requires authentication.
+      responses:
+        '200':
+          description: Explicit overrides for the type.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/RiskCharacteristicOverride'}
+        '400': {description: Invalid type id.}
+        '401': {description: Authentication required.}
+        '404': {description: Device type not found.}
+  '/device-types/{typeId}/risk-characteristic-overrides/{riskId}':
+    parameters:
+      - name: typeId
+        in: path
+        required: true
+        schema: {type: integer, format: int64, minimum: 1}
+      - name: riskId
+        in: path
+        required: true
+        schema: {type: integer, format: int64, minimum: 1}
+    put:
+      tags: [RiskManagement]
+      operationId: setRiskManagementTypeOverride
+      summary: Set a type risk characteristic override
+      description: Requires an authenticated administrator. Creates or replaces the override.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RiskCharacteristicOverrideInput'}
+      responses:
+        '204': {description: Override set.}
+        '400': {description: 'Invalid type id, risk id or action.'}
+        '401': {description: Authentication required.}
+        '403': {description: Administrator role required.}
+        '404': {description: Device type or risk characteristic not found.}
+    delete:
+      tags: [RiskManagement]
+      operationId: removeRiskManagementTypeOverride
+      summary: Remove a type risk characteristic override
+      description: Requires an authenticated administrator. Removing an absent override is a no-op.
+      responses:
+        '204': {description: Override absent.}
+        '400': {description: Invalid type or risk id.}
+        '401': {description: Authentication required.}
+        '403': {description: Administrator role required.}
+        '404': {description: Device type or risk characteristic not found.}
+  '/device-types/{typeId}/applicable-risk-characteristics':
+    parameters:
+      - name: typeId
+        in: path
+        required: true
+        schema: {type: integer, format: int64, minimum: 1}
+    get:
+      tags: [RiskManagement]
+      operationId: listRiskManagementApplicableCharacteristics
+      summary: List applicable risk characteristics for a type
+      description: Requires authentication. Starts with family characteristics, adds INCLUDE overrides and removes EXCLUDE overrides. Results are ordered by code and then id.
+      responses:
+        '200':
+          description: Effective risk characteristics.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/RiskCharacteristic'}
+        '400': {description: Invalid type id.}
+        '401': {description: Authentication required.}
+        '404': {description: Device type not found.}
   '/configuration-payloads/{configurationPayloadId}':
     get:
       tags: [ConfigurationPayloads]
@@ -1090,6 +1313,55 @@ components:
       type: openIdConnect
       description: Reconditioning Assistant Keycloak server.
   schemas:
+    RiskCharacteristicInput:
+      type: object
+      required: [code, characteristic]
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 32
+          pattern: '\S'
+          description: Unique, nonblank code.
+        characteristic:
+          type: string
+          minLength: 1
+          maxLength: 255
+          pattern: '\S'
+          description: Nonblank characteristic.
+        potentialHazard:
+          type: string
+          maxLength: 255
+          nullable: true
+        example:
+          type: string
+          maxLength: 255
+          nullable: true
+    RiskCharacteristic:
+      allOf:
+        - $ref: '#/components/schemas/RiskCharacteristicInput'
+        - type: object
+          required: [id]
+          properties:
+            id:
+              type: integer
+              format: int64
+              minimum: 1
+              readOnly: true
+    RiskCharacteristicOverrideAction:
+      type: string
+      enum: [INCLUDE, EXCLUDE]
+    RiskCharacteristicOverrideInput:
+      type: object
+      required: [action]
+      properties:
+        action: {$ref: '#/components/schemas/RiskCharacteristicOverrideAction'}
+    RiskCharacteristicOverride:
+      type: object
+      required: [risk, action]
+      properties:
+        risk: {$ref: '#/components/schemas/RiskCharacteristic'}
+        action: {$ref: '#/components/schemas/RiskCharacteristicOverrideAction'}
     OrganizationSummary:
       type: object
       required: [id, displayName]

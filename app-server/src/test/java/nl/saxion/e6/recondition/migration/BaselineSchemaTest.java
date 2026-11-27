@@ -32,6 +32,9 @@ class BaselineSchemaTest {
     String expected =
         generated
             .replaceAll("(?m)^create table job_audit_event .*;\\n", "")
+            .replaceAll("(?m)^create sequence risk_characteristic_id_seq .*;\\n", "")
+            .replaceAll("(?m)^create table risk_characteristic(?:_device_family|_device_type)? .*;\\n", "")
+            .replaceAll("(?m)^alter table if exists risk_characteristic_device_(?:family|type) .*;\\n", "")
             .replace(table, table.replace(", record_version bigint not null", ""))
             .replace("organization_id bigint not null, primary key (id), constraint unique_issuer_subject",
                 "organization_id bigint, primary key (id), constraint unique_issuer_subject")
