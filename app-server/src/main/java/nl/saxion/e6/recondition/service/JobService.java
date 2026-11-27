@@ -53,6 +53,8 @@ public class JobService {
     @Inject
     private DeviceService deviceService;
     @Inject
+    private JobConfigurationSnapshotService snapshotService;
+    @Inject
     private WorkflowClient workflowClient;
 
     @ConfigProperty(name = "temporal.task-queue")
@@ -72,12 +74,15 @@ public class JobService {
             var user = securityIdentity.getRealUser();
             Long operatorId = user.getId();
             Long organizationId = user.getOrganization().getId();
+            // Pin in a separate transaction so the snapshot commits before the workflow starts.
+            // A worker may otherwise try to load it before an enclosing transaction commits.
+            Long configurationPayloadId = java.util.Objects.requireNonNull(
+                    snapshotService.pin(deviceType, user.getOrganization()), "Configuration snapshot has no ID");
             // FIXME The job id (or workflowId) should have a business meaning for deduplication
             // FIXME Perhaps the client should create the job id
             String jobId = "job-" + UUID.randomUUID();
-            //FIXME The configuration should be injected here somewhere
             ReconditionerWorkflowInput workflowInput =
-                    new ReconditionerWorkflowInput(jobId, deviceTypeId, deviceId, operatorId, organizationId);
+                    new ReconditionerWorkflowInput(jobId, deviceTypeId, deviceId, operatorId, organizationId, configurationPayloadId);
             // Additional value available in the job listing (and for querying)
             SearchAttributes searchValues = SearchAttributes.newBuilder()
                     .set(JobSearchAttributes.JOB_STATUS, JobStatus.INITIALIZING.toString())

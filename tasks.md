@@ -65,6 +65,9 @@ This document outlines the technical tasks required to implement the Guided Reco
 - [x] **Task 1.1.3l: Align role documentation**
     - Document the four intended roles, inherited capabilities, organization scopes, escalation handling and configuration authority, distinguishing current authorization gaps.
     - *Link: [DP 1.2], [DP 5.2], [US-1.2], [US-8.2]*
+- [x] **Task 1.1.3m: Remove worker endpoint allowlist**
+    - Leave endpoint authorization to the existing role policies instead of filtering worker requests by path and method.
+    - *Link: [DP 1.2], [US-1.1], [US-1.2]*
 - [x] **Task 1.1.3f: Handle concurrent identity reconciliation**
     - Retry verified identity creation races and optimistic locking failures in fresh transactions.
     - *Link: [DP 1.2], [US-1.1]*
@@ -109,6 +112,9 @@ This document outlines the technical tasks required to implement the Guided Reco
 - [x] **Task 1.2.4: Jobs REST API Endpoints**
     - Implement `JobsResource` in `app-server` supporting `POST /jobs`, `POST /jobs/{jobId}/actions`, `GET /jobs/{jobId}/current-action`, `GET /jobs/{jobId}/status`, and `POST /jobs/{jobId}/escalation/resolve`.
     - *Link: [DP 1.3], [US-1.1], [US-2.1]*
+- [x] **Task 1.2.4c: Pin jobs to immutable configuration snapshots**
+    - Deduplicate complete merged payloads, commit a snapshot before starting each job, and retrieve it by ID using the trusted worker identity.
+    - *Link: [DP 1.3], [DP 2.2], [US-2.1], [US-11.2]*
 - [ ] **Task 1.2.4a: Revision-aware idempotent action submissions**
     - Expose the current rule and action revision; bind submission keys to Temporal update results and reject mismatched retries.
     - Update and verify existing API tests for the revised contract.

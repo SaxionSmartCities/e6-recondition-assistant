@@ -16,7 +16,6 @@ import nl.saxion.e6.recondition.jaxrs.ErrorResponse;
 public class SecurityIdentityFilter implements ContainerRequestFilter {
 
     @Inject private SecurityIdentityFactory securityIdentityFactory;
-    @Inject private SecurityIdentityHolder securityIdentityHolder;
 
     @Override
     public void filter(ContainerRequestContext requestContext) {

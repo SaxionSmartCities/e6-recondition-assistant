@@ -2,13 +2,12 @@ package nl.saxion.e6.recondition.migration;
 
 import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.spi.PersistenceUnitInfo;
-
-import java.util.Map;
-import java.util.Objects;
-import javax.sql.DataSource;
-
 import org.flywaydb.core.Flyway;
 import org.hibernate.jpa.HibernatePersistenceProvider;
+
+import javax.sql.DataSource;
+import java.util.Map;
+import java.util.Objects;
 
 public class MigratingPersistenceProvider extends HibernatePersistenceProvider {
     @Override
@@ -19,14 +18,15 @@ public class MigratingPersistenceProvider extends HibernatePersistenceProvider {
     }
 
     void migrate(DataSource dataSource) {
-        Flyway.configure()
+        var flyway = Flyway.configure()
                 .dataSource(dataSource)
                 .locations("classpath:db/migration")
                 .failOnMissingLocations(true)
                 .baselineOnMigrate(false)
-                .cleanDisabled(true)
-                .load()
-                .migrate();
+                .cleanDisabled(false)
+                .load();
+        flyway.clean();
+        flyway.migrate();
     }
 
     EntityManagerFactory bootstrap(PersistenceUnitInfo info, Map properties) {

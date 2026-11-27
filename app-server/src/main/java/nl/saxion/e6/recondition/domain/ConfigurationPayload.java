@@ -4,11 +4,9 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EntityListeners;
-import jakarta.persistence.FetchType;
-import jakarta.persistence.ForeignKey;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import org.hibernate.Length;
@@ -19,9 +17,10 @@ import org.hibernate.Length;
 @EntityListeners(AuditListener.class)
 public class ConfigurationPayload extends AbstractIdentifiable<Long> implements Auditable {
 
-  /** Unique identifier, sharing the same ID as the associated configuration version. */
+  /** Unique snapshot identifier. */
   @Id
-  @Column(name = "configuration_version_id")
+  @GeneratedValue(strategy = GenerationType.IDENTITY)
+  @Column(name = "id")
   private Long id;
 
   /** Version of the record, maintained to detect concurrent updates. */
@@ -29,12 +28,6 @@ public class ConfigurationPayload extends AbstractIdentifiable<Long> implements 
   @Column(name = "record_version", nullable = false)
   private int version;
 
-  /** The configuration version this payload belongs to. */
-  @OneToOne(fetch = FetchType.LAZY, optional = false)
-  @JoinColumn(
-      name = "configuration_version_id",
-      foreignKey = @ForeignKey(name = "fk_config_payload_version"))
-  private ConfigurationVersion configurationVersion;
 
   /** The actual configuration data stored in JSON format. */
   @Column(name = "payload", nullable = false, length = Length.LOB_DEFAULT)
@@ -45,6 +38,7 @@ public class ConfigurationPayload extends AbstractIdentifiable<Long> implements 
   private String schemaVersion;
 
   /** Checksum of the payload to ensure data integrity. */
+  @Column(nullable = false, unique = true)
   private String checksum;
 
   /** Audit information for the payload. */
@@ -58,14 +52,6 @@ public class ConfigurationPayload extends AbstractIdentifiable<Long> implements 
     this.id = id;
   }
 
-  public ConfigurationVersion getConfigurationVersion() {
-    return configurationVersion;
-  }
-
-  public void setConfigurationVersion(ConfigurationVersion configurationVersion) {
-    this.configurationVersion = configurationVersion;
-    this.id = configurationVersion.getId();
-  }
 
   public String getPayload() {
     return payload;

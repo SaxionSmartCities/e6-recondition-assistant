@@ -1,5 +1,6 @@
 create sequence approval_rule_id_seq start with 1 increment by 1;
 create sequence configuration_change_log_id_seq start with 1 increment by 1;
+create sequence configuration_payload_id_seq start with 1 increment by 1;
 create sequence configuration_section_id_seq start with 1 increment by 1;
 create sequence configuration_set_id_seq start with 1 increment by 1;
 create sequence configuration_version_id_seq start with 1 increment by 1;
@@ -14,7 +15,14 @@ create table config_section_definition (section_key varchar(255) not null, creat
 create table config_section_rule (sort_order integer, configuration_section_id bigint not null, rule_id bigint not null, primary key (configuration_section_id, rule_id));
 create table configuration_change_log (id bigint not null, action_type varchar(255) not null check ((action_type in ('CREATE','SUBMIT','APPROVE','PUBLISH','RETIRE','UPDATE'))), changed_at timestamptz DEFAULT now(), details_json jsonb, record_version integer not null, changed_by_user_id bigint, configuration_version_id bigint not null, primary key (id));
 create table configuration_media_reference (usage_role varchar(255) not null, configuration_version_id bigint not null, media_asset_id bigint not null, rule_id bigint, section_definition varchar(255) not null, primary key (configuration_version_id, media_asset_id));
-create table configuration_payload (configuration_version_id bigint not null, created_at timestamp(6) with time zone not null, modified_at timestamp(6) with time zone, checksum varchar(255), payload varchar(1048576) not null, schema_version varchar(255) not null, record_version integer not null, created_by bigint not null, modified_by bigint, primary key (configuration_version_id));
+create table configuration_payload (id bigint not null default nextval('configuration_payload_id_seq'), created_at timestamp(6) with time zone not null, modified_at timestamp(6) with time zone, checksum varchar(255) not null unique, payload varchar(1048576) not null, schema_version varchar(255) not null, record_version integer not null, created_by bigint not null, modified_by bigint, primary key (id));
+alter sequence configuration_payload_id_seq owned by configuration_payload.id;
+create function reject_configuration_payload_mutation() returns trigger language plpgsql as $$
+begin
+  raise exception 'configuration_payload rows are immutable';
+end;
+$$;
+create trigger configuration_payload_immutable before update or delete on configuration_payload for each row execute function reject_configuration_payload_mutation();
 create table configuration_section (id bigint not null, created_at timestamp(6) with time zone not null, modified_at timestamp(6) with time zone, override_mode varchar(255) not null check ((override_mode in ('INHERIT','REPLACE','MERGE','APPEND','LOCKED'))), required boolean, sort_order integer, record_version integer not null, created_by bigint not null, modified_by bigint, configuration_version_id bigint not null, section_definition varchar(255) not null, primary key (id));
 create table configuration_set (id bigint not null, created_at timestamp(6) with time zone not null, modified_at timestamp(6) with time zone, display_name varchar(255) not null, scope_type varchar(255) not null check ((scope_type in ('GLOBAL','ORGANIZATION','SITE'))), created_by bigint not null, modified_by bigint, device_type_id bigint not null, organization_id bigint, primary key (id), unique (device_type_id, organization_id, scope_type));
 create table configuration_version (id bigint not null, approved_at timestamp(6) with time zone, created_at timestamp(6) with time zone not null, modified_at timestamp(6) with time zone, change_summary varchar(255), effective_from timestamp(6) with time zone, effective_to timestamp(6) with time zone, metadata jsonb, published_at timestamp(6) with time zone, schema_version varchar(255), status varchar(255) not null check ((status in ('DRAFT','PENDING_APPROVAL','APPROVED','PUBLISHED','RETIRED'))), record_version integer not null, version_number integer not null, approved_by_user_id bigint, created_by bigint not null, modified_by bigint, configuration_set_id bigint not null, primary key (id), unique (configuration_set_id, version_number));
@@ -40,7 +48,6 @@ alter table if exists configuration_media_reference add constraint fk_config_med
 alter table if exists configuration_media_reference add constraint fk_config_media_section_def foreign key (section_definition) references config_section_definition;
 alter table if exists configuration_payload add constraint created_user_fk foreign key (created_by) references app_user;
 alter table if exists configuration_payload add constraint modified_user_fk foreign key (modified_by) references app_user;
-alter table if exists configuration_payload add constraint fk_config_payload_version foreign key (configuration_version_id) references configuration_version;
 alter table if exists configuration_section add constraint created_user_fk foreign key (created_by) references app_user;
 alter table if exists configuration_section add constraint modified_user_fk foreign key (modified_by) references app_user;
 alter table if exists configuration_section add constraint fk_config_section_version foreign key (configuration_version_id) references configuration_version;

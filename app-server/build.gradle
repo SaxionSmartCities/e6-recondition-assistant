@@ -39,6 +39,9 @@ dependencies {
     testImplementation 'org.mockito:mockito-core:5.14.2'
     testImplementation 'org.mockito:mockito-junit-jupiter:5.14.2'
     testImplementation 'org.jboss.weld:weld-junit5:4.0.5.Final'
+    testImplementation 'org.jboss.narayana.jta:cdi:7.3.4.Final'
+    testImplementation 'org.jboss.narayana.jta:narayana-jta:7.3.4.Final'
+    testImplementation 'com.h2database:h2:2.3.232'
     testImplementation "io.temporal:temporal-testing:${temporalVersion}"
 }
 

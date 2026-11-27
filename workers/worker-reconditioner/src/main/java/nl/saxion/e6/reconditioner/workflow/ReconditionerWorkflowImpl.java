@@ -62,11 +62,16 @@ public class ReconditionerWorkflowImpl implements ReconditionerWorkflow {
 
     logger.info("Starting Reconditioner workflow for job: {}", jobId);
 
+    if (input.configurationPayloadId() == null || input.configurationPayloadId() <= 0) {
+      throw ApplicationFailure.newNonRetryableFailure(
+          "Configuration payload ID must be positive", "MissingConfiguration");
+    }
+
     activities.recordAuditTrail(
         jobId, "job-init", "JOB_STARTED", operatorId, "{\"deviceIdentifier\":\"" + input.deviceIdentifier() + "\"}");
 
     WorkflowConfig config =
-        activities.loadEffectiveConfiguration(input.deviceTypeId(), input.organizationId());
+        activities.loadConfigurationSnapshot(input.configurationPayloadId());
 
     if (config == null || config.sections() == null || config.sections().isEmpty()) {
       throw ApplicationFailure.newNonRetryableFailure(

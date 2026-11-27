@@ -2,18 +2,16 @@ package nl.saxion.e6.reconditioner.workflow;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
-import jakarta.ws.rs.core.GenericType;
+import io.temporal.failure.ApplicationFailure;
 import nl.saxion.e6.recondition.api.ApiClient;
 import nl.saxion.e6.recondition.api.ApiException;
-import nl.saxion.e6.recondition.api.Pair;
+import nl.saxion.e6.recondition.api.v1.ConfigurationPayloadsApi;
 import nl.saxion.e6.recondition.api.v1.model.ConfigurationVersion;
 import nl.saxion.e6.reconditioner.auth.OAuthTokenService;
 import org.mapstruct.factory.Mappers;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.util.ArrayList;
-import java.util.HashMap;
 
 /**
  * Implementation of reconditioning activities using typed OpenAPI client and MapStruct mapping.
@@ -58,52 +56,29 @@ public class ReconditionerActivitiesImpl implements ReconditionerActivities {
     }
 
     @Override
-    public WorkflowConfig loadEffectiveConfiguration(Long deviceTypeId, Long organizationId) {
-        if (deviceTypeId == null || deviceTypeId <= 0) {
-            throw new IllegalArgumentException("Device type ID must be positive");
+    public WorkflowConfig loadConfigurationSnapshot(Long configurationPayloadId) {
+        if (configurationPayloadId == null || configurationPayloadId <= 0) {
+            throw new IllegalArgumentException("Configuration payload ID must be positive");
         }
-        ArrayList<Pair> queryParams = new ArrayList<>();
-        if (organizationId != null) {
-            queryParams.add(new Pair("organizationId", organizationId.toString()));
-        }
-
-        logger.info("Loading effective configuration for device type {} organization {}", deviceTypeId, organizationId);
-
+        logger.info("Loading configuration snapshot {}", configurationPayloadId);
         try {
             ConfigurationVersion apiModel =
-                    apiClient.invokeAPI(
-                            "/deviceTypes/" + deviceTypeId + "/effective-configuration",
-                            "GET",
-                            queryParams,
-                            null,
-                            new HashMap<>(),
-                            new HashMap<>(),
-                            new HashMap<>(),
-                            "application/json",
-                            null,
-                            new String[]{"Bearer-only"},
-                            new GenericType<ConfigurationVersion>() {
-                            });
+                    new ConfigurationPayloadsApi(apiClient).getConfigurationPayload(configurationPayloadId);
             if (apiModel == null) {
-                throw new IllegalStateException(
-                        "Received null configuration for device type " + deviceTypeId);
+                throw ApplicationFailure.newNonRetryableFailure(
+                        "Received null configuration snapshot " + configurationPayloadId, "MissingConfiguration");
             }
             return workflowConfigMapper.toWorkflowConfig(apiModel);
         } catch (ApiException e) {
             logger.error(
-                    "Failed to load effective configuration for device type {}: HTTP {} - {}",
-                    deviceTypeId,
+                    "Failed to load configuration snapshot {}: HTTP {} - {}",
+                    configurationPayloadId,
                     e.getCode(),
                     e.getResponseBody());
-            throw new RuntimeException("Error loading configuration: " + e.getMessage(), e);
-        } catch (IllegalArgumentException | IllegalStateException e) {
-            throw e;
-        } catch (Exception e) {
-            logger.error(
-                    "Unexpected error loading effective configuration for device type {}: {}",
-                    deviceTypeId,
-                    e.getMessage(),
-                    e);
+            if (e.getCode() == 404) {
+                throw ApplicationFailure.newNonRetryableFailure(
+                        "Configuration snapshot not found: " + configurationPayloadId, "MissingConfiguration");
+            }
             throw new RuntimeException("Error loading configuration: " + e.getMessage(), e);
         }
     }

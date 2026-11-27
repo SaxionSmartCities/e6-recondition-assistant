@@ -83,12 +83,12 @@ class ReconditionerWorkflowTest {
     }
 
     private ReconditionerWorkflow start(WorkflowSectionConfig... sections) {
-        when(activities.loadEffectiveConfiguration(anyLong(), any()))
+        when(activities.loadConfigurationSnapshot(42L))
                 .thenReturn(new WorkflowConfig(1L, 1, "1.0.0", List.of(sections)));
         testEnv.start();
         ReconditionerWorkflow workflow = client.newWorkflowStub(
                 ReconditionerWorkflow.class, WorkflowOptions.newBuilder().setTaskQueue(TASK_QUEUE).build());
-        WorkflowClient.start(workflow::run, new ReconditionerWorkflowInput("job-1", 1L, "SN-1", 100L, 10L));
+        WorkflowClient.start(workflow::run, new ReconditionerWorkflowInput("job-1", 1L, "SN-1", 100L, 10L, 42L));
         StepAction initial = null;
         for (int i = 0; i < 100 && initial == null; i++) {
             initial = workflow.getCurrentAction();
@@ -122,6 +122,65 @@ class ReconditionerWorkflowTest {
         assertEquals(section, action.stepKey());
         assertEquals(1, action.rules().size());
         assertEquals(rule, action.rules().get(0).ruleKey());
+    }
+
+    @Test
+    void retriesPinnedSnapshotRatherThanCurrentConfiguration() {
+        WorkflowConfig pinned = new WorkflowConfig(1L, 1, "1.0", List.of(section("pinned", "SAFETY_GATE", safety("old"))));
+        when(activities.loadConfigurationSnapshot(42L)).thenThrow(new RuntimeException("transient"))
+                .thenReturn(pinned);
+        testEnv.start();
+        ReconditionerWorkflow workflow = client.newWorkflowStub(ReconditionerWorkflow.class,
+                WorkflowOptions.newBuilder().setTaskQueue(TASK_QUEUE).build());
+        WorkflowClient.start(workflow::run, new ReconditionerWorkflowInput("job-1", 1L, "SN-1", 100L, 10L, 42L));
+        testEnv.sleep(Duration.ofSeconds(5));
+        assertRule(workflow.getCurrentAction(), "pinned", "old");
+        verify(activities, org.mockito.Mockito.times(2)).loadConfigurationSnapshot(42L);
+    }
+
+    @Test
+    void runningJobKeepsPinnedSnapshotWhenCurrentConfigurationChanges() {
+        WorkflowConfig pinned = new WorkflowConfig(1L, 1, "1.0", List.of(
+                section("pinned", "SAFETY_GATE", safety("first"), safety("second"))));
+        java.util.concurrent.atomic.AtomicReference<WorkflowConfig> current = new java.util.concurrent.atomic.AtomicReference<>(pinned);
+        when(activities.loadConfigurationSnapshot(42L)).thenAnswer(invocation -> pinned);
+        testEnv.start();
+        ReconditionerWorkflow workflow = client.newWorkflowStub(ReconditionerWorkflow.class,
+                WorkflowOptions.newBuilder().setTaskQueue(TASK_QUEUE).build());
+        WorkflowClient.start(workflow::run, new ReconditionerWorkflowInput("job-1", 1L, "SN-1", 100L, 10L, 42L));
+        testEnv.sleep(Duration.ofSeconds(1));
+        current.set(new WorkflowConfig(2L, 2, "1.0", List.of(section("new", "SAFETY_GATE", safety("changed")))));
+        assertNotEquals(pinned, current.get());
+        StepAction next = submit(workflow, workflow.getCurrentAction(), Map.of("first", false));
+        assertRule(next, "pinned", "second");
+        verify(activities).loadConfigurationSnapshot(42L);
+    }
+
+    @Test
+    void missingPayloadIdFailsBeforeCallingActivity() {
+        testEnv.start();
+        ReconditionerWorkflow workflow = client.newWorkflowStub(ReconditionerWorkflow.class,
+                WorkflowOptions.newBuilder().setTaskQueue(TASK_QUEUE).build());
+        WorkflowClient.start(workflow::run, new ReconditionerWorkflowInput("job-1", 1L, "SN-1", 100L, 10L, null));
+        assertThrows(io.temporal.client.WorkflowFailedException.class,
+                () -> WorkflowStub.fromTyped(workflow).getResult(ReconditionerWorkflowOutput.class));
+        org.mockito.Mockito.verifyNoInteractions(activities);
+    }
+
+    @Test
+    void missingSnapshotFailsWithoutRetryOrFallback() {
+        when(activities.loadConfigurationSnapshot(42L)).thenThrow(
+                io.temporal.failure.ApplicationFailure.newNonRetryableFailure("Snapshot 42 missing", "MissingConfiguration"));
+        testEnv.start();
+        ReconditionerWorkflow workflow = client.newWorkflowStub(ReconditionerWorkflow.class,
+                WorkflowOptions.newBuilder().setTaskQueue(TASK_QUEUE).build());
+        WorkflowClient.start(workflow::run, new ReconditionerWorkflowInput("job-1", 1L, "SN-1", 100L, 10L, 42L));
+        io.temporal.client.WorkflowFailedException failure = assertThrows(io.temporal.client.WorkflowFailedException.class,
+                () -> WorkflowStub.fromTyped(workflow).getResult(ReconditionerWorkflowOutput.class));
+        assertTrue(failure.getCause().getCause().getMessage().contains("Snapshot 42 missing"));
+        verify(activities, org.mockito.Mockito.times(1)).loadConfigurationSnapshot(42L);
+        verify(activities).recordAuditTrail("job-1", "job-init", "JOB_STARTED", 100L, "{\"deviceIdentifier\":\"SN-1\"}");
+        org.mockito.Mockito.verifyNoMoreInteractions(activities);
     }
 
     @Test

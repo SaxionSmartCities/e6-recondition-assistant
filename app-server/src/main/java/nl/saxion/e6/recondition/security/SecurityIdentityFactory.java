@@ -24,7 +24,12 @@ public class SecurityIdentityFactory {
       return;
     }
 
-    if (securityContext != null && securityContext.isUserInRole("service-worker")) {
+    boolean workerRole = securityContext != null && securityContext.isUserInRole("service-worker");
+    boolean workerGroup = token.getGroups() != null && token.getGroups().contains("service-worker");
+    if (workerRole != workerGroup) {
+      throw new ForbiddenException("Worker role and token group do not match");
+    }
+    if (workerRole) {
       if (!workerConfiguration.hasRequiredAudience(token)) {
         throw new ForbiddenException("Worker audience is invalid or not configured");
       }

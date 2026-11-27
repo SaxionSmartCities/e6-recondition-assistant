@@ -12,13 +12,12 @@ import io.temporal.activity.ActivityInterface;
 public interface ReconditionerActivities {
 
   /**
-   * Loads the effective configuration for the specified device type and organization.
+   * Loads the pinned configuration snapshot.
    *
-   * @param deviceTypeId Device type identifier
-   * @param organizationId Organization identifier (can be null for global configuration)
+   * @param configurationPayloadId Configuration snapshot identifier
    * @return The flattened workflow configuration
    */
-  WorkflowConfig loadEffectiveConfiguration(Long deviceTypeId, Long organizationId);
+  WorkflowConfig loadConfigurationSnapshot(Long configurationPayloadId);
 
   /**
    * Persists an audit trail entry.

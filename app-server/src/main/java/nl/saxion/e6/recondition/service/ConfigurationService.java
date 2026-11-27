@@ -10,6 +10,7 @@ import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Validator;
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
@@ -66,6 +67,12 @@ public class ConfigurationService {
   @Inject private ObjectMapper objectMapper;
   @Inject private ConfigurationVersionMapper configurationVersionMapper;
 
+  public ConfigurationPayload getConfigurationPayloadById(Long id) throws NotFoundException {
+    return configurationPayloadDao
+        .find(id)
+        .orElseThrow(() -> new NotFoundException("Configuration payload not found: " + id));
+  }
+
   /**
    * Lists the ConfigurationVersions according the filter criteria.
    *
@@ -103,38 +110,6 @@ public class ConfigurationService {
   public ConfigurationPayload getEffectiveConfigurationPayload(
       DeviceType deviceType, Organization organization) throws NotFoundException {
 
-    // 1. Identify the effective version (currently we use the latest published one for the context)
-    // For simplicity, we assume createEffectiveConfigurationVersion logic identifies the base
-    // version
-    // but in a real scenario, we might want to tie the payload to the specific version set.
-    // However, the effective configuration is a RESULT of merging multiple versions.
-    // The requirement says "cached in the database as ConfigurationPayload".
-    // ConfigurationPayload is linked 1:1 with ConfigurationVersion.
-    // We'll tie it to the most specific published version (Organization-level if it exists, else
-    // Global).
-
-    var cvOrg =
-        configurationVersionDao.findEffective(
-            deviceType, organization, ConfigSetScopeType.ORGANIZATION);
-    var cvGlobal =
-        configurationVersionDao.findEffective(deviceType, null, ConfigSetScopeType.GLOBAL);
-
-    ConfigurationVersion targetVersion = cvOrg.orElse(cvGlobal.orElse(null));
-
-    if (targetVersion == null) {
-      throw new NotFoundException(
-          String.format(
-              "No configuration available for type '%s', org '%s'",
-              deviceType.getDisplayName(), organization != null ? organization.getCode() : "null"));
-    }
-
-    // 2. Check cache
-    ConfigurationPayload payload = configurationPayloadDao.find(targetVersion.getId()).orElse(null);
-    if (payload != null) {
-      return payload;
-    }
-
-    // 3. Calculate if not cached
     ConfigurationVersion effectiveVersion =
         createEffectiveConfigurationVersion(deviceType, organization);
 
@@ -142,13 +117,13 @@ public class ConfigurationService {
       var apiCv = configurationVersionMapper.mapEffectiveConfiguration(effectiveVersion);
       String json = objectMapper.writeValueAsString(apiCv);
 
-      payload = new ConfigurationPayload();
-      payload.setConfigurationVersion(targetVersion);
-      payload.setPayload(json);
-      payload.setSchemaVersion("1.0.0"); // TODO: Configurable schema version
-      payload.setChecksum(calculateChecksum(json));
-
-      configurationPayloadDao.save(payload);
+      String schemaVersion = "1.0.0";
+      String checksum = calculateChecksum(json);
+      ConfigurationPayload payload = configurationPayloadDao.findByChecksum(checksum)
+          .orElseGet(() -> configurationPayloadDao.insertIfAbsent(json, schemaVersion, checksum));
+      if (!json.equals(payload.getPayload()) || !schemaVersion.equals(payload.getSchemaVersion())) {
+        throw new IllegalStateException("Configuration snapshot checksum collision or schema mismatch");
+      }
       return payload;
     } catch (JsonProcessingException e) {
       log.error("Failed to serialize effective configuration", e);
@@ -159,7 +134,7 @@ public class ConfigurationService {
   private String calculateChecksum(String input) {
     try {
       MessageDigest digest = MessageDigest.getInstance("SHA-256");
-      byte[] hash = digest.digest(input.getBytes());
+      byte[] hash = digest.digest(input.getBytes(StandardCharsets.UTF_8));
       return Base64.getEncoder().encodeToString(hash);
     } catch (NoSuchAlgorithmException e) {
       throw new RuntimeException("SHA-256 not available", e);
