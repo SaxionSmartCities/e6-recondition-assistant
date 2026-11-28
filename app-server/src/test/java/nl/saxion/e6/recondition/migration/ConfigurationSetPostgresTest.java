@@ -14,6 +14,8 @@ import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.OptimisticLockException;
 import jakarta.persistence.Persistence;
 import jakarta.persistence.RollbackException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.Map;
@@ -117,6 +119,31 @@ class ConfigurationSetPostgresTest {
                 source,
                 "hibernate.hbm2ddl.auto",
                 "validate"));
+  }
+
+  @Test
+  void applicabilitySchemaEnforcesTargetsModesAndRelationships() throws Exception {
+    flyway("1").migrate();
+    fixtures();
+    sql(Files.readString(Path.of("src/main/resources/db/migration/V016__configuration_set_applicability.sql")));
+    sql("INSERT INTO device_family(id) VALUES (900001), (900002)");
+    sql("INSERT INTO device_type(id, device_family) VALUES (900001, 900001)");
+    sql("INSERT INTO app_user(id, email, issuer, subject, status) "
+        + "VALUES (900001, 'applicability@test', 'issuer', 'applicability', 'ACTIVE')");
+    String base = "INSERT INTO configuration_set(id, device_type_id, device_family_id, "
+        + "applicability_mode, scope_type, display_name, created_at, created_by) VALUES ";
+    sql(base + "(900001, NULL, 900001, NULL, 'GLOBAL', 'family', now(), 900001)");
+    sql(base + "(900002, 900001, NULL, 'ALL_EXCEPT', 'GLOBAL', 'type', now(), 900001)");
+    sql(base + "(900003, NULL, 900002, 'ONLY_INCLUDED', 'GLOBAL', 'family', now(), 900001)");
+    assertThrows(SQLException.class, () -> sql(base + "(900004, NULL, NULL, NULL, 'GLOBAL', 'bad', now(), 900001)"));
+    assertThrows(SQLException.class, () -> sql(base + "(900004, 900001, 900001, NULL, 'GLOBAL', 'bad', now(), 900001)"));
+    assertThrows(SQLException.class, () -> sql(base + "(900004, NULL, 900001, 'INVALID', 'SITE', 'bad', now(), 900001)"));
+    assertThrows(SQLException.class, () -> sql(base + "(900004, NULL, 999999, NULL, 'GLOBAL', 'bad', now(), 900001)"));
+    assertThrows(SQLException.class, () -> sql(base + "(900004, NULL, 900001, NULL, 'GLOBAL', 'duplicate', now(), 900001)"));
+    sql("INSERT INTO configuration_set_device_type VALUES (900001, 900001)");
+    assertThrows(SQLException.class, () -> sql("INSERT INTO configuration_set_device_type VALUES (900001, 900001)"));
+    assertThrows(SQLException.class, () -> sql("INSERT INTO configuration_set_device_type VALUES (900001, 999999)"));
+    assertThrows(SQLException.class, () -> sql("INSERT INTO configuration_set_device_type VALUES (999999, 900001)"));
   }
 
   @Test

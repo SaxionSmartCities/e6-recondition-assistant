@@ -219,6 +219,9 @@ This document outlines the technical tasks required to implement the Guided Reco
 - [x] **Task 2.1.1j: Associate rules with risk characteristics**
     - Add an optional persisted risk characteristic reference to rules.
     - *Link: [DP 2.1], [US-11.2]*
+- [x] **Task 2.1.1k: Model configuration set applicability**
+    - Add family or type targets and family applicability mode and device type associations.
+    - *Link: [DP 2.1], [US-11.2]*
 - [ ] **Task 2.1.2: JSONB Mapping for ConfigurationPayload**
     - Implement the Jackson mapping and Hibernate JSONB type for the flexible `ConfigurationPayload`.
     - *Link: [DP 2.1], [US-11.2]*

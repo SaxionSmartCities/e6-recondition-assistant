@@ -29,6 +29,13 @@ class BaselineSchemaTest {
             .findFirst()
             .orElseThrow();
     assertTrue(table.contains(", record_version bigint not null"));
+    String baselineTable =
+        table
+            .replace(", record_version bigint not null", "")
+            .replace(", applicability_mode varchar(255) check ((applicability_mode in ('ALL_EXCEPT','ONLY_INCLUDED')))", "")
+            .replace(", device_family_id bigint", "")
+            .replace(", device_type_id bigint,", ", device_type_id bigint not null,")
+            .replace(", unique (device_family_id, organization_id, scope_type)", "");
     String ruleTable =
         generated.lines().filter(line -> line.startsWith("create table rule ")).findFirst().orElseThrow();
     String baselineRuleTable =
@@ -43,7 +50,10 @@ class BaselineSchemaTest {
             .replaceAll("(?m)^create table risk_characteristic(?:_device_family|_device_type)? .*;\\n", "")
             .replaceAll("(?m)^alter table if exists risk_characteristic_device_(?:family|type) .*;\\n", "")
             .replaceAll("(?m)^alter table if exists rule add constraint fk_rule_risk_characteristic .*;\\n", "")
-            .replace(table, table.replace(", record_version bigint not null", ""))
+            .replaceAll("(?m)^create table configuration_set_device_type .*;\\n", "")
+            .replaceAll("(?m)^alter table if exists configuration_set_device_type .*;\\n", "")
+            .replaceAll("(?m)^alter table if exists configuration_set add constraint fk_config_set_device_family .*;\\n", "")
+            .replace(table, baselineTable)
             .replace(ruleTable, baselineRuleTable)
             .replace("organization_id bigint not null, primary key (id), constraint unique_issuer_subject",
                 "organization_id bigint, primary key (id), constraint unique_issuer_subject")
