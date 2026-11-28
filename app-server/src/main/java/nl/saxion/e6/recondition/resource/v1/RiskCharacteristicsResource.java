@@ -4,137 +4,109 @@ import jakarta.annotation.security.RolesAllowed;
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.BadRequestException;
-import jakarta.ws.rs.Consumes;
-import jakarta.ws.rs.DELETE;
-import jakarta.ws.rs.GET;
-import jakarta.ws.rs.POST;
-import jakarta.ws.rs.PUT;
-import jakarta.ws.rs.Path;
-import jakarta.ws.rs.PathParam;
-import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.Context;
-import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.UriInfo;
-import nl.saxion.e6.recondition.domain.RiskCharacteristicOverrideAction;
+import nl.saxion.e6.recondition.api.v1.RiskManagementApi;
+import nl.saxion.e6.recondition.api.v1.model.RiskCharacteristicInput;
+import nl.saxion.e6.recondition.api.v1.model.RiskCharacteristicOverrideInput;
+import nl.saxion.e6.recondition.mapping.RiskCharacteristicMapper;
 import nl.saxion.e6.recondition.service.RiskCharacteristicService;
 
-@Path("/")
 @RequestScoped
-@Consumes(MediaType.APPLICATION_JSON)
-@Produces(MediaType.APPLICATION_JSON)
-public class RiskCharacteristicsResource {
-    @Inject
-    private RiskCharacteristicService service;
+public class RiskCharacteristicsResource implements RiskManagementApi {
+  @Inject private RiskCharacteristicService service;
+  @Inject private RiskCharacteristicMapper mapper;
+  @Context private UriInfo uriInfo;
 
-    public record RiskInput(String code, String characteristic, String potentialHazard, String example) {
-    }
+  @Override
+  @RolesAllowed({"operator", "technician", "supervisor", "administrator", "service-worker"})
+  public Response listRiskManagementCharacteristics() {
+    return Response.ok(mapper.mapRisks(service.list())).build();
+  }
 
-    public record OverrideInput(String action) {
-    }
+  @Override
+  @RolesAllowed({"operator", "technician", "supervisor", "administrator", "service-worker"})
+  public Response getRiskManagementCharacteristic(Long id) {
+    return Response.ok(mapper.map(service.get(id))).build();
+  }
 
-    @GET
-    @Path("risk-characteristics")
-    @RolesAllowed({"operator", "technician", "supervisor", "administrator", "service-worker"})
-    public Response list() {
-        return Response.ok(service.list()).build();
-    }
+  @Override
+  @RolesAllowed("administrator")
+  public Response createRiskManagementCharacteristic(RiskCharacteristicInput input) {
+    requireInput(input);
+    var risk = service.create(input.getCode(), input.getCharacteristic(), input.getPotentialHazard(), input.getExample());
+    return Response.created(uriInfo.getAbsolutePathBuilder().path(risk.id().toString()).build())
+        .entity(mapper.map(risk)).build();
+  }
 
-    @GET
-    @Path("risk-characteristics/{id}")
-    @RolesAllowed({"operator", "technician", "supervisor", "administrator", "service-worker"})
-    public Response get(@PathParam("id") Long id) {
-        return Response.ok(service.get(id)).build();
-    }
+  @Override
+  @RolesAllowed("administrator")
+  public Response updateRiskManagementCharacteristic(Long id, RiskCharacteristicInput input) {
+    requireInput(input);
+    return Response.ok(mapper.map(service.update(id, input.getCode(), input.getCharacteristic(), input.getPotentialHazard(), input.getExample()))).build();
+  }
 
-    @POST
-    @Path("risk-characteristics")
-    @RolesAllowed("administrator")
-    public Response create(RiskInput input, @Context UriInfo uriInfo) {
-        requireInput(input);
-        var risk = service.create(input.code(), input.characteristic(), input.potentialHazard(), input.example());
-        return Response.created(uriInfo.getAbsolutePathBuilder().path(risk.id().toString()).build())
-                .entity(risk).build();
-    }
+  @Override
+  @RolesAllowed("administrator")
+  public Response deleteRiskManagementCharacteristic(Long id) {
+    service.delete(id);
+    return Response.noContent().build();
+  }
 
-    @PUT
-    @Path("risk-characteristics/{id}")
-    @RolesAllowed("administrator")
-    public Response update(@PathParam("id") Long id, RiskInput input) {
-        requireInput(input);
-        return Response.ok(service.update(id, input.code(), input.characteristic(), input.potentialHazard(), input.example())).build();
-    }
+  @Override
+  @RolesAllowed({"operator", "technician", "supervisor", "administrator", "service-worker"})
+  public Response listRiskManagementFamilyCharacteristics(Long familyId) {
+    return Response.ok(mapper.mapRisks(service.listFamily(familyId))).build();
+  }
 
-    @DELETE
-    @Path("risk-characteristics/{id}")
-    @RolesAllowed("administrator")
-    public Response delete(@PathParam("id") Long id) {
-        service.delete(id);
-        return Response.noContent().build();
-    }
+  @Override
+  @RolesAllowed("administrator")
+  public Response associateRiskManagementFamilyCharacteristic(Long familyId, Long riskId) {
+    service.associateFamily(familyId, riskId);
+    return Response.noContent().build();
+  }
 
-    @GET
-    @Path("device-families/{familyId}/risk-characteristics")
-    @RolesAllowed({"operator", "technician", "supervisor", "administrator", "service-worker"})
-    public Response listFamily(@PathParam("familyId") Long familyId) {
-        return Response.ok(service.listFamily(familyId)).build();
-    }
+  @Override
+  @RolesAllowed("administrator")
+  public Response disassociateRiskManagementFamilyCharacteristic(Long familyId, Long riskId) {
+    service.disassociateFamily(familyId, riskId);
+    return Response.noContent().build();
+  }
 
-    @PUT
-    @Path("device-families/{familyId}/risk-characteristics/{riskId}")
-    @RolesAllowed("administrator")
-    public Response associateFamily(@PathParam("familyId") Long familyId, @PathParam("riskId") Long riskId) {
-        service.associateFamily(familyId, riskId);
-        return Response.noContent().build();
-    }
+  @Override
+  @RolesAllowed({"operator", "technician", "supervisor", "administrator", "service-worker"})
+  public Response listRiskManagementTypeOverrides(Long typeId) {
+    return Response.ok(mapper.mapOverrides(service.listOverrides(typeId))).build();
+  }
 
-    @DELETE
-    @Path("device-families/{familyId}/risk-characteristics/{riskId}")
-    @RolesAllowed("administrator")
-    public Response disassociateFamily(@PathParam("familyId") Long familyId, @PathParam("riskId") Long riskId) {
-        service.disassociateFamily(familyId, riskId);
-        return Response.noContent().build();
+  @Override
+  @RolesAllowed("administrator")
+  public Response setRiskManagementTypeOverride(Long typeId, Long riskId, RiskCharacteristicOverrideInput input) {
+    if (input == null || input.getAction() == null) {
+      throw new BadRequestException("Action must be INCLUDE or EXCLUDE");
     }
+    var action = mapper.map(input.getAction());
+    service.setOverride(typeId, riskId, action);
+    return Response.noContent().build();
+  }
 
-    @GET
-    @Path("device-types/{typeId}/risk-characteristic-overrides")
-    @RolesAllowed({"operator", "technician", "supervisor", "administrator", "service-worker"})
-    public Response listOverrides(@PathParam("typeId") Long typeId) {
-        return Response.ok(service.listOverrides(typeId)).build();
-    }
+  @Override
+  @RolesAllowed("administrator")
+  public Response removeRiskManagementTypeOverride(Long typeId, Long riskId) {
+    service.removeOverride(typeId, riskId);
+    return Response.noContent().build();
+  }
 
-    @PUT
-    @Path("device-types/{typeId}/risk-characteristic-overrides/{riskId}")
-    @RolesAllowed("administrator")
-    public Response setOverride(@PathParam("typeId") Long typeId, @PathParam("riskId") Long riskId, OverrideInput input) {
-        RiskCharacteristicOverrideAction action;
-        try {
-            action = RiskCharacteristicOverrideAction.valueOf(input == null ? "" : input.action());
-        } catch (IllegalArgumentException | NullPointerException e) {
-            throw new BadRequestException("Action must be INCLUDE or EXCLUDE");
-        }
-        service.setOverride(typeId, riskId, action);
-        return Response.noContent().build();
-    }
+  @Override
+  @RolesAllowed({"operator", "technician", "supervisor", "administrator", "service-worker"})
+  public Response listRiskManagementApplicableCharacteristics(Long typeId) {
+    return Response.ok(mapper.mapRisks(service.resolveEffective(typeId))).build();
+  }
 
-    @DELETE
-    @Path("device-types/{typeId}/risk-characteristic-overrides/{riskId}")
-    @RolesAllowed("administrator")
-    public Response removeOverride(@PathParam("typeId") Long typeId, @PathParam("riskId") Long riskId) {
-        service.removeOverride(typeId, riskId);
-        return Response.noContent().build();
+  private static void requireInput(RiskCharacteristicInput input) {
+    if (input == null) {
+      throw new BadRequestException("A risk characteristic is required");
     }
-
-    @GET
-    @Path("device-types/{typeId}/applicable-risk-characteristics")
-    @RolesAllowed({"operator", "technician", "supervisor", "administrator", "service-worker"})
-    public Response applicable(@PathParam("typeId") Long typeId) {
-        return Response.ok(service.resolveEffective(typeId)).build();
-    }
-
-    private static void requireInput(RiskInput input) {
-        if (input == null) {
-            throw new BadRequestException("A risk characteristic is required");
-        }
-    }
+  }
 }
