@@ -15,11 +15,10 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 import jakarta.persistence.Version;
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
 
-import java.util.Map;
+import java.util.Objects;
 
 /**
  * Stores the definition of a business rule for a specific section (e.g., Safety Gate, Inspection
@@ -50,6 +49,11 @@ public class Rule extends AbstractIdentifiable<Long> implements Auditable {
   @Column(name = "rule_type", nullable = false)
   private RuleType ruleType;
 
+  /** Specifies when a photo is required; defaults to unacceptable outcomes. */
+  @Enumerated(EnumType.STRING)
+  @Column(name = "photo_required", nullable = false)
+  private PhotoRequiredType photoRequired = PhotoRequiredType.ON_UNACCEPTABLE_OUTCOME;
+
   /** Display name or question text of the rule. */
   @Column(name = "display_name", nullable = false)
   private String displayName;
@@ -57,14 +61,6 @@ public class Rule extends AbstractIdentifiable<Long> implements Auditable {
   /** Detailed description or instructions for the rule. */
   private String description;
 
-  /** Optional JSON metadata for type-specific properties (e.g., risk_action, photo_required). */
-  @Column(name = "metadata", columnDefinition = "jsonb")
-  @JdbcTypeCode(SqlTypes.JSON)
-  private Map<String, Object> metadata;
-
-  /** The version of the metadata schema used for this rule. */
-  @Column(name = "schema_version")
-  private String schemaVersion;
 
   /** Whether this rule is global and implicitly linked to all device families. */
   @Column(name = "global")
@@ -82,6 +78,11 @@ public class Rule extends AbstractIdentifiable<Long> implements Auditable {
   @ManyToOne(fetch = FetchType.LAZY, optional = true)
   @JoinColumn(name = "device_family_id", foreignKey = @ForeignKey(name = "fk_rule_device_family"))
   private DeviceFamily deviceFamily;
+
+  /** The risk characteristic checked by this rule, if applicable. */
+  @ManyToOne(fetch = FetchType.LAZY)
+  @JoinColumn(name = "risk_characteristic_id", foreignKey = @ForeignKey(name = "fk_rule_risk_characteristic"))
+  private RiskCharacteristic riskCharacteristic;
 
   public Long getId() {
     return id;
@@ -107,13 +108,47 @@ public class Rule extends AbstractIdentifiable<Long> implements Auditable {
     this.ruleType = ruleType;
   }
 
-  public String getSchemaVersion() {
-    return schemaVersion;
+  public PhotoRequiredType getPhotoRequired() {
+    return photoRequired;
   }
 
-  public void setSchemaVersion(String schemaVersion) {
-    this.schemaVersion = schemaVersion;
+  public void setPhotoRequired(PhotoRequiredType photoRequired) {
+    this.photoRequired = Objects.requireNonNull(photoRequired, "photoRequired");
   }
+
+  /**
+   * Returns candidate actions for an unacceptable result of this rule's type. These options do not
+   * imply workflow support or policy approval. Scrapping safety-gated devices requires safe
+   * handling; rejecting or scrapping an approved action depends on policy. Safety isolation remains
+   * mandatory, and correction and retesting require an appropriate corrective action and fallback.
+   *
+   * @return a new array of candidates, or an empty array if the rule type is not set
+   */
+  @Transient
+  public UnacceptableOutcomeType[] getUnacceptableOutcomeOptions() {
+    if (ruleType == null) {
+      return new UnacceptableOutcomeType[0];
+    }
+    return switch (ruleType) {
+      case SAFETY_GATE -> new UnacceptableOutcomeType[] {
+        UnacceptableOutcomeType.ESCALATE, UnacceptableOutcomeType.HOLD, UnacceptableOutcomeType.SCRAP
+      };
+      case INSPECTION_POINT -> new UnacceptableOutcomeType[] {
+        UnacceptableOutcomeType.ESCALATE,
+        UnacceptableOutcomeType.SCRAP,
+        UnacceptableOutcomeType.CORRECT_AND_RETEST,
+        UnacceptableOutcomeType.HOLD,
+        UnacceptableOutcomeType.REJECT
+      };
+      case APPROVED_ACTION -> new UnacceptableOutcomeType[] {
+        UnacceptableOutcomeType.ESCALATE,
+        UnacceptableOutcomeType.HOLD,
+        UnacceptableOutcomeType.REJECT,
+        UnacceptableOutcomeType.SCRAP
+      };
+    };
+  }
+
 
   public String getDisplayName() {
     return displayName;
@@ -131,13 +166,6 @@ public class Rule extends AbstractIdentifiable<Long> implements Auditable {
     this.description = description;
   }
 
-  public Map<String, Object> getMetadata() {
-    return metadata;
-  }
-
-  public void setMetadata(Map<String, Object> metadata) {
-    this.metadata = metadata;
-  }
 
   public Organization getOrganization() {
     return organization;
@@ -153,6 +181,14 @@ public class Rule extends AbstractIdentifiable<Long> implements Auditable {
 
   public void setDeviceFamily(DeviceFamily deviceFamily) {
     this.deviceFamily = deviceFamily;
+  }
+
+  public RiskCharacteristic getRiskCharacteristic() {
+    return riskCharacteristic;
+  }
+
+  public void setRiskCharacteristic(RiskCharacteristic riskCharacteristic) {
+    this.riskCharacteristic = riskCharacteristic;
   }
 
   @Override

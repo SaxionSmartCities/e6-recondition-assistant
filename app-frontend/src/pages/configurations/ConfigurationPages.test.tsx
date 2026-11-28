@@ -178,12 +178,15 @@ describe('version workspace', () => {
     show('DRAFT');
     fireEvent.click(await screen.findByRole('button', { name: '1. safety' }));
     fireEvent.click(screen.getByRole('button', { name: 'Add rule' }));
+    expect(screen.queryByLabelText('Metadata (JSON object)')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Schema version')).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Rule key'), { target: { value: 'r1' } });
     fireEvent.change(screen.getByLabelText('Rule name'), { target: { value: 'Check' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save rule' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Retry linking' }));
     await waitFor(() => expect(configurationSections.updateSection).toHaveBeenCalledTimes(2));
     expect(configurationRules.createRule).toHaveBeenCalledTimes(1);
+    expect(configurationRules.createRule).toHaveBeenCalledWith(2, { ruleKey: 'r1', ruleType: 'SAFETY_GATE', displayName: 'Check', description: '', global: true, deviceFamilyId: undefined });
     expect(configurationSections.updateSection).toHaveBeenLastCalledWith(2, 3, expect.objectContaining({ ruleIds: [44], recordVersion: 1 }));
   });
 
@@ -196,6 +199,22 @@ describe('version workspace', () => {
     expect(screen.queryByText('Existing check (check)')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Add rule' }));
     expect(screen.getByRole('textbox', { name: 'Rule type' })).toHaveValue('INSPECTION_POINT');
+  });
+
+  it('updates a linked rule without removed fields', async () => {
+    role.administrator = true;
+    vi.mocked(configurationSets.listConfigurationSets).mockResolvedValue({ data: [{ id: 1, scopeType: 'GLOBAL' }] } as never);
+    vi.mocked(configurationVersions.getConfigurationVersion).mockResolvedValue({ data: { id: 2, configurationSetId: 1, status: 'DRAFT', sections: [{ id: 3, recordVersion: 1, sectionDefinitionKey: 'safety', sortOrder: 1, required: false, overrideMode: 'INHERIT', rules: [{ rule: { id: 8, recordVersion: 4, ruleKey: 'check', displayName: 'Check', ruleType: 'SAFETY_GATE', global: true } }] }] } } as never);
+    vi.mocked(configurationRules.updateRule).mockResolvedValue({ data: {} } as never);
+    const router = createMemoryRouter([{ path: '/configurations/versions/:versionId/edit', element: <DraftEditor /> }], { initialEntries: ['/configurations/versions/2/edit'] });
+    render(<MantineProvider><RouterProvider router={router} /></MantineProvider>);
+    fireEvent.click(await screen.findByRole('button', { name: '1. safety' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit rule' }));
+    expect(screen.queryByLabelText('Metadata (JSON object)')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Schema version')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Rule name'), { target: { value: 'Updated' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save rule' }));
+    await waitFor(() => expect(configurationRules.updateRule).toHaveBeenCalledWith(2, 8, { ruleType: 'SAFETY_GATE', displayName: 'Updated', description: '', global: true, deviceFamilyId: undefined, recordVersion: 4 }));
   });
 
   it('links and removes catalog rules before saving the section', async () => {

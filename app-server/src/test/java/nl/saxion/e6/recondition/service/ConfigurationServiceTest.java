@@ -138,15 +138,14 @@ class ConfigurationServiceTest {
     }
 
     @Test
-    void testMergeConfiguration_MergeMetadata() throws Exception {
+    void testMergeConfiguration_MergeKeepsExistingRulesAndAddsNewOnes() throws Exception {
         // Arrange
         ConfigSectionDefinition def = new ConfigSectionDefinition();
         def.setSectionKey("test-section");
 
         Rule ruleDef = new Rule();
         ruleDef.setRuleKey("rule-1");
-        ruleDef.setSchemaVersion("1.0.0");
-        ruleDef.setMetadata(Map.of("a", 1, "b", 2));
+        ruleDef.setDisplayName("base");
 
         ConfigSectionRule baseRule = new ConfigSectionRule();
         baseRule.setRule(ruleDef);
@@ -158,15 +157,20 @@ class ConfigurationServiceTest {
 
         Rule overrideRuleDef = new Rule();
         overrideRuleDef.setRuleKey("rule-1");
-        overrideRuleDef.setMetadata(Map.of("b", 3, "c", 4));
+        overrideRuleDef.setDisplayName("override");
 
         ConfigSectionRule overrideRule = new ConfigSectionRule();
         overrideRule.setRule(overrideRuleDef);
 
+        Rule newRuleDef = new Rule();
+        newRuleDef.setRuleKey("rule-2");
+        ConfigSectionRule newRule = new ConfigSectionRule();
+        newRule.setRule(newRuleDef);
+
         ConfigurationSection overrideSection = new ConfigurationSection();
         overrideSection.setSectionDefinition(def);
         overrideSection.setOverrideMode(OverrideModeType.MERGE);
-        overrideSection.setRules(List.of(overrideRule));
+        overrideSection.setRules(List.of(overrideRule, newRule));
         overrideVersion.setConfigurationSections(List.of(overrideSection));
 
         // Act
@@ -182,11 +186,11 @@ class ConfigurationServiceTest {
         assertNotNull(result);
         ConfigurationSection resultSection = result.getConfigurationSections().get(0);
         ConfigSectionRule resultRule = resultSection.getRules().get(0);
-        Map<String, Object> metadata = resultRule.getRule().getMetadata();
-        assertEquals("1.0.0", resultRule.getRule().getSchemaVersion());
-        assertEquals(1, metadata.get("a"));
-        assertEquals(3, metadata.get("b"));
-        assertEquals(4, metadata.get("c"));
+        assertEquals(2, resultSection.getRules().size());
+        assertSame(ruleDef, resultRule.getRule());
+        assertSame(newRuleDef, resultSection.getRules().get(1).getRule());
+        assertSame(baseSection, baseVersion.getConfigurationSections().get(0));
+        assertSame(ruleDef, baseRule.getRule());
     }
 
     @Test

@@ -1568,19 +1568,10 @@ components:
           type: string
         ruleType:
           $ref: '#/components/schemas/RuleType'
-        schemaVersion:
-          type: string
         displayName:
           type: string
         description:
           type: string
-        metadata:
-          type: object
-          additionalProperties: true
-          example:
-            risk_action: "LOCK_JOB"
-            photo_required: true
-          description: JSON metadata for type-specific properties.
         global:
           type: boolean
         organization:
@@ -1663,10 +1654,6 @@ components:
           $ref: '#/components/schemas/RuleType'
         displayName: {type: string, minLength: 1}
         description: {type: string}
-        metadata:
-          type: object
-          additionalProperties: true
-        schemaVersion: {type: string}
         global: {type: boolean}
         deviceFamilyId: {type: integer, format: int64, minimum: 1}
     UpdateRuleRequest:
@@ -1678,10 +1665,6 @@ components:
           $ref: '#/components/schemas/RuleType'
         displayName: {type: string, minLength: 1}
         description: {type: string}
-        metadata:
-          type: object
-          additionalProperties: true
-        schemaVersion: {type: string}
         global: {type: boolean}
         deviceFamilyId: {type: integer, format: int64, minimum: 1}
         recordVersion: {type: integer, format: int32, minimum: 0}
@@ -1775,10 +1758,8 @@ components:
         recordVersion: {type: integer, format: int32}
         ruleKey: {type: string}
         ruleType: {$ref: '#/components/schemas/RuleType'}
-        schemaVersion: {type: string}
         displayName: {type: string}
         description: {type: string}
-        metadata: {type: object, additionalProperties: true}
         global: {type: boolean}
         organizationId: {type: integer, format: int64}
         deviceFamilyId: {type: integer, format: int64}

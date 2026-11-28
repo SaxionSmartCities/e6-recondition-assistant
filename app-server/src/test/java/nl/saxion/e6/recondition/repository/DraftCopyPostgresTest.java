@@ -26,6 +26,7 @@ import nl.saxion.e6.recondition.domain.User;
 import nl.saxion.e6.recondition.domain.ConfigurationVersion;
 import nl.saxion.e6.recondition.domain.ConfigVersionStateType;
 import nl.saxion.e6.recondition.domain.Rule;
+import nl.saxion.e6.recondition.domain.RiskCharacteristic;
 import nl.saxion.e6.recondition.domain.RuleType;
 import nl.saxion.e6.recondition.domain.OverrideModeType;
 import nl.saxion.e6.recondition.mapping.SectionWriteRequest;
@@ -145,16 +146,12 @@ class DraftCopyPostgresTest {
         sql("UPDATE rule SET global = true WHERE id = 10");
         sql("INSERT INTO configuration_section(id, configuration_version_id, section_definition, override_mode, record_version, created_at, created_by) VALUES (201, 200, 'b', 'MERGE', 0, now(), 1)");
         sql("INSERT INTO config_section_rule(configuration_section_id, rule_id, sort_order) VALUES (201, 10, 4)");
-        var metadata = new java.util.HashMap<String, Object>();
-        var nested = new java.util.ArrayList<>(java.util.List.of("before"));
-        metadata.put("nested", nested);
-        var request = new RuleWriteRequest(null, RuleType.SAFETY_GATE, "Edited", null, metadata, "1", true, null, 0);
+        var request = new RuleWriteRequest(null, RuleType.SAFETY_GATE, "Edited", null, true, null, 0);
         em.getTransaction().begin();
         var result = service.updateRule(200L, 10L, request);
-        nested.add("after");
         em.flush();
         em.clear();
-        assertEquals(java.util.List.of("before"), em.find(Rule.class, result.id()).getMetadata().get("nested"));
+        assertEquals("Edited", em.find(Rule.class, result.id()).getDisplayName());
         assertEquals("r1", em.find(Rule.class, result.id()).getRuleKey());
         assertEquals("R1", em.find(Rule.class, 10L).getDisplayName());
         assertEquals(2L, em.createQuery("select count(l) from ConfigSectionRule l where l.rule.id = :id", Long.class).setParameter("id", result.id()).getSingleResult());
@@ -169,13 +166,37 @@ class DraftCopyPostgresTest {
     }
 
     @Test
+    void riskCharacteristicCanBeSharedAndIsProtectedByForeignKey() throws Exception {
+        sql("INSERT INTO risk_characteristic(id, code, characteristic) VALUES (99999, 'TEST-RISK', 'Test risk')");
+        em.getTransaction().begin();
+        RiskCharacteristic risk = em.find(RiskCharacteristic.class, 99999L);
+        em.find(Rule.class, 10L).setRiskCharacteristic(risk);
+        em.find(Rule.class, 11L).setRiskCharacteristic(risk);
+        em.getTransaction().commit();
+        em.clear();
+        assertEquals(99999L, em.find(Rule.class, 10L).getRiskCharacteristic().getId());
+        assertEquals(2, scalar("SELECT count(*) FROM rule WHERE risk_characteristic_id = 99999"));
+        assertThrows(java.sql.SQLException.class, () -> sql("UPDATE rule SET risk_characteristic_id = 99998 WHERE id = 10"));
+        em.getTransaction().begin();
+        em.find(Rule.class, 10L).setRiskCharacteristic(null);
+        em.getTransaction().commit();
+        assertEquals(1, scalar("SELECT count(*) FROM rule WHERE id = 10 AND risk_characteristic_id IS NULL"));
+    }
+
+    @Test
+    void migrationRemovesRuleColumnsButRetainsConfigurationVersionColumns() throws Exception {
+        assertEquals(0, scalar("SELECT count(*) FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'rule' AND column_name IN ('metadata', 'schema_version')"));
+        assertEquals(2, scalar("SELECT count(*) FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'configuration_version' AND column_name IN ('metadata', 'schema_version')"));
+    }
+
+    @Test
     void ruleReplacementDatabaseFailureRollsBackCloneAndLinks() throws Exception {
         sql("UPDATE rule SET global = true WHERE id = 10");
         sql("CREATE FUNCTION reject_rule_link() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.rule_id <> 10 THEN RAISE EXCEPTION 'injected rule link failure'; END IF; RETURN NEW; END $$");
         sql("CREATE TRIGGER reject_rule_link BEFORE INSERT ON config_section_rule FOR EACH ROW EXECUTE FUNCTION reject_rule_link()");
         em.getTransaction().begin();
         assertThrows(RuntimeException.class, () -> service.updateRule(200L, 10L,
-                new RuleWriteRequest(null, RuleType.SAFETY_GATE, "Edited", null, null, null, true, null, 0)));
+                new RuleWriteRequest(null, RuleType.SAFETY_GATE, "Edited", null, true, null, 0)));
         em.getTransaction().rollback();
         assertEquals(2, scalar("SELECT count(*) FROM rule"));
         assertEquals(1, scalar("SELECT count(*) FROM config_section_rule WHERE configuration_section_id = 200 AND rule_id = 10"));
@@ -190,7 +211,7 @@ class DraftCopyPostgresTest {
         try {
             em.getTransaction().begin();
             var result = service.updateRule(200L, 10L,
-                    new RuleWriteRequest(null, RuleType.SAFETY_GATE, "Edited", null, null, null, true, null, 0));
+                    new RuleWriteRequest(null, RuleType.SAFETY_GATE, "Edited", null, true, null, 0));
             var concurrent = executor.submit(() -> {
                 try (Connection connection = source.getConnection(); var statement = connection.createStatement()) {
                     connection.setAutoCommit(false);
@@ -212,7 +233,7 @@ class DraftCopyPostgresTest {
             em.clear();
             em.getTransaction().begin();
             assertThrows(jakarta.ws.rs.NotFoundException.class, () -> service.updateRule(200L, 10L,
-                    new RuleWriteRequest(null, RuleType.SAFETY_GATE, "Stale", null, null, null, true, null, 0)));
+                    new RuleWriteRequest(null, RuleType.SAFETY_GATE, "Stale", null, true, null, 0)));
             em.getTransaction().rollback();
         } finally {
             if (em.getTransaction().isActive()) {
@@ -227,37 +248,23 @@ class DraftCopyPostgresTest {
     void metadataRoundTripsWithDefaultJdbcBinding() throws Exception {
         em.getTransaction().begin();
         ConfigurationVersion version = em.find(ConfigurationVersion.class, 100L);
-        Rule rule = em.find(Rule.class, 10L);
         version.setMetadata(Map.of("nested", Map.of("enabled", true), "count", 3));
-        rule.setMetadata(Map.of("label", "example", "values", java.util.List.of(1, 2)));
         ConfigurationVersion insertedVersion = new ConfigurationVersion();
         insertedVersion.setConfigurationSet(version.getConfigurationSet());
         insertedVersion.setVersionNumber(5);
         insertedVersion.setStatus(ConfigVersionStateType.DRAFT);
         insertedVersion.setMetadata(Map.of("inserted", true));
         em.persist(insertedVersion);
-        Rule insertedRule = new Rule();
-        insertedRule.setRuleKey("inserted");
-        insertedRule.setDisplayName("Inserted");
-        insertedRule.setRuleType(RuleType.SAFETY_GATE);
-        insertedRule.setMetadata(Map.of("inserted", true));
-        em.persist(insertedRule);
         em.getTransaction().commit();
         em.clear();
         assertEquals(Map.of("nested", Map.of("enabled", true), "count", 3), em.find(ConfigurationVersion.class, 100L).getMetadata());
-        assertEquals(Map.of("label", "example", "values", java.util.List.of(1, 2)), em.find(Rule.class, 10L).getMetadata());
         assertEquals(1, scalar("SELECT count(*) FROM configuration_version WHERE id = 100 AND jsonb_typeof(metadata) = 'object' AND metadata->'nested'->>'enabled' = 'true'"));
-        assertEquals(1, scalar("SELECT count(*) FROM rule WHERE id = 10 AND jsonb_typeof(metadata) = 'object' AND metadata->>'label' = 'example'"));
         assertEquals(Map.of("inserted", true), em.find(ConfigurationVersion.class, insertedVersion.getId()).getMetadata());
-        assertEquals(Map.of("inserted", true), em.find(Rule.class, insertedRule.getId()).getMetadata());
         assertEquals(1, scalar("SELECT count(*) FROM configuration_version WHERE version_number = 5 AND jsonb_typeof(metadata) = 'object'"));
-        assertEquals(1, scalar("SELECT count(*) FROM rule WHERE rule_key = 'inserted' AND jsonb_typeof(metadata) = 'object'"));
         em.getTransaction().begin();
         em.find(ConfigurationVersion.class, 100L).setMetadata(null);
-        em.find(Rule.class, 10L).setMetadata(null);
         em.getTransaction().commit();
         assertEquals(1, scalar("SELECT count(*) FROM configuration_version WHERE id = 100 AND metadata IS NULL"));
-        assertEquals(1, scalar("SELECT count(*) FROM rule WHERE id = 10 AND metadata IS NULL"));
     }
 
     @Test

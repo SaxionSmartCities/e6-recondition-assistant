@@ -3,10 +3,8 @@ package nl.saxion.e6.reconditioner.workflow;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 import nl.saxion.e6.recondition.api.v1.model.ConfigSectionDefinition;
@@ -243,9 +241,6 @@ public interface WorkflowConfigMapper {
                         : (defaultRuleType != null ? defaultRuleType : "");
         String displayName = rule.getDisplayName() != null ? rule.getDisplayName() : ruleKey;
         String description = rule.getDescription() != null ? rule.getDescription() : "";
-        Map<String, Object> metadata =
-                rule.getMetadata() != null ? new HashMap<>(rule.getMetadata()) : Collections.emptyMap();
-
-        return new WorkflowRuleConfig(ruleKey, ruleType, displayName, description, metadata);
+        return new WorkflowRuleConfig(ruleKey, ruleType, displayName, description, Collections.emptyMap());
     }
 }

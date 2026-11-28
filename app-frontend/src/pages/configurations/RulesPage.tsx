@@ -79,10 +79,8 @@ export default function RulesPage() {
           <Text>{t('configuration.organization')}: {detail.organizationId ?? '—'}</Text>
           <Text>{t('ruleCatalog.globalApplicability')}: {t(detail.global ? 'configuration.yes' : 'configuration.no')}</Text>
           <Text>{t('ruleCatalog.familyId')}: {detail.deviceFamilyId ?? '—'}</Text>
-          <Text>{t('configuration.schema')}: {detail.schemaVersion ?? '—'}</Text>
           <Text>{t('configuration.description')}: {detail.description ?? '—'}</Text>
           <Text>{t('ruleCatalog.recordVersion')}: {detail.recordVersion}</Text>
-          <Text>{t('configuration.metadata')}:</Text><pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{detail.metadata == null ? '—' : JSON.stringify(detail.metadata, null, 2)}</pre>
         </Stack>}
       </Grid.Col>
     </Grid>}

@@ -1,8 +1,5 @@
 package nl.saxion.e6.recondition.service;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
-
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.persistence.OptimisticLockException;
@@ -306,16 +303,9 @@ public class ConfigurationWriteService {
         rule.setRuleType(request.ruleType());
         rule.setDisplayName(request.displayName());
         rule.setDescription(request.description());
-        rule.setSchemaVersion(request.schemaVersion());
         rule.setGlobal(request.global());
         rule.setDeviceFamily(family);
         rule.setOrganization(set.getOrganization());
-        try {
-            rule.setMetadata(request.metadata() == null ? null : new ObjectMapper().convertValue(
-                    request.metadata(), new TypeReference<java.util.Map<String, Object>>() {}));
-        } catch (IllegalArgumentException ex) {
-            throw new BadRequestException("Invalid rule metadata", ex);
-        }
     }
 
     private void validateSectionRequest(Long versionId, Long sectionId, SectionWriteRequest request, boolean update) {

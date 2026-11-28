@@ -102,7 +102,6 @@ export default function EffectiveConfigurationPage() {
           {rule.ruleKey && <Text>{t('configuration.ruleKey')}: {rule.ruleKey}</Text>}
           {rule.ruleType && <Text>{t('configuration.ruleType')}: {rule.ruleType}</Text>}
           {rule.description && <Text>{rule.description}</Text>}
-          {rule.metadata != null && <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{JSON.stringify(rule.metadata, null, 2)}</pre>}
         </Stack>)}
       </Stack>)}
     </Stack>}

@@ -1,0 +1,1 @@
+ALTER TABLE rule DROP COLUMN metadata, DROP COLUMN schema_version;

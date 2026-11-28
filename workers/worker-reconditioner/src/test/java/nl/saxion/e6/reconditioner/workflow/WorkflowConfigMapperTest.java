@@ -9,9 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 import nl.saxion.e6.recondition.api.v1.model.ConfigSectionDefinition;
 import nl.saxion.e6.recondition.api.v1.model.ConfigurationSection;
@@ -73,39 +71,20 @@ class WorkflowConfigMapperTest {
     }
 
     @Test
-    void validatesExplicitCorrectiveActions() {
-        ConfigurationVersion version = validVersion();
-        Rule rule = version.getConfigurationSections().get(0).getRules().get(0);
-        rule.setMetadata(Map.of("fixable", true, "corrective_action", "Clean the filter"));
-        assertEquals("Clean the filter", mapper.toWorkflowConfig(version).sections().get(0)
-                .rules().get(0).metadata().get("corrective_action"));
-        for (Map<String, Object> metadata : List.<Map<String, Object>>of(
-                Map.of("fixable", true, "corrective_action", " "),
-                Map.of("fixable", true, "corrective_action", 123),
-                Map.of("fixable", false, "corrective_action", "Clean"),
-                Map.of("corrective_action", "Clean"))) {
-            rule.setMetadata(metadata);
-            assertThrows(IllegalArgumentException.class, () -> mapper.toWorkflowConfig(version));
-        }
-        version.getConfigurationSections().get(0).getSectionDefinition().setRuleType(RuleType.SAFETY_GATE);
-        rule.setMetadata(Map.of("risk_action", "LOCK_JOB", "fixable", true, "corrective_action", "Clean"));
-        assertThrows(IllegalArgumentException.class, () -> mapper.toWorkflowConfig(version));
+    void inspectionRulesHaveNoInventedMetadata() {
+        WorkflowRuleConfig rule = mapper.toWorkflowConfig(validVersion()).sections().get(0).rules().get(0);
+        assertTrue(rule.metadata().isEmpty());
     }
 
     @Test
-    void rejectsUnsupportedSafetyAndMetadata() {
+    void rejectsUnsupportedSafetyAndRuleTypes() {
         ConfigurationVersion version = validVersion();
         ConfigurationSection section = version.getConfigurationSections().get(0);
         Rule rule = section.getRules().get(0);
         section.getSectionDefinition().setRuleType(RuleType.SAFETY_GATE);
         assertThrows(IllegalArgumentException.class, () -> mapper.toWorkflowConfig(version));
-        rule.setMetadata(Map.of("risk_action", "LOCK_JOB", "photo_required", "true"));
-        assertThrows(IllegalArgumentException.class, () -> mapper.toWorkflowConfig(version));
-        rule.setMetadata(Map.of("risk_action", "LOCK_JOB"));
-        assertEquals(
-                "SAFETY_GATE",
-                mapper.toWorkflowConfig(version).sections().get(0).rules().get(0).ruleType());
-        rule.setRuleType(RuleType.INSPECTION_POINT);
+        section.getSectionDefinition().setRuleType(RuleType.INSPECTION_POINT);
+        rule.setRuleType(RuleType.SAFETY_GATE);
         assertThrows(IllegalArgumentException.class, () -> mapper.toWorkflowConfig(version));
         rule.setRuleType(null);
         section.getSectionDefinition().setRuleType(RuleType.APPROVED_ACTION);
@@ -115,7 +94,7 @@ class WorkflowConfigMapperTest {
     }
 
     @Test
-    void rejectsAmbiguousOrderingAndUnknownMetadata() {
+    void rejectsAmbiguousOrdering() {
         ConfigurationVersion version = validVersion();
         ConfigurationSection first = version.getConfigurationSections().get(0);
         ConfigurationSection second = validVersion().getConfigurationSections().get(0);
@@ -126,8 +105,6 @@ class WorkflowConfigMapperTest {
         assertThrows(IllegalArgumentException.class, () -> mapper.toWorkflowConfig(version));
         version.setConfigurationSections(List.of(first));
         first.setRules(List.of(new Rule().ruleKey("a"), new Rule().ruleKey("b").sortOrder(2)));
-        assertThrows(IllegalArgumentException.class, () -> mapper.toWorkflowConfig(version));
-        first.setRules(List.of(new Rule().ruleKey("a").metadata(Map.of("threshold", 5))));
         assertThrows(IllegalArgumentException.class, () -> mapper.toWorkflowConfig(version));
     }
 
@@ -144,18 +121,14 @@ class WorkflowConfigMapperTest {
         ConfigSectionDefinition def1 = new ConfigSectionDefinition();
         def1.setSectionKey("safety-gate");
         def1.setDisplayName("Safety Gate Check");
-        def1.setRuleType(RuleType.SAFETY_GATE);
+        def1.setRuleType(RuleType.INSPECTION_POINT);
         sec1.setSectionDefinition(def1);
 
         Rule rule1 = new Rule();
         rule1.setRuleKey("safe-power");
         rule1.setDisplayName("Power Disconnect");
         rule1.setDescription("Ensure device is disconnected from power.");
-        rule1.setRuleType(RuleType.SAFETY_GATE);
-        Map<String, Object> meta1 = new HashMap<>();
-        meta1.put("photo_required", true);
-        meta1.put("risk_action", "LOCK_JOB");
-        rule1.setMetadata(meta1);
+        rule1.setRuleType(RuleType.INSPECTION_POINT);
         sec1.setRules(List.of(rule1));
 
         ConfigurationSection sec2 = new ConfigurationSection();
@@ -206,17 +179,17 @@ class WorkflowConfigMapperTest {
         WorkflowSectionConfig secondSec = result.sections().get(1);
         assertEquals("safety-gate", secondSec.sectionKey());
         assertEquals("Safety Gate Check", secondSec.displayName());
-        assertEquals("SAFETY_GATE", secondSec.ruleType());
+        assertEquals("INSPECTION_POINT", secondSec.ruleType());
         assertTrue(secondSec.required());
         assertEquals(20, secondSec.sortOrder());
         assertEquals(1, secondSec.rules().size());
 
         WorkflowRuleConfig r1 = secondSec.rules().get(0);
         assertEquals("safe-power", r1.ruleKey());
-        assertEquals("SAFETY_GATE", r1.ruleType());
+        assertEquals("INSPECTION_POINT", r1.ruleType());
         assertEquals("Power Disconnect", r1.displayName());
         assertEquals("Ensure device is disconnected from power.", r1.description());
-        assertEquals(true, r1.metadata().get("photo_required"));
+        assertTrue(r1.metadata().isEmpty());
     }
 
     @Test
@@ -264,6 +237,17 @@ class WorkflowConfigMapperTest {
                                 WorkflowConfig.class);
         assertNull(result.sourceVersionIds());
         assertEquals(1L, result.configurationVersionId());
+    }
+
+    @Test
+    void historicalRuleMetadataDeserializes() throws Exception {
+        WorkflowRuleConfig rule = new ObjectMapper().readValue(
+                "{\"ruleKey\":\"filter\",\"ruleType\":\"INSPECTION_POINT\","
+                        + "\"displayName\":\"Filter\",\"description\":\"Check\","
+                        + "\"metadata\":{\"fixable\":true,\"corrective_action\":\"Clean\"}}",
+                WorkflowRuleConfig.class);
+        assertEquals(true, rule.metadata().get("fixable"));
+        assertEquals("Clean", rule.metadata().get("corrective_action"));
     }
 
     @Test

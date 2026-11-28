@@ -204,6 +204,21 @@ This document outlines the technical tasks required to implement the Guided Reco
     - Add `schemaVersion` string attribute to `ConfigurationVersion` and `Rule` domain entities.
     - Update OpenAPI spec, initial SQL data, and design documents.
     - *Link: [US-11.2]*
+- [x] **Task 2.1.1f: Compute candidate rule outcomes**
+    - Provide documented unacceptable-outcome candidates for each rule type.
+    - *Link: [DP 2.1], [US-11.2]*
+- [x] **Task 2.1.1g: Define photo requirements**
+    - Define documented photo requirement options for rules.
+    - *Link: [DP 2.1], [US-11.2]*
+- [x] **Task 2.1.1h: Add rule photo requirement field**
+    - Store the typed photo requirement on rules without changing existing workflow behavior.
+    - *Link: [DP 2.1], [US-11.2]*
+- [x] **Task 2.1.1i: Remove rule metadata and schema version**
+    - Remove legacy rule properties from the database, persistence, configuration merging, and the API.
+    - *Link: [DP 2.1], [US-11.2]*
+- [x] **Task 2.1.1j: Associate rules with risk characteristics**
+    - Add an optional persisted risk characteristic reference to rules.
+    - *Link: [DP 2.1], [US-11.2]*
 - [ ] **Task 2.1.2: JSONB Mapping for ConfigurationPayload**
     - Implement the Jackson mapping and Hibernate JSONB type for the flexible `ConfigurationPayload`.
     - *Link: [DP 2.1], [US-11.2]*

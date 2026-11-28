@@ -25,7 +25,6 @@ public interface RuleMapper {
       source = "organization",
       qualifiedBy = {OrganizationMapperQualifier.class, Shallow.class})
   @Mapping(target = "sortOrder", ignore = true)
-  @Mapping(target = "removeMetadataItem", ignore = true)
   nl.saxion.e6.recondition.api.v1.model.Rule map(Rule source);
 
   @Shallow
@@ -34,6 +33,5 @@ public interface RuleMapper {
   @Mapping(target = "global", ignore = true)
   @Mapping(target = "organization", ignore = true)
   @Mapping(target = "sortOrder", ignore = true)
-  @Mapping(target = "removeMetadataItem", ignore = true)
   nl.saxion.e6.recondition.api.v1.model.Rule mapShallow(Rule source);
 }

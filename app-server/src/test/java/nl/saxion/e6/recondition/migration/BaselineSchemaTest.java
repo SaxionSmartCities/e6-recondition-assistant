@@ -29,13 +29,22 @@ class BaselineSchemaTest {
             .findFirst()
             .orElseThrow();
     assertTrue(table.contains(", record_version bigint not null"));
+    String ruleTable =
+        generated.lines().filter(line -> line.startsWith("create table rule ")).findFirst().orElseThrow();
+    String baselineRuleTable =
+        ruleTable
+            .replace(", risk_characteristic_id bigint", "")
+            .replace(", photo_required varchar(255) not null check ((photo_required in ('YES','NO','ON_UNACCEPTABLE_OUTCOME')))", ", metadata jsonb")
+            .replace(", record_version integer not null", ", schema_version varchar(255), record_version integer not null");
     String expected =
         generated
             .replaceAll("(?m)^create table job_audit_event .*;\\n", "")
             .replaceAll("(?m)^create sequence risk_characteristic_id_seq .*;\\n", "")
             .replaceAll("(?m)^create table risk_characteristic(?:_device_family|_device_type)? .*;\\n", "")
             .replaceAll("(?m)^alter table if exists risk_characteristic_device_(?:family|type) .*;\\n", "")
+            .replaceAll("(?m)^alter table if exists rule add constraint fk_rule_risk_characteristic .*;\\n", "")
             .replace(table, table.replace(", record_version bigint not null", ""))
+            .replace(ruleTable, baselineRuleTable)
             .replace("organization_id bigint not null, primary key (id), constraint unique_issuer_subject",
                 "organization_id bigint, primary key (id), constraint unique_issuer_subject")
             .replace("email varchar(255) not null,", "email varchar(255) not null unique,")
@@ -93,5 +102,11 @@ class BaselineSchemaTest {
     String migration = Files.readString(Path.of("src/main/resources/db/migration/V006__job_audit.sql"));
     assertTrue(migration.contains("CREATE TABLE job_audit_event"));
     assertTrue(migration.contains("PRIMARY KEY (job_id, event_id)"));
+  }
+
+  @Test
+  void ruleMetadataIsRemovedByV014() throws Exception {
+    String migration = Files.readString(Path.of("src/main/resources/db/migration/V014__remove_rule_metadata.sql"));
+    assertTrue(migration.contains("ALTER TABLE rule DROP COLUMN metadata, DROP COLUMN schema_version;"));
   }
 }

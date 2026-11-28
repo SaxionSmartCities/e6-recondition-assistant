@@ -7,7 +7,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import jakarta.ws.rs.ClientErrorException;
-import java.util.Map;
 import java.util.stream.Stream;
 import nl.saxion.e6.recondition.api.v1.model.CreateRuleRequest;
 import nl.saxion.e6.recondition.api.v1.model.RuleType;
@@ -103,7 +102,7 @@ class ConfigurationRulesResourceTest {
 
     private static RuleWriteRequest expected(String key, Integer version) {
         return new RuleWriteRequest(key, nl.saxion.e6.recondition.domain.RuleType.SAFETY_GATE,
-                "Cable", "Check", Map.of("photo", true), "1.0", false, 4L, version);
+                "Cable", "Check", false, 4L, version);
     }
 
     private static CreateRuleRequest createRequest() {
@@ -112,8 +111,6 @@ class ConfigurationRulesResourceTest {
         request.setRuleType(RuleType.SAFETY_GATE);
         request.setDisplayName("Cable");
         request.setDescription("Check");
-        request.setMetadata(Map.of("photo", true));
-        request.setSchemaVersion("1.0");
         request.setGlobal(false);
         request.setDeviceFamilyId(4L);
         return request;
@@ -124,8 +121,6 @@ class ConfigurationRulesResourceTest {
         request.setRuleType(RuleType.SAFETY_GATE);
         request.setDisplayName("Cable");
         request.setDescription("Check");
-        request.setMetadata(Map.of("photo", true));
-        request.setSchemaVersion("1.0");
         request.setGlobal(false);
         request.setDeviceFamilyId(4L);
         request.setRecordVersion(version);

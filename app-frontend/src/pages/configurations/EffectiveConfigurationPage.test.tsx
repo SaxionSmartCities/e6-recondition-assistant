@@ -25,7 +25,7 @@ describe('effective configuration', () => {
     vi.mocked(deviceTypesService.searchDeviceTypes).mockResolvedValue([{ id: 2, displayName: 'Vacuum' }]);
     vi.mocked(appServerApi.organizations.listOrganizations).mockResolvedValue({ data: [{ id: 5, displayName: 'Acme' }, { id: 6, displayName: 'Other' }] } as never);
     vi.mocked(usersService.whoAmI).mockResolvedValue({ status: 'ACTIVE', organization: { id: 5, displayName: 'Acme' } } as never);
-    vi.mocked(deviceTypesService.getEffectiveConfiguration).mockResolvedValue({ configurationSections: [{ id: 1, sectionDefinition: { displayName: 'Safety' }, rules: [{ id: 8, displayName: 'Check cable', ruleKey: 'cable', metadata: { limit: 3 } }] }] });
+    vi.mocked(deviceTypesService.getEffectiveConfiguration).mockResolvedValue({ schemaVersion: 'v1', metadata: { limit: 3 }, configurationSections: [{ id: 1, sectionDefinition: { displayName: 'Safety' }, rules: [{ id: 8, displayName: 'Check cable', ruleKey: 'cable' }] }] });
   });
 
   it('restores administrator selections and renders returned rules without invented provenance', async () => {
@@ -34,6 +34,7 @@ describe('effective configuration', () => {
     expect(deviceTypesService.getEffectiveConfiguration).toHaveBeenCalledWith(2, 5);
     expect(screen.getByText('Organization: Acme')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Safety' })).toBeInTheDocument();
+    expect(screen.getByText('Schema version: v1')).toBeInTheDocument();
     expect(screen.getByText(/"limit": 3/)).toBeInTheDocument();
     expect(screen.queryByText('Returned source configurations')).not.toBeInTheDocument();
   });

@@ -99,8 +99,8 @@ public class ConfigurationReadService {
   private ConfigurationRuleRead mapRule(Rule rule) {
     return new ConfigurationRuleRead().id(rule.getId()).recordVersion(rule.getVersion())
         .ruleKey(rule.getRuleKey()).ruleType(nl.saxion.e6.recondition.api.v1.model.RuleType.valueOf(rule.getRuleType().name()))
-        .schemaVersion(rule.getSchemaVersion()).displayName(rule.getDisplayName())
-        .description(rule.getDescription()).metadata(rule.getMetadata()).global(rule.isGlobal())
+        .displayName(rule.getDisplayName())
+        .description(rule.getDescription()).global(rule.isGlobal())
         .organizationId(rule.getOrganization() == null ? null : rule.getOrganization().getId())
         .deviceFamilyId(rule.getDeviceFamily() == null ? null : rule.getDeviceFamily().getId());
   }

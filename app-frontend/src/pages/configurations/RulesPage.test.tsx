@@ -9,7 +9,7 @@ vi.mock('../../context/useAuth', () => ({ useAuth: () => ({ user: {}, initialize
 vi.mock('../../services/configurations.service', () => ({ rulesCatalog: { listRules: vi.fn() } }));
 
 const rules = [
-  { id: 8, recordVersion: 3, ruleKey: 'safety', displayName: 'Safety check', ruleType: 'SAFETY_GATE', global: true, organizationId: 5, deviceFamilyId: 7, schemaVersion: '1', description: 'Check first', metadata: { limit: 12 } },
+  { id: 8, recordVersion: 3, ruleKey: 'safety', displayName: 'Safety check', ruleType: 'SAFETY_GATE', global: true, organizationId: 5, deviceFamilyId: 7, description: 'Check first' },
   { id: 9, recordVersion: 1, ruleKey: 'inspect', displayName: 'Inspection', ruleType: 'INSPECTION_POINT', global: false },
 ];
 
@@ -29,7 +29,9 @@ describe('rules catalog', () => {
     expect(rulesCatalog.listRules).toHaveBeenCalledWith('ORGANIZATION', 5, 7, 'SAFETY_GATE');
     expect(screen.getByText('Ownership: Organization')).toBeInTheDocument();
     expect(screen.getByText('Globally applicable: Yes')).toBeInTheDocument();
-    expect(screen.getByText(/"limit": 12/)).toBeInTheDocument();
+    expect(screen.getByText('Description: Check first')).toBeInTheDocument();
+    expect(screen.queryByText(/Schema version:/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Metadata/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Inspection' })).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Search rules'), { target: { value: '' } });
     fireEvent.click(screen.getByRole('button', { name: 'Inspection' }));

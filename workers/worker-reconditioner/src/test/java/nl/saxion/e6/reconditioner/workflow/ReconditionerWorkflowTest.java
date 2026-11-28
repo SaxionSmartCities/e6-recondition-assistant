@@ -434,17 +434,9 @@ class ReconditionerWorkflowTest {
     }
 
     @Test
-    void mappedCorrectiveActionDrivesRetestAndCompletion() {
-        var apiRule = new nl.saxion.e6.recondition.api.v1.model.Rule()
-                .ruleKey("filter").metadata(Map.of("fixable", true, "corrective_action", "Clean the filter"));
-        var apiSection = new nl.saxion.e6.recondition.api.v1.model.ConfigurationSection()
-                .sectionDefinition(new nl.saxion.e6.recondition.api.v1.model.ConfigSectionDefinition()
-                        .sectionKey("inspection").ruleType(nl.saxion.e6.recondition.api.v1.model.RuleType.INSPECTION_POINT))
-                .rules(List.of(apiRule));
-        var version = new nl.saxion.e6.recondition.api.v1.model.ConfigurationVersion()
-                .versionNumber(1).schemaVersion("1.0.0").configurationSections(List.of(apiSection));
-        WorkflowConfig config = org.mapstruct.factory.Mappers.getMapper(WorkflowConfigMapper.class).toWorkflowConfig(version);
-        ReconditionerWorkflow workflow = start(config.sections().get(0));
+    void historicalCorrectiveActionDrivesRetestAndCompletion() {
+        ReconditionerWorkflow workflow = start(section("inspection", "INSPECTION_POINT",
+                rule("filter", "INSPECTION_POINT", Map.of("fixable", true, "corrective_action", "Clean the filter"))));
         StepAction corrective = submit(workflow, workflow.getCurrentAction(), Map.of("filter", false));
         assertEquals("corrective-actions", corrective.stepKey());
         assertTrue(corrective.rules().get(0).description().contains("Clean the filter"));

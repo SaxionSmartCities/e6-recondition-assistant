@@ -317,7 +317,7 @@ class ConfigurationWriteServiceTest {
     }
 
     private RuleWriteRequest ruleRequest(RuleType type, Integer token) {
-        return new RuleWriteRequest("key", type, "Name", null, java.util.Map.of("a", List.of("x")), "1", true, null, token);
+        return new RuleWriteRequest("key", type, "Name", null, true, null, token);
     }
 
     @Test
@@ -387,7 +387,7 @@ class ConfigurationWriteServiceTest {
     }
 
     @Test
-    void ruleCreateScopesToSetAndCopiesMetadata() {
+    void ruleCreateScopesToSet() {
         admin();
         var draft = sectionDraft();
         var result = service.createRule(7L, ruleRequest(RuleType.SAFETY_GATE, null));
@@ -395,7 +395,6 @@ class ConfigurationWriteServiceTest {
         verify(ruleDao).save(saved.capture());
         assertSame(draft.getConfigurationSet().getOrganization(), saved.getValue().getOrganization());
         assertEquals("key", saved.getValue().getRuleKey());
-        assertEquals(java.util.Map.of("a", List.of("x")), saved.getValue().getMetadata());
         assertEquals(0, result.recordVersion());
     }
 

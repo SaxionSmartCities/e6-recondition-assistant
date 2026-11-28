@@ -258,8 +258,6 @@ export function DraftEditor() {
   const [ruleKey, setRuleKey] = useState('');
   const [ruleName, setRuleName] = useState('');
   const [description, setDescription] = useState('');
-  const [metadata, setMetadata] = useState('{}');
-  const [schema, setSchema] = useState('');
   const [family, setFamily] = useState('');
   const [ruleType, setRuleType] = useState<RuleType>('SAFETY_GATE');
   const [createdRuleId, setCreatedRuleId] = useState<number | null>(null);
@@ -282,8 +280,7 @@ export function DraftEditor() {
     if ((dirty || createdRuleId) && !window.confirm(t('configuration.discard'))) return;
     setRule(selected); setCreatedRuleId(null);
     setRuleKey(selected === 'new' ? '' : selected.ruleKey); setRuleName(selected === 'new' ? '' : selected.displayName);
-    setDescription(selected === 'new' ? '' : selected.description ?? ''); setMetadata(JSON.stringify(selected === 'new' ? {} : selected.metadata ?? {}, null, 2));
-    setSchema(selected === 'new' ? '' : selected.schemaVersion ?? ''); setFamily(selected === 'new' ? '' : String(selected.deviceFamilyId ?? ''));
+    setDescription(selected === 'new' ? '' : selected.description ?? ''); setFamily(selected === 'new' ? '' : String(selected.deviceFamilyId ?? ''));
     const section = result.data?.version.sections.find((s) => s.id === editing);
     setRuleType(selected === 'new' ? definitions.data?.find((d) => d.key === section?.sectionDefinitionKey)?.ruleType ?? 'SAFETY_GATE' : selected.ruleType);
     setDirty(false);
@@ -291,11 +288,8 @@ export function DraftEditor() {
   async function saveRule() {
     const section = result.data?.version.sections.find((s) => s.id === editing);
     if (!writable || !section || !rule || (rule !== 'new' && !capabilities.canWriteRule(rule.organizationId)) || !ruleName.trim() || (rule === 'new' && !ruleKey.trim())) return;
-    let parsed: Record<string, unknown>;
-    try { parsed = JSON.parse(metadata); if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error(); }
-    catch { result.setError({ response: { status: 400 }, isAxiosError: true }); return; }
     if (family && (!Number.isInteger(Number(family)) || Number(family) <= 0)) { result.setError({ response: { status: 400 }, isAxiosError: true }); return; }
-    const fields = { ruleType, displayName: ruleName.trim(), description, metadata: parsed, schemaVersion: schema || undefined, global: rule === 'new' ? !family : rule.global, deviceFamilyId: family ? Number(family) : undefined };
+    const fields = { ruleType, displayName: ruleName.trim(), description, global: rule === 'new' ? !family : rule.global, deviceFamilyId: family ? Number(family) : undefined };
     setSaving(true);
     try {
       if (rule === 'new') {
@@ -346,8 +340,6 @@ export function DraftEditor() {
           <TextInput label={t('configuration.ruleName')} disabled={!!createdRuleId} value={ruleName} onChange={(e) => { setRuleName(e.currentTarget.value); setDirty(true); }} />
           <Select label={t('configuration.ruleType')} disabled={!!createdRuleId} value={ruleType} data={['SAFETY_GATE', 'INSPECTION_POINT', 'APPROVED_ACTION']} onChange={(v) => { if (v) { setRuleType(v as RuleType); setDirty(true); } }} />
           <TextInput label={t('configuration.description')} disabled={!!createdRuleId} value={description} onChange={(e) => { setDescription(e.currentTarget.value); setDirty(true); }} />
-          <TextInput label={t('configuration.metadata')} disabled={!!createdRuleId} value={metadata} onChange={(e) => { setMetadata(e.currentTarget.value); setDirty(true); }} />
-          <TextInput label={t('configuration.schema')} disabled={!!createdRuleId} value={schema} onChange={(e) => { setSchema(e.currentTarget.value); setDirty(true); }} />
           <TextInput label={t('configuration.family')} disabled={!!createdRuleId} value={family} onChange={(e) => { setFamily(e.currentTarget.value); setDirty(true); }} />
           <Button loading={saving} disabled={conflicted || !ruleName.trim() || (rule === 'new' && !ruleKey.trim())} onClick={() => void saveRule()}>{createdRuleId ? t('configuration.retryLink') : t('configuration.saveRule')}</Button>
         </Stack>}</>}
