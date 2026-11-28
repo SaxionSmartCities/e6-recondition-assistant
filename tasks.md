@@ -346,8 +346,14 @@ This document outlines the technical tasks required to implement the Guided Reco
 - [x] **Task 6.1.1a: Risk characteristic domain model**
     - Define reusable risk characteristics with generated identifiers and bounded fields.
     - *Link: [DP 6.1], [US-3.2]*
+- [x] **Task 6.1.1e: Candidate risk characteristic seed data**
+    - Seed the documented candidate characteristics with stable codes; safety review remains necessary.
+    - *Link: [DP 6.1], [US-3.2]*
 - [x] **Task 6.1.1b: Family risk characteristics**
     - Associate device families with potentially relevant risk characteristics.
+    - *Link: [DP 6.1], [US-3.2]*
+- [x] **Task 6.1.1f: Development family risk seeds**
+    - Seed candidate family associations for all 18 risks for development; expert safety review is required.
     - *Link: [DP 6.1], [US-3.2]*
 - [x] **Task 6.1.1c: Device type risk overrides**
     - Store per-characteristic include or exclude overrides for device types.
@@ -355,6 +361,18 @@ This document outlines the technical tasks required to implement the Guided Reco
     - *Link: [DP 6.1], [US-3.2]*
 - [x] **Task 6.1.1d: Risk management API and effective resolution**
     - Implement catalogue CRUD, family associations, type include/exclude override management and effective risk characteristic resolution as proposed in [Configuration sections and operator answers](docs/design/configuration-sections-and-operator-answers.md#proposed-risk-management-api).
+    - *Link: [DP 6.1], [US-3.2]*
+- [x] **Task 6.1.1g: Align resource implementations with generated API contracts**
+    - Implement generated interfaces for risk management, job audit and job evidence resources.
+    - *Link: [DP 6.1], [DP 4.3], [DP 5.3], [US-3.2], [US-9.2], [US-11.1]*
+- [x] **Task 6.1.1h: Map risk management API models**
+    - Map risk characteristics and overrides between service and generated API models.
+    - *Link: [DP 6.1], [US-3.2]*
+- [x] **Task 6.1.1i: Document risk profile characteristics**
+    - Add the requirements appendix characteristics, illustrative hazards and examples to the candidate list.
+    - *Link: [DP 6.1], [US-3.2]*
+- [x] **Task 6.1.1j: Seed risk profile characteristics**
+    - Add the requirements appendix characteristics to the candidate risk seed with stable codes.
     - *Link: [DP 6.1], [US-3.2]*
 - [ ] **Task 6.1.1e: Risk management operational safeguards**
     - Implement risk-specific approval and auditing, and pin the resolved risk configuration or its version to jobs.

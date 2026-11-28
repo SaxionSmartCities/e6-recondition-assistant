@@ -18,12 +18,19 @@ This overview summarizes the documented requirements, not necessarily implemente
 
 Separately, job initialization requires a device ID and an **“as received” photo**. The [workflow overview](../requirements/reconditioning-workflow-visual.md) also lists identification, initial evidence and supervisor review as logical steps, rather than additional sections of the device configuration template.
 
-## Additional candidate risk characteristics
+## Candidate risk characteristics
 
-These are suggestions for domestic appliances, not documented requirements or implemented features. They supplement the characteristics in the [risk profile template](../requirements/Functional_Requirements_Appendix.md#a2-risk-profile-configuration).
+The first seven characteristics below expand the entries in the [risk profile template](../requirements/Functional_Requirements_Appendix.md#a2-risk-profile-configuration); the remaining characteristics are additional suggestions for domestic appliances. The hazards and examples are illustrative, not prescribed by the requirements. Inclusion here does not imply a characteristic is implemented or seeded. All candidates require safety review.
 
 | Characteristic | Potential hazard | Example |
 |---|---|---|
+| Battery present | Fire, burns or exposure to hazardous substances if a battery is damaged or overheats. | Cordless vacuum cleaners and laptops. |
+| Heating element present | Burns or fire from a hot or faulty heating element. | Kettles and toasters. |
+| Mains voltage exposure | Electric shock or fire from exposed or damaged electrical parts. | Washing machines and mains-powered vacuum cleaners. |
+| Capacitors with stored energy | Electric shock from stored charge even after disconnection. | Microwave ovens and motor-driven appliances. |
+| Sharp parts | Cuts or puncture injuries during handling. | Blender blades and food processor discs. |
+| Hot parts | Burns from surfaces or components that remain hot. | Irons and oven surfaces. |
+| Fast-moving parts | Entanglement, impact or pinch injuries during operation. | Washing machine drums and blender blades. |
 | Pressurized system or vessel | Sudden release of pressure or steam. | Pressure cookers and espresso machines. |
 | Pressurized water supply connections | Leaks or sudden release of water under pressure. | Washing machine and dishwasher supply hoses and connections. |
 | Refrigerant circuit | Potentially flammable refrigerant or pressurized gas. | Refrigerators and air conditioners. |
