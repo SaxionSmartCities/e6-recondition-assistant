@@ -3,6 +3,7 @@ package nl.saxion.e6.recondition.service;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import nl.saxion.e6.recondition.domain.OrgStatusType;
@@ -16,6 +17,10 @@ import nl.saxion.e6.recondition.repository.OrganizationDao;
 @Transactional(rollbackOn = BusinessException.class)
 public class OrganizationService {
   @Inject private OrganizationDao organizationDao;
+
+  public List<Organization> listOrganizations() {
+    return organizationDao.listAll();
+  }
 
   public Optional<Organization> getOrganizationByManagedId(String managedId) {
     return organizationDao.findByManagedId(managedId);

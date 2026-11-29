@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Field;
+import java.util.List;
 import java.util.Optional;
 import nl.saxion.e6.recondition.domain.entity.Organization;
 import nl.saxion.e6.recondition.exceptions.BadRequestException;
@@ -27,6 +28,14 @@ class OrganizationServiceTest {
     Field field = OrganizationService.class.getDeclaredField("organizationDao");
     field.setAccessible(true);
     field.set(service, dao);
+  }
+
+  @Test
+  void listsOrganizations() {
+    List<Organization> organizations = List.of(organization(1L, "external-id"));
+    when(dao.listAll()).thenReturn(organizations);
+    assertSame(organizations, service.listOrganizations());
+    verify(dao).listAll();
   }
 
   @Test

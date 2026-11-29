@@ -10,18 +10,22 @@ import nl.saxion.e6.recondition.api.v1.model.OrganizationSummary;
 import nl.saxion.e6.recondition.domain.entity.Organization;
 import nl.saxion.e6.recondition.domain.entity.User;
 import nl.saxion.e6.recondition.domain.UserStatusType;
-import nl.saxion.e6.recondition.repository.OrganizationDao;
+import nl.saxion.e6.recondition.mapping.OrganizationMapper;
 import nl.saxion.e6.recondition.security.SecurityIdentity;
+import nl.saxion.e6.recondition.service.OrganizationService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.mapstruct.factory.Mappers;
 
 @ExtendWith(MockitoExtension.class)
 class OrganizationsResourceTest {
   @Mock private SecurityIdentity identity;
-  @Mock private OrganizationDao dao;
+  @Mock private OrganizationService service;
+  @Spy private OrganizationMapper mapper = Mappers.getMapper(OrganizationMapper.class);
   @InjectMocks private OrganizationsResource resource;
 
   @Test
@@ -36,7 +40,7 @@ class OrganizationsResourceTest {
     user.setRoles(Set.of("ADMINISTRATOR"));
     user.setStatus(UserStatusType.DISABLED);
     assertEquals(403, resource.listOrganizations().getStatus());
-    verifyNoInteractions(dao);
+    verifyNoInteractions(service, mapper);
   }
 
   @Test
@@ -48,7 +52,7 @@ class OrganizationsResourceTest {
     org.setId(7L);
     org.setDisplayName("Example");
     when(identity.getRealUser()).thenReturn(user);
-    when(dao.listAll()).thenReturn(List.of(org));
+    when(service.listOrganizations()).thenReturn(List.of(org));
     var response = resource.listOrganizations();
     assertEquals(200, response.getStatus());
     assertEquals(List.of(new OrganizationSummary().id(7L).displayName("Example")), response.getEntity());

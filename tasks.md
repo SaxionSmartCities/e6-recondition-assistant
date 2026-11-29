@@ -53,6 +53,9 @@ This document outlines the technical tasks required to implement the Guided Reco
 - [x] **Task 1.1.3a: Organization persistence service**
     - Separate organization creation, lookup, and updates from user management and test their validation.
     - *Link: [DP 1.2], [US-1.1]*
+- [x] **Task 1.1.3n: Separate organization listing layers**
+    - Route organization listing through the service and map API summaries with MapStruct.
+    - *Link: [DP 1.2], [US-1.1]*
 - [x] **Task 1.1.3b: Synchronize token organizations**
     - Reconcile organization attributes and user membership by external managed ID during authentication.
     - *Link: [DP 1.2], [US-1.1]*
