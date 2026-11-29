@@ -1,0 +1,30 @@
+package nl.saxion.e6.recondition.mapping;
+
+import nl.saxion.e6.recondition.domain.User;
+import nl.saxion.e6.recondition.mapping.annotations.UserMapperQualifier;
+import org.mapstruct.Mapper;
+import org.mapstruct.ReportingPolicy;
+
+/**
+ * This mapper defines the mapping from the domain PagedResult to the API PagedResult as defined by
+ * OpenAPI. One way only.
+ *
+ * @author Jaap Reitsma
+ */
+@Mapper(unmappedSourcePolicy = ReportingPolicy.IGNORE, unmappedTargetPolicy = ReportingPolicy.WARN)
+@UserMapperQualifier
+public interface UserMapper {
+
+  // DOM --> API
+  nl.saxion.e6.recondition.api.v1.model.User map(User source);
+
+  // API --> DOM
+  //  @Mapping(target = "id", ignore = true)
+  //  @Mapping(target = "issuer", ignore = true)
+  //  @Mapping(target = "subject", ignore = true)
+  //  @Mapping(target = "displayName", ignore = true)
+  //  @Mapping(target = "organization", ignore = true)
+  //  @Mapping(target = "status", ignore = true)
+  //  @Mapping(target = "roles", ignore = true)
+  //  User map(nl.saxion.e6.recondition.api.v1.model.User source);
+}

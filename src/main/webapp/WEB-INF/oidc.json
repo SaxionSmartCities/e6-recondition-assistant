@@ -1,0 +1,8 @@
+{
+  "client-id" : "${nl.saxion.e6.recondition.oidc.clientId}",
+  "provider-url" : "${nl.saxion.e6.recondition.oidc.providerUrl}",
+  "ssl-required" : "EXTERNAL",
+  "credentials" : {
+    "secret" : "${nl.saxion.e6.recondition.oidc.clientSecret}"
+  }
+}

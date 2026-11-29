@@ -1,0 +1,150 @@
+@startuml
+skinparam linetype ortho
+hide empty members
+set separator none
+
+package "nl.saxion.e6.recondition.domain" {
+
+  class Organization {
+    Long id
+    String name
+    String code
+    String status
+    OffsetDateTime createdAt
+    OffsetDateTime updatedAt
+  }
+
+  class User {
+    Long id
+    String username
+    String displayName
+    String status
+    Set<String> roles
+  }
+
+  class DeviceFamily {
+    Long id
+    String familyCode
+    String name
+    String description
+    Boolean isActive
+    OffsetDateTime createdAt
+    OffsetDateTime updatedAt
+  }
+
+  class ConfigurationSet {
+    Long id
+    String name
+    String scopeType
+    OffsetDateTime createdAt
+    OffsetDateTime updatedAt
+  }
+
+  class ConfigurationVersion {
+    Long id
+    Integer versionNumber
+    String status
+    OffsetDateTime effectiveFrom
+    OffsetDateTime effectiveTo
+    User createdBy
+    User approvedBy
+    OffsetDateTime approvedAt
+    OffsetDateTime publishedAt
+    String changeSummary
+    OffsetDateTime createdAt
+  }
+
+  class ConfigurationPayload {
+    Long id
+    String payloadJson
+    String schemaVersion
+    String checksum
+    OffsetDateTime createdAt
+  }
+
+  class ConfigurationSection {
+    Long id
+    String sectionKey
+    String sectionType
+    String overrideMode
+    Boolean isRequired
+    Integer sortOrder
+  }
+
+
+  class ConfigurationMediaReference {
+    Long id
+    String sectionKey
+    MediaAsset mediaAsset
+    String usageRole
+  }
+
+  class MediaAsset {
+    Long id
+    String storageUri
+    String mediaType
+    String checksum
+    String caption
+    OffsetDateTime createdAt
+  }
+
+  class RuleDefinition {
+    Long id
+    String ruleKey
+    String ruleType
+    String name
+    String description
+    String metadata
+    Boolean isGlobal
+    OffsetDateTime createdAt
+    OffsetDateTime updatedAt
+  }
+
+  class ConfigVersionRule {
+    Integer sortOrder
+    Boolean isLocalOverride
+  }
+
+  class RuleDeviceFamily {
+  }
+
+  class ApprovalRule {
+    Long id
+    String scopeType
+    String minApproverRole
+    Boolean requiresSecondApproval
+    OffsetDateTime createdAt
+  }
+
+  class ConfigurationChangeLog {
+    Long id
+    String actionType
+    User changedBy
+    OffsetDateTime changedAt
+    String detailsJson
+  }
+
+  User "0..*" --> "0..1" Organization : organization
+  ConfigurationSet "0..*" --> "1" DeviceFamily : deviceFamily
+  ConfigurationSet "0..*" --> "0..1" Organization : organization
+  ConfigurationVersion "0..*" --> "1" ConfigurationSet : configurationSet
+  ConfigurationVersion "0..*" --> "0..1" User : createdBy
+  ConfigurationVersion "0..*" --> "0..1" User : approvedBy
+  ConfigurationPayload "1" -- "1" ConfigurationVersion : configurationVersion
+  ConfigurationSection "0..*" --> "1" ConfigurationVersion : configurationVersion
+  ConfigurationMediaReference "0..*" --> "1" ConfigurationVersion : configurationVersion
+  ConfigurationMediaReference "0..*" --> "1" MediaAsset : mediaAsset
+  ConfigVersionRule "0..*" --> "1" ConfigurationVersion : configurationVersion
+  ConfigVersionRule "0..*" --> "1" RuleDefinition : definition
+
+  RuleDeviceFamily "0..*" --> "1" RuleDefinition : definition
+  RuleDeviceFamily "0..*" --> "1" DeviceFamily : deviceFamily
+
+  RuleDefinition "0..*" --> "0..1" Organization : organization
+  ApprovalRule "0..*" --> "0..1" Organization : organization
+  ConfigurationChangeLog "0..*" --> "1" ConfigurationVersion : configurationVersion
+  ConfigurationChangeLog "0..*" --> "0..1" User : changedBy
+
+}
+
+@enduml
