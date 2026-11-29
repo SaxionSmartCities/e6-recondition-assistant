@@ -3,21 +3,19 @@ package nl.saxion.e6.recondition.service;
 import com.arjuna.ats.jta.TransactionManager;
 import com.arjuna.ats.jta.cdi.TransactionExtension;
 import com.arjuna.ats.jta.cdi.transactional.TransactionalInterceptorRequiresNew;
-import io.temporal.client.WorkflowClient;
-import io.temporal.client.WorkflowOptions;
-import io.temporal.workflow.Functions;
 import jakarta.enterprise.inject.Produces;
 import jakarta.transaction.Synchronization;
 import nl.saxion.e6.recondition.domain.ConfigurationPayload;
+import nl.saxion.e6.recondition.domain.Device;
+import nl.saxion.e6.recondition.domain.Job;
+import nl.saxion.e6.recondition.repository.DeviceDao;
+import nl.saxion.e6.recondition.repository.JobDao;
 import nl.saxion.e6.recondition.domain.DeviceFamily;
 import nl.saxion.e6.recondition.domain.DeviceType;
 import nl.saxion.e6.recondition.domain.Organization;
 import nl.saxion.e6.recondition.domain.User;
-import nl.saxion.e6.recondition.exceptions.CreateException;
 import nl.saxion.e6.recondition.exceptions.NotFoundException;
 import nl.saxion.e6.recondition.security.SecurityIdentity;
-import nl.saxion.e6.reconditioner.workflow.ReconditionerWorkflow;
-import nl.saxion.e6.reconditioner.workflow.ReconditionerWorkflowInput;
 import org.h2.jdbcx.JdbcDataSource;
 import org.jboss.weld.junit5.WeldInitiator;
 import org.jboss.weld.junit5.WeldJunit5Extension;
@@ -25,7 +23,6 @@ import org.jboss.weld.junit5.WeldSetup;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.MockedStatic;
 import org.slf4j.Logger;
 
 import javax.sql.XAConnection;
@@ -36,19 +33,20 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * Exercises the production CDI transaction boundary with Narayana and an enlisted XA database.
+ * Exercises snapshot transaction participation with Narayana and an enlisted XA database.
+ * JobService is constructed directly, and database writes use test DAO doubles.
  */
 @ExtendWith(WeldJunit5Extension.class)
 class JobSnapshotTransactionIntegrationTest {
@@ -66,11 +64,18 @@ class JobSnapshotTransactionIntegrationTest {
 
     private final JdbcDataSource database = new JdbcDataSource();
     private final JobService jobs = new JobService();
-    private final WorkflowClient client = mock(WorkflowClient.class);
     private final DeviceService devices = mock(DeviceService.class);
     private final SecurityIdentity identity = mock(SecurityIdentity.class);
     private final DeviceType device = mock(DeviceType.class);
     private final Organization organization = mock(Organization.class);
+    private final DeviceDao deviceDao = mock(DeviceDao.class);
+    private final JobDao jobDao = mock(JobDao.class);
+    private final JobAuditService audit = mock(JobAuditService.class);
+    private static final String VALID = """
+        {"versionNumber":1,"schemaVersion":"1","configurationSections":[
+          {"sectionDefinition":{"sectionKey":"inspection","ruleType":"INSPECTION_POINT"},
+           "rules":[{"ruleKey":"check"}]}]}
+        """;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -78,13 +83,14 @@ class JobSnapshotTransactionIntegrationTest {
         database.setURL("jdbc:h2:mem:" + java.util.UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
         try (Connection connection = database.getConnection(); var statement = connection.createStatement()) {
             statement.execute("create table snapshot (id bigint primary key, payload varchar(100))");
+            statement.execute("create table persisted_job (id varchar(36) primary key, snapshot_id bigint not null)");
         }
         setField("logger", mock(Logger.class));
         setField("deviceService", devices);
         setField("securityIdentity", identity);
-        setField("snapshotService", weld.select(JobConfigurationSnapshotService.class).get());
-        setField("workflowClient", client);
-        setField("temporalTaskQueue", "test");
+        setField("devices", deviceDao);
+        setField("jobs", jobDao);
+        setField("audit", audit);
         var user = mock(User.class);
         var authorization = mock(JobAuthorization.class);
         when(authorization.access(false)).thenReturn(user);
@@ -98,6 +104,18 @@ class JobSnapshotTransactionIntegrationTest {
         when(organization.getId()).thenReturn(4L);
         when(device.getDeviceFamily()).thenReturn(family);
         when(family.getId()).thenReturn(2L);
+        var registered = mock(Device.class);
+        when(registered.getId()).thenReturn(7L);
+        when(deviceDao.register(4L, "serial", 1L)).thenReturn(registered);
+        when(jobDao.save(any())).thenAnswer(invocation -> {
+            Job job = invocation.getArgument(0);
+            try (var statement = enlistedConnection().prepareStatement("insert into persisted_job values (?, ?)")) {
+                statement.setString(1, job.getId().toString());
+                statement.setLong(2, job.getConfigurationPayloadId());
+                statement.executeUpdate();
+            }
+            return job;
+        });
     }
 
     private void setField(String name, Object value) throws Exception {
@@ -106,11 +124,11 @@ class JobSnapshotTransactionIntegrationTest {
         field.set(jobs, value);
     }
 
-    private void insertSnapshot() throws Exception {
+    private Connection enlistedConnection() throws Exception {
         XAConnection xa = database.getXAConnection();
         Connection connection = xa.getConnection();
         var tx = TransactionManager.transactionManager().getTransaction();
-        assertNotNull(tx, "snapshot must run in a JTA transaction");
+        assertNotNull(tx, "write must run in a JTA transaction");
         assertTrue(tx.enlistResource(xa.getXAResource()));
         tx.registerSynchronization(new Synchronization() {
             public void beforeCompletion() {
@@ -125,6 +143,11 @@ class JobSnapshotTransactionIntegrationTest {
                 }
             }
         });
+        return connection;
+    }
+
+    private void insertSnapshot() throws Exception {
+        Connection connection = enlistedConnection();
         try (var statement = connection.createStatement()) {
             statement.executeUpdate("insert into snapshot values (5, 'configuration')");
         }
@@ -140,35 +163,50 @@ class JobSnapshotTransactionIntegrationTest {
         }
     }
 
+    private nl.saxion.e6.reconditioner.workflow.WorkflowConfig configuration() throws Exception {
+        var api = new com.fasterxml.jackson.databind.ObjectMapper().readValue(VALID,
+                nl.saxion.e6.recondition.api.v1.model.ConfigurationVersion.class);
+        return org.mapstruct.factory.Mappers.getMapper(nl.saxion.e6.recondition.mapping.WorkflowConfigMapper.class)
+                .toWorkflowConfig(api);
+    }
+
     @Test
-    void snapshotIsCommittedBeforeStartAndSurvivesOuterRollback() throws Exception {
+    void snapshotCommitsIndependentlyBeforeJobCommit() throws Exception {
+        var manager = TransactionManager.transactionManager();
+        manager.begin();
+        var outer = manager.getTransaction();
         when(configurations.getEffectiveConfigurationPayload(device, organization)).thenAnswer(invocation -> {
+            assertNotSame(outer, manager.getTransaction());
             insertSnapshot();
             var payload = new ConfigurationPayload();
             payload.setId(5L);
             return payload;
         });
-        var workflow = mock(ReconditionerWorkflow.class);
-        when(workflow.getCurrentAction()).thenReturn(mock(nl.saxion.e6.reconditioner.workflow.StepAction.class));
-        when(client.newWorkflowStub(eq(ReconditionerWorkflow.class), any(WorkflowOptions.class))).thenReturn(workflow);
-        var manager = TransactionManager.transactionManager();
-        manager.begin();
-        var outer = manager.getTransaction();
-        try (MockedStatic<WorkflowClient> temporal = mockStatic(WorkflowClient.class)) {
-            temporal.when(() -> WorkflowClient.start(any(Functions.Func1.class), any(ReconditionerWorkflowInput.class)))
-                    .thenAnswer(invocation -> {
-                        ReconditionerWorkflowInput input = invocation.getArgument(1);
-                        assertEquals(5L, input.configurationPayloadId());
-                        assertSame(outer, manager.getTransaction());
-                        assertTrue(snapshotVisible(input.configurationPayloadId()), "snapshot must be committed before workflow start");
-                        return null;
-                    });
-            jobs.startJob(1L, "serial");
-            temporal.verify(() -> WorkflowClient.start(any(Functions.Func1.class), any(ReconditionerWorkflowInput.class)));
+        nl.saxion.e6.reconditioner.workflow.StepAction action;
+        try {
+            long payloadId = weld.select(JobConfigurationSnapshotService.class).get().pin(device, organization);
+            action = jobs.startJob(1L, "serial", null, payloadId, configuration());
+            assertSame(outer, manager.getTransaction());
+            assertTrue(snapshotVisible(5L));
+            try (Connection connection = database.getConnection(); var statement = connection.createStatement();
+                 var rows = statement.executeQuery("select count(*) from persisted_job")) {
+                rows.next();
+                assertEquals(0, rows.getInt(1));
+            }
+            manager.commit();
         } finally {
-            manager.rollback();
+            if (manager.getTransaction() != null) {
+                manager.rollback();
+            }
         }
-        assertTrue(snapshotVisible(5L), "outer rollback must not undo the snapshot");
+        assertTrue(snapshotVisible(5L));
+        try (Connection connection = database.getConnection(); var statement = connection.createStatement();
+             var rows = statement.executeQuery("select id, snapshot_id from persisted_job")) {
+            assertTrue(rows.next());
+            assertEquals(action.jobId(), rows.getString(1));
+            assertEquals(5L, rows.getLong(2));
+            assertFalse(rows.next());
+        }
     }
 
     @Test
@@ -181,13 +219,41 @@ class JobSnapshotTransactionIntegrationTest {
         manager.begin();
         var outer = manager.getTransaction();
         try {
-            assertThrows(NotFoundException.class, () -> jobs.startJob(1L, "serial"));
+            assertThrows(NotFoundException.class, () -> weld.select(JobConfigurationSnapshotService.class).get().pin(device, organization));
             assertSame(outer, manager.getTransaction());
             assertFalse(snapshotVisible(5L));
-            verifyNoInteractions(client);
         } finally {
             manager.rollback();
         }
         assertFalse(snapshotVisible(5L));
+    }
+
+    @Test
+    void callerRollbackAfterAuditFailurePreservesSnapshotButRemovesJob() throws Exception {
+        var manager = TransactionManager.transactionManager();
+        manager.begin();
+        var outer = manager.getTransaction();
+        when(configurations.getEffectiveConfigurationPayload(device, organization)).thenAnswer(invocation -> {
+            assertNotSame(outer, manager.getTransaction());
+            insertSnapshot();
+            var payload = new ConfigurationPayload();
+            payload.setId(5L);
+            return payload;
+        });
+        doThrow(new IllegalStateException("audit failed")).when(audit).appendHuman(any(), any(), any(), any());
+        try {
+            long payloadId = weld.select(JobConfigurationSnapshotService.class).get().pin(device, organization);
+            assertThrows(IllegalStateException.class, () -> jobs.startJob(1L, "serial", null, payloadId, configuration()));
+            assertSame(outer, manager.getTransaction());
+            assertTrue(snapshotVisible(5L));
+        } finally {
+            manager.rollback();
+        }
+        assertTrue(snapshotVisible(5L));
+        try (Connection connection = database.getConnection(); var statement = connection.createStatement();
+             var rows = statement.executeQuery("select count(*) from persisted_job")) {
+            rows.next();
+            assertEquals(0, rows.getInt(1));
+        }
     }
 }

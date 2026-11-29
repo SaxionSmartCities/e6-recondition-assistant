@@ -1,7 +1,21 @@
 # ADR: Selection of Workflow Management Framework
 
 ## Status
-Accepted
+Superseded by the database-backed decision below. The original decision is retained for context.
+
+## Current decision: database-backed job transitions
+The reconditioning process is human-driven and has no durable timers, external retries,
+background processing, or multi-system orchestration. `JobService` executes transitions
+synchronously in database transactions, using a pure transition helper for the rules.
+Jobs retain their committed effective-configuration snapshot, current action, revision,
+attempts, escalation history, audit events, and idempotent submission results. Row locking,
+authorization, and atomic persistence protect concurrent actions. Approved actions are
+shown as instructions and require human confirmation.
+
+Snapshot creation can commit before job creation; an unused snapshot is acceptable.
+There is no migration of prior Temporal executions or existing data. The application owns
+durability and observability and must revisit this decision if timers or external orchestration
+become requirements. No workflow engine, workers, or task queue are required.
 
 ## Context
 The "Guided Reconditioning Application" requires a robust mechanism to manage step-by-step workflows for non-technical staff. According to the [High-level Requirements](../requirements/High_level_requirements.md) and [Functional Requirements](../requirements/Functional_Requirements.md), the system must:

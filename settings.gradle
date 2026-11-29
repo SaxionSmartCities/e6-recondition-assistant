@@ -13,8 +13,5 @@ rootProject.name = 'ReconditioningAssistant'
 
 include 'common'
 include 'app-server'
-//include 'workers:worker-http'
-//include 'workers:worker-crawler'
-include 'workers:worker-reconditioner'
 //include 'frontend'
 include 'app-frontend'

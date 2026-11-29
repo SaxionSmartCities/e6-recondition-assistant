@@ -54,6 +54,15 @@ public class Rule extends AbstractIdentifiable<Long> implements Auditable {
   @Column(name = "photo_required", nullable = false)
   private PhotoRequiredType photoRequired = PhotoRequiredType.ON_UNACCEPTABLE_OUTCOME;
 
+  @Column(name = "risk_action")
+  private String riskAction;
+
+  @Column(name = "fixable")
+  private Boolean fixable;
+
+  @Column(name = "corrective_action")
+  private String correctiveAction;
+
   /** Display name or question text of the rule. */
   @Column(name = "display_name", nullable = false)
   private String displayName;
@@ -110,6 +119,30 @@ public class Rule extends AbstractIdentifiable<Long> implements Auditable {
 
   public PhotoRequiredType getPhotoRequired() {
     return photoRequired;
+  }
+
+  public String getRiskAction() {
+    return riskAction;
+  }
+
+  public void setRiskAction(String riskAction) {
+    this.riskAction = riskAction;
+  }
+
+  public Boolean getFixable() {
+    return fixable;
+  }
+
+  public void setFixable(Boolean fixable) {
+    this.fixable = fixable;
+  }
+
+  public String getCorrectiveAction() {
+    return correctiveAction;
+  }
+
+  public void setCorrectiveAction(String correctiveAction) {
+    this.correctiveAction = correctiveAction;
   }
 
   public void setPhotoRequired(PhotoRequiredType photoRequired) {

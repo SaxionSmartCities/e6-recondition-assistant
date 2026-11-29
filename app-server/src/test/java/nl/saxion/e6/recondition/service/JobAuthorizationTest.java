@@ -3,10 +3,6 @@ package nl.saxion.e6.recondition.service;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-import io.temporal.client.WorkflowClient;
-import io.temporal.client.WorkflowExecutionDescription;
-import io.temporal.client.WorkflowStub;
-import io.temporal.common.SearchAttributes;
 import jakarta.ws.rs.ForbiddenException;
 import java.util.Set;
 import nl.saxion.e6.recondition.domain.Organization;
@@ -17,7 +13,6 @@ import nl.saxion.e6.recondition.domain.User;
 import nl.saxion.e6.recondition.domain.UserStatusType;
 import nl.saxion.e6.recondition.filter.JobFilter;
 import nl.saxion.e6.recondition.security.SecurityIdentity;
-import nl.saxion.e6.reconditioner.workflow.JobSearchAttributes;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -28,8 +23,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 @ExtendWith(MockitoExtension.class)
 class JobAuthorizationTest {
   @Mock SecurityIdentity identity;
-  @Mock WorkflowClient client;
   @Mock OrganizationDao organizations;
+  @Mock nl.saxion.e6.recondition.repository.JobDao jobs;
   @InjectMocks JobAuthorization authorization;
   User user;
 
@@ -95,20 +90,16 @@ class JobAuthorizationTest {
 
   @Test void directAccessRequiresTrustedOrganizationEvenForAdmin() {
     user.setRoles(Set.of("operator"));
-    var stub = mock(WorkflowStub.class);
-    var description = mock(WorkflowExecutionDescription.class);
-    when(client.newUntypedWorkflowStub("job")).thenReturn(stub);
-    when(stub.describe()).thenReturn(description);
-    when(description.getWorkflowType()).thenReturn("ReconditionerWorkflow");
-    when(description.getTypedSearchAttributes()).thenReturn(SearchAttributes.newBuilder()
-        .set(JobSearchAttributes.ORGANIZATION_ID, 10L).build());
-    assertSame(user, authorization.authorizeJob("job", false));
-    when(description.getTypedSearchAttributes()).thenReturn(SearchAttributes.newBuilder()
-        .set(JobSearchAttributes.ORGANIZATION_ID, 11L).build());
-    assertThrows(ForbiddenException.class, () -> authorization.authorizeJob("job", false));
+    var id = java.util.UUID.randomUUID();
+    var job = mock(nl.saxion.e6.recondition.domain.Job.class);
+    when(jobs.find(id)).thenReturn(Optional.of(job));
+    when(job.getOrganizationId()).thenReturn(10L, 11L);
+    assertSame(user, authorization.authorizeJob(id.toString(), false));
+    assertThrows(ForbiddenException.class, () -> authorization.authorizeJob(id.toString(), false));
     user.setRoles(Set.of("administrator"));
-    assertSame(user, authorization.authorizeJob("job", true));
-    when(description.getTypedSearchAttributes()).thenReturn(SearchAttributes.newBuilder().build());
-    assertThrows(ForbiddenException.class, () -> authorization.authorizeJob("job", true));
+    assertSame(user, authorization.authorizeJob(id.toString(), true));
+    when(jobs.find(id)).thenReturn(Optional.empty());
+    assertThrows(jakarta.ws.rs.NotFoundException.class, () -> authorization.authorizeJob(id.toString(), true));
+    assertThrows(jakarta.ws.rs.NotFoundException.class, () -> authorization.authorizeJob("job", true));
   }
 }

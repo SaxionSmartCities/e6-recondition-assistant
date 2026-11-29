@@ -1,0 +1,105 @@
+package nl.saxion.e6.recondition.repository;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.Persistence;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.time.OffsetDateTime;
+import java.util.Map;
+import java.util.UUID;
+import nl.saxion.e6.recondition.domain.Device;
+import nl.saxion.e6.recondition.domain.Job;
+import nl.saxion.e6.recondition.domain.JobAttempt;
+import nl.saxion.e6.recondition.domain.JobEscalationHistory;
+import nl.saxion.e6.recondition.domain.JobIdempotencyResult;
+import nl.saxion.e6.recondition.domain.JobStep;
+import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.Test;
+import org.postgresql.ds.PGSimpleDataSource;
+
+class JobPersistencePostgresTest {
+  @Test
+  void persistsScopedJobsAndImmutableHistory() throws Exception {
+    String url = System.getenv("TEST_POSTGRES_URL");
+    assumeTrue(url != null && !url.isBlank(), "TEST_POSTGRES_URL not configured");
+    PGSimpleDataSource admin = new PGSimpleDataSource();
+    admin.setURL(url);
+    admin.setUser(System.getenv("TEST_POSTGRES_USER"));
+    admin.setPassword(System.getenv("TEST_POSTGRES_PASSWORD"));
+    String database = "job_test_" + UUID.randomUUID().toString().replace("-", "");
+    try (Connection connection = admin.getConnection(); var statement = connection.createStatement()) {
+      statement.execute("CREATE DATABASE " + database);
+    }
+    PGSimpleDataSource source = new PGSimpleDataSource();
+    source.setURL(url);
+    source.setUser(System.getenv("TEST_POSTGRES_USER"));
+    source.setPassword(System.getenv("TEST_POSTGRES_PASSWORD"));
+    source.setDatabaseName(database);
+    try {
+      Flyway.configure().dataSource(source).locations("classpath:db/migration").load().migrate();
+      try (Connection c = source.getConnection(); var s = c.createStatement()) {
+        s.execute("INSERT INTO organization(id, code, display_name, email_domain, managed_id, status, record_version) VALUES (987651, 'one', 'One', 'one.test', 'one', 'ACTIVE', 0), (987652, 'two', 'Two', 'two.test', 'two', 'ACTIVE', 0)");
+        s.execute("INSERT INTO app_user(id, email, issuer, subject, status, organization_id) VALUES (987651, 'a@one.test', 'i', 's', 'ACTIVE', 987651)");
+        s.execute("INSERT INTO device_family(id) VALUES (987651)");
+        s.execute("INSERT INTO device_type(id, device_family) VALUES (987651, 987651), (987652, 987651)");
+        s.execute("INSERT INTO configuration_payload(id, payload, schema_version, checksum, record_version, created_at, created_by) VALUES (987651, '{}', '1', 'job-test', 0, now(), 987651)");
+      }
+      try (var factory = Persistence.createEntityManagerFactory("migration-metadata", Map.of("jakarta.persistence.nonJtaDataSource", source))) {
+        EntityManager em = factory.createEntityManager();
+        try {
+          DeviceDao devices = inject(new DeviceDao(), em);
+          JobDao jobs = inject(new JobDao(), em);
+          JobHistoryDao history = inject(new JobHistoryDao(), em);
+          UUID id = UUID.randomUUID();
+          em.getTransaction().begin();
+          Device device = devices.register(987651, "serial", 987651);
+          assertEquals(device.getId(), devices.register(987651, "serial", 987651).getId());
+          assertThrows(IllegalArgumentException.class, () -> devices.register(987651, "serial", 987652));
+          assertNotEquals(device.getId(), devices.register(987652, "serial", 987652).getId());
+          Job job = jobs.save(new Job(id, 987651, device.getId(), 987651, 987651, "INTAKE", OffsetDateTime.now()));
+          job.setCurrentAction("{\"step\":1}");
+          JobStep step = new JobStep(id, "inspection", 0, "{}");
+          history.saveStep(step);
+          history.appendAttempt(new JobAttempt(step.getId(), 1, "{}", "note", "[]", "pass", 987651, OffsetDateTime.now()));
+          history.appendEscalation(new JobEscalationHistory(id, "opened", "{}", 987651, OffsetDateTime.now()));
+          history.saveResult(new JobIdempotencyResult(id, "key", "hash", "response"));
+          em.getTransaction().commit();
+          em.clear();
+          em.getTransaction().begin();
+          assertTrue(jobs.find(id, 987652).isEmpty());
+          assertEquals(987651, jobs.lock(id, 987651).orElseThrow().getConfigurationPayloadId());
+          assertEquals("{\"step\":1}", jobs.find(id, 987651).orElseThrow().getCurrentAction());
+          assertEquals("note", history.attempts(history.steps(id).getFirst().getId()).getFirst().getNotes());
+          assertEquals("opened", history.escalations(id).getFirst().getEventType());
+          assertEquals("response", history.result(id, "key").orElseThrow().getResponse());
+          em.getTransaction().commit();
+        } finally {
+          if (em.getTransaction().isActive()) em.getTransaction().rollback();
+          em.close();
+        }
+      }
+      try (Connection c = source.getConnection(); var s = c.createStatement()) {
+        assertEquals("P0001", assertThrows(SQLException.class, () -> s.executeUpdate("DELETE FROM job_attempt")).getSQLState());
+        assertEquals("P0001", assertThrows(SQLException.class, () -> s.executeUpdate("DELETE FROM job_escalation_history")).getSQLState());
+        assertEquals("P0001", assertThrows(SQLException.class, () -> s.executeUpdate("DELETE FROM job_idempotency_result")).getSQLState());
+      }
+    } finally {
+      try (Connection connection = admin.getConnection(); var statement = connection.createStatement()) {
+        statement.execute("DROP DATABASE " + database);
+      }
+    }
+  }
+
+  private static <T> T inject(T dao, EntityManager em) throws Exception {
+    var field = dao.getClass().getDeclaredField("em");
+    field.setAccessible(true);
+    field.set(dao, em);
+    return dao;
+  }
+}

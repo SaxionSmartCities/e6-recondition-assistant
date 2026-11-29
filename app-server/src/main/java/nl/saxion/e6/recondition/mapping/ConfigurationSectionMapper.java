@@ -32,9 +32,7 @@ import org.mapstruct.ReportingPolicy;
 public abstract class ConfigurationSectionMapper {
 
   @Mapping(target = "audit", ignore = true)
-  @Mapping(target = "overrideMode", ignore = true)
   @Mapping(target = "removeRulesItem", ignore = true)
-  @Mapping(target = "required", ignore = true)
   public abstract nl.saxion.e6.recondition.api.v1.model.ConfigurationSection map(
       ConfigurationSection source);
 

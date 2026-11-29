@@ -8,7 +8,7 @@ Welcome to the Reconditioning Assistant documentation. This repository contains 
 - **[Design](./design/index.md)**: Domain model, technical architecture, and data model specifications.
 - **[Analysis](./analysis/index.md)**: Deep dives into specific technical challenges and architectural decisions.
 - **[Architectural Decision Records (ADRs)](./ADRs/index.md)**: Records of significant architectural decisions made during the project.
-- **[Temporal Workflows](./temporal/index.md)**: Guides and patterns for working with Temporal Java SDK.
+- **[Guided reconditioning](./guided-reconditioning.md)**: Current job operation and limitations.
 
 ## 🚀 Getting Started
 

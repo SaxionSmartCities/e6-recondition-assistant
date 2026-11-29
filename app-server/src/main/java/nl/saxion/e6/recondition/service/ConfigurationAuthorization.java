@@ -5,6 +5,7 @@ import jakarta.inject.Inject;
 import jakarta.ws.rs.ForbiddenException;
 import java.util.Objects;
 import nl.saxion.e6.recondition.domain.ConfigSetScopeType;
+import nl.saxion.e6.recondition.domain.ConfigVersionStateType;
 import nl.saxion.e6.recondition.domain.ConfigurationSet;
 import nl.saxion.e6.recondition.domain.ConfigurationVersion;
 import nl.saxion.e6.recondition.domain.Organization;
@@ -43,7 +44,10 @@ public class ConfigurationAuthorization {
   }
 
   boolean versionVisible(Access access, ConfigurationVersion version) {
-    return setVisible(access, version.getConfigurationSet());
+    ConfigurationSet set = version.getConfigurationSet();
+    return setVisible(access, set)
+        && (access.admin() || set.getScopeType() != ConfigSetScopeType.GLOBAL
+            || version.getStatus() != ConfigVersionStateType.DRAFT);
   }
 
   void authorizeRuleOwner(Organization owner) {

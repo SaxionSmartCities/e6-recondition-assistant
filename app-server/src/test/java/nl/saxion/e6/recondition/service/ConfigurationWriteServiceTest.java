@@ -8,6 +8,7 @@ import jakarta.ws.rs.NotFoundException;
 import nl.saxion.e6.recondition.domain.ConfigSetScopeType;
 import nl.saxion.e6.recondition.domain.ConfigSectionDefinition;
 import nl.saxion.e6.recondition.domain.OverrideModeType;
+import nl.saxion.e6.recondition.domain.PhotoRequiredType;
 import nl.saxion.e6.recondition.domain.RuleType;
 import nl.saxion.e6.recondition.mapping.SectionWriteRequest;
 import nl.saxion.e6.recondition.mapping.RuleWriteRequest;
@@ -399,6 +400,21 @@ class ConfigurationWriteServiceTest {
     }
 
     @Test
+    void ruleCreatePersistsExecutionSettings() {
+        admin();
+        sectionDraft();
+        var settings = new ConfigurationWriteService.RuleExecutionSettings(
+                "LOCK_JOB", false, "repair", PhotoRequiredType.NO);
+        service.createRule(7L, ruleRequest(RuleType.SAFETY_GATE, null), settings);
+        ArgumentCaptor<Rule> saved = ArgumentCaptor.forClass(Rule.class);
+        verify(ruleDao).save(saved.capture());
+        assertEquals("LOCK_JOB", saved.getValue().getRiskAction());
+        assertEquals(false, saved.getValue().getFixable());
+        assertEquals("repair", saved.getValue().getCorrectiveAction());
+        assertEquals(PhotoRequiredType.NO, saved.getValue().getPhotoRequired());
+    }
+
+    @Test
     void ruleUpdateReplacesAllLinksAndRejectsStaleAndIncompatibleRequests() {
         admin();
         sectionDraft();
@@ -406,6 +422,10 @@ class ConfigurationWriteServiceTest {
         original.setId(1L);
         original.setRuleKey("key");
         original.setGlobal(true);
+        original.setRiskAction("LOCK_JOB");
+        original.setFixable(false);
+        original.setCorrectiveAction("repair");
+        original.setPhotoRequired(PhotoRequiredType.YES);
         ConfigSectionDefinition definition = new ConfigSectionDefinition();
         definition.setRuleType(RuleType.SAFETY_GATE);
         ConfigurationSection section = new ConfigurationSection();
@@ -428,8 +448,46 @@ class ConfigurationWriteServiceTest {
         verify(links).save(replacement.capture());
         assertEquals(7, replacement.getValue().getSortOrder());
         assertEquals(2L, replacement.getValue().getRule().getId());
+        assertEquals("LOCK_JOB", replacement.getValue().getRule().getRiskAction());
+        assertEquals(false, replacement.getValue().getRule().getFixable());
+        assertEquals("repair", replacement.getValue().getRule().getCorrectiveAction());
+        assertEquals(PhotoRequiredType.YES, replacement.getValue().getRule().getPhotoRequired());
         assertEquals("key", original.getRuleKey());
         verify(sections).incrementVersion(section, 0);
+    }
+
+    @Test
+    void ruleUpdateOverridesSuppliedSettingsAndPreservesOmittedValues() {
+        admin();
+        sectionDraft();
+        Rule original = new Rule();
+        original.setRuleKey("key");
+        original.setGlobal(true);
+        original.setRiskAction("LOCK_JOB");
+        original.setFixable(true);
+        original.setCorrectiveAction("repair");
+        original.setPhotoRequired(PhotoRequiredType.YES);
+        ConfigSectionDefinition definition = new ConfigSectionDefinition();
+        definition.setRuleType(RuleType.SAFETY_GATE);
+        ConfigurationSection section = new ConfigurationSection();
+        section.setId(3L);
+        section.setSectionDefinition(definition);
+        ConfigSectionRule link = new ConfigSectionRule();
+        link.setRule(original);
+        link.setConfigurationSection(section);
+        when(ruleDao.find(1L)).thenReturn(Optional.of(original));
+        when(ruleDao.findLinksInVersion(7L, 1L)).thenReturn(List.of(link));
+        when(sections.incrementVersion(section, 0)).thenReturn(true);
+        var settings = new ConfigurationWriteService.RuleExecutionSettings(null, false, null, PhotoRequiredType.NO);
+        service.updateRule(7L, 1L, ruleRequest(RuleType.SAFETY_GATE, 0), settings);
+        ArgumentCaptor<Rule> saved = ArgumentCaptor.forClass(Rule.class);
+        verify(ruleDao).save(saved.capture());
+        assertEquals("LOCK_JOB", saved.getValue().getRiskAction());
+        assertEquals(false, saved.getValue().getFixable());
+        assertEquals("repair", saved.getValue().getCorrectiveAction());
+        assertEquals(PhotoRequiredType.NO, saved.getValue().getPhotoRequired());
+        assertEquals(true, original.getFixable());
+        assertEquals(PhotoRequiredType.YES, original.getPhotoRequired());
     }
 
     private ConfigurationVersion sectionDraft() {

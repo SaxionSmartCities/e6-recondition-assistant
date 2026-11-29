@@ -25,21 +25,15 @@ class ConfigurationVersionPostgresTest {
   void concurrentNumberingSerializesOnParentSet() throws Exception {
     String url = System.getenv("TEST_POSTGRES_URL");
     assumeTrue(url != null && !url.isBlank(), "TEST_POSTGRES_URL not configured");
-    var source = new PGSimpleDataSource();
-    source.setURL(url);
-    source.setUser(System.getenv("TEST_POSTGRES_USER"));
-    source.setPassword(System.getenv("TEST_POSTGRES_PASSWORD"));
-    String schema = "draft_test_" + UUID.randomUUID().toString().replace("-", "");
-    try (Connection connection = source.getConnection(); var statement = connection.createStatement()) {
-      statement.execute("CREATE SCHEMA " + schema);
-    }
-    source.setCurrentSchema(schema);
-    try {
-      Flyway.configure().dataSource(source).defaultSchema(schema).locations("classpath:db/migration").load().migrate();
+    try (var database = new nl.saxion.e6.recondition.PostgresTestDatabase(url)) {
+      var source = database.source();
+      Flyway.configure().dataSource(source).locations("classpath:db/migration").load().migrate();
+      database.clearSeedData();
       try (Connection connection = source.getConnection(); var statement = connection.createStatement()) {
         statement.execute("INSERT INTO device_family(id) VALUES (1)");
         statement.execute("INSERT INTO device_type(id, device_family) VALUES (1, 1)");
-        statement.execute("INSERT INTO app_user(id, email, issuer, subject, status) VALUES (1, 'a@b', 'i', 's', 'ACTIVE')");
+        statement.execute("INSERT INTO organization(id, code, display_name, email_domain, managed_id, status, record_version) VALUES (1, 'org', 'Org', 'org.test', 'org', 'ACTIVE', 0)");
+        statement.execute("INSERT INTO app_user(id, organization_id, email, issuer, subject, status) VALUES (1, 1, 'a@b', 'i', 's', 'ACTIVE')");
         statement.execute("INSERT INTO configuration_set(id, device_type_id, scope_type, display_name, created_at, created_by) VALUES (1, 1, 'GLOBAL', 'test', now(), 1)");
       }
       EntityManagerFactory factory = Persistence.createEntityManagerFactory("migration-metadata", Map.of("jakarta.persistence.nonJtaDataSource", source, "hibernate.hbm2ddl.auto", "validate"));
@@ -49,10 +43,6 @@ class ConfigurationVersionPostgresTest {
         var second = executor.submit(() -> create(factory, start));
         start.countDown();
         assertEquals(Set.of(1, 2), Set.of(first.get(30, TimeUnit.SECONDS), second.get(30, TimeUnit.SECONDS)));
-      }
-    } finally {
-      try (Connection connection = source.getConnection(); var statement = connection.createStatement()) {
-        statement.execute("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
       }
     }
   }

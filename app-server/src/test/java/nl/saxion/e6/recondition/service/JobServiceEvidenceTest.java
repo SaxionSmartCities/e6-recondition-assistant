@@ -3,7 +3,6 @@ package nl.saxion.e6.recondition.service;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.*;
 
-import io.temporal.client.WorkflowClient;
 import jakarta.ws.rs.NotFoundException;
 import java.util.List;
 import java.util.Map;
@@ -19,34 +18,42 @@ import org.mockito.junit.jupiter.MockitoExtension;
 class JobServiceEvidenceTest {
   @Mock JobAuthorization authorization;
   @Mock JobEvidenceService evidence;
-  @Mock WorkflowClient client;
+  @Mock nl.saxion.e6.recondition.repository.JobHistoryDao history;
   @InjectMocks JobService service;
 
-  @Test void invalidEvidenceNeverStartsTemporalUpdate() {
+  @Test void invalidEvidenceNeverPersistsAnAttempt() {
     User user = new User();
     user.setId(7L);
-    when(authorization.authorizeJob("job", false)).thenReturn(user);
+    var job = mock(nl.saxion.e6.recondition.domain.Job.class);
+    when(authorization.access(false)).thenReturn(user);
+    when(authorization.job("job", true)).thenReturn(job);
     var refs = List.of("d97f7e65-e766-457a-b955-fc3b919143ae");
     doThrow(new NotFoundException()).when(evidence).validateReferences("job", refs);
     var submission = new StepSubmission("step", 99L, Map.of(), refs, null, 1L);
-    assertThrows(NotFoundException.class, () -> service.submitStepAction("job", "key", submission));
+    assertThrows(NotFoundException.class, () -> service.submitStepAction("job", "key", submission, 0L, null));
     var order = inOrder(authorization, evidence);
-    order.verify(authorization).authorizeJob("job", false);
+    order.verify(authorization).access(false);
+    order.verify(authorization).job("job", true);
+    order.verify(authorization).authorizeOwner(user, job);
     order.verify(evidence).validateReferences("job", refs);
-    verifyNoInteractions(client);
+    verify(history, never()).appendAttempt(any());
   }
 
-  @Test void validEvidenceIsCheckedBeforeObtainingUpdateStub() {
+  @Test void validEvidenceIsCheckedBeforeReadingState() {
     User user = new User();
     user.setId(7L);
-    when(authorization.authorizeJob("job", false)).thenReturn(user);
+    var job = mock(nl.saxion.e6.recondition.domain.Job.class);
+    when(authorization.access(false)).thenReturn(user);
+    when(authorization.job("job", true)).thenReturn(job);
     var refs = List.of("d97f7e65-e766-457a-b955-fc3b919143ae");
-    when(client.newUntypedWorkflowStub("job")).thenThrow(new IllegalStateException("stop"));
+    when(job.getCursor()).thenThrow(new IllegalStateException("stop"));
     var submission = new StepSubmission("step", 99L, Map.of(), refs, null, 1L);
-    assertThrows(IllegalStateException.class, () -> service.submitStepAction("job", "key", submission));
-    var order = inOrder(authorization, evidence, client);
-    order.verify(authorization).authorizeJob("job", false);
+    assertThrows(IllegalStateException.class, () -> service.submitStepAction("job", "key", submission, 0L, null));
+    var order = inOrder(authorization, evidence, job);
+    order.verify(authorization).access(false);
+    order.verify(authorization).job("job", true);
+    order.verify(authorization).authorizeOwner(user, job);
     order.verify(evidence).validateReferences("job", refs);
-    order.verify(client).newUntypedWorkflowStub("job");
+    order.verify(job).getCursor();
   }
 }

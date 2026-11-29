@@ -101,6 +101,8 @@ public class ConfigurationReadService {
         .ruleKey(rule.getRuleKey()).ruleType(nl.saxion.e6.recondition.api.v1.model.RuleType.valueOf(rule.getRuleType().name()))
         .displayName(rule.getDisplayName())
         .description(rule.getDescription()).global(rule.isGlobal())
+        .riskAction(rule.getRiskAction()).fixable(rule.getFixable()).correctiveAction(rule.getCorrectiveAction())
+        .photoRequired(rule.getPhotoRequired() == null ? null : ConfigurationRuleRead.PhotoRequiredEnum.valueOf(rule.getPhotoRequired().name()))
         .organizationId(rule.getOrganization() == null ? null : rule.getOrganization().getId())
         .deviceFamilyId(rule.getDeviceFamily() == null ? null : rule.getDeviceFamily().getId());
   }

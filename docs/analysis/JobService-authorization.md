@@ -2,6 +2,8 @@
 
 ## Current observations
 
+**Historical analysis:** The database-backed job implementation now includes `JobAuthorization` and scoped queries. Recheck the observations and recommendations below against the current implementation; they are not a statement of current enforcement.
+
 `RoleType` includes `OPERATOR`, `TECHNICIAN`, `SUPERVISOR`, and `ADMINISTRATOR`. The class-level `JobsResource` restriction permits operator, technician and supervisor, but excludes administrator; this does not implement the target system-wide superuser role. `JobService` does not enforce job ownership or organization access. In particular:
 
 - `listJobs` accepts an optional caller-provided organization filter; omitting it leaves the query unscoped.
@@ -18,7 +20,7 @@ The target has four roles: Operators execute the basic workflow; Technicians rev
 
 Confirm the exact permissions for all four roles for starting, listing, reading, submitting actions, approving jobs, and resolving escalations. Do not assume configuration permissions apply. Explicitly decide whether job access depends on individual ownership, organization membership, or both, and how the administrator's system-wide access applies to each operation.
 
-Scope Temporal visibility queries to the authorized population before counting and paging; never rely solely on a caller-supplied filter. Authorize direct job IDs using trusted ownership metadata before accessing the workflow. Deny missing or unverifiable ownership, and account for Temporal visibility consistency when selecting the metadata source. Handle missing identities and organizations explicitly.
+Scope database queries to the authorized population before counting and paging; never rely solely on a caller-supplied filter. Authorize direct job IDs using trusted ownership metadata before accessing the job. Deny missing or unverifiable ownership. Handle missing identities and organizations explicitly.
 
 Preserve authorization exceptions through broad exception handlers in `JobService` and `JobsResource` so denied requests do not become server errors.
 

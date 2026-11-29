@@ -5,30 +5,30 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import io.temporal.client.WorkflowClient;
-import io.temporal.client.WorkflowOptions;
-import io.temporal.workflow.Functions;
 import jakarta.transaction.Transactional;
 import java.lang.reflect.Field;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
-import nl.saxion.e6.recondition.domain.DeviceFamily;
 import nl.saxion.e6.recondition.domain.DeviceType;
 import nl.saxion.e6.recondition.domain.ConfigurationPayload;
 import nl.saxion.e6.recondition.domain.Organization;
 import nl.saxion.e6.recondition.domain.User;
-import nl.saxion.e6.recondition.exceptions.CreateException;
+import nl.saxion.e6.recondition.domain.Device;
+import nl.saxion.e6.recondition.domain.Job;
+import nl.saxion.e6.recondition.repository.DeviceDao;
+import nl.saxion.e6.recondition.repository.JobDao;
 import nl.saxion.e6.recondition.exceptions.NotFoundException;
 import nl.saxion.e6.recondition.security.SecurityIdentity;
-import nl.saxion.e6.reconditioner.workflow.ReconditionerWorkflow;
-import nl.saxion.e6.reconditioner.workflow.ReconditionerWorkflowInput;
+import nl.saxion.e6.reconditioner.workflow.WorkflowConfig;
+import nl.saxion.e6.reconditioner.workflow.WorkflowRuleConfig;
+import nl.saxion.e6.reconditioner.workflow.WorkflowSectionConfig;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.MockedStatic;
 import org.slf4j.Logger;
 
 class JobServiceSnapshotTest {
@@ -36,11 +36,18 @@ class JobServiceSnapshotTest {
   private final DeviceService devices = mock(DeviceService.class);
   private final SecurityIdentity identity = mock(SecurityIdentity.class);
   private final JobConfigurationSnapshotService snapshots = mock(JobConfigurationSnapshotService.class);
-  private final WorkflowClient client = mock(WorkflowClient.class);
   private final DeviceType device = mock(DeviceType.class);
   private final Organization organization = mock(Organization.class);
   private final User user = mock(User.class);
   private final JobAuthorization authorization = mock(JobAuthorization.class);
+  private final ConfigurationService configurations = mock(ConfigurationService.class);
+  private final DeviceDao deviceDao = mock(DeviceDao.class);
+  private final JobDao jobDao = mock(JobDao.class);
+  private final JobAuditService audit = mock(JobAuditService.class);
+  static WorkflowConfig configuration() {
+    return new WorkflowConfig(1L, 1, "1", List.of(new WorkflowSectionConfig("inspection", "Inspection",
+        "INSPECTION_POINT", true, 1, List.of(new WorkflowRuleConfig("check", "INSPECTION_POINT", "Check", "", Map.of())))));
+  }
 
   @BeforeEach
   void setUp() throws Exception {
@@ -52,9 +59,9 @@ class JobServiceSnapshotTest {
     org.mockito.Mockito.lenient().when(authorization.startOrganization(user, null)).thenReturn(organization);
     org.mockito.Mockito.lenient().when(user.getOrganization()).thenReturn(organization);
     org.mockito.Mockito.lenient().when(organization.getId()).thenReturn(4L);
-    setField("snapshotService", snapshots);
-    setField("workflowClient", client);
-    setField("temporalTaskQueue", "test");
+    setField("devices", deviceDao);
+    setField("jobs", jobDao);
+    setField("audit", audit);
   }
 
   private void setField(String name, Object value) throws Exception {
@@ -64,163 +71,105 @@ class JobServiceSnapshotTest {
   }
 
   @Test
-  void startsOnlyAfterPinReturnsAndPassesSnapshotId() throws Exception {
-    var family = mock(DeviceFamily.class);
-    var workflow = mock(ReconditionerWorkflow.class);
+  void typedStartUsesSuppliedSnapshotWithoutReadingOrPinning() throws Exception {
     when(devices.findDeviceType(1L)).thenReturn(Optional.of(device));
-    when(device.getDeviceFamily()).thenReturn(family);
-    when(family.getId()).thenReturn(2L);
-    when(identity.getRealUser()).thenReturn(user);
     when(user.getId()).thenReturn(3L);
-    when(user.getOrganization()).thenReturn(organization);
-    when(organization.getId()).thenReturn(4L);
-    when(snapshots.pin(device, organization)).thenReturn(5L);
-    when(client.newWorkflowStub(eq(ReconditionerWorkflow.class), any(WorkflowOptions.class)))
-        .thenReturn(workflow);
-    var action = mock(nl.saxion.e6.reconditioner.workflow.StepAction.class);
-    when(workflow.getCurrentAction()).thenReturn(action);
-    try (MockedStatic<WorkflowClient> temporal = mockStatic(WorkflowClient.class)) {
-      temporal.when(() -> WorkflowClient.start(any(Functions.Func1.class), any(ReconditionerWorkflowInput.class)))
-          .thenAnswer(invocation -> {
-            verify(snapshots).pin(device, organization);
-            ReconditionerWorkflowInput input = invocation.getArgument(1);
-            assertEquals(5L, input.configurationPayloadId());
-            assertEquals(1L, input.deviceTypeId());
-            assertEquals(4L, input.organizationId());
-            return null;
-          });
-      assertEquals(action, service.startJob(1L, "serial"));
-      temporal.verify(() -> WorkflowClient.start(any(Functions.Func1.class), any(ReconditionerWorkflowInput.class)));
-    }
+    var registered = mock(Device.class);
+    when(registered.getId()).thenReturn(7L);
+    when(deviceDao.register(4L, "serial", 1L)).thenReturn(registered);
+    var target = service.resolveStartTarget(1L, null);
+    assertEquals(organization, target.organization());
+    assertEquals(device, target.deviceType());
+    var action = service.startJob(1L, "serial", null, 5L, configuration());
+    var captured = org.mockito.ArgumentCaptor.forClass(Job.class);
+    verify(jobDao).save(captured.capture());
+    assertEquals(5L, captured.getValue().getConfigurationPayloadId());
+    assertEquals("inspection", action.stepKey());
+    verifyNoInteractions(snapshots, configurations);
   }
 
   @Test
-  void selectedOrganizationIsUsedForSnapshotAndTemporalMetadata() throws Exception {
+  void startsWithPinnedSnapshotAndPersistsInitialAction() throws Exception {
+    when(devices.findDeviceType(1L)).thenReturn(Optional.of(device));
+    when(user.getId()).thenReturn(3L);
+    var registered = mock(Device.class);
+    when(registered.getId()).thenReturn(7L);
+    when(deviceDao.register(4L, "serial", 1L)).thenReturn(registered);
+    var action = service.startJob(1L, "serial", null, 5L, configuration());
+    var captured = org.mockito.ArgumentCaptor.forClass(Job.class);
+    verify(jobDao).save(captured.capture());
+    var job = captured.getValue();
+    assertEquals(5L, job.getConfigurationPayloadId());
+    assertEquals(4L, job.getOrganizationId());
+    assertEquals(7L, job.getDeviceId());
+    assertEquals(3L, job.getOperatorId());
+    assertEquals(job.getId().toString(), action.jobId());
+    assertEquals("inspection", action.stepKey());
+    assertEquals("IN_PROGRESS", job.getStatus());
+    assertEquals(1L, job.getActionRevision());
+    verify(audit).appendHuman(eq(job), eq(user), eq("JOB_STARTED"), any());
+    var order = org.mockito.Mockito.inOrder(deviceDao, jobDao, audit);
+    order.verify(deviceDao).register(4L, "serial", 1L);
+    order.verify(jobDao).save(job);
+    order.verify(audit).appendHuman(eq(job), eq(user), eq("JOB_STARTED"), any());
+  }
+
+  @Test
+  void selectedOrganizationIsUsedForSnapshotAndPersistedJob() throws Exception {
     var target = mock(Organization.class);
-    var family = mock(DeviceFamily.class);
-    var workflow = mock(ReconditionerWorkflow.class);
     when(authorization.startOrganization(user, 9L)).thenReturn(target);
     when(target.getId()).thenReturn(9L);
     when(user.getId()).thenReturn(3L);
     when(devices.findDeviceType(1L)).thenReturn(Optional.of(device));
-    when(device.getDeviceFamily()).thenReturn(family);
-    when(family.getId()).thenReturn(2L);
-    when(snapshots.pin(device, target)).thenReturn(5L);
-    when(client.newWorkflowStub(eq(ReconditionerWorkflow.class), any(WorkflowOptions.class)))
-        .thenAnswer(invocation -> {
-          WorkflowOptions options = invocation.getArgument(1);
-          assertEquals(9L, options.getTypedSearchAttributes().get(nl.saxion.e6.reconditioner.workflow.JobSearchAttributes.ORGANIZATION_ID));
-          return workflow;
-        });
-    when(workflow.getCurrentAction()).thenReturn(mock(nl.saxion.e6.reconditioner.workflow.StepAction.class));
-    try (MockedStatic<WorkflowClient> temporal = mockStatic(WorkflowClient.class)) {
-      temporal.when(() -> WorkflowClient.start(any(Functions.Func1.class), any(ReconditionerWorkflowInput.class)))
-          .thenAnswer(invocation -> {
-            ReconditionerWorkflowInput input = invocation.getArgument(1);
-            assertEquals(9L, input.organizationId());
-            return null;
-          });
-      service.startJob(1L, "serial", 9L);
-      verify(snapshots).pin(device, target);
-    }
-  }
-
-  @Test
-  void snapshotFailurePreventsWorkflowStart() throws Exception {
-    when(devices.findDeviceType(1L)).thenReturn(Optional.of(device));
-    when(identity.getRealUser()).thenReturn(user);
-    when(user.getOrganization()).thenReturn(organization);
-    when(snapshots.pin(device, organization)).thenThrow(new NotFoundException("no configuration"));
-    assertThrows(NotFoundException.class, () -> service.startJob(1L, "serial"));
-    verifyNoInteractions(client);
+    var registered = mock(Device.class);
+    when(registered.getId()).thenReturn(7L);
+    when(deviceDao.register(9L, "serial", 1L)).thenReturn(registered);
+    service.startJob(1L, "serial", 9L, 5L, configuration());
+    var captured = org.mockito.ArgumentCaptor.forClass(Job.class);
+    verify(jobDao).save(captured.capture());
+    assertEquals(9L, captured.getValue().getOrganizationId());
   }
 
   @Test
   void missingSnapshotIdPreventsWorkflowStart() throws Exception {
     when(devices.findDeviceType(1L)).thenReturn(Optional.of(device));
-    when(identity.getRealUser()).thenReturn(user);
-    when(user.getOrganization()).thenReturn(organization);
-    assertThrows(CreateException.class, () -> service.startJob(1L, "serial"));
-    verifyNoInteractions(client);
+    assertThrows(jakarta.ws.rs.BadRequestException.class,
+        () -> service.startJob(1L, "serial", null, 0L, configuration()));
+    verifyNoInteractions(deviceDao, jobDao, audit);
   }
 
   @Test
   void missingDevicePreventsSnapshotAndWorkflowStart() {
     when(devices.findDeviceType(1L)).thenReturn(Optional.empty());
-    assertThrows(NotFoundException.class, () -> service.startJob(1L, "serial"));
-    verifyNoInteractions(snapshots, client);
+    assertThrows(NotFoundException.class, () -> service.startJob(1L, "serial", null, 5L, configuration()));
+    verifyNoInteractions(snapshots);
   }
 
   @Test
-  void uncertainStartIncludesAllocatedJobId() throws Exception {
-    var family = mock(DeviceFamily.class);
-    var workflow = mock(ReconditionerWorkflow.class);
+  void invalidConfigurationPreventsPersistence() throws Exception {
     when(devices.findDeviceType(1L)).thenReturn(Optional.of(device));
-    when(device.getDeviceFamily()).thenReturn(family);
-    when(family.getId()).thenReturn(2L);
-    when(identity.getRealUser()).thenReturn(user);
-    when(user.getId()).thenReturn(3L);
-    when(snapshots.pin(device, organization)).thenReturn(5L);
-    when(client.newWorkflowStub(eq(ReconditionerWorkflow.class), any(WorkflowOptions.class))).thenReturn(workflow);
-    try (MockedStatic<WorkflowClient> temporal = mockStatic(WorkflowClient.class)) {
-      temporal.when(() -> WorkflowClient.start(any(Functions.Func1.class), any(ReconditionerWorkflowInput.class)))
-          .thenThrow(new RuntimeException("connection lost"));
-      var error = assertThrows(JobStartupException.class, () -> service.startJob(1L, "serial"));
-      org.junit.jupiter.api.Assertions.assertTrue(error.isUncertain());
-      org.junit.jupiter.api.Assertions.assertTrue(error.getJobId().startsWith("job-"));
-    }
+    assertThrows(jakarta.ws.rs.BadRequestException.class, () -> service.startJob(1L, "serial", null, 5L, null));
+    verifyNoInteractions(deviceDao, jobDao, audit);
   }
 
   @Test
-  void initializationFailurePreservesConfigurationType() throws Exception {
-    var family = mock(DeviceFamily.class);
-    var workflow = mock(ReconditionerWorkflow.class);
-    var untyped = mock(io.temporal.client.WorkflowStub.class);
-    var failure = mock(io.temporal.client.WorkflowFailedException.class);
-    when(failure.getCause()).thenReturn(io.temporal.failure.ApplicationFailure.newNonRetryableFailure(
-        "unsupported configuration", "InvalidConfiguration"));
+  void deviceRegistrationFailurePreventsJobAndAudit() throws Exception {
     when(devices.findDeviceType(1L)).thenReturn(Optional.of(device));
-    when(device.getDeviceFamily()).thenReturn(family);
-    when(family.getId()).thenReturn(2L);
-    when(identity.getRealUser()).thenReturn(user);
-    when(user.getId()).thenReturn(3L);
-    when(snapshots.pin(device, organization)).thenReturn(5L);
-    when(client.newWorkflowStub(eq(ReconditionerWorkflow.class), any(WorkflowOptions.class))).thenReturn(workflow);
-    when(untyped.getResult(100, java.util.concurrent.TimeUnit.MILLISECONDS, Object.class)).thenThrow(failure);
-    try (MockedStatic<WorkflowClient> temporal = mockStatic(WorkflowClient.class);
-         MockedStatic<io.temporal.client.WorkflowStub> stubs = mockStatic(io.temporal.client.WorkflowStub.class)) {
-      temporal.when(() -> WorkflowClient.start(any(Functions.Func1.class), any(ReconditionerWorkflowInput.class)))
-          .thenReturn(null);
-      stubs.when(() -> io.temporal.client.WorkflowStub.fromTyped(workflow)).thenReturn(untyped);
-      var error = assertThrows(JobStartupException.class, () -> service.startJob(1L, "serial"));
-      assertEquals("InvalidConfiguration", error.getCode());
-      org.junit.jupiter.api.Assertions.assertFalse(error.isUncertain());
-    }
+    when(deviceDao.register(4L, "serial", 1L)).thenThrow(new IllegalArgumentException("wrong type"));
+    assertThrows(IllegalArgumentException.class, () -> service.startJob(1L, "serial", null, 5L, configuration()));
+    verifyNoInteractions(jobDao, audit);
   }
 
   @Test
-  void startupDeadlineReturnsUncertainJobId() throws Exception {
-    var family = mock(DeviceFamily.class);
-    var workflow = mock(ReconditionerWorkflow.class);
+  void jobPersistenceFailurePreventsAudit() throws Exception {
     when(devices.findDeviceType(1L)).thenReturn(Optional.of(device));
-    when(device.getDeviceFamily()).thenReturn(family);
-    when(family.getId()).thenReturn(2L);
-    when(identity.getRealUser()).thenReturn(user);
     when(user.getId()).thenReturn(3L);
-    when(snapshots.pin(device, organization)).thenReturn(5L);
-    when(client.newWorkflowStub(eq(ReconditionerWorkflow.class), any(WorkflowOptions.class))).thenReturn(workflow);
-    try (MockedStatic<WorkflowClient> temporal = mockStatic(WorkflowClient.class)) {
-      temporal.when(() -> WorkflowClient.start(any(Functions.Func1.class), any(ReconditionerWorkflowInput.class)))
-          .thenAnswer(invocation -> {
-            while (!io.grpc.Context.current().isCancelled()) Thread.sleep(10);
-            throw new RuntimeException("deadline exceeded");
-          });
-      long start = System.nanoTime();
-      var error = assertThrows(JobStartupException.class, () -> service.startJob(1L, "serial"));
-      org.junit.jupiter.api.Assertions.assertTrue(error.isUncertain());
-      org.junit.jupiter.api.Assertions.assertTrue(error.getJobId().startsWith("job-"));
-      org.junit.jupiter.api.Assertions.assertTrue(java.util.concurrent.TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - start) < 8);
-    }
+    var registered = mock(Device.class);
+    when(registered.getId()).thenReturn(7L);
+    when(deviceDao.register(4L, "serial", 1L)).thenReturn(registered);
+    when(jobDao.save(any())).thenThrow(new IllegalStateException("database unavailable"));
+    assertThrows(IllegalStateException.class, () -> service.startJob(1L, "serial", null, 5L, configuration()));
+    verifyNoInteractions(audit);
   }
 
   @Test
@@ -237,7 +186,7 @@ class JobServiceSnapshotTest {
   }
 
   @Test
-  void snapshotBoundaryRequiresNewTransaction() throws Exception {
+  void snapshotBoundaryCommitsIndependently() throws Exception {
     Transactional annotation = JobConfigurationSnapshotService.class
         .getMethod("pin", DeviceType.class, Organization.class).getAnnotation(Transactional.class);
     assertEquals(Transactional.TxType.REQUIRES_NEW, annotation.value());

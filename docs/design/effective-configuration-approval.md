@@ -11,7 +11,7 @@ Global configuration corrections should not require republishing every organizat
 - A configuration set belongs to one device type and optionally one organization. Its versions identify source configurations, not necessarily a complete merged result.
 - `ConfigurationService` independently selects global and organization versions and merges them. `ConfigurationPayload` is associated one-to-one with the most specific source version, so its ID does not uniquely identify a particular pair of sources or merged result. A new base version may therefore share a cache key with an earlier combination.
 - Published source content and shared rule and section definitions are not currently guaranteed immutable. The existing effective-version lookup also needs published-state, effective-date and multiple-version selection semantics.
-- A workflow loads configuration at startup and retains the sections in its state; Temporal replay recovers the activity result. This does not provide an independently identifiable, retrievable approved snapshot in job details. The device-type effective-configuration endpoint can later describe a different configuration.
+- Jobs now pin a committed configuration snapshot and use it for subsequent transitions. Approval and activation of an exact effective configuration remain proposed, not current guarantees. The device-type effective-configuration endpoint can later describe a different configuration.
 
 ## Decisions and requirements
 
@@ -39,7 +39,7 @@ Add an append-only `EffectiveConfigurationApproval` or equivalent decision histo
 
 ### Job association
 
-Persist the selected snapshot ID as part of durable job details and expose it for audit and retrieval. Pass the selected ID into the workflow and load the exact snapshot through an activity, not by resolving whichever source versions happen to be current later. Define the job-start transaction or equivalent coordination so a concurrent revocation cannot inadvertently start a job with a revoked snapshot. Workflow replay must remain deterministic; external reads and persistence belong in activities or services.
+Persist the selected snapshot ID as part of durable job details and expose it for audit and retrieval. Load the exact snapshot in the application service, not by resolving whichever source versions happen to be current later. Define the job-start transaction or equivalent coordination so a concurrent revocation cannot inadvertently start a job with a revoked snapshot.
 
 ## Lifecycle
 
@@ -53,7 +53,7 @@ Persist the selected snapshot ID as part of durable job details and expose it fo
 
 - Define APIs and UI for candidate comparison, decisions, scheduling, revocation, snapshot retrieval and job provenance. Enforce organization and role checks server-side, including administrator audit logging.
 - Make source selection explicit and correct the existing effective-version lookup. Ensure canonical serialization and checksum encoding are specified so integrity checks are reproducible.
-- Test independent base changes, unchanged overrides, approval of the exact reviewed content, future activation, missing approval, scope and authorization failures, revocation, concurrent job creation, and retention. Verify existing jobs retain their snapshot across configuration changes and Temporal replay.
+- Test independent base changes, unchanged overrides, approval of the exact reviewed content, future activation, missing approval, scope and authorization failures, revocation, concurrent job creation, and retention. Verify existing jobs retain their snapshot across configuration changes and application restarts.
 - The current system is in development; migration of old jobs or old workflow histories is not assumed. Choose any required data migration separately before implementation.
 
 ## Open design details

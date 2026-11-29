@@ -104,6 +104,9 @@ This document outlines the technical tasks required to implement the Guided Reco
     - *Link: [DP 1.5]*
 
 ### 1.2 Basic Intake (End-to-End)
+- [ ] **Task 1.2.1a: Database-backed reconditioning jobs**
+    - Replace Temporal workers with transactional job transitions, pinned configuration snapshots, domain queue filters, and durable history.
+    - *Link: [DP 1.3], [US-2.1], [US-3.1]*
 - [x] **Task 1.2.1: Minimal ReconditionerWorkflow**
     - Implement `ReconditionerWorkflowImpl` with dynamic state machine and synchronous `@UpdateMethod` steering.
     - *Link: [DP 1.3], [US-2.1], [US-3.1]*

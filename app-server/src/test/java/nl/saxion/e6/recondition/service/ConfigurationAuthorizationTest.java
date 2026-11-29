@@ -92,7 +92,7 @@ class ConfigurationAuthorizationTest {
     assertFalse(authorization.setVisible(access, set(ConfigSetScopeType.ORGANIZATION, other)));
     assertFalse(authorization.setVisible(access, set(ConfigSetScopeType.ORGANIZATION, null)));
     assertFalse(authorization.setVisible(access, set(ConfigSetScopeType.SITE, own)));
-    assertTrue(authorization.versionVisible(access, version(global, ConfigVersionStateType.DRAFT)));
+    assertFalse(authorization.versionVisible(access, version(global, ConfigVersionStateType.DRAFT)));
     assertTrue(authorization.versionVisible(access, version(global, ConfigVersionStateType.PUBLISHED)));
     assertTrue(authorization.versionVisible(access, version(owned, ConfigVersionStateType.DRAFT)));
     user.setRoles(Set.of("administrator"));

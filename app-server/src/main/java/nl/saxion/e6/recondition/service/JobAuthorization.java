@@ -1,7 +1,5 @@
 package nl.saxion.e6.recondition.service;
 
-import io.temporal.client.WorkflowClient;
-import io.temporal.client.WorkflowNotFoundException;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.ForbiddenException;
@@ -13,14 +11,12 @@ import nl.saxion.e6.recondition.domain.Organization;
 import nl.saxion.e6.recondition.repository.OrganizationDao;
 import nl.saxion.e6.recondition.filter.JobFilter;
 import nl.saxion.e6.recondition.security.SecurityIdentity;
-import nl.saxion.e6.reconditioner.workflow.JobSearchAttributes;
-import nl.saxion.e6.reconditioner.workflow.ReconditionerWorkflow;
 
 @ApplicationScoped
 public class JobAuthorization {
   @Inject private SecurityIdentity identity;
-  @Inject private WorkflowClient workflowClient;
   @Inject private OrganizationDao organizations;
+  @Inject private nl.saxion.e6.recondition.repository.JobDao jobs;
 
   User access(boolean technician) {
     User user = identity.getRealUser();
@@ -68,22 +64,28 @@ public class JobAuthorization {
 
   User authorizeJob(String jobId, boolean technician) {
     User user = access(technician);
-    io.temporal.client.WorkflowExecutionDescription description;
+    var job = job(jobId, false);
+    authorizeOwner(user, job);
+    return user;
+  }
+
+  nl.saxion.e6.recondition.domain.Job job(String jobId, boolean lock) {
+    java.util.UUID id;
     try {
-      description = workflowClient.newUntypedWorkflowStub(jobId).describe();
-    } catch (WorkflowNotFoundException e) {
-      throw new jakarta.ws.rs.NotFoundException("Job not found", e);
+      id = java.util.UUID.fromString(jobId);
+      if (!id.toString().equals(jobId)) throw new IllegalArgumentException();
+    } catch (IllegalArgumentException | NullPointerException e) {
+      throw new jakarta.ws.rs.NotFoundException("Job not found");
     }
-    if (description == null || !ReconditionerWorkflow.class.getSimpleName().equals(description.getWorkflowType())
-        || description.getTypedSearchAttributes() == null) {
-      throw new ForbiddenException("Job ownership unavailable");
-    }
-    Long organizationId = description.getTypedSearchAttributes().get(JobSearchAttributes.ORGANIZATION_ID);
-    if (organizationId == null || (!hasRole(user, "administrator")
-        && !Objects.equals(organizationId, user.getOrganization().getId()))) {
+    return (lock ? jobs.lock(id) : jobs.find(id))
+        .orElseThrow(() -> new jakarta.ws.rs.NotFoundException("Job not found"));
+  }
+
+  void authorizeOwner(User user, nl.saxion.e6.recondition.domain.Job job) {
+    if (!hasRole(user, "administrator")
+        && !Objects.equals(job.getOrganizationId(), user.getOrganization().getId())) {
       throw new ForbiddenException("Job access denied");
     }
-    return user;
   }
 
   private boolean hasRole(User user, String role) {

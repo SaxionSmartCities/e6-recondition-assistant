@@ -17,10 +17,6 @@ updates:
       prefix: "build(deps)"
       include: "scope"
     groups:
-      # Group Temporal SDK updates
-      temporal:
-        patterns:
-          - "io.temporal:*"
       # Group code quality tools
       code-quality:
         patterns:

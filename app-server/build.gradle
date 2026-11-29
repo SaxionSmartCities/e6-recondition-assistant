@@ -16,10 +16,10 @@ dependencies {
     providedCompile('com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.21.3')
 
     implementation 'org.apache.commons:commons-lang3:3.19.0'
+    implementation 'org.slf4j:slf4j-api:2.0.17'
     implementation "org.mapstruct:mapstruct:${mapstructVersion}"
     implementation 'io.swagger:swagger-annotations:1.6.16'
     implementation("org.openapitools:jackson-databind-nullable:0.2.12")
-    implementation "io.temporal:temporal-sdk:${temporalVersion}"
     implementation 'org.flywaydb:flyway-core:11.15.0'
     implementation 'org.flywaydb:flyway-database-postgresql:11.15.0'
 
@@ -27,7 +27,6 @@ dependencies {
     annotationProcessor "org.mapstruct:mapstruct-processor:${mapstructVersion}"
     
     // Testing
-    testImplementation testFixtures(project(':common'))
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
     testImplementation 'org.postgresql:postgresql:42.7.7'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
@@ -42,7 +41,6 @@ dependencies {
     testImplementation 'org.jboss.narayana.jta:cdi:7.3.4.Final'
     testImplementation 'org.jboss.narayana.jta:narayana-jta:7.3.4.Final'
     testImplementation 'com.h2database:h2:2.3.232'
-    testImplementation "io.temporal:temporal-testing:${temporalVersion}"
 }
 
 sourceSets.main.java.srcDir layout.buildDirectory.dir('generated/sources/openapi')

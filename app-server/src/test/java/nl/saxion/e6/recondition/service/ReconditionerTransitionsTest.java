@@ -1,0 +1,135 @@
+package nl.saxion.e6.recondition.service;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
+import java.util.Map;
+import nl.saxion.e6.recondition.service.ReconditionerTransitions.State;
+import nl.saxion.e6.reconditioner.workflow.EscalationResolution;
+import nl.saxion.e6.reconditioner.workflow.JobStatus;
+import nl.saxion.e6.reconditioner.workflow.StepSubmission;
+import nl.saxion.e6.reconditioner.workflow.WorkflowConfig;
+import nl.saxion.e6.reconditioner.workflow.WorkflowRuleConfig;
+import nl.saxion.e6.reconditioner.workflow.WorkflowSectionConfig;
+import org.junit.jupiter.api.Test;
+
+class ReconditionerTransitionsTest {
+  private WorkflowConfig config(String type, Map<String, Object> metadata) {
+    return new WorkflowConfig(1L, 1, "1", List.of(new WorkflowSectionConfig("inspection", "Inspection",
+        type, true, 1, List.of(new WorkflowRuleConfig("check", type, "Check", "", metadata)))));
+  }
+
+  private State submit(WorkflowConfig config, State state, Object value) {
+    return ReconditionerTransitions.submit(config, state, new StepSubmission(state.action().stepKey(), 1L,
+        Map.of(state.action().rules().get(0).ruleKey(), value), null, null, state.action().actionRevision()));
+  }
+
+  private State submitWithPhoto(WorkflowConfig config, State state, Object value) {
+    return ReconditionerTransitions.submit(config, state, new StepSubmission(state.action().stepKey(), 1L,
+        Map.of(state.action().rules().get(0).ruleKey(), value), List.of("asset"), null,
+        state.action().actionRevision()));
+  }
+
+  @Test
+  void photoPoliciesDependOnOutcome() {
+    WorkflowConfig always = config("INSPECTION_POINT", Map.of("photo_required", "YES"));
+    State initial = ReconditionerTransitions.start("job", always);
+    assertTrue(initial.action().photoRequired());
+    assertThrows(IllegalArgumentException.class, () -> submit(always, initial, true));
+    assertEquals(JobStatus.COMPLETED, submitWithPhoto(always, initial, true).status());
+
+    WorkflowConfig conditional = config("INSPECTION_POINT", Map.of("photo_required", "ON_UNACCEPTABLE_OUTCOME"));
+    State inspection = ReconditionerTransitions.start("job", conditional);
+    assertEquals(false, inspection.action().photoRequired());
+    assertEquals(JobStatus.COMPLETED, submit(conditional, inspection, true).status());
+    assertThrows(IllegalArgumentException.class, () -> submit(conditional, inspection, false));
+    assertEquals(JobStatus.AWAITING_SUPERVISOR, submitWithPhoto(conditional, inspection, false).status());
+
+    WorkflowConfig safety = config("SAFETY_GATE", Map.of("risk_action", "LOCK_JOB", "photo_required", "ON_UNACCEPTABLE_OUTCOME"));
+    State gate = ReconditionerTransitions.start("job", safety);
+    assertEquals(JobStatus.COMPLETED, submit(safety, gate, false).status());
+    assertThrows(IllegalArgumentException.class, () -> submit(safety, gate, true));
+    assertEquals(JobStatus.AWAITING_SUPERVISOR, submitWithPhoto(safety, gate, true).status());
+
+    WorkflowConfig never = config("INSPECTION_POINT", Map.of("photo_required", "NO"));
+    assertEquals(JobStatus.AWAITING_SUPERVISOR, submit(never, ReconditionerTransitions.start("job", never), false).status());
+  }
+
+  @Test
+  void approvedActionExposesInstructionsAndRequiresConfirmation() {
+    WorkflowRuleConfig rule = new WorkflowRuleConfig("repair", "APPROVED_ACTION", "Repair", "Replace the seal", Map.of());
+    WorkflowConfig config = new WorkflowConfig(1L, 1, "1", List.of(
+        new WorkflowSectionConfig("repair", "Repair", "APPROVED_ACTION", true, 1, List.of(rule))));
+    State initial = ReconditionerTransitions.start("job", config);
+    assertEquals("ACTION_CONFIRM", initial.action().stepType());
+    assertEquals("Replace the seal", initial.action().instructionText());
+    assertEquals("Replace the seal", initial.action().rules().get(0).description());
+    assertThrows(IllegalArgumentException.class, () -> submit(config, initial, false));
+    assertEquals(JobStatus.COMPLETED, submit(config, initial, true).status());
+  }
+
+  @Test
+  void correctiveRetestAndCompletion() {
+    WorkflowConfig config = config("INSPECTION_POINT", Map.of("fixable", true, "corrective_action", "Repair"));
+    State start = ReconditionerTransitions.start("job", config);
+    State corrective = submit(config, start, false);
+    assertEquals("corrective-actions", corrective.action().stepKey());
+    assertEquals("Repair", corrective.action().rules().get(0).description());
+    assertThrows(IllegalArgumentException.class, () -> submit(config, corrective, false));
+    State retest = submit(config, corrective, true);
+    assertTrue(retest.action().displayName().startsWith("Retest:"));
+    State complete = submit(config, retest, true);
+    assertEquals(JobStatus.COMPLETED, complete.status());
+    assertEquals(1, complete.completed());
+    assertEquals(4, complete.action().actionRevision());
+    assertEquals(JobStatus.AWAITING_SUPERVISOR, submit(config, retest, false).status());
+  }
+
+  @Test
+  void safetyAndResolution() {
+    WorkflowConfig config = config("SAFETY_GATE", Map.of("risk_action", "LOCK_JOB"));
+    State start = ReconditionerTransitions.start("job", config);
+    State locked = submit(config, start, true);
+    assertEquals(JobStatus.AWAITING_SUPERVISOR, locked.status());
+    assertSame(locked, ReconditionerTransitions.resolve(config, locked, new EscalationResolution(1L, "RETRY_STEP", " ")));
+    State retry = ReconditionerTransitions.resolve(config, locked, new EscalationResolution(1L, "RETRY_STEP", "checked"));
+    assertEquals(JobStatus.IN_PROGRESS, retry.status());
+    assertEquals(3, retry.action().actionRevision());
+    assertEquals(JobStatus.SCRAPPED, ReconditionerTransitions.resolve(config, locked,
+        new EscalationResolution(1L, "SCRAP_DEVICE", "unsafe")).status());
+    State complete = ReconditionerTransitions.resolve(config, locked, new EscalationResolution(1L, "UNLOCK_AND_PROCEED", "safe"));
+    assertEquals(JobStatus.COMPLETED, complete.status());
+    assertEquals(0, complete.completed());
+    assertThrows(IllegalArgumentException.class, () -> ReconditionerTransitions.submit(config, retry,
+        new StepSubmission("inspection", 1L, Map.of("check", false), null, null, 1L)));
+  }
+
+  @Test
+  void invalidPolicyAndMissingCorrectiveInstruction() {
+    WorkflowConfig invalid = config("INSPECTION_POINT", Map.of("photo_required", "UNKNOWN"));
+    assertThrows(IllegalArgumentException.class, () -> ReconditionerTransitions.start("job", invalid));
+    WorkflowConfig nonfixable = config("INSPECTION_POINT", Map.of("fixable", true));
+    assertEquals(JobStatus.AWAITING_SUPERVISOR, submit(nonfixable, ReconditionerTransitions.start("job", nonfixable), false).status());
+  }
+
+  @Test
+  void sectionOnlyEvidenceAndMultipleRules() {
+    WorkflowSectionConfig photo = new WorkflowSectionConfig("evidence", "Evidence", "PHOTO", true, 0, List.of());
+    WorkflowSectionConfig inspection = new WorkflowSectionConfig("checks", "Checks", "INSPECTION_POINT", true, 1,
+        List.of(new WorkflowRuleConfig("one", "INSPECTION_POINT", "One", "", Map.of()),
+            new WorkflowRuleConfig("two", "INSPECTION_POINT", "Two", "", Map.of())));
+    WorkflowConfig config = new WorkflowConfig(1L, 1, "1", List.of(photo, inspection));
+    State initial = ReconditionerTransitions.start("job", config);
+    assertThrows(IllegalArgumentException.class, () -> ReconditionerTransitions.submit(config, initial,
+        new StepSubmission("evidence", 1L, Map.of(), List.of(), null, 1L)));
+    State first = ReconditionerTransitions.submit(config, initial,
+        new StepSubmission("evidence", 1L, Map.of(), List.of("asset"), null, 1L));
+    assertEquals("one", first.action().rules().get(0).ruleKey());
+    State second = submit(config, first, true);
+    assertEquals("two", second.action().rules().get(0).ruleKey());
+    assertEquals(3, submit(config, second, true).completed());
+  }
+}

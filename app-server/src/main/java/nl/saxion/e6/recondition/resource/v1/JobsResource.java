@@ -1,5 +1,8 @@
 package nl.saxion.e6.recondition.resource.v1;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.inject.Inject;
@@ -11,7 +14,6 @@ import jakarta.ws.rs.core.Response.Status;
 import nl.saxion.e6.recondition.api.v1.JobsApi;
 import nl.saxion.e6.recondition.api.v1.model.EscalationResolution;
 import nl.saxion.e6.recondition.api.v1.model.JobExecutionState;
-import nl.saxion.e6.recondition.api.v1.model.JobExecutionStatus;
 import nl.saxion.e6.recondition.api.v1.model.JobStatus;
 import nl.saxion.e6.recondition.api.v1.model.StartJobRequest;
 import nl.saxion.e6.recondition.api.v1.model.StepSubmission;
@@ -20,6 +22,10 @@ import nl.saxion.e6.recondition.filter.JobFilter;
 import nl.saxion.e6.recondition.mapping.EscalationResolutionMapper;
 import nl.saxion.e6.recondition.mapping.PageMapper;
 import nl.saxion.e6.recondition.mapping.StepActionMapper;
+import nl.saxion.e6.recondition.mapping.WorkflowConfigMapper;
+import nl.saxion.e6.recondition.service.ConfigurationService;
+import nl.saxion.e6.recondition.service.JobConfigurationSnapshotService;
+import nl.saxion.e6.reconditioner.workflow.WorkflowConfig;
 import nl.saxion.e6.recondition.service.JobService;
 import nl.saxion.e6.recondition.service.JobStartupException;
 import nl.saxion.e6.recondition.utils.Cursor;
@@ -40,12 +46,30 @@ public class JobsResource implements JobsApi {
     private Logger logger;
     @Inject
     private JobService jobService;
+    @Inject private JobConfigurationSnapshotService snapshotService;
+    @Inject private ConfigurationService configurationService;
+    @Inject private ObjectMapper objectMapper;
+    @Inject private WorkflowConfigMapper workflowConfigMapper;
     @Inject
     StepActionMapper stepActionMapper;
     @Inject
     PageMapper pageMapper;
     @Inject
     EscalationResolutionMapper escalationResolutionMapper;
+
+    private WorkflowConfig loadConfiguration(long payloadId) throws nl.saxion.e6.recondition.exceptions.NotFoundException {
+        String payload = configurationService.getConfigurationPayloadById(payloadId).getPayload();
+        try {
+            var version = objectMapper.readValue(payload, nl.saxion.e6.recondition.api.v1.model.ConfigurationVersion.class);
+            var config = workflowConfigMapper.toWorkflowConfig(version);
+            if (config == null) {
+                throw new IllegalArgumentException("Configuration must not be null");
+            }
+            return config;
+        } catch (JsonProcessingException | IllegalArgumentException e) {
+            throw new WebApplicationException("Invalid configuration snapshot", e, 422);
+        }
+    }
 
     @Override
     public Response startJob(StartJobRequest startJobRequest) {
@@ -58,7 +82,10 @@ public class JobsResource implements JobsApi {
 
         logger.debug("Starting reconditioning job for deviceTypeId: {}", startJobRequest.getDeviceTypeId());
         try {
-            var stepAction = jobService.startJob(startJobRequest.getDeviceTypeId(), startJobRequest.getDeviceIdentifier(), startJobRequest.getOrganizationId());
+            var target = jobService.resolveStartTarget(startJobRequest.getDeviceTypeId(), startJobRequest.getOrganizationId());
+            long payloadId = snapshotService.pin(target.deviceType(), target.organization());
+            var configuration = loadConfiguration(payloadId);
+            var stepAction = jobService.startJob(startJobRequest.getDeviceTypeId(), startJobRequest.getDeviceIdentifier(), startJobRequest.getOrganizationId(), payloadId, configuration);
 
             return Response.status(Status.CREATED).entity(stepActionMapper.map(stepAction)).build();
         } catch (JobStartupException e) {
@@ -97,12 +124,18 @@ public class JobsResource implements JobsApi {
                             stepSubmission.getAssetReferences(),
                             stepSubmission.getOperatorNotes(),
                             stepSubmission.getActionRevision());
-            var nextAction = jobService.submitStepAction(jobId, idempotencyKey, domainSubmission);
+            var replay = jobService.findStepActionReplay(jobId, idempotencyKey, domainSubmission);
+            if (replay.isPresent()) {
+                return Response.ok(stepActionMapper.map(replay.get())).build();
+            }
+            long payloadId = jobService.getPinnedConfigurationPayloadId(jobId, false);
+            var nextAction = jobService.submitStepAction(jobId, idempotencyKey, domainSubmission,
+                    payloadId, loadConfiguration(payloadId));
             return Response.ok(stepActionMapper.map(nextAction)).build();
-        } catch (jakarta.ws.rs.ClientErrorException e) {
+        } catch (nl.saxion.e6.recondition.exceptions.NotFoundException e) {
+            return Response.status(Status.NOT_FOUND).entity(e.getMessage()).build();
+        } catch (WebApplicationException e) {
             return Response.status(e.getResponse().getStatus()).entity(e.getMessage()).build();
-        } catch (io.temporal.client.WorkflowNotFoundException e) {
-            return Response.status(Status.NOT_FOUND).entity("Job not found or no longer running").build();
         } catch (Exception e) {
             throw new ServerErrorException(Status.INTERNAL_SERVER_ERROR, e);
         }
@@ -150,7 +183,7 @@ public class JobsResource implements JobsApi {
     }
 
     @Override
-    public Response listJobs(List<JobExecutionStatus> executionStatus, List<JobStatus> status,
+    public Response listJobs(List<JobStatus> status,
                              JobExecutionState executionState, Long assignedOperator, Long organizationId,
                              Integer offset, Integer size) {
         int pageIndex = (offset != null && offset >= 0) ? offset : 0;
@@ -159,17 +192,10 @@ public class JobsResource implements JobsApi {
         try {
             var cursor = new Cursor(pageSize, pageIndex);
             var filter = new JobFilter();
-            filter.setExecutionStatus(executionStatus == null ? null : executionStatus.stream()
-                    .map(value -> nl.saxion.e6.recondition.domain.JobExecutionStatus.valueOf(value.name())).toList());
             filter.setStatus(status == null ? null : status.stream()
                     .map(value -> nl.saxion.e6.reconditioner.workflow.JobStatus.valueOf(value.name())).toList());
-            if (executionState != null && executionState != JobExecutionState.ALL) {
-                if (executionState == JobExecutionState.OPEN) {
-                    filter.setExecutionStatus(nl.saxion.e6.recondition.domain.JobExecutionStatus.getOpenStates());
-                } else {
-                    filter.setExecutionStatus(nl.saxion.e6.recondition.domain.JobExecutionStatus.getClosedStates());
-                }
-            }
+            filter.setExecutionState(nl.saxion.e6.recondition.domain.JobExecutionState.valueOf(
+                    (executionState == null ? JobExecutionState.ALL : executionState).name()));
             filter.setOperatorId(assignedOperator);
             filter.setOrganizationId(organizationId);
             var result = jobService.listJobs(filter, cursor);
@@ -188,11 +214,8 @@ public class JobsResource implements JobsApi {
         try {
             var cursor = new Cursor(pageSize, pageIndex);
             var filter = new JobFilter();
-            if (executionState == null || executionState == JobExecutionState.OPEN) {
-                filter.setExecutionStatus(nl.saxion.e6.recondition.domain.JobExecutionStatus.getOpenStates());
-            } else if (executionState == JobExecutionState.CLOSED) {
-                filter.setExecutionStatus(nl.saxion.e6.recondition.domain.JobExecutionStatus.getClosedStates());
-            }
+            filter.setExecutionState(nl.saxion.e6.recondition.domain.JobExecutionState.valueOf(
+                    (executionState == null ? JobExecutionState.OPEN : executionState).name()));
             filter.setOperatorId(assignedOperator);
             filter.setOrganizationId(organizationId);
             var results = jobService.listEscalations(filter, cursor);
@@ -211,8 +234,12 @@ public class JobsResource implements JobsApi {
         }
 
         try {
-            var nextAction = jobService.resolveEscalation(jobId, escalationResolutionMapper.map(escalationResolution));
+            long payloadId = jobService.getPinnedConfigurationPayloadId(jobId, true);
+            var nextAction = jobService.resolveEscalation(jobId, escalationResolutionMapper.map(escalationResolution),
+                    payloadId, loadConfiguration(payloadId));
             return Response.ok(stepActionMapper.map(nextAction)).build();
+        } catch (nl.saxion.e6.recondition.exceptions.NotFoundException e) {
+            return Response.status(Status.NOT_FOUND).entity(e.getMessage()).build();
         } catch (WebApplicationException e) {
             throw e;
         } catch (Exception e) {

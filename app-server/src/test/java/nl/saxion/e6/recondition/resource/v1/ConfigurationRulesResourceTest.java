@@ -16,6 +16,8 @@ import nl.saxion.e6.recondition.mapping.RuleWriteMapper;
 import nl.saxion.e6.recondition.mapping.RuleWriteRequest;
 import nl.saxion.e6.recondition.mapping.RuleWriteResult;
 import nl.saxion.e6.recondition.service.ConfigurationWriteService;
+import nl.saxion.e6.recondition.service.ConfigurationWriteService.RuleExecutionSettings;
+import nl.saxion.e6.recondition.domain.PhotoRequiredType;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -37,25 +39,25 @@ class ConfigurationRulesResourceTest {
     @Test
     void createMapsAllFieldsAndResult() {
         var expected = expected("cable", null);
-        when(service.createRule(1L, expected)).thenReturn(new RuleWriteResult(7L, 0));
+        when(service.createRule(1L, expected, settings())).thenReturn(new RuleWriteResult(7L, 0));
         var response = resource.createRule(1L, createRequest());
         assertEquals(201, response.getStatus());
         var entity = (RuleWriteResponse) response.getEntity();
         assertEquals(7L, entity.getId());
         assertEquals(0, entity.getRecordVersion());
-        verify(service).createRule(1L, expected);
+        verify(service).createRule(1L, expected, settings());
     }
 
     @Test
     void updatePreservesKeyAndPassesToken() {
         var expected = expected(null, 2);
-        when(service.updateRule(1L, 7L, expected)).thenReturn(new RuleWriteResult(7L, 3));
+        when(service.updateRule(1L, 7L, expected, settings())).thenReturn(new RuleWriteResult(7L, 3));
         var response = resource.updateRule(1L, 7L, updateRequest(2));
         assertEquals(200, response.getStatus());
         var entity = (RuleWriteResponse) response.getEntity();
         assertEquals(7L, entity.getId());
         assertEquals(3, entity.getRecordVersion());
-        verify(service).updateRule(1L, 7L, expected);
+        verify(service).updateRule(1L, 7L, expected, settings());
     }
 
     @ParameterizedTest
@@ -95,7 +97,7 @@ class ConfigurationRulesResourceTest {
     @ParameterizedTest
     @ValueSource(ints = {400, 403, 404, 409})
     void propagatesServiceFailures(int status) {
-        when(service.updateRule(1L, 7L, expected(null, 2))).thenThrow(new ClientErrorException(status));
+        when(service.updateRule(1L, 7L, expected(null, 2), settings())).thenThrow(new ClientErrorException(status));
         var failure = assertThrows(ClientErrorException.class, () -> resource.updateRule(1L, 7L, updateRequest(2)));
         assertEquals(status, failure.getResponse().getStatus());
     }
@@ -103,6 +105,10 @@ class ConfigurationRulesResourceTest {
     private static RuleWriteRequest expected(String key, Integer version) {
         return new RuleWriteRequest(key, nl.saxion.e6.recondition.domain.RuleType.SAFETY_GATE,
                 "Cable", "Check", false, 4L, version);
+    }
+
+    private static RuleExecutionSettings settings() {
+        return new RuleExecutionSettings("LOCK_JOB", null, null, PhotoRequiredType.ON_UNACCEPTABLE_OUTCOME);
     }
 
     private static CreateRuleRequest createRequest() {
@@ -113,6 +119,8 @@ class ConfigurationRulesResourceTest {
         request.setDescription("Check");
         request.setGlobal(false);
         request.setDeviceFamilyId(4L);
+        request.setRiskAction("LOCK_JOB");
+        request.setPhotoRequired(CreateRuleRequest.PhotoRequiredEnum.ON_UNACCEPTABLE_OUTCOME);
         return request;
     }
 
@@ -124,6 +132,8 @@ class ConfigurationRulesResourceTest {
         request.setGlobal(false);
         request.setDeviceFamilyId(4L);
         request.setRecordVersion(version);
+        request.setRiskAction("LOCK_JOB");
+        request.setPhotoRequired(UpdateRuleRequest.PhotoRequiredEnum.ON_UNACCEPTABLE_OUTCOME);
         return request;
     }
 }

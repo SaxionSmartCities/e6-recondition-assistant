@@ -106,10 +106,10 @@ describe('JobsService', () => {
       .mockResolvedValueOnce({ data: { data: [{ jobId: 'two' }], totalCount: 2 } } as never)
       .mockResolvedValueOnce({ data: { data: [], totalCount: 0 } } as never);
     expect(await jobsService.getActiveJobs()).toEqual([{ jobId: 'one' }, { jobId: 'two' }]);
-    expect(list).toHaveBeenNthCalledWith(1, undefined, undefined, 'OPEN', undefined, undefined, 0, 100);
-    expect(list).toHaveBeenNthCalledWith(2, undefined, undefined, 'OPEN', undefined, undefined, 1, 100);
+    expect(list).toHaveBeenNthCalledWith(1, undefined, 'OPEN', undefined, undefined, 0, 100);
+    expect(list).toHaveBeenNthCalledWith(2, undefined, 'OPEN', undefined, undefined, 1, 100);
     expect(await jobsService.getRecentCompleted()).toEqual([]);
-    expect(list).toHaveBeenNthCalledWith(3, undefined, ['COMPLETED', 'SCRAPPED'], 'CLOSED', undefined, undefined, 0, 100);
+    expect(list).toHaveBeenNthCalledWith(3, ['COMPLETED', 'SCRAPPED'], 'CLOSED', undefined, undefined, 0, 100);
   });
 
   it('returns empty escalation pages and real KPI data', async () => {

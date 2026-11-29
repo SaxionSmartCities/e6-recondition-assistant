@@ -1,6 +1,5 @@
 package nl.saxion.e6.recondition.config;
 
-import com.example.temporal.api.HttpsCallsResource;
 import jakarta.annotation.PostConstruct;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -76,9 +75,6 @@ public class RestApplication extends Application {
     resources.add(RiskCharacteristicsResource.class);
     resources.add(RulesResource.class);
     resources.add(UsersResource.class);
-
-    // Temporal test only
-    resources.add(HttpsCallsResource.class);
 
     // Test only
     resources.add(TestsResource.class);

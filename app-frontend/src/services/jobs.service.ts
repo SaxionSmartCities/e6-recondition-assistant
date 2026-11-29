@@ -89,7 +89,7 @@ export class JobsService {
   async getActiveJobs(): Promise<JobQueueItem[]> {
     try {
       const items = await readPages<JobQueueItem>(async (page) =>
-        (await appServerApi.listJobs(undefined, undefined, 'OPEN', undefined, undefined, page, PAGE_SIZE)).data);
+        (await appServerApi.listJobs(undefined, 'OPEN', undefined, undefined, page, PAGE_SIZE)).data);
       return this.enrichQueue(items);
     } catch (error) {
       rethrowAuthenticationError(error);
@@ -106,7 +106,7 @@ export class JobsService {
   async getRecentCompleted(): Promise<JobQueueItem[]> {
     try {
       const items = await readPages<JobQueueItem>(async (page) =>
-        (await appServerApi.listJobs(undefined, ['COMPLETED', 'SCRAPPED'], 'CLOSED', undefined, undefined, page, PAGE_SIZE)).data);
+        (await appServerApi.listJobs(['COMPLETED', 'SCRAPPED'], 'CLOSED', undefined, undefined, page, PAGE_SIZE)).data);
       return this.enrichQueue(items);
     } catch (error) {
       rethrowAuthenticationError(error);

@@ -19,8 +19,14 @@
         <class>nl.saxion.e6.recondition.domain.ConfigurationSection</class>
         <class>nl.saxion.e6.recondition.domain.ConfigurationSet</class>
         <class>nl.saxion.e6.recondition.domain.ConfigurationVersion</class>
+        <class>nl.saxion.e6.recondition.domain.Device</class>
         <class>nl.saxion.e6.recondition.domain.DeviceFamily</class>
         <class>nl.saxion.e6.recondition.domain.DeviceType</class>
+        <class>nl.saxion.e6.recondition.domain.Job</class>
+        <class>nl.saxion.e6.recondition.domain.JobStep</class>
+        <class>nl.saxion.e6.recondition.domain.JobAttempt</class>
+        <class>nl.saxion.e6.recondition.domain.JobEscalationHistory</class>
+        <class>nl.saxion.e6.recondition.domain.JobIdempotencyResult</class>
         <class>nl.saxion.e6.recondition.domain.JobAudit</class>
         <class>nl.saxion.e6.recondition.domain.MediaAsset</class>
         <class>nl.saxion.e6.recondition.domain.Organization</class>

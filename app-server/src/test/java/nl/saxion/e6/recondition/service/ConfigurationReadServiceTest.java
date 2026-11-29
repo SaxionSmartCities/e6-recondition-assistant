@@ -203,7 +203,7 @@ class ConfigurationReadServiceTest {
     when(em.find(ConfigurationVersion.class, 2L)).thenReturn(version(set(ConfigSetScopeType.ORGANIZATION, own), ConfigVersionStateType.DRAFT));
     assertThrows(ForbiddenException.class, () -> service.getVersion(2L));
     when(em.find(ConfigurationVersion.class, 3L)).thenReturn(version(set(ConfigSetScopeType.GLOBAL, null), ConfigVersionStateType.DRAFT));
-    assertEquals(2L, service.getVersion(3L).getId());
+    assertThrows(ForbiddenException.class, () -> service.getVersion(3L));
     user.setRoles(java.util.Set.of("ADMINISTRATOR"));
     assertEquals(2L, service.getVersion(3L).getId());
   }

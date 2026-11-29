@@ -1,6 +1,6 @@
 # Development Guide
 
-This template comes with opinionated tooling for Temporal development using its Java SDK.
+Development uses Gradle, Jakarta EE, PostgreSQL and a React frontend. See [README.md](README.md) for deployment prerequisites and startup.
 
 ## Table of Contents
 
@@ -10,7 +10,6 @@ This template comes with opinionated tooling for Temporal development using its 
   - [Key Features](#key-features)
   - [Common Test Commands](#common-test-commands)
 - [Data Serialization](#data-serialization)
-  - [Temporal Integration](#temporal-integration)
 - [Code Quality](#code-quality)
   - [Common `spotless` Commands](#common-spotless-commands)
   - [Common `checkstyle` Commands](#common-checkstyle-commands)
@@ -28,9 +27,6 @@ We use **[Gradle](https://gradle.org/)** with the Gradle Wrapper for build manag
 # Build the project
 ./gradlew build
 
-# Run the application
-./gradlew run
-
 # Install dependencies and compile
 ./gradlew compileJava
 
@@ -44,27 +40,14 @@ We use **[Gradle](https://gradle.org/)** with the Gradle Wrapper for build manag
 ./gradlew dependencies
 ```
 
-For Maven users:
-```bash
-# Build the project
-./mvnw clean install
-
-# Run tests
-./mvnw test
-
-# Run the application
-./mvnw exec:java
-```
-
 See [Gradle User Guide](https://docs.gradle.org/current/userguide/userguide.html) for the full list of Gradle commands.
 
 ## Testing
 
-We use **[JUnit 5](https://junit.org/junit5/)** for testing because it provides excellent support for modern Java features, powerful extension mechanisms (essential for Temporal test environments), and comprehensive assertion libraries. The Temporal Java SDK provides `TestWorkflowExtension` for easy workflow testing.
+The backend uses **[JUnit 5](https://junit.org/junit5/)** and Mockito. Database-backed job tests exercise transitions, persistence and authorization; frontend tests use Vitest.
 
 ### Key Features
 
-- **Temporal Testing Support**: `TestWorkflowExtension` enables testing of workflows and activities in a local test environment
 - **Parameterized Tests**: `@ParameterizedTest` for testing multiple scenarios
 - **Test Coverage**: JaCoCo plugin ensures minimum test coverage requirements
 - **Timeout Protection**: `@Timeout` annotation prevents hanging tests
@@ -77,7 +60,7 @@ We use **[JUnit 5](https://junit.org/junit5/)** for testing because it provides 
 ./gradlew test
 
 # Run specific test class
-./gradlew test --tests "workflows.http.HttpWorkflowTest"
+./gradlew :app-server:test --tests "*ReconditionerTransitionsTest"
 
 # Run tests with verbose output
 ./gradlew test --info
@@ -86,7 +69,7 @@ We use **[JUnit 5](https://junit.org/junit5/)** for testing because it provides 
 ./gradlew test --fail-fast
 
 # Run tests matching a pattern
-./gradlew test --tests "*Http*"
+./gradlew :app-server:test --tests "*JobService*"
 
 # Generate coverage report (HTML)
 ./gradlew test jacocoTestReport
@@ -96,89 +79,13 @@ We use **[JUnit 5](https://junit.org/junit5/)** for testing because it provides 
 ./gradlew test jacocoTestCoverageVerification
 ```
 
-For Maven users:
-```bash
-# Run all tests
-./mvnw test
-
-# Run specific test class
-./mvnw test -Dtest=HttpWorkflowTest
-
-# Generate coverage report
-./mvnw jacoco:report
-```
-
 See [JUnit 5 User Guide](https://junit.org/junit5/docs/current/user-guide/) for the full list of testing features.
 
 ## Data Serialization
 
-We use **POJOs (Plain Old Java Objects)** with Jackson for data validation and serialization because it provides flexibility in defining data structures, automatic JSON serialization/deserialization, and seamless integration with Temporal's data converter. This is important for Temporal Workflows because it is strongly recommended to pass objects as input and output to Workflows and Activities.
+The application serializes job state and submissions using Jackson. API models are generated from `app-server/src/main/api-spec/reconditioner-api-v1.yaml`; validate inputs at the application boundary.
 
 **Alternative**: For more robust validation, consider using **[Bean Validation (JSR 380)](https://beanvalidation.org/)** with implementations like Hibernate Validator.
-
-### Temporal Integration
-
-Temporal's Java SDK uses Jackson by default for serialization. You can customize the data converter if needed:
-
-```java
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
-import io.temporal.client.WorkflowClient;
-import io.temporal.common.converter.DefaultDataConverter;
-import io.temporal.common.converter.JacksonJsonPayloadConverter;
-
-// Create custom ObjectMapper
-ObjectMapper objectMapper = new ObjectMapper()
-    .registerModule(new JavaTimeModule())
-    .configure(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS, false);
-
-// Create custom data converter
-DefaultDataConverter dataConverter = DefaultDataConverter.newDefaultInstance()
-    .withPayloadConverterOverrides(
-        new JacksonJsonPayloadConverter(objectMapper)
-    );
-
-// Use custom data converter in client
-WorkflowClient client = WorkflowClient.newInstance(
-    service,
-    WorkflowClientOptions.newBuilder()
-        .setDataConverter(dataConverter)
-        .build()
-);
-```
-
-This enables automatic serialization/deserialization of Java objects in Workflow inputs, outputs, and Activity parameters.
-
-**Example POJO with validation:**
-
-```java
-import com.fasterxml.jackson.annotation.JsonProperty;
-import javax.validation.constraints.NotNull;
-import javax.validation.constraints.Pattern;
-
-public class WorkflowInput {
-    @NotNull
-    @Pattern(regexp = "https?://.*")
-    @JsonProperty("url")
-    private String url;
-
-    // Default constructor for deserialization
-    public WorkflowInput() {}
-
-    public WorkflowInput(String url) {
-        this.url = url;
-    }
-
-    public String getUrl() {
-        return url;
-    }
-
-    public void setUrl(String url) {
-        this.url = url;
-    }
-}
-```
 
 ## Code Quality
 

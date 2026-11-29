@@ -25,11 +25,15 @@ class BaselineSchemaTest {
     String baseline =
         Files.readString(Path.of("src/main/resources/db/migration/V000__baseline.sql"))
             .toLowerCase(java.util.Locale.ROOT);
+    String jobMigration =
+        Files.readString(Path.of("src/main/resources/db/migration/V005__job_persistence.sql"))
+            .toLowerCase(java.util.Locale.ROOT);
     var tables = java.util.regex.Pattern.compile("(?m)^create table (\\w+) ").matcher(generated);
     int count = 0;
     while (tables.find()) {
       String name = tables.group(1);
-      assertTrue(baseline.contains("create table public." + name + " ("), name);
+      assertTrue(baseline.contains("create table public." + name + " (")
+          || jobMigration.contains("create table " + name + " ("), name);
       count++;
     }
     assertTrue(count > 0);

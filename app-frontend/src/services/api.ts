@@ -1,7 +1,10 @@
 import axios from 'axios';
 import { toast } from 'react-toastify';
 import keycloak from '../lib/keycloak';
-import { DefaultApi } from '@api/api/default-api';
+import { JobsApi } from '@api/api/jobs-api';
+import { UsersApi } from '@api/api/users-api';
+import { DeviceFamiliesApi } from '@api/api/device-families-api';
+import { DashboardApi } from '@api/api/dashboard-api';
 import { ConfigurationSetsApi } from '@api/api/configuration-sets-api';
 import { ConfigurationVersionsApi } from '@api/api/configuration-versions-api';
 import { ConfigurationSectionsApi } from '@api/api/configuration-sections-api';
@@ -44,12 +47,30 @@ api.interceptors.response.use(undefined, (error: unknown) => {
   return Promise.reject(error);
 });
 const config = new Configuration({ basePath: BACKEND_URL, accessToken });
-export const appServerApi = Object.assign(new DefaultApi(config, undefined, api), {
+const jobsApi = new JobsApi(config, undefined, api);
+const usersApi = new UsersApi(config, undefined, api);
+const familiesApi = new DeviceFamiliesApi(config, undefined, api);
+const typesApi = new DeviceTypesApi(config, undefined, api);
+const dashboardApi = new DashboardApi(config, undefined, api);
+export const appServerApi = {
+  listUsers: usersApi.listUsers.bind(usersApi),
+  getUser: usersApi.getUser.bind(usersApi),
+  searchDeviceFamilies: familiesApi.searchDeviceFamilies.bind(familiesApi),
+  getDeviceFamily: familiesApi.getDeviceFamily.bind(familiesApi),
+  searchDeviceTypes: typesApi.searchDeviceTypes.bind(typesApi),
+  getDeviceType: typesApi.getDeviceType.bind(typesApi),
+  getShopKpiStats: dashboardApi.getShopKpiStats.bind(dashboardApi),
+  listJobs: jobsApi.listJobs.bind(jobsApi),
+  listEscalations: jobsApi.listEscalations.bind(jobsApi),
+  getCurrentAction: jobsApi.getCurrentAction.bind(jobsApi),
+  submitStepAction: jobsApi.submitStepAction.bind(jobsApi),
+  startJob: jobsApi.startJob.bind(jobsApi),
+  resolveEscalation: jobsApi.resolveEscalation.bind(jobsApi),
   configurationSets: new ConfigurationSetsApi(config, undefined, api),
   configurationVersions: new ConfigurationVersionsApi(config, undefined, api),
   configurationSections: new ConfigurationSectionsApi(config, undefined, api),
   configurationRules: new ConfigurationRulesApi(config, undefined, api),
   rulesCatalog: new RulesApi(config, undefined, api),
-  deviceTypes: new DeviceTypesApi(config, undefined, api),
+  deviceTypes: typesApi,
   organizations: new OrganizationsApi(config, undefined, api),
-});
+};

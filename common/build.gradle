@@ -1,14 +1,7 @@
 plugins {
     id 'java-library'
-    id 'java-test-fixtures'
 }
 
 dependencies {
-    api "io.temporal:temporal-sdk:${temporalVersion}"
     implementation 'jakarta.validation:jakarta.validation-api:3.1.1'
-    
-    // Testing support for other modules
-    testFixturesApi 'org.junit.jupiter:junit-jupiter:5.11.3'
-    testFixturesApi "io.temporal:temporal-testing:${temporalVersion}"
-    testFixturesApi 'jakarta.platform:jakarta.jakartaee-api:11.0.0'
 }

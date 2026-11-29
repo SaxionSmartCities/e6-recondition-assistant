@@ -18,6 +18,8 @@ import nl.saxion.e6.recondition.mapping.SectionWriteMapper;
 import nl.saxion.e6.recondition.mapping.SectionWriteRequest;
 import nl.saxion.e6.recondition.service.ConfigurationReadService;
 import nl.saxion.e6.recondition.service.ConfigurationWriteService;
+import nl.saxion.e6.recondition.service.ConfigurationWriteService.RuleExecutionSettings;
+import nl.saxion.e6.recondition.domain.PhotoRequiredType;
 
 @RequestScoped
 public class ConfigurationVersionsResource implements ConfigurationVersionsApi {
@@ -56,7 +58,9 @@ public class ConfigurationVersionsResource implements ConfigurationVersionsApi {
             return Response.status(Status.BAD_REQUEST).build();
         }
         return Response.status(Status.CREATED)
-                .entity(ruleMapper.map(configurationWriteService.createRule(versionId, mapped)))
+                .entity(ruleMapper.map(configurationWriteService.createRule(versionId, mapped,
+                        new RuleExecutionSettings(request.getRiskAction(), request.getFixable(), request.getCorrectiveAction(),
+                                request.getPhotoRequired() == null ? null : PhotoRequiredType.valueOf(request.getPhotoRequired().name())))))
                 .build();
     }
 
@@ -70,7 +74,9 @@ public class ConfigurationVersionsResource implements ConfigurationVersionsApi {
         if (!validRule(mapped)) {
             return Response.status(Status.BAD_REQUEST).build();
         }
-        return Response.ok(ruleMapper.map(configurationWriteService.updateRule(versionId, ruleId, mapped)))
+        return Response.ok(ruleMapper.map(configurationWriteService.updateRule(versionId, ruleId, mapped,
+                        new RuleExecutionSettings(request.getRiskAction(), request.getFixable(), request.getCorrectiveAction(),
+                                request.getPhotoRequired() == null ? null : PhotoRequiredType.valueOf(request.getPhotoRequired().name())))))
                 .build();
     }
 

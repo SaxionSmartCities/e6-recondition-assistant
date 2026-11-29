@@ -1,15 +1,14 @@
 package nl.saxion.e6.recondition.filter;
 
 import java.util.List;
-import nl.saxion.e6.recondition.domain.JobExecutionStatus;
+import nl.saxion.e6.recondition.domain.JobExecutionState;
 import nl.saxion.e6.reconditioner.workflow.JobStatus;
 
 public class JobFilter extends PeriodFilter {
-    List<JobExecutionStatus> executionStatus;
+    private JobExecutionState executionState = JobExecutionState.OPEN;
     List<JobStatus> status;
     Long operatorId;
     Long organizationId;
-    Boolean escalated;
 
     public JobFilter() {
     }
@@ -22,13 +21,14 @@ public class JobFilter extends PeriodFilter {
         super(sortDir);
     }
 
-    public List<JobExecutionStatus> getExecutionStatus() {
-        return executionStatus;
+    public JobExecutionState getExecutionState() {
+        return executionState;
     }
 
-    public void setExecutionStatus(List<JobExecutionStatus> executionStatus) {
-        this.executionStatus = executionStatus;
+    public void setExecutionState(JobExecutionState executionState) {
+        this.executionState = executionState == null ? JobExecutionState.OPEN : executionState;
     }
+
 
     public List<JobStatus> getStatus() {
         return status;
@@ -54,22 +54,11 @@ public class JobFilter extends PeriodFilter {
         this.organizationId = organizationId;
     }
 
-    public Boolean getEscalated() {
-        return escalated;
-    }
-
-    public void setEscalated(Boolean escalated) {
-        this.escalated = escalated;
-    }
 
     @Override
     public String toString() {
         var builder = new StringBuilder();
-        if (executionStatus != null) {
-            builder.append("es=");
-            builder.append(executionStatus);
-            builder.append(" ");
-        }
+        builder.append("state=").append(executionState).append(" ");
         if (status != null) {
             builder.append("js=");
             builder.append(status);
@@ -83,11 +72,6 @@ public class JobFilter extends PeriodFilter {
         if (organizationId != null) {
             builder.append("or=");
             builder.append(organizationId);
-            builder.append(" ");
-        }
-        if (escalated != null) {
-            builder.append("es=");
-            builder.append(escalated);
             builder.append(" ");
         }
         builder.append(super.toString());

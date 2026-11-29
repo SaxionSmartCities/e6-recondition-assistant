@@ -19,6 +19,7 @@ import nl.saxion.e6.recondition.domain.ConfigurationVersion;
 import nl.saxion.e6.recondition.domain.DeviceType;
 import nl.saxion.e6.recondition.domain.DeviceFamily;
 import nl.saxion.e6.recondition.domain.Organization;
+import nl.saxion.e6.recondition.domain.PhotoRequiredType;
 import nl.saxion.e6.recondition.domain.Rule;
 import nl.saxion.e6.recondition.mapping.ConfigurationSetWriteResult;
 import nl.saxion.e6.recondition.mapping.DraftVersionWriteResult;
@@ -45,6 +46,8 @@ import java.util.List;
 @ApplicationScoped
 @Transactional
 public class ConfigurationWriteService {
+    public record RuleExecutionSettings(
+            String riskAction, Boolean fixable, String correctiveAction, PhotoRequiredType photoRequired) {}
     @Inject
     private DeviceTypeDao deviceTypes;
     @Inject
@@ -213,17 +216,26 @@ public class ConfigurationWriteService {
     }
 
     public RuleWriteResult createRule(Long versionId, RuleWriteRequest request) {
+        return createRule(versionId, request, null);
+    }
+
+    public RuleWriteResult createRule(Long versionId, RuleWriteRequest request, RuleExecutionSettings settings) {
         validateRuleRequest(versionId, null, request, false);
         ConfigurationVersion version = draftForUpdate(versionId);
         Rule rule = new Rule();
         rule.setRuleKey(request.ruleKey());
         applyRule(rule, version.getConfigurationSet(), request);
+        applyExecutionSettings(rule, settings);
         ruleDao.save(rule);
         ruleDao.flush();
         return new RuleWriteResult(rule.getId(), rule.getVersion());
     }
 
     public RuleWriteResult updateRule(Long versionId, Long ruleId, RuleWriteRequest request) {
+        return updateRule(versionId, ruleId, request, null);
+    }
+
+    public RuleWriteResult updateRule(Long versionId, Long ruleId, RuleWriteRequest request, RuleExecutionSettings settings) {
         validateRuleRequest(versionId, ruleId, request, true);
         ConfigurationVersion version = draftForUpdate(versionId);
         Rule original = ruleDao.find(ruleId).orElseThrow(() -> new NotFoundException("Rule not found"));
@@ -247,7 +259,12 @@ public class ConfigurationWriteService {
         }
         Rule copy = new Rule();
         copy.setRuleKey(original.getRuleKey());
+        copy.setRiskAction(original.getRiskAction());
+        copy.setFixable(original.getFixable());
+        copy.setCorrectiveAction(original.getCorrectiveAction());
+        copy.setPhotoRequired(original.getPhotoRequired());
         applyRule(copy, version.getConfigurationSet(), request);
+        applyExecutionSettings(copy, settings);
         for (ConfigSectionRule link : existing) {
             checkOrganization(version.getConfigurationSet(), link.getConfigurationSection().getSectionDefinition().getOrganization());
             if (link.getConfigurationSection().getSectionDefinition().getRuleType() != copy.getRuleType()) {
@@ -275,6 +292,16 @@ public class ConfigurationWriteService {
             throw conflict();
         }
         return new RuleWriteResult(copy.getId(), copy.getVersion());
+    }
+
+    private void applyExecutionSettings(Rule rule, RuleExecutionSettings settings) {
+        if (settings == null) {
+            return;
+        }
+        if (settings.riskAction() != null) rule.setRiskAction(settings.riskAction());
+        if (settings.fixable() != null) rule.setFixable(settings.fixable());
+        if (settings.correctiveAction() != null) rule.setCorrectiveAction(settings.correctiveAction());
+        if (settings.photoRequired() != null) rule.setPhotoRequired(settings.photoRequired());
     }
 
     private void validateRuleRequest(Long versionId, Long ruleId, RuleWriteRequest request, boolean update) {

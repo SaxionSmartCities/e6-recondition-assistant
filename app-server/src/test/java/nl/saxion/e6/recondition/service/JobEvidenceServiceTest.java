@@ -4,10 +4,6 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-import io.temporal.client.WorkflowClient;
-import io.temporal.client.WorkflowExecutionDescription;
-import io.temporal.client.WorkflowStub;
-import io.temporal.common.SearchAttributes;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;
 import jakarta.ws.rs.BadRequestException;
@@ -18,7 +14,6 @@ import java.util.List;
 import java.util.Set;
 import nl.saxion.e6.recondition.domain.Organization;
 import nl.saxion.e6.recondition.domain.User;
-import nl.saxion.e6.reconditioner.workflow.JobSearchAttributes;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -31,10 +26,7 @@ class JobEvidenceServiceTest {
   private static final String ID = "d97f7e65-e766-457a-b955-fc3b919143ae";
   private static final byte[] JPEG = {(byte) 255, (byte) 216, (byte) 255, 1};
   @Mock JobAuthorization authorization;
-  @Mock WorkflowClient client;
   @Mock EntityManager em;
-  @Mock WorkflowStub stub;
-  @Mock WorkflowExecutionDescription description;
   @InjectMocks JobEvidenceService service;
 
   @BeforeEach void setup() {
@@ -45,19 +37,16 @@ class JobEvidenceServiceTest {
     org.setId(10L);
     user.setOrganization(org);
     lenient().when(authorization.authorizeJob("job", false)).thenReturn(user);
-    lenient().when(client.newUntypedWorkflowStub("job")).thenReturn(stub);
-    lenient().when(stub.describe()).thenReturn(description);
-    lenient().when(description.getWorkflowType()).thenReturn("ReconditionerWorkflow");
-    lenient().when(description.getTypedSearchAttributes()).thenReturn(SearchAttributes.newBuilder()
-        .set(JobSearchAttributes.ORGANIZATION_ID, 10L).build());
+    var job = mock(nl.saxion.e6.recondition.domain.Job.class);
+    lenient().when(job.getOrganizationId()).thenReturn(10L);
+    lenient().when(authorization.job("job", false)).thenReturn(job);
   }
 
   @Test void rejectsInvalidInputAndCrossTenantBeforeStorage() {
     assertThrows(BadRequestException.class, () -> service.upload("job", "bad", "image/jpeg", JPEG));
     assertThrows(BadRequestException.class, () -> service.upload("job", ID, "image/png", JPEG));
     assertThrows(BadRequestException.class, () -> service.upload("job", ID, "image/jpeg", new byte[JobEvidenceService.MAX_BYTES + 1]));
-    when(description.getTypedSearchAttributes()).thenReturn(SearchAttributes.newBuilder()
-        .set(JobSearchAttributes.ORGANIZATION_ID, 11L).build());
+    doThrow(new ForbiddenException()).when(authorization).authorizeJob("job", false);
     assertThrows(ForbiddenException.class, () -> service.upload("job", ID, "image/jpeg", JPEG));
     verifyNoInteractions(em);
   }

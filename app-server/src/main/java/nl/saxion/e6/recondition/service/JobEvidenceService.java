@@ -1,29 +1,23 @@
 package nl.saxion.e6.recondition.service;
 
-import io.temporal.client.WorkflowClient;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
 import jakarta.transaction.Transactional;
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.ClientErrorException;
-import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.NotFoundException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.Objects;
 import java.util.UUID;
 import nl.saxion.e6.recondition.domain.User;
-import nl.saxion.e6.reconditioner.workflow.JobSearchAttributes;
-import nl.saxion.e6.reconditioner.workflow.ReconditionerWorkflow;
 
 @ApplicationScoped
 public class JobEvidenceService {
   public static final int MAX_BYTES = 5 * 1024 * 1024;
   @Inject JobAuthorization authorization;
-  @Inject WorkflowClient workflowClient;
   @Inject EntityManager em;
 
   public record Metadata(String evidenceId, String jobId, Long organizationId,
@@ -70,18 +64,9 @@ public class JobEvidenceService {
   }
 
   private long organization(String jobId, User user) {
-    var description = workflowClient.newUntypedWorkflowStub(jobId).describe();
-    if (description == null || !ReconditionerWorkflow.class.getSimpleName().equals(description.getWorkflowType())
-        || description.getTypedSearchAttributes() == null) {
-      throw new ForbiddenException("Job ownership unavailable");
-    }
-    Long id = description.getTypedSearchAttributes().get(JobSearchAttributes.ORGANIZATION_ID);
-    boolean admin = user.getRoles().stream().anyMatch("administrator"::equalsIgnoreCase);
-    if (id == null || (!admin && (user.getOrganization() == null
-        || !Objects.equals(id, user.getOrganization().getId())))) {
-      throw new ForbiddenException("Job access denied");
-    }
-    return id;
+    var job = authorization.job(jobId, false);
+    authorization.authorizeOwner(user, job);
+    return job.getOrganizationId();
   }
 
   private Evidence load(String id) {

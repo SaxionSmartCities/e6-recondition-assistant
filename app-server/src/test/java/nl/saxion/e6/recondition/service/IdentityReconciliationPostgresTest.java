@@ -37,21 +37,16 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 class IdentityReconciliationPostgresTest {
     private PGSimpleDataSource source;
-    private String schema;
+    private nl.saxion.e6.recondition.PostgresTestDatabase database;
     private EntityManagerFactory factory;
 
     @BeforeEach
     void setUp() throws Exception {
         String url = System.getenv("TEST_POSTGRES_URL");
         assumeTrue(url != null && !url.isBlank(), "TEST_POSTGRES_URL not configured");
-        source = new PGSimpleDataSource();
-        source.setURL(url);
-        source.setUser(System.getenv("TEST_POSTGRES_USER"));
-        source.setPassword(System.getenv("TEST_POSTGRES_PASSWORD"));
-        schema = "reconcile_" + UUID.randomUUID().toString().replace("-", "");
-        sql("CREATE SCHEMA " + schema);
-        source.setCurrentSchema(schema);
-        Flyway.configure().dataSource(source).defaultSchema(schema)
+        database = new nl.saxion.e6.recondition.PostgresTestDatabase(url);
+        source = database.source();
+        Flyway.configure().dataSource(source)
                 .locations("classpath:db/migration").target("0").load().migrate();
         factory = Persistence.createEntityManagerFactory("migration-metadata", Map.of(
                 "jakarta.persistence.nonJtaDataSource", source,
@@ -64,8 +59,8 @@ class IdentityReconciliationPostgresTest {
       if (factory != null) {
         factory.close();
       }
-      if (source != null && schema != null) {
-        sql("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
+      if (database != null) {
+        database.close();
       }
     }
 

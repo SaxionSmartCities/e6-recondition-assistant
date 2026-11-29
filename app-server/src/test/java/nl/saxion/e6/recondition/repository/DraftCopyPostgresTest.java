@@ -48,7 +48,7 @@ import org.postgresql.ds.PGSimpleDataSource;
 
 class DraftCopyPostgresTest {
     private PGSimpleDataSource source;
-    private String schema;
+    private nl.saxion.e6.recondition.PostgresTestDatabase database;
     private EntityManagerFactory factory;
     private EntityManager em;
     private MockedStatic<CDI> cdi;
@@ -58,17 +58,14 @@ class DraftCopyPostgresTest {
     void setUp() throws Exception {
         String url = System.getenv("TEST_POSTGRES_URL");
         assumeTrue(url != null && !url.isBlank(), "TEST_POSTGRES_URL not configured");
-        source = new PGSimpleDataSource();
-        source.setURL(url);
-        source.setUser(System.getenv("TEST_POSTGRES_USER"));
-        source.setPassword(System.getenv("TEST_POSTGRES_PASSWORD"));
-        schema = "draft_copy_" + UUID.randomUUID().toString().replace("-", "");
-        sql("CREATE SCHEMA " + schema);
-        source.setCurrentSchema(schema);
-        Flyway.configure().dataSource(source).defaultSchema(schema).locations("classpath:db/migration").load().migrate();
+        database = new nl.saxion.e6.recondition.PostgresTestDatabase(url);
+        source = database.source();
+        Flyway.configure().dataSource(source).locations("classpath:db/migration").load().migrate();
+        database.clearSeedData();
         sql("INSERT INTO device_family(id) VALUES (1)");
         sql("INSERT INTO device_type(id, device_family) VALUES (1, 1), (2, 1)");
-        sql("INSERT INTO app_user(id, email, issuer, subject, status) VALUES (1, 'a@b', 'i', 's', 'ACTIVE')");
+        sql("INSERT INTO organization(id, code, display_name, email_domain, managed_id, status, record_version) VALUES (1, 'org', 'Org', 'org.test', 'org', 'ACTIVE', 0)");
+        sql("INSERT INTO app_user(id, organization_id, email, issuer, subject, status) VALUES (1, 1, 'a@b', 'i', 's', 'ACTIVE')");
         sql("INSERT INTO configuration_set(id, device_type_id, scope_type, display_name, created_at, created_by) VALUES (1, 1, 'GLOBAL', 'one', now(), 1), (2, 2, 'GLOBAL', 'two', now(), 1)");
         sql("INSERT INTO configuration_version(id, configuration_set_id, version_number, status, record_version, created_at, created_by) VALUES (100, 1, 4, 'PUBLISHED', 0, now(), 1), (200, 2, 9, 'DRAFT', 0, now(), 1)");
         sql("INSERT INTO config_section_definition(section_key, display_name, rule_type, record_version, created_at, created_by) VALUES ('a', 'A', 'SAFETY_GATE', 0, now(), 1), ('b', 'B', 'SAFETY_GATE', 0, now(), 1)");
@@ -136,8 +133,8 @@ class DraftCopyPostgresTest {
         if (factory != null) {
             factory.close();
         }
-        if (source != null && schema != null) {
-            sql("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
+        if (database != null) {
+            database.close();
         }
     }
 

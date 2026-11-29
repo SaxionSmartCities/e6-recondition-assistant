@@ -243,29 +243,6 @@ paths:
         '400': {description: Invalid type id.}
         '401': {description: Authentication required.}
         '404': {description: Device type not found.}
-  '/configuration-payloads/{configurationPayloadId}':
-    get:
-      tags: [ConfigurationPayloads]
-      operationId: getConfigurationPayload
-      summary: Retrieve a stored configuration snapshot
-      description: Only authenticated service workers may retrieve snapshots.
-      parameters:
-        - name: configurationPayloadId
-          in: path
-          required: true
-          schema:
-            type: integer
-            format: int64
-      responses:
-        '200':
-          description: The exact stored configuration JSON.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ConfigurationVersion'
-        '401': {description: Authentication required.}
-        '403': {description: Identity is not a service worker.}
-        '404': {description: Configuration snapshot not found.}
   /configuration-sets:
     get:
       tags: [ConfigurationSets]
@@ -868,18 +845,6 @@ paths:
       description: Returns a paginated list of job queue items matching status or operator filters.
       operationId: listJobs
       parameters:
-        - name: executionStatus
-          in: query
-          required: false
-          description: >-
-            Show only jobs that match any of the indicated Temporal execution statuses.
-            Repeat the parameter for multiple values, for example executionStatus=RUNNING&executionStatus=PAUSED.
-          style: form
-          explode: true
-          schema:
-            type: array
-            items:
-              $ref: '#/components/schemas/JobExecutionStatus'
         - name: status
           in: query
           required: false
@@ -896,9 +861,7 @@ paths:
           in: query
           required: false
           description: >-
-            Show only jobs that match the indicated Job execution state. This is a shorthand notation for
-            filtering on job execution status. Note that using this query variable will overwrite the `executionStatus` 
-            query variable.
+            Filter by domain state, intersected with any status filter. Defaults to ALL.
           schema:
             $ref: '#/components/schemas/JobExecutionState'
         - name: assignedOperator
@@ -955,8 +918,7 @@ paths:
           in: query
           required: false
           description: >-
-            Show only jobs that match the indicated Job execution state. This is a shorthand notation for
-            filtering on a number of job execution status. Default:: OPEN
+            Filter escalations by domain state. Defaults to OPEN.
           schema:
             $ref: '#/components/schemas/JobExecutionState'
         - name: assignedOperator
@@ -1010,30 +972,6 @@ paths:
         required: true
         schema:
           type: string
-    post:
-      tags: [JobAudit]
-      summary: Append a job audit event
-      description: Requires the service-worker role and an authenticated worker token with issuer and subject. Repeating an event ID with identical event data and actor is idempotent.
-      operationId: appendJobAuditEvent
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/JobAuditEventInput'
-      responses:
-        '204':
-          description: Event recorded or identical event already present.
-        '400':
-          description: Invalid job ID or event.
-        '401':
-          description: Authentication required.
-        '403':
-          description: Worker identity is invalid or job ownership is unavailable.
-        '404':
-          description: Job not found.
-        '409':
-          description: Event ID already used with different data or actor.
     get:
       tags: [JobAudit]
       summary: List job audit events
@@ -1568,6 +1506,15 @@ components:
           type: string
         ruleType:
           $ref: '#/components/schemas/RuleType'
+        photoRequired:
+          type: string
+          enum: ['YES', 'NO', ON_UNACCEPTABLE_OUTCOME]
+        riskAction:
+          type: string
+        fixable:
+          type: boolean
+        correctiveAction:
+          type: string
         displayName:
           type: string
         description:
@@ -1656,8 +1603,13 @@ components:
         description: {type: string}
         global: {type: boolean}
         deviceFamilyId: {type: integer, format: int64, minimum: 1}
+        riskAction: {type: string}
+        fixable: {type: boolean}
+        correctiveAction: {type: string}
+        photoRequired: {type: string, enum: ['YES', 'NO', ON_UNACCEPTABLE_OUTCOME]}
     UpdateRuleRequest:
       type: object
+      description: Omitted execution settings retain their existing values.
       additionalProperties: false
       required: [ruleType, displayName, global, recordVersion]
       properties:
@@ -1668,6 +1620,10 @@ components:
         global: {type: boolean}
         deviceFamilyId: {type: integer, format: int64, minimum: 1}
         recordVersion: {type: integer, format: int32, minimum: 0}
+        riskAction: {type: string}
+        fixable: {type: boolean}
+        correctiveAction: {type: string}
+        photoRequired: {type: string, enum: ['YES', 'NO', ON_UNACCEPTABLE_OUTCOME]}
     RuleWriteResponse:
       type: object
       required: [id, recordVersion]
@@ -1763,6 +1719,10 @@ components:
         global: {type: boolean}
         organizationId: {type: integer, format: int64}
         deviceFamilyId: {type: integer, format: int64}
+        riskAction: {type: string}
+        fixable: {type: boolean}
+        correctiveAction: {type: string}
+        photoRequired: {type: string, enum: ['YES', 'NO', ON_UNACCEPTABLE_OUTCOME]}
     ConfigurationSectionRuleRead:
       type: object
       required: [sortOrder, rule]
@@ -2027,43 +1987,16 @@ components:
           format: int64
           description: Required for administrators; other users may omit it or specify only their own active organization.
     JobExecutionState:
-      title: >-
-        State of a job run by the workflow engine, used for querying. 
-        Open means running of paused jobs. Default:: ALL
+      title: Domain state of a job, used for querying
       description: |
-        * `OPEN` — running or paused jobs.
-        * `CLOSED` — jobs with a closed execution status (not running of paused).
+        * `OPEN` — jobs in nonterminal business statuses, including those awaiting review.
+        * `CLOSED` — jobs with status `COMPLETED`, `SCRAPPED`, or `FAILED`.
         * `ALL` — both open and closed jobs.
       type: string
       enum:
         - OPEN
         - CLOSED
         - ALL
-    JobExecutionStatus:
-      title: Lifecycle status of a job run by the workflow engine
-      description: |
-        For more information, see [Workflow Execution Status](https://docs.temporal.io/workflow-execution#workflow-execution-status) in the Temporal documentation.
-        * `RUNNING` — job is running.
-        * `COMPLETED` — job completed successfully.
-        * `FAILED` — job failed.
-        * `CANCELED` — job was canceled.
-        * `TERMINATED` — job was terminated forcefully.
-        * `CONTINUED_AS_NEW` — job was continued as new.
-        * `TIMED_OUT` — job timed out.
-        * `PAUSED` — job is paused.
-      externalDocs:
-        url: https://docs.temporal.io/workflow-execution
-        description: Learn more about workflow execution status defined by Temporal
-      type: string
-      enum:
-        - RUNNING
-        - COMPLETED
-        - FAILED
-        - CANCELED
-        - TERMINATED
-        - CONTINUED_AS_NEW
-        - TIMED_OUT
-        - PAUSED
     JobStatus:
       title: Lifecycle status of a reconditioning job
       type: string
@@ -2170,23 +2103,6 @@ components:
           $ref: '#/components/schemas/EscalationDecision'
         justificationText:
           type: string
-    JobAuditEventInput:
-      type: object
-      required: [eventId, eventType, detail]
-      properties:
-        eventId:
-          type: string
-          minLength: 1
-          maxLength: 255
-          description: Must not be blank; unique within the job.
-        eventType:
-          type: string
-          minLength: 1
-          maxLength: 100
-          description: Must not be blank.
-        detail:
-          type: string
-          description: Event detail; may be empty but not null.
     JobAuditEvent:
       type: object
       required: [jobId, eventId, organizationId, eventType, detail, actorIssuer, actorSubject, recordedAt]

@@ -34,7 +34,7 @@ import org.postgresql.ds.PGSimpleDataSource;
 
 class ConfigurationReadServicePostgresTest {
   private PGSimpleDataSource source;
-  private String schema;
+  private nl.saxion.e6.recondition.PostgresTestDatabase database;
   private EntityManagerFactory factory;
   private EntityManager em;
   private ConfigurationReadService service;
@@ -44,15 +44,11 @@ class ConfigurationReadServicePostgresTest {
   void setUp() throws Exception {
     String url = System.getenv("TEST_POSTGRES_URL");
     assumeTrue(url != null && !url.isBlank(), "TEST_POSTGRES_URL not configured");
-    source = new PGSimpleDataSource();
-    source.setURL(url);
-    source.setUser(System.getenv("TEST_POSTGRES_USER"));
-    source.setPassword(System.getenv("TEST_POSTGRES_PASSWORD"));
-    schema = "read_test_" + UUID.randomUUID().toString().replace("-", "");
-    sql("CREATE SCHEMA " + schema);
-    source.setCurrentSchema(schema);
-    Flyway.configure().dataSource(source).defaultSchema(schema)
+    database = new nl.saxion.e6.recondition.PostgresTestDatabase(url);
+    source = database.source();
+    Flyway.configure().dataSource(source)
         .locations("classpath:db/migration").load().migrate();
+    database.clearSeedData();
     sql("INSERT INTO device_family(id) VALUES (1), (2)");
     sql("INSERT INTO device_type(id, device_family) VALUES (1, 1)");
     sql("INSERT INTO organization(id, code, display_name, email_domain, managed_id, status, record_version) VALUES (1, 'one', 'One', 'one.test', 'one', 'ACTIVE', 0), (2, 'two', 'Two', 'two.test', 'two', 'ACTIVE', 0)");
@@ -73,6 +69,7 @@ class ConfigurationReadServicePostgresTest {
     user = em.find(User.class, 1L);
     user.getOrganization().getId();
     em.detach(user);
+    user.setRoles(Set.of("supervisor"));
     when(identity.getRealUser()).thenReturn(user);
     ConfigurationAuthorization authorization = new ConfigurationAuthorization();
     inject(authorization, "identity", identity);
@@ -96,7 +93,7 @@ class ConfigurationReadServicePostgresTest {
       em.close();
     }
     if (factory != null) factory.close();
-    if (source != null && schema != null) sql("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
+    if (database != null) database.close();
   }
 
   @Test
@@ -109,13 +106,15 @@ class ConfigurationReadServicePostgresTest {
     assertThrows(ForbiddenException.class, () -> service.listRules(null, 2L, null, null));
     assertThrows(BadRequestException.class, () -> service.listRules("GLOBAL", 1L, null, null));
     assertThrows(ForbiddenException.class, () -> service.getVersion(30L));
+    assertThrows(ForbiddenException.class, () -> service.getVersion(11L));
     assertEquals(List.of(10L), service.listVersions(1L).stream().map(v -> v.getId()).toList());
     user.setRoles(Set.of("administrator"));
+    assertEquals(11L, service.getVersion(11L).getId());
     assertEquals(List.of(1L, 2L, 3L), service.listSets().stream().map(s -> s.getId()).toList());
     assertEquals(List.of(12L), service.listRules("ORGANIZATION", 2L, 1L, "SAFETY_GATE").stream().map(r -> r.getId()).toList());
     assertEquals(List.of(10L, 11L, 12L, 13L), service.listRules(null, null, null, null).stream().map(r -> r.getId()).toList());
     assertEquals(List.of(10L, 11L), service.listVersions(1L).stream().map(v -> v.getId()).toList());
-    user.setRoles(Set.of());
+    user.setRoles(Set.of("supervisor"));
     user.setOrganization(null);
     assertEquals(List.of(1L), service.listSets().stream().map(s -> s.getId()).toList());
     assertEquals(List.of(10L), service.listRules(null, null, null, null).stream().map(r -> r.getId()).toList());
