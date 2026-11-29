@@ -1,0 +1,169 @@
+@startuml
+skinparam linetype ortho
+
+package "com.example.temporal.domain" {
+
+  class Organization {
+    Long id
+    String name
+    String code
+    String status
+    OffsetDateTime createdAt
+    OffsetDateTime updatedAt
+  }
+
+  class User {
+    Long id
+    Organization organization
+    String username
+    String displayName
+    String status
+    Set<String> roles
+  }
+
+  class DeviceFamily {
+    Long id
+    String familyCode
+    String name
+    String description
+    Boolean isActive
+    OffsetDateTime createdAt
+    OffsetDateTime updatedAt
+  }
+
+  class ConfigurationSet {
+    Long id
+    DeviceFamily deviceFamily
+    Organization organization
+    String name
+    String scopeType
+    OffsetDateTime createdAt
+    OffsetDateTime updatedAt
+  }
+
+  class ConfigurationVersion {
+    Long id
+    ConfigurationSet configurationSet
+    Integer versionNumber
+    String status
+    OffsetDateTime effectiveFrom
+    OffsetDateTime effectiveTo
+    User createdBy
+    User approvedBy
+    OffsetDateTime approvedAt
+    OffsetDateTime publishedAt
+    String changeSummary
+    OffsetDateTime createdAt
+  }
+
+  class ConfigurationPayload {
+    Long id
+    ConfigurationVersion configurationVersion
+    String payloadJson
+    String schemaVersion
+    String checksum
+    OffsetDateTime createdAt
+  }
+
+  class ConfigurationSection {
+    Long id
+    ConfigurationVersion configurationVersion
+    String sectionKey
+    String sectionType
+    String overrideMode
+    Boolean isRequired
+    Integer sortOrder
+  }
+
+  class ConfigurationSectionValue {
+    Long id
+    ConfigurationSection configurationSection
+    String valueJson
+    String valueText
+    Boolean valueBool
+    Integer valueInt
+  }
+
+  class ConfigurationMediaReference {
+    Long id
+    ConfigurationVersion configurationVersion
+    String sectionKey
+    MediaAsset mediaAsset
+    String usageRole
+  }
+
+  class MediaAsset {
+    Long id
+    String storageUri
+    String mediaType
+    String checksum
+    String caption
+    OffsetDateTime createdAt
+  }
+
+  class ApprovedAction {
+    Long id
+    ConfigurationVersion configurationVersion
+    String actionKey
+    String name
+    String allowedRoles
+    Integer sortOrder
+  }
+
+  class InspectionPoint {
+    Long id
+    ConfigurationVersion configurationVersion
+    String pointKey
+    String name
+    Boolean photoRequired
+    Integer sortOrder
+  }
+
+  class SafetyGate {
+    Long id
+    ConfigurationVersion configurationVersion
+    String gateKey
+    String questionText
+    String riskAction
+    Integer sortOrder
+  }
+
+  class ApprovalRule {
+    Long id
+    Organization organization
+    String scopeType
+    String minApproverRole
+    Boolean requiresSecondApproval
+    OffsetDateTime createdAt
+  }
+
+  class ConfigurationChangeLog {
+    Long id
+    ConfigurationVersion configurationVersion
+    String actionType
+    User changedBy
+    OffsetDateTime changedAt
+    String detailsJson
+  }
+
+  User "0..*" --> "0..1" Organization : organization
+  ConfigurationSet "0..*" --> "1" DeviceFamily : deviceFamily
+  ConfigurationSet "0..*" --> "0..1" Organization : organization
+  ConfigurationVersion "0..*" --> "1" ConfigurationSet : configurationSet
+  ConfigurationVersion "0..*" --> "0..1" User : createdBy
+  ConfigurationVersion "0..*" --> "0..1" User : approvedBy
+  ConfigurationPayload "1" -- "1" ConfigurationVersion : configurationVersion
+  ConfigurationSection "0..*" --> "1" ConfigurationVersion : configurationVersion
+  ConfigurationSectionValue "0..*" --> "0..1" ConfigurationSection : configurationSection
+  ConfigurationMediaReference "0..*" --> "1" ConfigurationVersion : configurationVersion
+  ConfigurationMediaReference "0..*" --> "1" MediaAsset : mediaAsset
+  ApprovedAction "0..*" --> "1" ConfigurationVersion : configurationVersion
+  InspectionPoint "0..*" --> "1" ConfigurationVersion : configurationVersion
+  SafetyGate "0..*" --> "1" ConfigurationVersion : configurationVersion
+  ApprovalRule "0..*" --> "0..1" Organization : organization
+  ConfigurationChangeLog "0..*" --> "1" ConfigurationVersion : configurationVersion
+  ConfigurationChangeLog "0..*" --> "0..1" User : changedBy
+
+}
+
+@enduml

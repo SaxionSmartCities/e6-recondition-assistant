@@ -6,6 +6,7 @@ This model supports:
 
 - one base configuration per device family
 - organization-specific overrides
+- **Shared rule repository** (rules are defined once and linked to versions)
 - immutable versioning
 - approval and publishing workflow
 - runtime resolution of the effective configuration
@@ -53,7 +54,7 @@ Use:
 - a non-null `organization_id` for organization-specific overrides
 
 ### `configuration_version`
-Immutable version record for a configuration set.
+Immutable version record for a configuration set. In the Shared Rule Model, this acts as a "manifest" that links to specific rule definitions.
 
 Fields:
 - `id`
@@ -75,6 +76,102 @@ Version statuses can include:
 - `APPROVED`
 - `PUBLISHED`
 - `RETIRED`
+
+## Rule Repository (Shared Definitions)
+
+To prevent data duplication and allow cross-family reuse, rule content is stored in definition tables.
+
+### `safety_gate_definition`
+Stores the actual content of a safety gate rule.
+
+Fields:
+- `id`
+- `gate_key` (stable identifier across versions)
+- `question_text`
+- `risk_action`
+- `description`
+- `is_global` (if true, implicitly linked to all families)
+- `organization_id` (nullable, links to a specific org if proprietary)
+- `created_at`
+- `updated_at`
+
+### `inspection_point_definition`
+Stores the definition of an inspection point.
+
+Fields:
+- `id`
+- `point_key`
+- `name`
+- `instructions`
+- `photo_required`
+- `is_global`
+- `organization_id` (nullable)
+- `created_at`
+- `updated_at`
+
+### `approved_action_definition`
+Stores the definition of an approved action.
+
+Fields:
+- `id`
+- `action_key`
+- `name`
+- `description`
+- `is_global`
+- `organization_id` (nullable)
+- `created_at`
+- `updated_at`
+
+## Rule-to-Family Assignments (Scoping)
+
+Many-to-many relationships to define which non-global rules belong to which device families.
+
+### `safety_gate_device_family`
+Links safety gates to device families.
+- `safety_gate_definition_id`
+- `device_family_id`
+
+### `inspection_point_device_family`
+Links inspection points to device families.
+- `inspection_point_definition_id`
+- `device_family_id`
+
+### `approved_action_device_family`
+Links approved actions to device families.
+- `approved_action_definition_id`
+- `device_family_id`
+
+## Rule Assignments (Join Tables)
+
+These tables link specific versions to definitions, allowing for ordering and version-specific overrides of metadata.
+
+### `config_version_safety_gate`
+Links a configuration version to its safety gates.
+
+Fields:
+- `configuration_version_id`
+- `safety_gate_definition_id`
+- `sort_order`
+- `is_local_override` (boolean)
+- `override_context` (optional JSONB for minor context-specific tweaks)
+
+### `config_version_inspection_point`
+Links a configuration version to its inspection points.
+
+Fields:
+- `configuration_version_id`
+- `inspection_point_definition_id`
+- `sort_order`
+- `is_local_override`
+
+### `config_version_approved_action`
+Links a configuration version to its approved actions.
+
+Fields:
+- `configuration_version_id`
+- `approved_action_definition_id`
+- `sort_order`
+- `allowed_roles` (stored here as it might be family/org specific)
 
 ### `configuration_payload`
 Stores the actual content of the configuration version.
@@ -171,9 +268,9 @@ Fields:
 
 ## Optional normalized workflow tables
 
-If you want reporting and easier querying, you can also split out:
+*Note: These tables are now effectively replaced by the Shared Rule Model (Definitions + Join Tables) described above. They are kept here for conceptual reference or if a specific implementation prefers direct linkages for certain non-shared elements.*
 
-### `safety_gate`
+### `safety_gate` (Historical/Legacy)
 Fields:
 - `id`
 - `configuration_version_id`
@@ -182,7 +279,7 @@ Fields:
 - `risk_action`
 - `sort_order`
 
-### `inspection_point`
+### `inspection_point` (Historical/Legacy)
 Fields:
 - `id`
 - `configuration_version_id`
@@ -191,7 +288,7 @@ Fields:
 - `photo_required`
 - `sort_order`
 
-### `approved_action`
+### `approved_action` (Historical/Legacy)
 Fields:
 - `id`
 - `configuration_version_id`
@@ -224,6 +321,14 @@ At runtime, resolve configuration in this order:
 3. optional site override if you later add it
 4. computed effective configuration
 
+### Shared Rule Resolution
+
+When resolving rules (Safety Gates, Inspection Points, etc.):
+- **Inherited Rules**: If an Org-specific version does not define its own list, it inherits all rule links from the Base version.
+- **Overridden Rules**: If an Org-specific version defines rules with the same `gate_key` / `point_key` as the Base, the local definition (or the local link to a different definition) takes precedence.
+- **Added Rules**: Orgs can link additional rules from the repository that are not present in the Base version.
+- **Removed Rules**: Orgs can explicitly "hide" a base rule by marking a link as inactive (if status is added to join tables) or by omitting it from a `REPLACE` section.
+
 ### Section behavior
 
 - `INHERIT`: use the base value
@@ -244,16 +349,20 @@ For safety-critical sections:
 
 1. Load the active base version.
 2. Load the active organization override version, if present.
-3. For each section:
+3. Fetch all rule links (Safety Gates, etc.) for both versions.
+4. Resolve rules:
+   - Start with Base rules.
+   - Apply Org-specific rules based on keys (Update/Add/Remove).
+5. For each configuration section:
    - if no override exists, keep base
    - if section is locked, keep base
    - if replace, use override
    - if merge, deep-merge
    - if append, concatenate and deduplicate
-4. Validate the result.
-5. Produce the effective configuration.
-6. Cache the result if needed.
-7. Store version identifiers and hash for traceability.
+6. Validate the result.
+7. Produce the effective configuration (payload).
+8. Cache the result if needed.
+9. Store version identifiers and hash for traceability.
 
 ## Validation rules
 
@@ -263,7 +372,8 @@ Before publishing or using a configuration, validate that:
 - safety gates are not weakened below policy
 - classification rules are present
 - media references are valid
-- there are no duplicate stable keys
+- there are no duplicate stable keys (`gate_key`, `point_key`, `action_key`)
+- rule definitions exist in the repository for all links
 - override changes are within allowed scope
 
 ## Recommended constraints
@@ -277,8 +387,10 @@ Before publishing or using a configuration, validate that:
 
 Use:
 
+- **Shared Rule Repository** for reusable safety and inspection content
+- **Join Tables** to link versions to shared definitions with ordering
 - **relational tables** for structure and governance
-- **JSONB** for flexible content
+- **JSONB** for flexible content and caching effective state
 - **object storage** for media
 - **immutable versions** for every change
 - **computed effective configurations** at runtime
