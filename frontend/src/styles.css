@@ -1,0 +1,27 @@
+/* You can add global styles to this file, and also import other style files */
+/* Root font size. See https://matthewjamestaylor.com/responsive-font-size */
+html {
+  /* font-size: clamp(1rem, calc(15px + 0.390625vw), 17px); */
+  font-size: calc(15px + 0.390625vw);
+}
+
+.authenticating-loader {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  font-size: 5rem;
+  background: #fff;
+  opacity: 0.8;
+  animation: pulsate 0.4s infinite alternate linear;
+}
+
+@keyframes pulsate {
+  from { opacity: 1.0; }
+  to { opacity: 0.2; }
+}
+

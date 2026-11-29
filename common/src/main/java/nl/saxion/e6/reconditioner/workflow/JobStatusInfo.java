@@ -1,0 +1,17 @@
+package nl.saxion.e6.reconditioner.workflow;
+
+/**
+ * Summary of current job status.
+ *
+ * @param jobId Unique identifier of the job
+ * @param status Overall job lifecycle status
+ * @param currentStepKey Current active step key
+ * @param totalStepsCompleted Total steps processed so far
+ * @param finalGrade Final classification grade if completed
+ */
+public record JobStatusInfo(
+    String jobId,
+    JobStatus status,
+    String currentStepKey,
+    int totalStepsCompleted,
+    String finalGrade) {}

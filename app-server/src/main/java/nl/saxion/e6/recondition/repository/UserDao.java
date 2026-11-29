@@ -1,0 +1,61 @@
+package nl.saxion.e6.recondition.repository;
+
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.inject.Typed;
+import jakarta.inject.Inject;
+import jakarta.persistence.EntityManager;
+import java.util.Optional;
+import nl.saxion.e6.recondition.domain.User;
+import nl.saxion.e6.recondition.domain.User_;
+import nl.saxion.e6.recondition.filter.UserFilter;
+import nl.saxion.e6.recondition.utils.Cursor;
+import nl.saxion.e6.recondition.utils.PagedResult;
+import org.hibernate.Session;
+import org.hibernate.graph.GraphSemantic;
+
+@ApplicationScoped
+@Typed(UserDao.class)
+public class UserDao extends AbstractDao<User, Long> {
+
+  @Inject private EntityManager em;
+
+  public UserDao() {
+    super(User.class);
+  }
+
+  @Override
+  protected EntityManager getEntityManager() {
+    return em;
+  }
+
+  public Optional<User> findByIssuerSubject(String graphName, String issuer, String subject) {
+    var q = "select u from User u where u.issuer = :issuer and u.subject = :subject";
+    var tq = em.createQuery(q, User.class);
+    tq.setParameter("issuer", issuer);
+    tq.setParameter("subject", subject);
+    tq.setHint(GraphSemantic.LOAD.getJakartaHintName(), em.getEntityGraph(graphName));
+    var results = tq.getResultList();
+    if (results.size() > 1) {
+      throw new IllegalStateException(
+          String.format("Multiple users found for single user: %s %s", issuer, subject));
+    }
+    return Optional.ofNullable(results.isEmpty() ? null : results.getFirst());
+  }
+
+  /**
+   * Lists device categories according specific criteria and count the total numbe rof matches as
+   * well.
+   *
+   * @param filter The filter criteria
+   * @param cursor The position and size of the result set.
+   * @return A list of device category IDs.
+   */
+  public PagedResult<Long> listCountedUsers(UserFilter filter, Cursor cursor) {
+    final var hcb = em.unwrap(Session.class).getCriteriaBuilder();
+    var cq = hcb.createQuery(getPrimaryKeyClass());
+    var root = cq.from(getPersistentClass());
+    //    var predicates = new ArrayList<Predicate>();
+    //    cq.where(hcb.and(predicates.toArray(new Predicate[0])));
+    return queryIdList(cq, root.get(User_.id), filter.getSortDir(), cursor);
+  }
+}

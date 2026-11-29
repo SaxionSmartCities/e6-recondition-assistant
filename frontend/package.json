@@ -1,0 +1,41 @@
+{
+  "name": "ra-frontend",
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "start": "vite",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "lint": "eslint ."
+  },
+  "private": true,
+  "dependencies": {
+    "keycloak-js": "^26.2.5",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "react-oidc-context": "^3.2.0",
+    "react-router-dom": "^7.1.0",
+    "react-toastify": "^11.1.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@testing-library/jest-dom": "^6.6.3",
+    "@testing-library/react": "^16.2.0",
+    "@types/node": "^22.13.0",
+    "@types/react": "^19.0.8",
+    "@types/react-dom": "^19.0.3",
+    "@vitejs/plugin-react": "^4.3.4",
+    "@eslint-react/eslint-plugin": "^5.19.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint": "^10.3.0",
+    "jsdom": "^28.0.0",
+    "prettier": "^3.8.1",
+    "typescript": "~5.7.2",
+    "typescript-eslint": "8.60.1",
+    "vite": "^6.1.0",
+    "vitest": "^5.1.0"
+  }
+}
