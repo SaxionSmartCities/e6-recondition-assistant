@@ -11,7 +11,5 @@ plugins {
 
 rootProject.name = 'ReconditioningAssistant'
 
-include 'common'
 include 'app-server'
-//include 'frontend'
 include 'app-frontend'

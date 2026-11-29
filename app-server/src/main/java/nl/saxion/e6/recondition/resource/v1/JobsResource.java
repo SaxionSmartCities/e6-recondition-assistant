@@ -25,7 +25,7 @@ import nl.saxion.e6.recondition.mapping.StepActionMapper;
 import nl.saxion.e6.recondition.mapping.WorkflowConfigMapper;
 import nl.saxion.e6.recondition.service.ConfigurationService;
 import nl.saxion.e6.recondition.service.JobConfigurationSnapshotService;
-import nl.saxion.e6.reconditioner.workflow.WorkflowConfig;
+import nl.saxion.e6.recondition.workflow.WorkflowConfig;
 import nl.saxion.e6.recondition.service.JobService;
 import nl.saxion.e6.recondition.service.JobStartupException;
 import nl.saxion.e6.recondition.utils.Cursor;
@@ -116,8 +116,8 @@ public class JobsResource implements JobsApi {
         }
         try {
             // map api to domain StepAction
-            nl.saxion.e6.reconditioner.workflow.StepSubmission domainSubmission =
-                    new nl.saxion.e6.reconditioner.workflow.StepSubmission(
+            nl.saxion.e6.recondition.workflow.StepSubmission domainSubmission =
+                    new nl.saxion.e6.recondition.workflow.StepSubmission(
                             stepSubmission.getStepKey(),
                             stepSubmission.getOperatorId(),
                             stepSubmission.getAnswers(),
@@ -193,7 +193,7 @@ public class JobsResource implements JobsApi {
             var cursor = new Cursor(pageSize, pageIndex);
             var filter = new JobFilter();
             filter.setStatus(status == null ? null : status.stream()
-                    .map(value -> nl.saxion.e6.reconditioner.workflow.JobStatus.valueOf(value.name())).toList());
+                    .map(value -> nl.saxion.e6.recondition.workflow.JobStatus.valueOf(value.name())).toList());
             filter.setExecutionState(nl.saxion.e6.recondition.domain.JobExecutionState.valueOf(
                     (executionState == null ? JobExecutionState.ALL : executionState).name()));
             filter.setOperatorId(assignedOperator);

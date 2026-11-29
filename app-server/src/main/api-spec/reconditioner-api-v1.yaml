@@ -243,6 +243,29 @@ paths:
         '400': {description: Invalid type id.}
         '401': {description: Authentication required.}
         '404': {description: Device type not found.}
+  '/configuration-payloads/{configurationPayloadId}':
+    get:
+      tags: [ConfigurationPayloads]
+      operationId: getConfigurationPayload
+      summary: Retrieve a stored configuration snapshot
+      description: Only authenticated service workers may retrieve snapshots.
+      parameters:
+        - name: configurationPayloadId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: The exact stored configuration JSON.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConfigurationVersion'
+        '401': {description: Authentication required.}
+        '403': {description: Identity is not a service worker.}
+        '404': {description: Configuration snapshot not found.}
   /configuration-sets:
     get:
       tags: [ConfigurationSets]

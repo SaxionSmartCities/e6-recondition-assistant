@@ -11,7 +11,7 @@ import jakarta.persistence.TypedQuery;
 import nl.saxion.e6.recondition.domain.JobExecutionState;
 import nl.saxion.e6.recondition.filter.JobFilter;
 import nl.saxion.e6.recondition.utils.Cursor;
-import nl.saxion.e6.reconditioner.workflow.JobStatus;
+import nl.saxion.e6.recondition.workflow.JobStatus;
 import nl.saxion.e6.recondition.domain.entity.Job;
 
 @ApplicationScoped

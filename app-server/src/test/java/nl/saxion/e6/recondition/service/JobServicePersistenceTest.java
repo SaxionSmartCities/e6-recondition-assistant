@@ -12,9 +12,9 @@ import java.util.UUID;
 import nl.saxion.e6.recondition.domain.entity.Job;
 import nl.saxion.e6.recondition.domain.entity.User;
 import nl.saxion.e6.recondition.repository.JobHistoryDao;
-import nl.saxion.e6.reconditioner.workflow.JobStatus;
-import nl.saxion.e6.reconditioner.workflow.EscalationResolution;
-import nl.saxion.e6.reconditioner.workflow.StepSubmission;
+import nl.saxion.e6.recondition.workflow.JobStatus;
+import nl.saxion.e6.recondition.workflow.EscalationResolution;
+import nl.saxion.e6.recondition.workflow.StepSubmission;
 import org.junit.jupiter.api.Test;
 
 class JobServicePersistenceTest {

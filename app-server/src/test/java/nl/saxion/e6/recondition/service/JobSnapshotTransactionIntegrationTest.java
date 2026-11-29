@@ -24,6 +24,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.slf4j.Logger;
+import nl.saxion.e6.recondition.workflow.StepAction;
+import nl.saxion.e6.recondition.workflow.WorkflowConfig;
 
 import javax.sql.XAConnection;
 import java.lang.reflect.Field;
@@ -41,7 +43,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.reset;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -163,7 +164,7 @@ class JobSnapshotTransactionIntegrationTest {
         }
     }
 
-    private nl.saxion.e6.reconditioner.workflow.WorkflowConfig configuration() throws Exception {
+    private WorkflowConfig configuration() throws Exception {
         var api = new com.fasterxml.jackson.databind.ObjectMapper().readValue(VALID,
                 nl.saxion.e6.recondition.api.v1.model.ConfigurationVersion.class);
         return org.mapstruct.factory.Mappers.getMapper(nl.saxion.e6.recondition.mapping.WorkflowConfigMapper.class)
@@ -182,7 +183,7 @@ class JobSnapshotTransactionIntegrationTest {
             payload.setId(5L);
             return payload;
         });
-        nl.saxion.e6.reconditioner.workflow.StepAction action;
+        StepAction action;
         try {
             long payloadId = weld.select(JobConfigurationSnapshotService.class).get().pin(device, organization);
             action = jobs.startJob(1L, "serial", null, payloadId, configuration());

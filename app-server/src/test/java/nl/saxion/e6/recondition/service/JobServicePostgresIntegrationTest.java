@@ -21,11 +21,15 @@ import nl.saxion.e6.recondition.domain.*;
 import nl.saxion.e6.recondition.domain.entity.*;
 import nl.saxion.e6.recondition.repository.*;
 import nl.saxion.e6.recondition.security.SecurityIdentity;
-import nl.saxion.e6.reconditioner.workflow.*;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.postgresql.ds.PGSimpleDataSource;
 import org.slf4j.Logger;
+import nl.saxion.e6.recondition.workflow.EscalationResolution;
+import nl.saxion.e6.recondition.workflow.JobStatus;
+import nl.saxion.e6.recondition.workflow.StepAction;
+import nl.saxion.e6.recondition.workflow.StepSubmission;
+import nl.saxion.e6.recondition.workflow.WorkflowConfig;
 
 /** Real PostgreSQL repositories with caller-managed transactions, not a CDI container. */
 class JobServicePostgresIntegrationTest {

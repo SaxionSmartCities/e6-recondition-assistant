@@ -28,7 +28,7 @@ import nl.saxion.e6.recondition.mapping.WorkflowConfigMapper;
 import nl.saxion.e6.recondition.service.ConfigurationService;
 import nl.saxion.e6.recondition.service.JobConfigurationSnapshotService;
 import nl.saxion.e6.recondition.service.JobService;
-import nl.saxion.e6.reconditioner.workflow.WorkflowConfig;
+import nl.saxion.e6.recondition.workflow.WorkflowConfig;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mapstruct.factory.Mappers;

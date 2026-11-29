@@ -1,4 +1,4 @@
-package nl.saxion.e6.reconditioner.workflow;
+package nl.saxion.e6.recondition.workflow;
 
 import java.util.List;
 import java.util.Map;

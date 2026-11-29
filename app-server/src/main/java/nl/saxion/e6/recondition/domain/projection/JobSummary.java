@@ -1,7 +1,7 @@
 package nl.saxion.e6.recondition.domain.projection;
 
 import nl.saxion.e6.recondition.domain.JobExecutionStatus;
-import nl.saxion.e6.reconditioner.workflow.JobStatus;
+import nl.saxion.e6.recondition.workflow.JobStatus;
 
 import java.io.Serial;
 import java.io.Serializable;

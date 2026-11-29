@@ -1,4 +1,4 @@
-package nl.saxion.e6.reconditioner.workflow;
+package nl.saxion.e6.recondition.workflow;
 
 /**
  * Output data produced when a Reconditioner workflow completes or terminates.

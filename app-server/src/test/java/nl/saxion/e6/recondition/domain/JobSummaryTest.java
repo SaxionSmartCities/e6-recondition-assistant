@@ -8,7 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import nl.saxion.e6.reconditioner.workflow.JobStatus;
+import nl.saxion.e6.recondition.workflow.JobStatus;
 import org.junit.jupiter.api.Test;
 
 class JobSummaryTest {

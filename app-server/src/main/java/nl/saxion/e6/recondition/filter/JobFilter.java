@@ -2,7 +2,7 @@ package nl.saxion.e6.recondition.filter;
 
 import java.util.List;
 import nl.saxion.e6.recondition.domain.JobExecutionState;
-import nl.saxion.e6.reconditioner.workflow.JobStatus;
+import nl.saxion.e6.recondition.workflow.JobStatus;
 
 public class JobFilter extends PeriodFilter {
     private JobExecutionState executionState = JobExecutionState.OPEN;

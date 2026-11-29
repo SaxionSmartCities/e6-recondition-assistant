@@ -1,4 +1,4 @@
-package nl.saxion.e6.reconditioner.workflow;
+package nl.saxion.e6.recondition.workflow;
 
 /**
  * Summary of current job status.

@@ -2,14 +2,14 @@ package nl.saxion.e6.recondition.service;
 
 import java.util.List;
 import java.util.Map;
-import nl.saxion.e6.reconditioner.workflow.EscalationResolution;
-import nl.saxion.e6.reconditioner.workflow.JobStatus;
-import nl.saxion.e6.reconditioner.workflow.StepAction;
-import nl.saxion.e6.reconditioner.workflow.StepRulePrompt;
-import nl.saxion.e6.reconditioner.workflow.StepSubmission;
-import nl.saxion.e6.reconditioner.workflow.WorkflowConfig;
-import nl.saxion.e6.reconditioner.workflow.WorkflowRuleConfig;
-import nl.saxion.e6.reconditioner.workflow.WorkflowSectionConfig;
+import nl.saxion.e6.recondition.workflow.EscalationResolution;
+import nl.saxion.e6.recondition.workflow.JobStatus;
+import nl.saxion.e6.recondition.workflow.StepAction;
+import nl.saxion.e6.recondition.workflow.StepRulePrompt;
+import nl.saxion.e6.recondition.workflow.StepSubmission;
+import nl.saxion.e6.recondition.workflow.WorkflowConfig;
+import nl.saxion.e6.recondition.workflow.WorkflowRuleConfig;
+import nl.saxion.e6.recondition.workflow.WorkflowSectionConfig;
 
 /** Pure decisions for the worker's current safe-progression behavior. */
 public final class ReconditionerTransitions {

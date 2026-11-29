@@ -1,4 +1,4 @@
-package nl.saxion.e6.reconditioner.workflow;
+package nl.saxion.e6.recondition.workflow;
 
 /** Durable update result, including the submission associated with the update ID. */
 public record StepSubmissionResult(
