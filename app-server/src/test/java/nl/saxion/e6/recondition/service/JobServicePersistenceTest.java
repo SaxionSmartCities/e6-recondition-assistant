@@ -13,8 +13,8 @@ import nl.saxion.e6.recondition.domain.entity.Job;
 import nl.saxion.e6.recondition.domain.entity.User;
 import nl.saxion.e6.recondition.repository.JobHistoryDao;
 import nl.saxion.e6.recondition.domain.JobStatus;
-import nl.saxion.e6.recondition.workflow.EscalationResolution;
-import nl.saxion.e6.recondition.workflow.StepSubmission;
+import nl.saxion.e6.recondition.domain.workflow.EscalationResolution;
+import nl.saxion.e6.recondition.domain.workflow.StepSubmission;
 import org.junit.jupiter.api.Test;
 
 class JobServicePersistenceTest {

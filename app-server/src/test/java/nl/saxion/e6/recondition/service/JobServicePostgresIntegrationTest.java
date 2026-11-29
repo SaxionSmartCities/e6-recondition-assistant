@@ -25,11 +25,11 @@ import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.postgresql.ds.PGSimpleDataSource;
 import org.slf4j.Logger;
-import nl.saxion.e6.recondition.workflow.EscalationResolution;
+import nl.saxion.e6.recondition.domain.workflow.EscalationResolution;
 import nl.saxion.e6.recondition.domain.JobStatus;
-import nl.saxion.e6.recondition.workflow.StepAction;
-import nl.saxion.e6.recondition.workflow.StepSubmission;
-import nl.saxion.e6.recondition.workflow.WorkflowConfig;
+import nl.saxion.e6.recondition.domain.workflow.StepAction;
+import nl.saxion.e6.recondition.domain.workflow.StepSubmission;
+import nl.saxion.e6.recondition.domain.workflow.WorkflowConfig;
 
 /** Real PostgreSQL repositories with caller-managed transactions, not a CDI container. */
 class JobServicePostgresIntegrationTest {

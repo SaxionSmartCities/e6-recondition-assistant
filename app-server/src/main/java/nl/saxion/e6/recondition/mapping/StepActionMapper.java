@@ -1,7 +1,7 @@
 package nl.saxion.e6.recondition.mapping;
 
 import nl.saxion.e6.recondition.mapping.annotations.StepActionMapperQualifier;
-import nl.saxion.e6.recondition.workflow.StepAction;
+import nl.saxion.e6.recondition.domain.workflow.StepAction;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.ReportingPolicy;

@@ -7,7 +7,7 @@ import jakarta.ws.rs.NotFoundException;
 import java.util.List;
 import java.util.Map;
 import nl.saxion.e6.recondition.domain.entity.User;
-import nl.saxion.e6.recondition.workflow.StepSubmission;
+import nl.saxion.e6.recondition.domain.workflow.StepSubmission;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;

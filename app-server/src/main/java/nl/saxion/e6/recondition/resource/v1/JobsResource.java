@@ -25,7 +25,7 @@ import nl.saxion.e6.recondition.mapping.StepActionMapper;
 import nl.saxion.e6.recondition.mapping.WorkflowConfigMapper;
 import nl.saxion.e6.recondition.service.ConfigurationService;
 import nl.saxion.e6.recondition.service.JobConfigurationSnapshotService;
-import nl.saxion.e6.recondition.workflow.WorkflowConfig;
+import nl.saxion.e6.recondition.domain.workflow.WorkflowConfig;
 import nl.saxion.e6.recondition.service.JobService;
 import nl.saxion.e6.recondition.service.JobStartupException;
 import nl.saxion.e6.recondition.utils.Cursor;
@@ -116,8 +116,8 @@ public class JobsResource implements JobsApi {
         }
         try {
             // map api to domain StepAction
-            nl.saxion.e6.recondition.workflow.StepSubmission domainSubmission =
-                    new nl.saxion.e6.recondition.workflow.StepSubmission(
+            nl.saxion.e6.recondition.domain.workflow.StepSubmission domainSubmission =
+                    new nl.saxion.e6.recondition.domain.workflow.StepSubmission(
                             stepSubmission.getStepKey(),
                             stepSubmission.getOperatorId(),
                             stepSubmission.getAnswers(),

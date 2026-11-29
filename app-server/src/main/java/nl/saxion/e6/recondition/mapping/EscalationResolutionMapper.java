@@ -1,7 +1,7 @@
 package nl.saxion.e6.recondition.mapping;
 
 import nl.saxion.e6.recondition.mapping.annotations.EscalationResolutionMapperQualifier;
-import nl.saxion.e6.recondition.workflow.EscalationResolution;
+import nl.saxion.e6.recondition.domain.workflow.EscalationResolution;
 import org.mapstruct.Mapper;
 import org.mapstruct.ReportingPolicy;
 

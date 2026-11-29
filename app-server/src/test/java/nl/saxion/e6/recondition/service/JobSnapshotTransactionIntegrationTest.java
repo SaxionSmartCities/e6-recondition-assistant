@@ -24,8 +24,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.slf4j.Logger;
-import nl.saxion.e6.recondition.workflow.StepAction;
-import nl.saxion.e6.recondition.workflow.WorkflowConfig;
+import nl.saxion.e6.recondition.domain.workflow.StepAction;
+import nl.saxion.e6.recondition.domain.workflow.WorkflowConfig;
 
 import javax.sql.XAConnection;
 import java.lang.reflect.Field;

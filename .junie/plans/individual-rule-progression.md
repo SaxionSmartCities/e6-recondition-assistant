@@ -31,7 +31,7 @@ Extend the existing update/query flow with deterministic workflow-owned section 
 Extend the API and common records to identify the current rule and its response; reject missing, extra, stale or mismatched rule submissions and submissions while locked. Provide idempotent retry and concurrency protection as prerequisites for safe rule progression, not as a general API hardening project. Define evidence reference handling without claiming an upload implementation. Keep workflow logic deterministic and I/O in activities; no version branch for old executions is required.
 
 ### Files
-- `../../app-server/src/main/java/nl/saxion/e6/recondition/workflow`: `StepAction`, `StepSubmission`, and workflow contracts.
+- `../../app-server/src/main/java/nl/saxion/e6/recondition/domain/workflow`: `StepAction`, `StepSubmission`, and workflow contracts.
 - `workers/worker-reconditioner/src/main/java/nl/saxion/e6/reconditioner/workflow/ReconditionerWorkflowImpl.java` and its workflow tests.
 - `app-server/src/main/api-spec/reconditioner-api-v1.yaml`, `JobsResource.java`, and `JobService.java`; regenerate API clients as required.
 - `app-frontend/src/services/jobs.service.ts`, `app-frontend/src/App.tsx`, and a focused workflow page/component under `app-frontend/src/pages/` for the execution flow.

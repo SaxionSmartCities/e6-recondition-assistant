@@ -323,7 +323,7 @@ When executing tasks or maintaining the technical task list in `tasks.md`, stric
 Define all immutable Java records and interfaces required for the reconditioning workflow in the `common` module, and update the OpenAPI specification in `app-server`.
 
 - Add REST contract schemas to `app-server/src/main/api-spec/reconditioner-api-v1.yaml` for job initiation (`POST /jobs`), step progression (`POST /jobs/{jobId}/actions`), status querying (`GET /jobs/{jobId}/status`), and supervisor intervention (`POST /jobs/{jobId}/escalation/resolve`).
-- Define workflow and activity contract records in `../../app-server/src/main/java/nl/saxion/e6/recondition/workflow`: `ReconditionerWorkflowInput`, `ReconditionerWorkflowOutput`, `StepAction`, `StepSubmission`, `StepActionResult`, `JobStatusInfo`, and `EscalationResolution`.
+- Define workflow and activity contract records in `../../app-server/src/main/java/nl/saxion/e6/recondition/domain/workflow`: `ReconditionerWorkflowInput`, `ReconditionerWorkflowOutput`, `StepAction`, `StepSubmission`, `StepActionResult`, `JobStatusInfo`, and `EscalationResolution`.
 - Update `ReconditionerWorkflow` interface with `@WorkflowMethod`, `@UpdateMethod`, and `@QueryMethod` annotations.
 - Define `ReconditionerActivities` interface with methods for loading effective configuration, persisting audit entries, and saving media asset metadata.
 

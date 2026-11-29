@@ -17,12 +17,12 @@ import nl.saxion.e6.recondition.filter.JobFilter;
 import nl.saxion.e6.recondition.security.SecurityIdentity;
 import nl.saxion.e6.recondition.utils.Cursor;
 import nl.saxion.e6.recondition.utils.PagedResult;
-import nl.saxion.e6.recondition.workflow.EscalationResolution;
+import nl.saxion.e6.recondition.domain.workflow.EscalationResolution;
 import nl.saxion.e6.recondition.domain.JobStatus;
-import nl.saxion.e6.recondition.workflow.JobStatusInfo;
-import nl.saxion.e6.recondition.workflow.StepAction;
-import nl.saxion.e6.recondition.workflow.StepSubmission;
-import nl.saxion.e6.recondition.workflow.WorkflowConfig;
+import nl.saxion.e6.recondition.domain.workflow.JobStatusInfo;
+import nl.saxion.e6.recondition.domain.workflow.StepAction;
+import nl.saxion.e6.recondition.domain.workflow.StepSubmission;
+import nl.saxion.e6.recondition.domain.workflow.WorkflowConfig;
 import org.slf4j.Logger;
 
 import java.util.Optional;

@@ -11,9 +11,9 @@ import nl.saxion.e6.recondition.api.v1.model.ConfigSectionDefinition;
 import nl.saxion.e6.recondition.api.v1.model.ConfigurationSection;
 import nl.saxion.e6.recondition.api.v1.model.ConfigurationVersion;
 import nl.saxion.e6.recondition.api.v1.model.Rule;
-import nl.saxion.e6.recondition.workflow.WorkflowConfig;
-import nl.saxion.e6.recondition.workflow.WorkflowRuleConfig;
-import nl.saxion.e6.recondition.workflow.WorkflowSectionConfig;
+import nl.saxion.e6.recondition.domain.workflow.WorkflowConfig;
+import nl.saxion.e6.recondition.domain.workflow.WorkflowRuleConfig;
+import nl.saxion.e6.recondition.domain.workflow.WorkflowSectionConfig;
 import org.mapstruct.Mapper;
 
 /** Maps an API configuration snapshot to the validated execution configuration. */

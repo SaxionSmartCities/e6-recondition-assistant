@@ -1,4 +1,4 @@
-package nl.saxion.e6.recondition.workflow;
+package nl.saxion.e6.recondition.domain.workflow;
 
 /**
  * Decision payload submitted by a supervisor to resolve an escalated or locked job.

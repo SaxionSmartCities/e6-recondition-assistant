@@ -13,8 +13,8 @@ import nl.saxion.e6.recondition.api.v1.model.ConfigurationSection;
 import nl.saxion.e6.recondition.api.v1.model.ConfigurationVersion;
 import nl.saxion.e6.recondition.api.v1.model.Rule;
 import nl.saxion.e6.recondition.api.v1.model.RuleType;
-import nl.saxion.e6.recondition.workflow.WorkflowConfig;
-import nl.saxion.e6.recondition.workflow.WorkflowRuleConfig;
+import nl.saxion.e6.recondition.domain.workflow.WorkflowConfig;
+import nl.saxion.e6.recondition.domain.workflow.WorkflowRuleConfig;
 import org.junit.jupiter.api.Test;
 import org.mapstruct.factory.Mappers;
 

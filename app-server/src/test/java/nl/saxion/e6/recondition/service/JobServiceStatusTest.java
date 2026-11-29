@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.*;
 
 import jakarta.ws.rs.ForbiddenException;
-import nl.saxion.e6.recondition.workflow.JobStatusInfo;
+import nl.saxion.e6.recondition.domain.workflow.JobStatusInfo;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;

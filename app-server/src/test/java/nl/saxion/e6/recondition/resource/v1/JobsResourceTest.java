@@ -49,8 +49,8 @@ import nl.saxion.e6.recondition.service.JobService;
 import nl.saxion.e6.recondition.domain.entity.ConfigurationPayload;
 import nl.saxion.e6.recondition.domain.entity.DeviceType;
 import nl.saxion.e6.recondition.domain.entity.Organization;
-import nl.saxion.e6.recondition.workflow.JobStatusInfo;
-import nl.saxion.e6.recondition.workflow.WorkflowConfig;
+import nl.saxion.e6.recondition.domain.workflow.JobStatusInfo;
+import nl.saxion.e6.recondition.domain.workflow.WorkflowConfig;
 import nl.saxion.e6.recondition.utils.Cursor;
 import nl.saxion.e6.recondition.utils.PagedResult;
 import nl.saxion.e6.recondition.domain.JobStatus;
@@ -105,8 +105,8 @@ class JobsResourceTest {
   void testStartJob_Success() throws Exception {
     StartJobRequest request = new StartJobRequest(1L, "SN-TEST-1234");
 
-    nl.saxion.e6.recondition.workflow.StepAction domainAction =
-        new nl.saxion.e6.recondition.workflow.StepAction(
+    nl.saxion.e6.recondition.domain.workflow.StepAction domainAction =
+        new nl.saxion.e6.recondition.domain.workflow.StepAction(
             "job-1",
             "initial-evidence",
             "Intake Evidence",
@@ -267,7 +267,7 @@ class JobsResourceTest {
 
   @Test
   void replayAndConflictingKeyAreHandledBeforeSnapshotAccess() {
-    var domain = new nl.saxion.e6.recondition.workflow.StepAction(
+    var domain = new nl.saxion.e6.recondition.domain.workflow.StepAction(
         "job-1", "step", "Step", "Instructions", "PHOTO", true, false,
         List.of(), JobStatus.IN_PROGRESS, null);
     var mapped = new StepAction();
@@ -355,8 +355,8 @@ class JobsResourceTest {
     submission.setOperatorId(42L);
     submission.setAssetReferences(List.of("http://storage/photo.jpg"));
 
-    nl.saxion.e6.recondition.workflow.StepAction nextDomainAction =
-        new nl.saxion.e6.recondition.workflow.StepAction(
+    nl.saxion.e6.recondition.domain.workflow.StepAction nextDomainAction =
+        new nl.saxion.e6.recondition.domain.workflow.StepAction(
             jobId,
             "safety-gate",
             "Safety Gate",
@@ -376,7 +376,7 @@ class JobsResourceTest {
     var config = stubSnapshot();
     when(jobService.getPinnedConfigurationPayloadId(jobId, false)).thenReturn(5L);
     when(jobService.submitStepAction(
-            eq(jobId), eq("retry-key-1"), any(nl.saxion.e6.recondition.workflow.StepSubmission.class), eq(5L), eq(config)))
+            eq(jobId), eq("retry-key-1"), any(nl.saxion.e6.recondition.domain.workflow.StepSubmission.class), eq(5L), eq(config)))
         .thenReturn(nextDomainAction);
     when(stepActionMapper.map(nextDomainAction)).thenReturn(apiAction);
 
@@ -386,8 +386,8 @@ class JobsResourceTest {
       assertEquals("safety-gate", action.getStepKey());
       assertEquals(8L, action.getActionRevision());
     }
-    ArgumentCaptor<nl.saxion.e6.recondition.workflow.StepSubmission> captor =
-        ArgumentCaptor.forClass(nl.saxion.e6.recondition.workflow.StepSubmission.class);
+    ArgumentCaptor<nl.saxion.e6.recondition.domain.workflow.StepSubmission> captor =
+        ArgumentCaptor.forClass(nl.saxion.e6.recondition.domain.workflow.StepSubmission.class);
     verify(jobService).submitStepAction(eq(jobId), eq("retry-key-1"), captor.capture(), eq(5L), eq(config));
     var domainSubmission = captor.getValue();
     assertEquals(7L, domainSubmission.actionRevision());
@@ -414,7 +414,7 @@ class JobsResourceTest {
   @Test
   void testStepActionMapper_MapsRevision() {
     var domainAction =
-        new nl.saxion.e6.recondition.workflow.StepAction(
+        new nl.saxion.e6.recondition.domain.workflow.StepAction(
             "job-1", "step-1", "Step", "Instructions", "PHOTO", true, false,
             Collections.emptyList(), JobStatus.IN_PROGRESS, null, 17L);
 
@@ -450,7 +450,7 @@ class JobsResourceTest {
     var config = stubSnapshot();
     when(jobService.getPinnedConfigurationPayloadId(jobId, false)).thenReturn(5L);
     when(jobService.submitStepAction(
-            eq(jobId), eq("retry-key"), any(nl.saxion.e6.recondition.workflow.StepSubmission.class), eq(5L), eq(config)))
+            eq(jobId), eq("retry-key"), any(nl.saxion.e6.recondition.domain.workflow.StepSubmission.class), eq(5L), eq(config)))
         .thenThrow(new BadRequestException("Invalid argument"));
 
     try (Response response = jobsResource.submitStepAction(jobId, "retry-key", submission)) {
@@ -466,7 +466,7 @@ class JobsResourceTest {
     var config = stubSnapshot();
     when(jobService.getPinnedConfigurationPayloadId(jobId, false)).thenReturn(5L);
     when(jobService.submitStepAction(
-            eq(jobId), eq("retry-key"), any(nl.saxion.e6.recondition.workflow.StepSubmission.class), eq(5L), eq(config)))
+            eq(jobId), eq("retry-key"), any(nl.saxion.e6.recondition.domain.workflow.StepSubmission.class), eq(5L), eq(config)))
         .thenThrow(new ClientErrorException("Stale action revision", 409))
         .thenThrow(new ClientErrorException("Job is locked", 409))
         .thenThrow(new ClientErrorException("Idempotency key already used", 409));
@@ -486,7 +486,7 @@ class JobsResourceTest {
     var config = stubSnapshot();
     when(jobService.getPinnedConfigurationPayloadId(jobId, false)).thenReturn(5L);
     when(jobService.submitStepAction(
-            eq(jobId), eq("retry-key"), any(nl.saxion.e6.recondition.workflow.StepSubmission.class), eq(5L), eq(config)))
+            eq(jobId), eq("retry-key"), any(nl.saxion.e6.recondition.domain.workflow.StepSubmission.class), eq(5L), eq(config)))
         .thenThrow(new RuntimeException("Server error"));
 
     assertThrows(
@@ -496,8 +496,8 @@ class JobsResourceTest {
   @Test
   void testGetCurrentAction_Success() {
     String jobId = "job-123";
-    nl.saxion.e6.recondition.workflow.StepAction domainAction =
-        new nl.saxion.e6.recondition.workflow.StepAction(
+    nl.saxion.e6.recondition.domain.workflow.StepAction domainAction =
+        new nl.saxion.e6.recondition.domain.workflow.StepAction(
             jobId,
             "visual-inspection",
             "Visual Inspection",
@@ -608,14 +608,14 @@ class JobsResourceTest {
             EscalationDecision.UNLOCK_AND_PROCEED, "Secondary safety check passed");
     resolution.setSupervisorId(99L);
 
-    nl.saxion.e6.recondition.workflow.EscalationResolution domainResolution =
-        new nl.saxion.e6.recondition.workflow.EscalationResolution(
+    nl.saxion.e6.recondition.domain.workflow.EscalationResolution domainResolution =
+        new nl.saxion.e6.recondition.domain.workflow.EscalationResolution(
             99L,
             "UNLOCK_AND_PROCEED",
             "Secondary safety check passed");
 
-    nl.saxion.e6.recondition.workflow.StepAction updatedDomainAction =
-        new nl.saxion.e6.recondition.workflow.StepAction(
+    nl.saxion.e6.recondition.domain.workflow.StepAction updatedDomainAction =
+        new nl.saxion.e6.recondition.domain.workflow.StepAction(
             jobId,
             "visual-inspection",
             "Visual Inspection",
@@ -663,8 +663,8 @@ class JobsResourceTest {
     EscalationResolution resolution =
         new EscalationResolution(
             EscalationDecision.UNLOCK_AND_PROCEED, "Secondary safety check passed");
-    nl.saxion.e6.recondition.workflow.EscalationResolution domainResolution =
-        new nl.saxion.e6.recondition.workflow.EscalationResolution(
+    nl.saxion.e6.recondition.domain.workflow.EscalationResolution domainResolution =
+        new nl.saxion.e6.recondition.domain.workflow.EscalationResolution(
             null,
             "UNLOCK_AND_PROCEED",
             "Secondary safety check passed");
