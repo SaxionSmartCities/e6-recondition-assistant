@@ -1,0 +1,181 @@
+plugins {
+    id 'java'
+    id 'checkstyle'
+    id 'com.github.spotbugs' version '6.4.8'
+    id 'com.diffplug.spotless' version '8.1.0'
+    id 'jacoco'
+}
+apply plugin: 'idea'
+
+group = 'nl.saxion.e6.recondition'
+version = '0.0.1-SNAPSHOT'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+allprojects {
+    repositories {
+        mavenCentral()
+        maven { url = 'https://repo.gradle.org/gradle/libs-releases' }
+    }
+}
+
+idea {
+    module {
+        // Marks the already(!) added srcDir as "generated"
+        generatedSourceDirs += file('build/generated/sources/openapi')
+    }
+}
+
+subprojects {
+    tasks.withType(Test).configureEach {
+        jvmArgs "-javaagent:${configurations.testRuntimeClasspath.find { it.name.contains('mockito-core') }.absolutePath}"
+    }
+}
+
+// JaCoCo Configuration
+jacoco {
+    toolVersion = '0.8.12'
+}
+
+jacocoTestReport {
+    dependsOn test
+    executionData(test)
+    reports {
+        xml.required = true
+        html.required = true
+        html.outputLocation = layout.buildDirectory.dir('reports/jacoco/test/html')
+        csv.required = false
+    }
+    // Exclude Jakarta EE infrastructure and worker main classes from report
+    afterEvaluate {
+        classDirectories.setFrom(files(classDirectories.files.collect {
+            fileTree(dir: it, exclude: [
+                'com/example/temporal/config/**',
+                'com/example/temporal/workflows/**/Worker.class',
+                'com/example/temporal/workflows/**/*Worker.class'
+            ])
+        }))
+    }
+}
+
+//tasks.register('jacocoIntegrationTestReport', JacocoReport) {
+//    group = 'verification'
+//    description = 'Generates JaCoCo coverage reports for integration tests.'
+//    dependsOn integrationTest
+//    executionData(integrationTest)
+////    sourceDirectories.setFrom(sourceSets.main.allSource)
+////    classDirectories.setFrom(sourceSets.main.output)
+//    reports {
+//        xml.required = true
+//        html.required = true
+//        html.outputLocation = layout.buildDirectory.dir('reports/jacoco/integrationTest/html')
+//        csv.required = false
+//    }
+//    // Exclude Jakarta EE infrastructure and worker main classes from report
+//    afterEvaluate {
+//        classDirectories.setFrom(files(classDirectories.files.collect {
+//            fileTree(dir: it, exclude: [
+//                'com/example/temporal/config/**',
+//                'com/example/temporal/workflows/**/Worker.class',
+//                'com/example/temporal/workflows/**/*Worker.class'
+//            ])
+//        }))
+//    }
+//}
+
+jacocoTestCoverageVerification {
+    violationRules {
+        rule {
+            element = 'CLASS'
+            limit {
+                minimum = 0.80
+            }
+            // Exclude Jakarta EE infrastructure and worker main classes
+            excludes = [
+                'com.example.temporal.config.*',
+                'com.example.temporal.workflows.**.Worker',
+                'com.example.temporal.workflows.**.*Worker'
+            ]
+        }
+    }
+    // Also exclude from class directories
+    afterEvaluate {
+        classDirectories.setFrom(files(classDirectories.files.collect {
+            fileTree(dir: it, exclude: [
+                'com/example/temporal/config/**',
+                'com/example/temporal/workflows/**/Worker.class',
+                'com/example/temporal/workflows/**/*Worker.class'
+            ])
+        }))
+    }
+}
+
+// Checkstyle Configuration
+checkstyle {
+    toolVersion = '13.4.2'
+    configFile = file("${rootDir}/config/checkstyle/checkstyle.xml")
+    maxWarnings = 0
+}
+
+checkstyleMain {
+    source = 'src/main/java'
+}
+
+checkstyleTest {
+    source = 'src/test/java'
+}
+
+// SpotBugs Configuration
+spotbugs {
+    toolVersion = '4.9.8'
+    excludeFilter = file("${rootDir}/config/spotbugs/exclude.xml")
+}
+
+spotbugsMain {
+    reports {
+        html {
+            required = true
+            outputLocation = file("${buildDir}/reports/spotbugs/main/spotbugs.html")
+        }
+        xml {
+            required = false
+        }
+    }
+}
+
+spotbugsTest {
+    enabled = false
+}
+
+// Spotless Configuration
+spotless {
+    java {
+        googleJavaFormat('1.23.0')
+        importOrder()
+        removeUnusedImports()
+        trimTrailingWhitespace()
+        endWithNewline()
+
+        target 'src/**/*.java'
+
+        // Custom formatting for max line length
+        custom 'Line length', { content ->
+            return content
+        }
+    }
+}
+
+// Task to run all quality checks
+tasks.register('qualityCheck') {
+    dependsOn 'spotlessCheck', 'checkstyleMain', 'checkstyleTest', 'spotbugsMain', 'test', 'jacocoTestReport'
+}
+
+// Make build depend on quality checks
+tasks.named('build') {
+    dependsOn 'qualityCheck'
+}
+

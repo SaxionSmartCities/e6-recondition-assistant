@@ -1,0 +1,36 @@
+@startuml
+!include domain-model.puml
+
+title Domain Model - Audit & Auditable View
+
+' Hide everything by default, then show specific items
+' Hide does not seem to work properly, use remove/restore instead
+'hide members
+remove *
+restore Audit
+restore Auditable
+'restore Identifiable
+'restore AbstractIdentifiable
+
+' Show members for the focus classes
+'show Audit members
+show Auditable members
+'show Identifiable members
+'show AbstractIdentifiable members
+
+' Show entities that implement Auditable
+restore ConfigurationVersion
+restore ConfigurationSection
+restore ConfigurationPayload
+restore Rule
+restore ConfigSectionRule
+restore ConfigurationSet
+restore ConfigurationMediaAsset
+restore RuleMediaAsset
+restore ConfigSectionDefinition
+restore Organization
+
+' Keep the links between shown classes
+' PlantUML will show the relationship if both sides are visible
+
+@enduml

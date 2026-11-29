@@ -1,0 +1,128 @@
+plugins {
+    id 'war'
+    id "org.openapi.generator" version "7.23.0"
+}
+
+dependencies {
+    implementation project(':common')
+
+    providedCompile 'jakarta.platform:jakarta.jakartaee-api:11.0.0'
+    providedCompile 'org.eclipse.microprofile.config:microprofile-config-api:3.1.1'
+    providedCompile 'org.eclipse.microprofile.jwt:microprofile-jwt-auth-api:2.1'
+    providedCompile 'org.hibernate.orm:hibernate-core:7.3.8.Final'
+    providedCompile('com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.21.3')
+    //Wildfly 40
+    // Source: https://mvnrepository.com/artifact/org.wildfly.bom/wildfly-ee-with-tools
+    providedCompile("org.wildfly.bom:wildfly-ee-with-tools:40.0.0.Final")
+
+    implementation 'org.apache.commons:commons-lang3:3.19.0'
+    implementation "org.mapstruct:mapstruct:${mapstructVersion}"
+    implementation 'io.swagger:swagger-annotations:1.6.14'
+    implementation("org.openapitools:jackson-databind-nullable:0.2.10")
+    implementation "io.temporal:temporal-sdk:${temporalVersion}"
+
+    annotationProcessor "org.hibernate.orm:hibernate-processor:7.3.8.Final"
+    annotationProcessor "org.mapstruct:mapstruct-processor:${mapstructVersion}"
+    
+    // Testing
+    testImplementation testFixtures(project(':common'))
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.11.3'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    testRuntimeOnly 'org.jboss.resteasy:resteasy-core:6.2.12.Final'
+    testRuntimeOnly 'org.jboss.resteasy:resteasy-client:6.2.12.Final'
+    testImplementation 'org.mockito:mockito-core:5.14.2'
+    testImplementation 'org.mockito:mockito-junit-jupiter:5.14.2'
+    testImplementation 'org.jboss.weld:weld-junit5:4.0.3.Final'
+    testImplementation "io.temporal:temporal-testing:${temporalVersion}"
+    // Arquillian
+    testImplementation platform("org.jboss.arquillian:arquillian-bom:${arquillianVersion}")
+    testImplementation 'org.jboss.arquillian.junit5:arquillian-junit5-container'
+    // ShrinkWrap Resolver to easily pull Gradle dependencies into your test archives
+    testImplementation 'org.jboss.shrinkwrap.resolver:shrinkwrap-resolver-bom:3.2.1'
+    testImplementation "org.jboss.shrinkwrap.resolver:shrinkwrap-resolver-gradle-depchain:3.3.3"
+    testRuntimeOnly "org.wildfly.arquillian:wildfly-arquillian-container-managed:${wildflyArquillianVersion}"
+}
+
+sourceSets.main.java.srcDir new File(buildDir, 'generated/sources/openapi')
+
+openApiGenerate {
+    generatorName = 'jaxrs-spec'
+    inputSpec = "/src/main/api-spec/reconditioner-api-v1.yaml"
+    outputDir = layout.buildDirectory.dir('generated')
+    modelPackage = 'nl.saxion.e6.recondition.api.v1.model'
+    apiPackage = 'nl.saxion.e6.recondition.api.v1'
+    generateApiTests = false
+    generateModelTests = false
+    generateModelDocumentation = true
+    configOptions['dateLibrary'] = 'java8'
+    configOptions['interfaceOnly'] = 'true'
+    configOptions['generatePom'] = 'false'
+    configOptions['java8'] = 'true'
+    configOptions['openApiSpecFileLocation'] = '/openapi/src/main/resources/META-INF/reconditioner-api-v1.yaml'
+    configOptions['returnResponse'] = 'true'
+    configOptions['sortParamsByRequiredFlag'] = 'false'
+    configOptions['sourceFolder'] = '/sources/openapi'
+    configOptions['useBeanValidation'] = 'false'
+    configOptions['useJakartaEe'] = 'true'
+    configOptions['useJsonbAnnotations'] = 'true'
+    configOptions['useSwaggerAnnotations'] = 'true'
+    configOptions['withXml'] = 'false'
+}
+
+openApiValidate {
+    inputSpec = '/src/main/api-spec/reconditioner-api-v1.yaml'
+    recommend = true
+}
+
+compileJava {
+    dependsOn tasks.openApiGenerate
+    options.compilerArgs += [
+//            '-Amapstruct.suppressGeneratorTimestamp=true',
+//            '-Amapstruct.suppressGeneratorVersionInfoComment=true',
+//            '-Amapstruct.verbose=true'
+'-Amapstruct.defaultComponentModel=jakarta-cdi'
+    ]
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+    // Exclude integration tests
+    exclude '**/*IT.class'
+}
+
+tasks.register('integrationTest', Test) {
+    group = 'verification'
+    description = 'Runs integration tests.'
+
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+
+    useJUnitPlatform()
+    // Only include integration tests
+    include '**/*IT.class'
+    // Pass container home directory and configuration files to the test JVM
+    // Enable debugging and pause the JVM until the debugger attaches
+
+    // Pass jbossHome to Arquillian tests if provided via -PjbossHome
+//    if (project.hasProperty('jbossHome')) {
+//        systemProperty 'jbossHome', project.getProperty('jbossHome')
+//    }
+//    jvmArgs '-agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=5005'
+    systemProperty "jbossHome", System.getProperty("jbossHome", "${jbossHome}")
+//    finalizedBy jacocoIntegrationTestReport
+
+    shouldRunAfter tasks.named('test')
+}
+
+
+tasks.named('war') {
+    archiveFileName = 'ra.war'
+}
+
+// Task to clean and compile (runs annotation processors)
+tasks.register('rebuild') {
+    group = 'build'
+    description = 'Performs a clean and compileJava to ensure all annotation processors run.'
+    dependsOn 'clean', 'openApiGenerate', 'compileJava'
+}
+

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<persistence version="3.2"
+             xmlns="https://jakarta.ee/xml/ns/persistence" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             xsi:schemaLocation="
+        https://jakarta.ee/xml/ns/persistence
+        https://jakarta.ee/xml/ns/persistence/persistence_3_2.xsd">
+    <persistence-unit name="pu-ra">
+        <!-- If you are running in a production environment, add a managed
+           data source, this configuration uses the JakartaEE default data source is just for development and testing! -->
+        <jta-data-source>java:jboss/datasources/RA_Test</jta-data-source>
+        <properties>
+            <!--The database schema is auto created on deployment and dropped before redeploy.
+                Note: the following configuration does not drop the tables on undeploy. If you prefer this, use this
+                Hibernate property instead:
+                <property name="hibernate.hbm2ddl.auto" value="create-drop" />
+            -->
+                        <property name="jakarta.persistence.schema-generation.database.action" value="drop-and-create"/>
+            <!--            <property name="jakarta.persistence.schema-generation.create-source" value="metadata"/>-->
+            <!--            <property name="jakarta.persistence.schema-generation.drop-source" value="metadata"/>-->
+<!--                        <property name="jakarta.persistence.sql-load-script-source" value="META-INF/initial-data.sql"/>-->
+            <!-- Properties for Hibernate -->
+            <!-- IntelliJ breaks long lines into multiple lines. Hibernate won't understand unless the next line is enabled -->
+                        <property name="hibernate.hbm2ddl.import_files_sql_extractor"
+                                  value="org.hibernate.tool.schema.internal.script.MultiLineSqlScriptExtractor"/>
+            <!--            <property name="hibernate.show_sql" value="false"/>-->
+
+            <!-- Generate database script for inspection -->
+<!--                        <property name="jakarta.persistence.schema-generation.scripts.action" value="create"/>-->
+<!--                        <property name="jakarta.persistence.schema-generation.scripts.create-target"-->
+<!--                                  value="E:\\Temp\\create-ra-database.sql"/>-->
+        </properties>
+    </persistence-unit>
+</persistence>

@@ -1,0 +1,18 @@
+pluginManagement {
+    repositories {
+        gradlePluginPortal()
+        mavenCentral()
+    }
+}
+
+plugins {
+    id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
+}
+
+rootProject.name = 'ReconditioningAssistant'
+
+include 'common'
+include 'app-server'
+include 'workers:worker-http'
+include 'workers:worker-crawler'
+include 'workers:worker-reconditioner'

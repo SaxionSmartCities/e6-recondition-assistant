@@ -1,0 +1,36 @@
+@startuml
+!include domain-model.puml
+
+title Domain Model - IAM & Rules View
+
+' remove classes related to the Configuration lifecycle details
+remove ConfigurationVersion
+remove ConfigurationPayload
+remove ConfigurationSection
+remove ConfigurationMediaAsset
+remove ConfigurationChangeLog
+remove ConfigSectionRule
+remove ConfigVersionStateType
+remove ConfigChangeActionType
+remove RuleType
+remove OverrideModeType
+remove ConfigSetScopeType
+remove OrgStatusType
+remove UserStatusType
+remove Identifiable
+remove Auditable
+remove AbstractIdentifiable
+remove Audit
+remove DeviceType
+remove ConfigurationSet
+remove ConfigSectionDefinition
+
+' Keep higher level classes
+show Organization
+show User
+show DeviceFamily
+show Rule
+show MediaAsset
+show ApprovalRule
+
+@enduml
