@@ -1,5 +1,6 @@
 package nl.saxion.e6.recondition.resource.v1;
 
+import jakarta.annotation.security.RolesAllowed;
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.inject.Inject;
 import jakarta.security.enterprise.SecurityContext;
@@ -54,9 +55,10 @@ public class UsersResource implements UsersApi {
   }
 
   @Override
+  @RolesAllowed("administrator")
   public Response listUsers() {
     Response rsp;
-    var users = userService.listUsers(null, new UserFilter(), new Cursor());
+    var users = userService.listUsers(nl.saxion.e6.recondition.domain.entity.User.USER_ORGANIZATION, new UserFilter(), new Cursor());
     rsp = Response.ok(pageMapper.mapUserPage(users)).build();
     return rsp;
   }

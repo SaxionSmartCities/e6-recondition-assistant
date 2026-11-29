@@ -26,8 +26,8 @@ public interface UserMapper {
   @Deep
   @Mapping(
       target = "organization",
-      source = "organization"
-      /*qualifiedBy = {OrganizationMapperQualifier.class, Shallow.class}*/)
+      source = "organization",
+      qualifiedBy = {OrganizationMapperQualifier.class, Shallow.class})
   @Mapping(target = "removeRolesItem", ignore = true)
   nl.saxion.e6.recondition.api.v1.model.User map(User source);
 
