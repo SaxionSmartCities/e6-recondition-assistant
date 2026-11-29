@@ -20,6 +20,7 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import nl.saxion.e6.recondition.domain.entity.ConfigSectionRule;
 import nl.saxion.e6.recondition.domain.ConfigSetScopeType;
 import nl.saxion.e6.recondition.domain.ConfigVersionStateType;
@@ -152,10 +153,10 @@ public class ConfigurationService {
       DeviceType deviceType, Organization organization) throws NotFoundException {
     List<ConfigurationVersion> cvs = new ArrayList<>();
     var cvGlobal =
-        configurationVersionDao.findEffective(deviceType, null, ConfigSetScopeType.GLOBAL);
+        findEffectiveForScope(deviceType, null, ConfigSetScopeType.GLOBAL);
     cvGlobal.ifPresent(cvs::add);
     var cvOrg =
-        configurationVersionDao.findEffective(
+        findEffectiveForScope(
             deviceType, organization, ConfigSetScopeType.ORGANIZATION);
     cvOrg.ifPresent(cvs::add);
     // Future feature: Add site
@@ -163,7 +164,8 @@ public class ConfigurationService {
       throw new NotFoundException(
           String.format(
               "No configuration available for type '%s', org '%s', scope '%s'",
-              deviceType, organization, ConfigSetScopeType.ORGANIZATION));
+              deviceType.getDeviceFamily() == null ? deviceType.getDisplayName() : deviceType,
+              organization, ConfigSetScopeType.ORGANIZATION));
     }
     var cvEff = cvs.removeFirst();
     cvEff.getSourceConfigurations().addFirst(cvEff);
@@ -172,6 +174,17 @@ public class ConfigurationService {
       cvEff = mergeConfiguration(cvEff, cv);
     }
     return cvEff;
+  }
+
+  private Optional<ConfigurationVersion> findEffectiveForScope(
+      DeviceType deviceType, Organization organization, ConfigSetScopeType scopeType) {
+    return configurationVersionDao.findEffective(deviceType, organization, scopeType)
+        .or(() -> {
+          var family = deviceType.getDeviceFamily();
+          return family == null
+              ? Optional.empty()
+              : configurationVersionDao.findEffectiveForFamily(family, organization, scopeType);
+        });
   }
 
   /**

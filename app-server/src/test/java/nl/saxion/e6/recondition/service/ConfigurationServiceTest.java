@@ -479,6 +479,89 @@ class ConfigurationServiceTest {
     }
 
     @Test
+    void typeVersionsTakePrecedenceInBothScopes() throws Exception {
+        DeviceType device = new DeviceType();
+        device.setDeviceFamily(new DeviceFamily());
+        Organization org = new Organization();
+        when(configurationVersionDao.findEffective(device, null, ConfigSetScopeType.GLOBAL))
+                .thenReturn(Optional.of(baseVersion));
+        when(configurationVersionDao.findEffective(device, org, ConfigSetScopeType.ORGANIZATION))
+                .thenReturn(Optional.of(overrideVersion));
+        var result = configurationService.createEffectiveConfigurationVersion(device, org);
+        assertEquals(List.of(overrideVersion, baseVersion), result.getSourceConfigurations());
+        verify(configurationVersionDao, never()).findEffectiveForFamily(any(), any(), any());
+    }
+
+    @Test
+    void globalFamilyFallsBackAndMergesWithOrganizationType() throws Exception {
+        DeviceType device = new DeviceType();
+        DeviceFamily family = new DeviceFamily();
+        device.setDeviceFamily(family);
+        Organization org = new Organization();
+        when(configurationVersionDao.findEffective(device, null, ConfigSetScopeType.GLOBAL))
+                .thenReturn(Optional.empty());
+        when(configurationVersionDao.findEffectiveForFamily(family, null, ConfigSetScopeType.GLOBAL))
+                .thenReturn(Optional.of(baseVersion));
+        when(configurationVersionDao.findEffective(device, org, ConfigSetScopeType.ORGANIZATION))
+                .thenReturn(Optional.of(overrideVersion));
+        var result = configurationService.createEffectiveConfigurationVersion(device, org);
+        assertEquals(List.of(overrideVersion, baseVersion), result.getSourceConfigurations());
+        verify(configurationVersionDao, never()).findEffectiveForFamily(family, org, ConfigSetScopeType.ORGANIZATION);
+    }
+
+    @Test
+    void organizationFamilyFallsBackAndMergesWithGlobalType() throws Exception {
+        DeviceType device = new DeviceType();
+        DeviceFamily family = new DeviceFamily();
+        device.setDeviceFamily(family);
+        Organization org = new Organization();
+        when(configurationVersionDao.findEffective(device, null, ConfigSetScopeType.GLOBAL))
+                .thenReturn(Optional.of(baseVersion));
+        when(configurationVersionDao.findEffective(device, org, ConfigSetScopeType.ORGANIZATION))
+                .thenReturn(Optional.empty());
+        when(configurationVersionDao.findEffectiveForFamily(family, org, ConfigSetScopeType.ORGANIZATION))
+                .thenReturn(Optional.of(overrideVersion));
+        var result = configurationService.createEffectiveConfigurationVersion(device, org);
+        assertEquals(List.of(overrideVersion, baseVersion), result.getSourceConfigurations());
+        verify(configurationVersionDao, never()).findEffectiveForFamily(family, null, ConfigSetScopeType.GLOBAL);
+    }
+
+    @Test
+    void familyOnlyConfigurationIsResolved() throws Exception {
+        DeviceType device = new DeviceType();
+        DeviceFamily family = new DeviceFamily();
+        device.setDeviceFamily(family);
+        Organization org = new Organization();
+        when(configurationVersionDao.findEffectiveForFamily(family, null, ConfigSetScopeType.GLOBAL))
+                .thenReturn(Optional.empty());
+        when(configurationVersionDao.findEffectiveForFamily(family, org, ConfigSetScopeType.ORGANIZATION))
+                .thenReturn(Optional.of(overrideVersion));
+        assertSame(overrideVersion, configurationService.createEffectiveConfigurationVersion(device, org));
+        assertEquals(List.of(overrideVersion), overrideVersion.getSourceConfigurations());
+        verify(configurationVersionDao).findEffectiveForFamily(family, null, ConfigSetScopeType.GLOBAL);
+    }
+
+    @Test
+    void absentFamilySkipsFallback() {
+        DeviceType device = new DeviceType();
+        assertThrows(NotFoundException.class,
+                () -> configurationService.createEffectiveConfigurationVersion(device, new Organization()));
+        verify(configurationVersionDao, never()).findEffectiveForFamily(any(), any(), any());
+    }
+
+    @Test
+    void duplicateLookupErrorsPropagate() {
+        DeviceType device = new DeviceType();
+        DeviceFamily family = new DeviceFamily();
+        device.setDeviceFamily(family);
+        IllegalStateException error = new IllegalStateException("duplicate");
+        when(configurationVersionDao.findEffectiveForFamily(family, null, ConfigSetScopeType.GLOBAL))
+                .thenThrow(error);
+        assertSame(error, assertThrows(IllegalStateException.class,
+                () -> configurationService.createEffectiveConfigurationVersion(device, new Organization())));
+    }
+
+    @Test
     void lookupPayloadByIdReturnsStoredEntity() throws Exception {
         ConfigurationPayload stored = payload("{\"x\":1}", "1.0.0");
         when(configurationPayloadDao.find(42L)).thenReturn(Optional.of(stored));

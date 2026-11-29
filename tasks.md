@@ -341,6 +341,9 @@ This document outlines the technical tasks required to implement the Guided Reco
 - [ ] **Task 5.1.1: Layered Config Resolver**
     - Implement merging logic for Global vs. Organization-level overrides.
     - *Link: [DP 5.1], [US-11.3], [US-11.4]*
+- [x] **Task 5.1.1a: Device Family Configuration Fallback**
+    - Resolve type-first configuration versions with per-scope family fallback and verify merging.
+    - *Link: [DP 5.1], [US-11.3], [US-11.4]*
 - [ ] **Task 5.1.2: Configuration Management UI**
     - Build "Rule Builder" and Organization management screens.
     - *Link: [DP 5.4], [US-11.2]*

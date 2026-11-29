@@ -10,6 +10,7 @@ import java.util.Optional;
 import nl.saxion.e6.recondition.domain.ConfigSetScopeType;
 import nl.saxion.e6.recondition.domain.entity.ConfigurationVersion;
 import nl.saxion.e6.recondition.domain.entity.ConfigurationVersion_;
+import nl.saxion.e6.recondition.domain.entity.DeviceFamily;
 import nl.saxion.e6.recondition.domain.entity.DeviceType;
 import nl.saxion.e6.recondition.domain.entity.Organization;
 import nl.saxion.e6.recondition.filter.ConfigurationVersionFilter;
@@ -67,6 +68,29 @@ public class ConfigurationVersionDao extends AbstractDao<ConfigurationVersion, L
           String.format(
               "Multiple ConfigurationVersions found for: type '%s', org '%s', scope '%s'",
               deviceType.getDisplayName(),
+              organization != null ? organization.getCode() : "null",
+              scopeType));
+    }
+    return Optional.ofNullable(results.isEmpty() ? null : results.getFirst());
+  }
+
+  public Optional<ConfigurationVersion> findEffectiveForFamily(
+      DeviceFamily family, Organization organization, ConfigSetScopeType scopeType) {
+    var q =
+        "select cv from ConfigurationVersion cv where cv.configurationSet.deviceFamily = :family and "
+            + "((:organization is not null and cv.configurationSet.organization = :organization) or "
+            + "(:organization is null and cv.configurationSet.organization is null)) and "
+            + "cv.configurationSet.scopeType = :scopeType";
+    var tq = em.createQuery(q, ConfigurationVersion.class);
+    tq.setParameter("family", family);
+    tq.setParameter("organization", organization);
+    tq.setParameter("scopeType", scopeType);
+    var results = tq.getResultList();
+    if (results.size() > 1) {
+      throw new IllegalStateException(
+          String.format(
+              "Multiple ConfigurationVersions found for: family '%s', org '%s', scope '%s'",
+              family.getDisplayName(),
               organization != null ? organization.getCode() : "null",
               scopeType));
     }
