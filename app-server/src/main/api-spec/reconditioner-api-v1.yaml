@@ -1,0 +1,421 @@
+openapi: 3.0.2
+info:
+  title: E6 - Reconditioner Assistant API
+  version: 1.0.0
+  description: API for handling the reconditioning of electrical devices, part of the European E6 project.
+  contact:
+    name: Jaap Reitsma
+    url: 'https://www.saxion.nl/onderzoek/lectoraten/smart-cities'
+    email: j.reitsma@saxion.nl
+  license:
+    name: MIT License
+    url: 'https://opensource.org/licenses/MIT'
+paths:
+  /users:
+    summary: Path used to manage the list of users.
+    description: >-
+      The REST endpoint/path used to list and create zero or more `User` entities.  This path contains a
+      `GET` and `POST` operation to perform the list and create tasks, respectively.
+    get:
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/User'
+          description: Successful response - returns an array of `User` entities.
+      operationId: listUsers
+      summary: List All users
+      description: Gets a list of all `User` entities.
+  '/users/{userId}':
+    summary: Path used to manage a single User.
+    description: >-
+      The REST endpoint/path used to get, update, and delete single instances of an `User`.  This path
+      contains `GET` and `PUT` operations used to perform the get and update tasks,
+      respectively.
+    get:
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+          description: Successful response - returns a single `User`.
+      operationId: getUser
+      summary: Get a User
+      description: Gets the details of a single instance of a `User`.
+    put:
+      requestBody:
+        description: Updated `User` information.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/User'
+        required: true
+      responses:
+        '202':
+          description: Successful response.
+      operationId: updateUser
+      summary: Update a User
+      description: Updates an existing `User`.
+    parameters:
+      -
+        name: userId
+        description: A unique numeric identifier for a `User` or 'me'.
+        schema:
+          type: string
+        in: path
+        required: true
+  '/devices/{deviceTypeId}/effective-configuration':
+    get:
+      summary: Get Effective Configuration for a Device Type
+      description: >-
+        Retrieves the merged, effective configuration (rules and metadata) for a specific device type,
+        taking into account the global base and any organization-specific overrides.
+      operationId: getEffectiveConfiguration
+      parameters:
+        - name: deviceTypeId
+          in: path
+          required: true
+          description: Unique identifier of the device type.
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Successful response containing the effective configuration version.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConfigurationVersion'
+        '404':
+          description: Device type not found or no published configuration available.
+components:
+  schemas:
+    User:
+      title: Root Type for User
+      description: The user that can create and modify records.
+      required:
+        - email
+        - issuer
+        - subject
+        - displayName
+        - status
+      type: object
+      properties:
+        id:
+          format: int64
+          description: Database primary key.
+          type: integer
+        email:
+          description: >-
+            The email address of the user. Used to identify the user and to send information if
+            really necessary.
+          type: string
+        issuer:
+          description: The trusted entity that creates and digitally signs authentication tokens (iss claim).
+          type: string
+        subject:
+          description: The user authenticated by the Identity Provider (sub claim).
+          type: string
+        displayName:
+          description: Display name of the user.
+          type: string
+        status:
+          $ref: '#/components/schemas/UserStatus'
+        organization:
+          $ref: '#/components/schemas/Organization'
+        roles:
+          type: array
+          items:
+            type: string
+      example:
+        id: 123
+        email: j.reitsma@saxion.nl
+        issuer: https://care2repair.eu
+        subject: 13
+        displayName: Jaap Reitsma
+        status: ACTIVE
+        roles:
+          - ADMINISTRATOR
+    Page:
+      title: Root Type for Page
+      description: The header for any paged list of results.
+      type: object
+      properties:
+        data:
+          description: The list of items.
+          type: array
+          items: { }
+        totalCount:
+          format: int32
+          description: The total number of items found.
+          type: integer
+        resultsPerPage:
+          format: int32
+          description: The maximum number of items per page (as requested in the call).
+          type: integer
+        offset:
+          format: int32
+          description: The offset of the first item in the list w.r.t. the total list.
+          type: integer
+      example:
+        data:
+          - someThing: someValue
+        totalCount: 1
+        resultsPerPage: 10
+        offset: 0
+    ConfigVersionState:
+      title: Lifecycle state of a configuration version
+      type: string
+      enum:
+        - DRAFT
+        - PENDING_APPROVAL
+        - APPROVED
+        - PUBLISHED
+        - RETIRED
+    ConfigSetScope:
+      title: Scope type of a configuration set
+      type: string
+      enum:
+        - GLOBAL
+        - ORGANIZATION
+        - SITE
+    OverrideMode:
+      title: Mode used to resolve overrides for configuration sections
+      type: string
+      enum:
+        - INHERIT
+        - REPLACE
+        - MERGE
+        - APPEND
+        - LOCKED
+    RuleType:
+      title: Type of rule that a section is designed to hold
+      type: string
+      enum:
+        - SAFETY_GATE
+        - INSPECTION_POINT
+        - APPROVED_ACTION
+    DeviceType:
+      title: Type of the device
+      type: object
+      properties:
+        id:
+          format: int64
+          type: integer
+        displayName:
+          type: string
+        serviceHubUrn:
+          type: string
+        deviceFamily:
+          $ref: '#/components/schemas/DeviceFamily'
+    DeviceFamily:
+      title: Device family
+      type: object
+      properties:
+        id:
+          format: int64
+          type: integer
+        displayName:
+          type: string
+        explanation:
+          type: string
+        categoryEu6:
+          type: string
+        categoryEu10:
+          type: string
+        standard:
+          type: boolean
+    Audit:
+      title: Audit metadata
+      description: Record for maintaining creation and (most recent) modification.
+      required:
+        - createdAt
+        - createdBy
+      type: object
+      properties:
+        createdAt:
+          format: date-time
+          description: Timestamp when the record was created.
+          type: string
+        createdBy:
+          $ref: '#/components/schemas/User'
+          description: Reference to the creator of the record.
+        modifiedAt:
+          format: date-time
+          description: Timestamp when the record was modified.
+          type: string
+        modifiedBy:
+          $ref: '#/components/schemas/User'
+          description: Reference to the modifier of the record.
+    Rule:
+      title: Definition of a business rule
+      type: object
+      properties:
+        audit:
+          $ref: '#/components/schemas/Audit'
+        id:
+          format: int64
+          type: integer
+        ruleKey:
+          type: string
+        ruleType:
+          $ref: '#/components/schemas/RuleType'
+        schemaVersion:
+          type: string
+        displayName:
+          type: string
+        description:
+          type: string
+        metadata:
+          type: object
+          additionalProperties: true
+          example:
+            risk_action: "LOCK_JOB"
+            photo_required: true
+          description: JSON metadata for type-specific properties.
+        global:
+          type: boolean
+        organization:
+          $ref: '#/components/schemas/Organization'
+        deviceFamily:
+          $ref: '#/components/schemas/DeviceFamily'
+        sortOrder:
+          type: integer
+    Organization:
+      title: Tenant or organization using the application
+      type: object
+      properties:
+        id:
+          format: int64
+          type: integer
+        displayName:
+          type: string
+        code:
+          type: string
+        emailDomain:
+          type: string
+        status:
+          $ref: '#/components/schemas/OrgStatus'
+    OrgStatus:
+      title: Status of an organization
+      type: string
+      enum:
+        - ACTIVE
+        - INACTIVE
+    UserStatus:
+      title: Status of a user account
+      type: string
+      enum:
+        - ACTIVE
+        - DISABLED
+    ConfigurationSet:
+      title: Container for configuration versions
+      type: object
+      properties:
+        audit:
+          $ref: '#/components/schemas/Audit'
+        id:
+          format: int64
+          type: integer
+        displayName:
+          type: string
+        scopeType:
+          $ref: '#/components/schemas/ConfigSetScope'
+        deviceType:
+          $ref: '#/components/schemas/DeviceType'
+        organization:
+          $ref: '#/components/schemas/Organization'
+    ConfigSectionDefinition:
+      title: Definition for a configuration section
+      type: object
+      properties:
+        audit:
+          $ref: '#/components/schemas/Audit'
+        sectionKey:
+          type: string
+        displayName:
+          type: string
+        ruleType:
+          $ref: '#/components/schemas/RuleType'
+        organization:
+          $ref: '#/components/schemas/Organization'
+    ConfigurationSection:
+      title: Logical section within a configuration version
+      type: object
+      properties:
+        audit:
+          $ref: '#/components/schemas/Audit'
+        id:
+          format: int64
+          type: integer
+        sectionDefinition:
+          $ref: '#/components/schemas/ConfigSectionDefinition'
+        overrideMode:
+          $ref: '#/components/schemas/OverrideMode'
+        required:
+          type: boolean
+        sortOrder:
+          type: integer
+        rules:
+          type: array
+          items:
+            $ref: '#/components/schemas/Rule'
+    ConfigurationVersion:
+      title: Specific version of a configuration set
+      type: object
+      properties:
+        audit:
+          $ref: '#/components/schemas/Audit'
+        id:
+          format: int64
+          type: integer
+        versionNumber:
+          type: integer
+        status:
+          $ref: '#/components/schemas/ConfigVersionState'
+        schemaVersion:
+          type: string
+        effectiveFrom:
+          format: date-time
+          type: string
+        effectiveTo:
+          format: date-time
+          type: string
+        changeSummary:
+          type: string
+        metadata:
+          type: object
+          additionalProperties: true
+          example:
+            family_id: "1"
+          description: JSON metadata for type-specific properties.
+        configurationSet:
+          $ref: '#/components/schemas/ConfigurationSet'
+        configurationSections:
+          type: array
+          items:
+            $ref: '#/components/schemas/ConfigurationSection'
+        approvedBy:
+          $ref: '#/components/schemas/User'
+        approvedAt:
+          format: date-time
+          type: string
+        publishedAt:
+          format: date-time
+          type: string
+        sourceConfigurations:
+          type: array
+          description: List of source configurations that were used to create this configuration version
+          items:
+            $ref: '#/components/schemas/ConfigurationVersion'
+  securitySchemes:
+    Bearer-only:
+      openIdConnectUrl: 'https://care2repair.eu/.well-known/openid-configuration'
+      type: openIdConnect
+      description: You need an access token from the Care2Repair Identity Server for access.
+security:
+  - Bearer-only: [ ]

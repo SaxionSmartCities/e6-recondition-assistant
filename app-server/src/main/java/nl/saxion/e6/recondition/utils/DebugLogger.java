@@ -1,0 +1,84 @@
+package nl.saxion.e6.recondition.utils;
+
+import jakarta.annotation.Priority;
+import jakarta.inject.Inject;
+import jakarta.interceptor.AroundInvoke;
+import jakarta.interceptor.Interceptor;
+import jakarta.interceptor.InvocationContext;
+import java.lang.reflect.Array;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import org.apache.commons.lang3.StringUtils;
+import org.slf4j.Logger;
+
+/**
+ * Interceptor for logging debug messages on dao's and beans
+ *
+ * @author Jaap Reitsma
+ */
+@Priority(Interceptor.Priority.APPLICATION + 10)
+@Interceptor
+@Logging
+public class DebugLogger {
+  private static final boolean PRINT_CLASS_NAME = false;
+
+  @Inject private Logger logger;
+
+  @AroundInvoke
+  public Object logMethodEntry(InvocationContext ic) throws Exception {
+    if (logger.isDebugEnabled()) {
+      var sb = new StringBuilder();
+      // Use superclass because the actual class is often a proxy
+      var clazz = ic.getTarget().getClass();
+      if (clazz.getSimpleName().contains("$Proxy$")) {
+        clazz = clazz.getSuperclass();
+      }
+      sb.append(clazz.getSimpleName());
+      sb.append(".");
+      sb.append(ic.getMethod().getName());
+      sb.append("(");
+      int count = 0;
+      for (Object o : ic.getParameters()) {
+        if (count > 0) {
+          sb.append(", ");
+        }
+        sb.append(printValue(o));
+        count++;
+      }
+      sb.append(")");
+      logger.debug(sb.toString());
+    }
+    return ic.proceed();
+  }
+
+  private String printValue(Object parm) {
+    String prefix = "";
+    String value;
+    if (parm == null) {
+      value = "<null>";
+    } else {
+      // Should we print the class name? Often not really necessary
+      if (PRINT_CLASS_NAME) {
+        prefix = parm.getClass().getSimpleName();
+      }
+      try {
+        if (parm.getClass().isArray()) {
+          value =
+              "{ "
+                  + IntStream.range(0, Array.getLength(parm))
+                      .mapToObj(i -> Array.get(parm, i).toString())
+                      .collect(Collectors.joining(", "))
+                  + " }";
+        } else {
+          value = parm.toString();
+        }
+        value = StringUtils.abbreviate(value, 80);
+      } catch (Exception ex) {
+        // Probably not initialized, ignore
+        value = "<proxy>";
+        logger.error("Error getting value", ex);
+      }
+    }
+    return prefix + value;
+  }
+}
