@@ -14,13 +14,14 @@ import nl.saxion.e6.recondition.jaxrs.ProcessingExceptionMapper;
 import nl.saxion.e6.recondition.jaxrs.SecurityExceptionMapper;
 import nl.saxion.e6.recondition.jaxrs.TransactionalExceptionMapper;
 import nl.saxion.e6.recondition.jaxrs.WebApplicationExceptionMapper;
+import nl.saxion.e6.recondition.resource.v1.ConfigurationPayloadsResource;
 import nl.saxion.e6.recondition.resource.v1.ConfigurationSetsResource;
 import nl.saxion.e6.recondition.resource.v1.ConfigurationVersionsResource;
 import nl.saxion.e6.recondition.resource.v1.DeviceFamiliesResource;
 import nl.saxion.e6.recondition.resource.v1.DeviceTypesResource;
 import nl.saxion.e6.recondition.resource.v1.JobAuditResource;
-import nl.saxion.e6.recondition.resource.v1.JobsResource;
 import nl.saxion.e6.recondition.resource.v1.JobEvidenceResource;
+import nl.saxion.e6.recondition.resource.v1.JobsResource;
 import nl.saxion.e6.recondition.resource.v1.OrganizationsResource;
 import nl.saxion.e6.recondition.resource.v1.RiskCharacteristicsResource;
 import nl.saxion.e6.recondition.resource.v1.RulesResource;
@@ -64,6 +65,7 @@ public class RestApplication extends Application {
   @Override
   public Set<Class<?>> getClasses() {
     Set<Class<?>> resources = new HashSet<>();
+    resources.add(ConfigurationPayloadsResource.class);
     resources.add(ConfigurationSetsResource.class);
     resources.add(ConfigurationVersionsResource.class);
     resources.add(DeviceFamiliesResource.class);
