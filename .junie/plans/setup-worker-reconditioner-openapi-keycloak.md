@@ -49,7 +49,7 @@ The objective of this enhancement is to transition `worker-reconditioner` from f
 
 ### Current Implementation
 In `ReconditionerActivitiesImpl.java`:
-- The activity manually constructs raw HTTP requests using `ClientBuilder.newClient()` and hardcoded URLs (`String.format("%s/deviceTypes/%d/effective-configuration", ...)`).
+- The activity manually constructs raw HTTP requests using `ClientBuilder.newClient()` and hardcoded URLs (`String.format("%s/device-types/%d/effective-configuration", ...)`).
 - Responses are received as raw JSON strings and manually traversed via `ObjectMapper.readTree(json)` with string keys (`"configurationSections"`, `"sectionDefinition"`, `"rules"`).
 - No authentication header is sent, which causes authorization failures when `app-server` enforces Keycloak JWT verification via MicroProfile JWT (`mp.jwt.verify.issuer`).
 
@@ -152,7 +152,7 @@ graph TD
     TokenEndpoint -.->|2. JWT Access Token| TokenService
     Activities -->|3. loadEffectiveConfiguration| DeviceApi
     DeviceApi --> ApiClient
-    ApiClient -->|4. Bearer JWT + GET /deviceTypes/{id}/effective-config| SecurityFilter
+    ApiClient -->|4. Bearer JWT + GET /device-types/{id}/effective-config| SecurityFilter
     SecurityFilter --> DeviceResource
     DeviceResource -.->|5. JSON (ConfigurationVersion)| ApiClient
     ApiClient -.->|6. ConfigurationVersion DTO| DeviceApi

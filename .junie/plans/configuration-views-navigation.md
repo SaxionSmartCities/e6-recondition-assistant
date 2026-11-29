@@ -32,7 +32,7 @@ Provide a Configurations entry point with route-based Device types, Rules, and E
 
 ### File Structure
 - Update `app-frontend/src/App.tsx`, `src/components/layout/header/Header.tsx`, `src/pages/configurations/ConfigurationPages.tsx`, configuration/device-type services and localization resources; add configuration shell, dedicated draft editor, reusable components and rule/effective view files under `src/pages/configurations/`.
-- Update `app-server/src/main/api-spec/reconditioner-api-v1.yaml`, `resource/v1/DeviceTypesResource.java`, `service/ConfigurationAuthorization.java`, `service/ConfigurationReadService.java`, `service/ConfigurationWriteService.java` and related organization resource and service code; regenerate clients when contracts change and update frontend and server tests.
+- Update `app-server/src/main/api-spec/reconditioner-api-v1.yaml`, `resource/v1/device-typesResource.java`, `service/ConfigurationAuthorization.java`, `service/ConfigurationReadService.java`, `service/ConfigurationWriteService.java` and related organization resource and service code; regenerate clients when contracts change and update frontend and server tests.
 - Update `tasks.md`, linking checklist entries to relevant user stories and plan items using existing conventions.
 
 ### Architecture

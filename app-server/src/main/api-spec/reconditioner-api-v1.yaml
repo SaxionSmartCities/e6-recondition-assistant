@@ -629,7 +629,7 @@ paths:
           type: string
         in: path
         required: true
-  /deviceFamilies:
+  /device-families:
     summary: Path used to manage and search device families.
     description: REST endpoint used to search and list device families.
     get:
@@ -666,7 +666,7 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/DeviceFamily'
-  '/deviceFamilies/{deviceFamilyId}':
+  '/device-families/{deviceFamilyId}':
     summary: Path used to manage a single device family.
     description: REST endpoint used to retrieve a single device family by its ID.
     get:
@@ -692,7 +692,7 @@ paths:
                 $ref: '#/components/schemas/DeviceFamily'
         '404':
           description: Device family not found.
-  /deviceTypes:
+  /device-types:
     summary: Path used to manage and search device types.
     description: REST endpoint used to search and list device types.
     get:
@@ -723,7 +723,7 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/DeviceType'
-  '/deviceTypes/{deviceTypeId}':
+  '/device-types/{deviceTypeId}':
     summary: Path used to manage a single device type.
     description: REST endpoint used to retrieve a single device type by its ID.
     get:
@@ -749,7 +749,7 @@ paths:
                 $ref: '#/components/schemas/DeviceType'
         '404':
           description: Device type not found.
-  '/deviceTypes/{deviceTypeId}/effective-configuration':
+  '/device-types/{deviceTypeId}/effective-configuration':
     get:
       tags: [DeviceTypes]
       summary: Get Effective Configuration for a Device Type
