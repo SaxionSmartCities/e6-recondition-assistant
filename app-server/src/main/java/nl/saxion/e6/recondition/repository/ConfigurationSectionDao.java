@@ -4,7 +4,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Typed;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
-import nl.saxion.e6.recondition.domain.ConfigurationSection;
+import nl.saxion.e6.recondition.domain.entity.ConfigurationSection;
 
 @ApplicationScoped
 @Typed(ConfigurationSectionDao.class)

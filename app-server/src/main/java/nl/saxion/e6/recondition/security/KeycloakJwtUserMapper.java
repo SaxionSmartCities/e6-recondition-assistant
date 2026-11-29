@@ -4,9 +4,9 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.json.JsonArray;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonValue;
-import nl.saxion.e6.recondition.domain.Organization;
+import nl.saxion.e6.recondition.domain.entity.Organization;
 import nl.saxion.e6.recondition.domain.RoleType;
-import nl.saxion.e6.recondition.domain.User;
+import nl.saxion.e6.recondition.domain.entity.User;
 import nl.saxion.e6.recondition.exceptions.InvalidTokenClaimsException;
 import org.eclipse.microprofile.jwt.JsonWebToken;
 

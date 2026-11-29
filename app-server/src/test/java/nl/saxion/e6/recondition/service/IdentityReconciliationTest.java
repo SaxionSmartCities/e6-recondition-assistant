@@ -18,8 +18,8 @@ import java.util.Optional;
 import java.util.Set;
 
 import nl.saxion.e6.recondition.domain.OrgStatusType;
-import nl.saxion.e6.recondition.domain.Organization;
-import nl.saxion.e6.recondition.domain.User;
+import nl.saxion.e6.recondition.domain.entity.Organization;
+import nl.saxion.e6.recondition.domain.entity.User;
 import nl.saxion.e6.recondition.domain.UserStatusType;
 import nl.saxion.e6.recondition.repository.OrganizationDao;
 import nl.saxion.e6.recondition.repository.UserDao;

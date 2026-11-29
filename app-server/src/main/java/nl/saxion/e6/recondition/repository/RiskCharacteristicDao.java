@@ -9,7 +9,7 @@ import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
 
-import nl.saxion.e6.recondition.domain.RiskCharacteristic;
+import nl.saxion.e6.recondition.domain.entity.RiskCharacteristic;
 
 @ApplicationScoped
 @Typed(RiskCharacteristicDao.class)

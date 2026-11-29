@@ -4,8 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import jakarta.persistence.Persistence;
 import java.util.Map;
-import nl.saxion.e6.recondition.domain.DeviceFamily;
-import nl.saxion.e6.recondition.domain.RiskCharacteristic;
+import nl.saxion.e6.recondition.domain.entity.DeviceFamily;
+import nl.saxion.e6.recondition.domain.entity.RiskCharacteristic;
 import org.junit.jupiter.api.Test;
 
 class RiskCharacteristicFamilyTest {

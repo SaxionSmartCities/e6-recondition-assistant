@@ -12,7 +12,7 @@ import nl.saxion.e6.recondition.domain.JobExecutionState;
 import nl.saxion.e6.recondition.filter.JobFilter;
 import nl.saxion.e6.recondition.utils.Cursor;
 import nl.saxion.e6.reconditioner.workflow.JobStatus;
-import nl.saxion.e6.recondition.domain.Job;
+import nl.saxion.e6.recondition.domain.entity.Job;
 
 @ApplicationScoped
 public class JobDao {

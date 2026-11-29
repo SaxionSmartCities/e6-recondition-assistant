@@ -53,13 +53,13 @@ class WorkflowConfigMapperTest {
     inject(sectionMapper, "organizationMapper", Mappers.getMapper(OrganizationMapper.class));
     sectionMapper.ruleMapper = Mappers.getMapper(RuleMapper.class);
 
-    nl.saxion.e6.recondition.domain.ConfigurationVersion domain =
-        new nl.saxion.e6.recondition.domain.ConfigurationVersion();
+    nl.saxion.e6.recondition.domain.entity.ConfigurationVersion domain =
+        new nl.saxion.e6.recondition.domain.entity.ConfigurationVersion();
     domain.setId(10L);
     domain.setVersionNumber(2);
     domain.setSchemaVersion("1");
-    nl.saxion.e6.recondition.domain.ConfigurationVersion source =
-        new nl.saxion.e6.recondition.domain.ConfigurationVersion();
+    nl.saxion.e6.recondition.domain.entity.ConfigurationVersion source =
+        new nl.saxion.e6.recondition.domain.entity.ConfigurationVersion();
     source.setId(3L);
     domain.setSourceConfigurations(List.of(source));
 
@@ -111,31 +111,31 @@ class WorkflowConfigMapperTest {
     field.set(target, value);
   }
 
-  private static nl.saxion.e6.recondition.domain.Rule domainRule(
+  private static nl.saxion.e6.recondition.domain.entity.Rule domainRule(
       String key, nl.saxion.e6.recondition.domain.RuleType type) {
-    var rule = new nl.saxion.e6.recondition.domain.Rule();
+    var rule = new nl.saxion.e6.recondition.domain.entity.Rule();
     rule.setRuleKey(key);
     rule.setDisplayName(key);
     rule.setRuleType(type);
     return rule;
   }
 
-  private static nl.saxion.e6.recondition.domain.ConfigSectionRule link(
-      nl.saxion.e6.recondition.domain.Rule rule, int order) {
-    var link = new nl.saxion.e6.recondition.domain.ConfigSectionRule();
+  private static nl.saxion.e6.recondition.domain.entity.ConfigSectionRule link(
+      nl.saxion.e6.recondition.domain.entity.Rule rule, int order) {
+    var link = new nl.saxion.e6.recondition.domain.entity.ConfigSectionRule();
     link.setRule(rule);
     link.setSortOrder(order);
     return link;
   }
 
-  private static nl.saxion.e6.recondition.domain.ConfigurationSection domainSection(
+  private static nl.saxion.e6.recondition.domain.entity.ConfigurationSection domainSection(
       String key, int order, nl.saxion.e6.recondition.domain.RuleType type,
-      nl.saxion.e6.recondition.domain.ConfigSectionRule... rules) {
-    var definition = new nl.saxion.e6.recondition.domain.ConfigSectionDefinition();
+      nl.saxion.e6.recondition.domain.entity.ConfigSectionRule... rules) {
+    var definition = new nl.saxion.e6.recondition.domain.entity.ConfigSectionDefinition();
     definition.setSectionKey(key);
     definition.setDisplayName(key);
     definition.setRuleType(type);
-    var section = new nl.saxion.e6.recondition.domain.ConfigurationSection();
+    var section = new nl.saxion.e6.recondition.domain.entity.ConfigurationSection();
     section.setSectionDefinition(definition);
     section.setSortOrder(order);
     section.setRequired(true);

@@ -17,7 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import nl.saxion.e6.recondition.domain.User;
+import nl.saxion.e6.recondition.domain.entity.User;
 import nl.saxion.e6.recondition.domain.support.JsonNodeConverter;
 import nl.saxion.e6.recondition.repository.ConfigurationSetDao;
 import nl.saxion.e6.recondition.repository.ConfigurationVersionDao;

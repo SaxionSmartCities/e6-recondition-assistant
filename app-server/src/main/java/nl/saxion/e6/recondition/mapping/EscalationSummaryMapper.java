@@ -1,6 +1,6 @@
 package nl.saxion.e6.recondition.mapping;
 
-import nl.saxion.e6.recondition.domain.EscalationSummary;
+import nl.saxion.e6.recondition.domain.projection.EscalationSummary;
 import nl.saxion.e6.recondition.mapping.annotations.EscalationSummaryMapperQualifier;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;

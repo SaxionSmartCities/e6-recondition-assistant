@@ -6,10 +6,10 @@ import jakarta.ws.rs.ForbiddenException;
 import java.util.Objects;
 import nl.saxion.e6.recondition.domain.ConfigSetScopeType;
 import nl.saxion.e6.recondition.domain.ConfigVersionStateType;
-import nl.saxion.e6.recondition.domain.ConfigurationSet;
-import nl.saxion.e6.recondition.domain.ConfigurationVersion;
-import nl.saxion.e6.recondition.domain.Organization;
-import nl.saxion.e6.recondition.domain.User;
+import nl.saxion.e6.recondition.domain.entity.ConfigurationSet;
+import nl.saxion.e6.recondition.domain.entity.ConfigurationVersion;
+import nl.saxion.e6.recondition.domain.entity.Organization;
+import nl.saxion.e6.recondition.domain.entity.User;
 import nl.saxion.e6.recondition.domain.UserStatusType;
 import nl.saxion.e6.recondition.security.SecurityIdentity;
 

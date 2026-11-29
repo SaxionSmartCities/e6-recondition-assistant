@@ -8,7 +8,7 @@ import static org.mockito.Mockito.when;
 import jakarta.persistence.NoResultException;
 import jakarta.ws.rs.core.Response;
 import java.util.List;
-import nl.saxion.e6.recondition.domain.DeviceFamily;
+import nl.saxion.e6.recondition.domain.entity.DeviceFamily;
 import nl.saxion.e6.recondition.filter.DeviceFamilyFilter;
 import nl.saxion.e6.recondition.mapping.DeviceFamilyMapper;
 import nl.saxion.e6.recondition.service.DeviceService;

@@ -20,11 +20,11 @@ import nl.saxion.e6.recondition.api.v1.model.ConfigurationSectionRuleRead;
 import nl.saxion.e6.recondition.api.v1.model.ConfigurationSetRead;
 import nl.saxion.e6.recondition.api.v1.model.ConfigurationVersionRead;
 import nl.saxion.e6.recondition.api.v1.model.OverrideMode;
-import nl.saxion.e6.recondition.domain.ConfigurationSection;
-import nl.saxion.e6.recondition.domain.ConfigurationSet;
-import nl.saxion.e6.recondition.domain.ConfigurationVersion;
-import nl.saxion.e6.recondition.domain.Organization;
-import nl.saxion.e6.recondition.domain.Rule;
+import nl.saxion.e6.recondition.domain.entity.ConfigurationSection;
+import nl.saxion.e6.recondition.domain.entity.ConfigurationSet;
+import nl.saxion.e6.recondition.domain.entity.ConfigurationVersion;
+import nl.saxion.e6.recondition.domain.entity.Organization;
+import nl.saxion.e6.recondition.domain.entity.Rule;
 import nl.saxion.e6.recondition.domain.RuleType;
 import nl.saxion.e6.recondition.repository.ConfigurationSetDao;
 import nl.saxion.e6.recondition.repository.ConfigSectionDefinitionDao;
@@ -134,7 +134,7 @@ public class ConfigurationReadService {
       }
     }
     var links = section.getRules().stream()
-        .sorted(Comparator.comparing(nl.saxion.e6.recondition.domain.ConfigSectionRule::getSortOrder, Comparator.nullsLast(Comparator.naturalOrder())))
+        .sorted(Comparator.comparing(nl.saxion.e6.recondition.domain.entity.ConfigSectionRule::getSortOrder, Comparator.nullsLast(Comparator.naturalOrder())))
         .map(link -> new ConfigurationSectionRuleRead().sortOrder(link.getSortOrder()).rule(mapRule(link.getRule())))
         .toList();
     return new ConfigurationSectionRead().id(section.getId()).recordVersion(section.getVersion())

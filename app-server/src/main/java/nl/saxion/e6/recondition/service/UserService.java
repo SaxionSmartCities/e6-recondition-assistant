@@ -10,8 +10,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-import nl.saxion.e6.recondition.domain.Organization;
-import nl.saxion.e6.recondition.domain.User;
+import nl.saxion.e6.recondition.domain.entity.Organization;
+import nl.saxion.e6.recondition.domain.entity.User;
 import nl.saxion.e6.recondition.domain.UserStatusType;
 import nl.saxion.e6.recondition.exceptions.BadRequestException;
 import nl.saxion.e6.recondition.exceptions.BusinessException;

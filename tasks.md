@@ -16,6 +16,9 @@ This document outlines the technical tasks required to implement the Guided Reco
     - Generate JPA domain classes based on the `domain-model.puml`.
     - Ensure use of surrogate primary keys and appropriate sequences.
     - *Link: [DP 1.1], [US-11.1]*
+- [x] **Task 1.1.1d: Separate persistence entities and dashboard projections**
+    - Organize JPA types and dashboard read models into distinct domain packages and update persistence configuration.
+    - *Link: [DP 1.1], [US-11.1]*
 - [x] **Task 1.1.1b: Arquillian Integration Setup**
     - Add Arquillian BOM and dependencies to `build.gradle`.
     - Configure `arquillian.xml` for WildFly managed container.

@@ -5,11 +5,11 @@ import static org.mockito.Mockito.*;
 
 import jakarta.ws.rs.ForbiddenException;
 import java.util.Set;
-import nl.saxion.e6.recondition.domain.Organization;
+import nl.saxion.e6.recondition.domain.entity.Organization;
 import nl.saxion.e6.recondition.domain.OrgStatusType;
 import nl.saxion.e6.recondition.repository.OrganizationDao;
 import java.util.Optional;
-import nl.saxion.e6.recondition.domain.User;
+import nl.saxion.e6.recondition.domain.entity.User;
 import nl.saxion.e6.recondition.domain.UserStatusType;
 import nl.saxion.e6.recondition.filter.JobFilter;
 import nl.saxion.e6.recondition.security.SecurityIdentity;
@@ -91,7 +91,7 @@ class JobAuthorizationTest {
   @Test void directAccessRequiresTrustedOrganizationEvenForAdmin() {
     user.setRoles(Set.of("operator"));
     var id = java.util.UUID.randomUUID();
-    var job = mock(nl.saxion.e6.recondition.domain.Job.class);
+    var job = mock(nl.saxion.e6.recondition.domain.entity.Job.class);
     when(jobs.find(id)).thenReturn(Optional.of(job));
     when(job.getOrganizationId()).thenReturn(10L, 11L);
     assertSame(user, authorization.authorizeJob(id.toString(), false));

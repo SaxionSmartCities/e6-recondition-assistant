@@ -8,7 +8,7 @@ import jakarta.ws.rs.ClientErrorException;
 import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.core.Response;
 import java.util.List;
-import nl.saxion.e6.recondition.domain.JobAudit;
+import nl.saxion.e6.recondition.domain.entity.JobAudit;
 import nl.saxion.e6.recondition.repository.JobAuditDao;
 import nl.saxion.e6.recondition.security.SecurityIdentity;
 
@@ -59,7 +59,7 @@ public class JobAuditService {
         event.getRecordedAt().toString())).toList();
   }
 
-  void appendHuman(nl.saxion.e6.recondition.domain.Job job, nl.saxion.e6.recondition.domain.User actor,
+  void appendHuman(nl.saxion.e6.recondition.domain.entity.Job job, nl.saxion.e6.recondition.domain.entity.User actor,
                    String type, String detail) {
     var event = new JobAudit(job.getId().toString(), java.util.UUID.randomUUID().toString(),
         job.getOrganizationId(), type, detail, actor.getIssuer(), actor.getSubject());

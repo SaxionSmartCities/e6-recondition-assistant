@@ -4,7 +4,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.persistence.OptimisticLockException;
 import jakarta.transaction.Transactional;
-import nl.saxion.e6.recondition.domain.User;
+import nl.saxion.e6.recondition.domain.entity.User;
 import nl.saxion.e6.recondition.service.OrganizationService;
 import nl.saxion.e6.recondition.service.UserService;
 import org.eclipse.microprofile.jwt.JsonWebToken;

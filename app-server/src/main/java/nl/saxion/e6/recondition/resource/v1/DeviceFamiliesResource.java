@@ -9,7 +9,7 @@ import jakarta.ws.rs.core.Response.Status;
 import java.util.Collections;
 import java.util.List;
 import nl.saxion.e6.recondition.api.v1.DeviceFamiliesApi;
-import nl.saxion.e6.recondition.domain.DeviceFamily;
+import nl.saxion.e6.recondition.domain.entity.DeviceFamily;
 import nl.saxion.e6.recondition.filter.DeviceFamilyFilter;
 import nl.saxion.e6.recondition.mapping.DeviceFamilyMapper;
 import nl.saxion.e6.recondition.service.DeviceService;

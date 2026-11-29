@@ -1,6 +1,6 @@
 package nl.saxion.e6.recondition.mapping;
 
-import nl.saxion.e6.recondition.domain.User;
+import nl.saxion.e6.recondition.domain.entity.User;
 import nl.saxion.e6.recondition.mapping.annotations.Deep;
 import nl.saxion.e6.recondition.mapping.annotations.OrganizationMapperQualifier;
 import nl.saxion.e6.recondition.mapping.annotations.Shallow;

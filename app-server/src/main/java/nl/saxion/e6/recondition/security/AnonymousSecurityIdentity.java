@@ -1,7 +1,7 @@
 package nl.saxion.e6.recondition.security;
 
 import jakarta.enterprise.inject.Vetoed;
-import nl.saxion.e6.recondition.domain.User;
+import nl.saxion.e6.recondition.domain.entity.User;
 import nl.saxion.e6.recondition.domain.UserStatusType;
 import org.eclipse.microprofile.jwt.JsonWebToken;
 

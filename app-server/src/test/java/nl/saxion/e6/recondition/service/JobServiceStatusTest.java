@@ -22,7 +22,7 @@ class JobServiceStatusTest {
   void returnsAtomicSnapshotAfterAuthorization() throws Exception {
     var config = JobServiceSnapshotTest.configuration();
     var state = ReconditionerTransitions.start("job", config);
-    var job = mock(nl.saxion.e6.recondition.domain.Job.class);
+    var job = mock(nl.saxion.e6.recondition.domain.entity.Job.class);
     when(job.getCursor()).thenReturn(new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(state));
     when(authorization.job("job", false)).thenReturn(job);
     assertEquals(new JobStatusInfo("job", state.status(), state.action().stepKey(), state.completed(), null), service.getJobStatusInfo("job"));

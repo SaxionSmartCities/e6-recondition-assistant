@@ -6,7 +6,7 @@ import java.security.Principal;
 import java.util.Objects;
 
 import jakarta.inject.Inject;
-import nl.saxion.e6.recondition.domain.User;
+import nl.saxion.e6.recondition.domain.entity.User;
 import org.eclipse.microprofile.jwt.JsonWebToken;
 
 @Vetoed

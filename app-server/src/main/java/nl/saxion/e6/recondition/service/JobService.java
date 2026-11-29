@@ -5,12 +5,12 @@ import jakarta.inject.Inject;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
-import nl.saxion.e6.recondition.domain.DeviceType;
-import nl.saxion.e6.recondition.domain.EscalationSummary;
+import nl.saxion.e6.recondition.domain.entity.DeviceType;
+import nl.saxion.e6.recondition.domain.projection.EscalationSummary;
 import nl.saxion.e6.recondition.domain.JobExecutionStatus;
-import nl.saxion.e6.recondition.domain.JobSummary;
-import nl.saxion.e6.recondition.domain.Organization;
-import nl.saxion.e6.recondition.domain.User;
+import nl.saxion.e6.recondition.domain.projection.JobSummary;
+import nl.saxion.e6.recondition.domain.entity.Organization;
+import nl.saxion.e6.recondition.domain.entity.User;
 import nl.saxion.e6.recondition.exceptions.CreateException;
 import nl.saxion.e6.recondition.exceptions.NotFoundException;
 import nl.saxion.e6.recondition.filter.JobFilter;
@@ -95,7 +95,7 @@ public class JobService {
         UUID id = UUID.randomUUID();
         var state = ReconditionerTransitions.start(id.toString(), requireConfig(config));
         var device = devices.register(targetOrganization.getId(), deviceId, deviceTypeId);
-        var job = new nl.saxion.e6.recondition.domain.Job(id, targetOrganization.getId(), device.getId(),
+        var job = new nl.saxion.e6.recondition.domain.entity.Job(id, targetOrganization.getId(), device.getId(),
                 caller.getId(), payloadId, state.status().name(), java.time.OffsetDateTime.now());
         store(job, state);
         jobs.save(job);
@@ -133,15 +133,15 @@ public class JobService {
             throw new jakarta.ws.rs.ClientErrorException(e.getMessage(), 409);
         }
         var steps = history.steps(job.getId());
-        var step = new nl.saxion.e6.recondition.domain.JobStep(job.getId(), previous.action().stepKey(), steps.size(), write(previous.action()));
+        var step = new nl.saxion.e6.recondition.domain.entity.JobStep(job.getId(), previous.action().stepKey(), steps.size(), write(previous.action()));
         history.saveStep(step);
-        history.appendAttempt(new nl.saxion.e6.recondition.domain.JobAttempt(step.getId(), previous.action().actionRevision(),
+        history.appendAttempt(new nl.saxion.e6.recondition.domain.entity.JobAttempt(step.getId(), previous.action().actionRevision(),
                 write(submission.answers()), submission.operatorNotes(), write(submission.assetReferences()), write(next.action()),
                 caller.getId(), java.time.OffsetDateTime.now()));
         if (next.status() == JobStatus.AWAITING_SUPERVISOR)
-            history.appendEscalation(new nl.saxion.e6.recondition.domain.JobEscalationHistory(job.getId(), "ESCALATED", write(next.action()), caller.getId(), java.time.OffsetDateTime.now()));
+            history.appendEscalation(new nl.saxion.e6.recondition.domain.entity.JobEscalationHistory(job.getId(), "ESCALATED", write(next.action()), caller.getId(), java.time.OffsetDateTime.now()));
         store(job, next);
-        history.saveResult(new nl.saxion.e6.recondition.domain.JobIdempotencyResult(job.getId(), idempotencyKey, fingerprint, write(next.action())));
+        history.saveResult(new nl.saxion.e6.recondition.domain.entity.JobIdempotencyResult(job.getId(), idempotencyKey, fingerprint, write(next.action())));
         audit.appendHuman(job, caller, "STEP_SUBMITTED", write(submission));
         return next.action();
     }
@@ -157,8 +157,8 @@ public class JobService {
     }
 
     private JobSummary mapJobSummary(Object[] row) {
-        var job = (nl.saxion.e6.recondition.domain.Job) row[0];
-        var device = (nl.saxion.e6.recondition.domain.Device) row[1];
+        var job = (nl.saxion.e6.recondition.domain.entity.Job) row[0];
+        var device = (nl.saxion.e6.recondition.domain.entity.Device) row[1];
         var summary = new JobSummary();
         var status = JobStatus.valueOf(job.getStatus());
         summary.setJobId(job.getId().toString());
@@ -188,7 +188,7 @@ public class JobService {
         authorization.scope(filter, true);
         long count = jobs.countQueue(filter, true);
         var results = jobs.queue(filter, cursor, true).stream().map(row -> {
-            var event = (nl.saxion.e6.recondition.domain.JobEscalationHistory) row[2];
+            var event = (nl.saxion.e6.recondition.domain.entity.JobEscalationHistory) row[2];
             var summary = new EscalationSummary(mapJobSummary(row));
             summary.setEscalatedAt(event.getRecordedAt().toInstant());
             return summary;
@@ -211,13 +211,13 @@ public class JobService {
             throw new jakarta.ws.rs.ClientErrorException("Job is not awaiting supervisor", 409);
         var next = ReconditionerTransitions.resolve(requireConfig(config), previous, resolution);
         if (next.equals(previous)) throw new jakarta.ws.rs.BadRequestException("Invalid resolution");
-        history.appendEscalation(new nl.saxion.e6.recondition.domain.JobEscalationHistory(job.getId(), "RESOLVED", write(resolution), caller.getId(), java.time.OffsetDateTime.now()));
+        history.appendEscalation(new nl.saxion.e6.recondition.domain.entity.JobEscalationHistory(job.getId(), "RESOLVED", write(resolution), caller.getId(), java.time.OffsetDateTime.now()));
         store(job, next);
         audit.appendHuman(job, caller, "ESCALATION_RESOLVED", write(resolution));
         return next.action();
     }
 
-    private void store(nl.saxion.e6.recondition.domain.Job job, ReconditionerTransitions.State state) {
+    private void store(nl.saxion.e6.recondition.domain.entity.Job job, ReconditionerTransitions.State state) {
         job.setCursor(write(state));
         job.setStatus(state.status().name());
         job.setCurrentAction(write(state.action()));
@@ -225,11 +225,11 @@ public class JobService {
         job.setEscalationContext(state.status() == JobStatus.AWAITING_SUPERVISOR ? write(state.action()) : null);
     }
 
-    private ReconditionerTransitions.State state(nl.saxion.e6.recondition.domain.Job job) {
+    private ReconditionerTransitions.State state(nl.saxion.e6.recondition.domain.entity.Job job) {
         return read(job.getCursor(), ReconditionerTransitions.State.class);
     }
 
-    private void checkPayloadId(nl.saxion.e6.recondition.domain.Job job, long payloadId) {
+    private void checkPayloadId(nl.saxion.e6.recondition.domain.entity.Job job, long payloadId) {
         if (job.getConfigurationPayloadId() != payloadId)
             throw new jakarta.ws.rs.ClientErrorException("Configuration snapshot mismatch", 409);
     }
@@ -246,7 +246,7 @@ public class JobService {
                 submission.assetReferences(), submission.operatorNotes(), submission.actionRevision());
     }
 
-    private Optional<StepAction> replay(nl.saxion.e6.recondition.domain.Job job, String key, StepSubmission submission) {
+    private Optional<StepAction> replay(nl.saxion.e6.recondition.domain.entity.Job job, String key, StepSubmission submission) {
         var existing = history.result(job.getId(), key);
         if (existing.isEmpty()) return Optional.empty();
         if (!existing.get().getRequestFingerprint().equals(fingerprint(submission)))

@@ -1,8 +1,8 @@
 package nl.saxion.e6.recondition.mapping;
 
-import nl.saxion.e6.recondition.domain.EscalationSummary;
-import nl.saxion.e6.recondition.domain.JobSummary;
-import nl.saxion.e6.recondition.domain.User;
+import nl.saxion.e6.recondition.domain.projection.EscalationSummary;
+import nl.saxion.e6.recondition.domain.projection.JobSummary;
+import nl.saxion.e6.recondition.domain.entity.User;
 import nl.saxion.e6.recondition.mapping.annotations.Deep;
 import nl.saxion.e6.recondition.mapping.annotations.EscalationSummaryMapperQualifier;
 import nl.saxion.e6.recondition.mapping.annotations.JobSummaryMapperQualifier;
@@ -44,4 +44,3 @@ public interface PageMapper {
   @Mapping(target = "removeDataItem", ignore = true)
   nl.saxion.e6.recondition.api.v1.model.Page mapEscalationSummaryPage(PagedResult<EscalationSummary> source);
 }
-

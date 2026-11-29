@@ -14,11 +14,11 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import nl.saxion.e6.recondition.domain.DeviceFamily;
-import nl.saxion.e6.recondition.domain.DeviceType;
-import nl.saxion.e6.recondition.domain.RiskCharacteristic;
-import nl.saxion.e6.recondition.domain.RiskCharacteristicDeviceType;
-import nl.saxion.e6.recondition.domain.RiskCharacteristicDeviceTypeId;
+import nl.saxion.e6.recondition.domain.entity.DeviceFamily;
+import nl.saxion.e6.recondition.domain.entity.DeviceType;
+import nl.saxion.e6.recondition.domain.entity.RiskCharacteristic;
+import nl.saxion.e6.recondition.domain.entity.RiskCharacteristicDeviceType;
+import nl.saxion.e6.recondition.domain.entity.RiskCharacteristicDeviceTypeId;
 import nl.saxion.e6.recondition.domain.RiskCharacteristicOverrideAction;
 import nl.saxion.e6.recondition.repository.DeviceFamilyDao;
 import nl.saxion.e6.recondition.repository.DeviceTypeDao;

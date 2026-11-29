@@ -2,6 +2,7 @@ package nl.saxion.e6.recondition.domain;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 
+import nl.saxion.e6.recondition.domain.entity.Rule;
 import org.junit.jupiter.api.Test;
 
 class RuleOutcomeOptionsTest {

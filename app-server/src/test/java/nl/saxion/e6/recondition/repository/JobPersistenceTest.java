@@ -8,12 +8,12 @@ import jakarta.persistence.Persistence;
 import java.time.OffsetDateTime;
 import java.util.Map;
 import java.util.UUID;
-import nl.saxion.e6.recondition.domain.Device;
-import nl.saxion.e6.recondition.domain.Job;
-import nl.saxion.e6.recondition.domain.JobAttempt;
-import nl.saxion.e6.recondition.domain.JobEscalationHistory;
-import nl.saxion.e6.recondition.domain.JobIdempotencyResult;
-import nl.saxion.e6.recondition.domain.JobStep;
+import nl.saxion.e6.recondition.domain.entity.Device;
+import nl.saxion.e6.recondition.domain.entity.Job;
+import nl.saxion.e6.recondition.domain.entity.JobAttempt;
+import nl.saxion.e6.recondition.domain.entity.JobEscalationHistory;
+import nl.saxion.e6.recondition.domain.entity.JobIdempotencyResult;
+import nl.saxion.e6.recondition.domain.entity.JobStep;
 import org.junit.jupiter.api.Test;
 
 class JobPersistenceTest {

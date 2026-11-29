@@ -1,6 +1,6 @@
 package nl.saxion.e6.recondition.mapping;
 
-import nl.saxion.e6.recondition.domain.JobSummary;
+import nl.saxion.e6.recondition.domain.projection.JobSummary;
 import nl.saxion.e6.recondition.mapping.annotations.JobSummaryMapperQualifier;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;

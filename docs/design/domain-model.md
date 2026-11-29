@@ -28,7 +28,7 @@ The complete diagram containing all entities and relationships.
 
 ## Overview
 
-The diagrams above represent the JPA entities, their interfaces, and their relationships within the `nl.saxion.e6.recondition.domain` package.
+The diagrams above represent the JPA entities, their interfaces, and their relationships within the `nl.saxion.e6.recondition.domain.entity` package. Dashboard read models reside in `nl.saxion.e6.recondition.domain.projection`; shared enums remain in `nl.saxion.e6.recondition.domain`.
 
 ### Core Interfaces & Base Classes
 

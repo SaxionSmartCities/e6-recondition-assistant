@@ -5,7 +5,7 @@ import jakarta.enterprise.inject.Typed;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
 import java.util.List;
-import nl.saxion.e6.recondition.domain.ConfigSectionDefinition;
+import nl.saxion.e6.recondition.domain.entity.ConfigSectionDefinition;
 
 @ApplicationScoped
 @Typed(ConfigSectionDefinitionDao.class)

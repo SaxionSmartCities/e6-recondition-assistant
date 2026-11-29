@@ -5,7 +5,7 @@ import jakarta.enterprise.inject.Typed;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
 import java.util.Optional;
-import nl.saxion.e6.recondition.domain.ConfigurationPayload;
+import nl.saxion.e6.recondition.domain.entity.ConfigurationPayload;
 import nl.saxion.e6.recondition.security.SecurityIdentity;
 
 @ApplicationScoped

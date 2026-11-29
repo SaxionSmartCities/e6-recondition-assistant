@@ -1,6 +1,6 @@
 package nl.saxion.e6.recondition.filter;
 
-import nl.saxion.e6.recondition.domain.DeviceFamily;
+import nl.saxion.e6.recondition.domain.entity.DeviceFamily;
 
 public class DeviceTypeFilter extends BaseFilter {
 

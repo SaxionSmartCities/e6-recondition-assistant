@@ -12,8 +12,8 @@ import jakarta.ws.rs.ForbiddenException;
 import java.util.Collections;
 import java.util.List;
 import java.util.Set;
-import nl.saxion.e6.recondition.domain.Organization;
-import nl.saxion.e6.recondition.domain.User;
+import nl.saxion.e6.recondition.domain.entity.Organization;
+import nl.saxion.e6.recondition.domain.entity.User;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -37,7 +37,7 @@ class JobEvidenceServiceTest {
     org.setId(10L);
     user.setOrganization(org);
     lenient().when(authorization.authorizeJob("job", false)).thenReturn(user);
-    var job = mock(nl.saxion.e6.recondition.domain.Job.class);
+    var job = mock(nl.saxion.e6.recondition.domain.entity.Job.class);
     lenient().when(job.getOrganizationId()).thenReturn(10L);
     lenient().when(authorization.job("job", false)).thenReturn(job);
   }

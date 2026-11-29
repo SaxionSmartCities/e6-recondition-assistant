@@ -6,7 +6,7 @@ import static org.mockito.Mockito.*;
 import jakarta.ws.rs.NotFoundException;
 import java.util.List;
 import java.util.Map;
-import nl.saxion.e6.recondition.domain.User;
+import nl.saxion.e6.recondition.domain.entity.User;
 import nl.saxion.e6.reconditioner.workflow.StepSubmission;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -24,7 +24,7 @@ class JobServiceEvidenceTest {
   @Test void invalidEvidenceNeverPersistsAnAttempt() {
     User user = new User();
     user.setId(7L);
-    var job = mock(nl.saxion.e6.recondition.domain.Job.class);
+    var job = mock(nl.saxion.e6.recondition.domain.entity.Job.class);
     when(authorization.access(false)).thenReturn(user);
     when(authorization.job("job", true)).thenReturn(job);
     var refs = List.of("d97f7e65-e766-457a-b955-fc3b919143ae");
@@ -42,7 +42,7 @@ class JobServiceEvidenceTest {
   @Test void validEvidenceIsCheckedBeforeReadingState() {
     User user = new User();
     user.setId(7L);
-    var job = mock(nl.saxion.e6.recondition.domain.Job.class);
+    var job = mock(nl.saxion.e6.recondition.domain.entity.Job.class);
     when(authorization.access(false)).thenReturn(user);
     when(authorization.job("job", true)).thenReturn(job);
     var refs = List.of("d97f7e65-e766-457a-b955-fc3b919143ae");

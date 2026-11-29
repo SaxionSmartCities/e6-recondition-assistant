@@ -1,6 +1,6 @@
 package nl.saxion.e6.recondition.mapping;
 
-import nl.saxion.e6.recondition.domain.Rule;
+import nl.saxion.e6.recondition.domain.entity.Rule;
 import nl.saxion.e6.recondition.mapping.annotations.AuditMapperQualifier;
 import nl.saxion.e6.recondition.mapping.annotations.Deep;
 import nl.saxion.e6.recondition.mapping.annotations.OrganizationMapperQualifier;

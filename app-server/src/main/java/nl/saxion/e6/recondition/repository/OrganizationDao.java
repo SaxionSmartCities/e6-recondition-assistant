@@ -4,7 +4,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Typed;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
-import nl.saxion.e6.recondition.domain.Organization;
+import nl.saxion.e6.recondition.domain.entity.Organization;
 
 import java.util.List;
 import java.util.Optional;

@@ -1,6 +1,6 @@
 package nl.saxion.e6.recondition.mapping;
 
-import nl.saxion.e6.recondition.domain.DeviceType;
+import nl.saxion.e6.recondition.domain.entity.DeviceType;
 import nl.saxion.e6.recondition.mapping.annotations.DeviceFamilyMapperQualifier;
 import nl.saxion.e6.recondition.mapping.annotations.DeviceTypeMapperQualifier;
 import nl.saxion.e6.recondition.mapping.annotations.Shallow;

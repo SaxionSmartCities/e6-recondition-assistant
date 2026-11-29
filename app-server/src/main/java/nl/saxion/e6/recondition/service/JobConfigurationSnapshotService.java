@@ -3,8 +3,8 @@ package nl.saxion.e6.recondition.service;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
-import nl.saxion.e6.recondition.domain.DeviceType;
-import nl.saxion.e6.recondition.domain.Organization;
+import nl.saxion.e6.recondition.domain.entity.DeviceType;
+import nl.saxion.e6.recondition.domain.entity.Organization;
 import nl.saxion.e6.recondition.exceptions.BusinessException;
 import nl.saxion.e6.recondition.exceptions.NotFoundException;
 

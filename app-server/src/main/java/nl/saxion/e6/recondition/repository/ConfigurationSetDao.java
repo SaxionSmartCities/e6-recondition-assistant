@@ -8,7 +8,7 @@ import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
 import nl.saxion.e6.recondition.domain.ConfigSetScopeType;
-import nl.saxion.e6.recondition.domain.ConfigurationSet;
+import nl.saxion.e6.recondition.domain.entity.ConfigurationSet;
 
 @ApplicationScoped
 @Typed(ConfigurationSetDao.class)

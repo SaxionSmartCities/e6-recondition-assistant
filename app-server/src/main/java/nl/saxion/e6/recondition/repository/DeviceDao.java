@@ -4,7 +4,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
 import java.util.Optional;
-import nl.saxion.e6.recondition.domain.Device;
+import nl.saxion.e6.recondition.domain.entity.Device;
 
 @ApplicationScoped
 public class DeviceDao {

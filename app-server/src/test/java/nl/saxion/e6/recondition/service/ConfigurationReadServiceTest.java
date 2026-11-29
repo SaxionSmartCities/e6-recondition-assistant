@@ -11,6 +11,7 @@ import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.NotFoundException;
 import java.util.List;
 import nl.saxion.e6.recondition.domain.*;
+import nl.saxion.e6.recondition.domain.entity.*;
 import nl.saxion.e6.recondition.repository.ConfigurationSetDao;
 import nl.saxion.e6.recondition.repository.ConfigSectionDefinitionDao;
 import nl.saxion.e6.recondition.repository.ConfigurationVersionDao;

@@ -4,7 +4,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
 import java.util.List;
-import nl.saxion.e6.recondition.domain.JobAudit;
+import nl.saxion.e6.recondition.domain.entity.JobAudit;
 
 @ApplicationScoped
 public class JobAuditDao {

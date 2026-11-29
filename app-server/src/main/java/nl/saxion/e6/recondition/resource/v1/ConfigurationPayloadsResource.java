@@ -1,5 +1,6 @@
 package nl.saxion.e6.recondition.resource.v1;
 
+import jakarta.annotation.security.PermitAll;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.inject.Inject;
@@ -15,7 +16,7 @@ public class ConfigurationPayloadsResource implements ConfigurationPayloadsApi {
   @Inject private ConfigurationService configurationService;
   @Inject private SecurityIdentity securityIdentity;
 
-  @RolesAllowed("service-worker")
+  @RolesAllowed("administrator")
   @Override
   public Response getConfigurationPayload(Long configurationPayloadId) {
     if (!securityIdentity.isWorker()) {

@@ -13,8 +13,8 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
-import nl.saxion.e6.recondition.domain.DeviceFamily;
-import nl.saxion.e6.recondition.domain.DeviceType;
+import nl.saxion.e6.recondition.domain.entity.DeviceFamily;
+import nl.saxion.e6.recondition.domain.entity.DeviceType;
 import nl.saxion.e6.recondition.domain.RiskCharacteristicOverrideAction;
 import nl.saxion.e6.recondition.repository.DeviceFamilyDao;
 import nl.saxion.e6.recondition.repository.DeviceTypeDao;

@@ -1,6 +1,6 @@
 package nl.saxion.e6.recondition.security;
 
-import nl.saxion.e6.recondition.domain.User;
+import nl.saxion.e6.recondition.domain.entity.User;
 import org.eclipse.microprofile.jwt.JsonWebToken;
 
 import java.security.Principal;

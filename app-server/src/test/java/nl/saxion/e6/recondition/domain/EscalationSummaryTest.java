@@ -1,4 +1,6 @@
 package nl.saxion.e6.recondition.domain;
+import nl.saxion.e6.recondition.domain.projection.EscalationSummary;
+import nl.saxion.e6.recondition.domain.projection.JobSummary;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;

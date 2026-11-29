@@ -6,7 +6,7 @@ import jakarta.transaction.Transactional;
 import java.util.Objects;
 import java.util.Optional;
 import nl.saxion.e6.recondition.domain.OrgStatusType;
-import nl.saxion.e6.recondition.domain.Organization;
+import nl.saxion.e6.recondition.domain.entity.Organization;
 import nl.saxion.e6.recondition.exceptions.BadRequestException;
 import nl.saxion.e6.recondition.exceptions.BusinessException;
 import nl.saxion.e6.recondition.exceptions.NotFoundException;

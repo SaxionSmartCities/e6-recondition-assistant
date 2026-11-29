@@ -6,10 +6,10 @@ import jakarta.persistence.EntityManager;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import nl.saxion.e6.recondition.domain.JobAttempt;
-import nl.saxion.e6.recondition.domain.JobEscalationHistory;
-import nl.saxion.e6.recondition.domain.JobIdempotencyResult;
-import nl.saxion.e6.recondition.domain.JobStep;
+import nl.saxion.e6.recondition.domain.entity.JobAttempt;
+import nl.saxion.e6.recondition.domain.entity.JobEscalationHistory;
+import nl.saxion.e6.recondition.domain.entity.JobIdempotencyResult;
+import nl.saxion.e6.recondition.domain.entity.JobStep;
 
 @ApplicationScoped
 public class JobHistoryDao {

@@ -7,8 +7,8 @@ import jakarta.persistence.EntityManager;
 
 import java.util.List;
 
-import nl.saxion.e6.recondition.domain.RiskCharacteristicDeviceType;
-import nl.saxion.e6.recondition.domain.RiskCharacteristicDeviceTypeId;
+import nl.saxion.e6.recondition.domain.entity.RiskCharacteristicDeviceType;
+import nl.saxion.e6.recondition.domain.entity.RiskCharacteristicDeviceTypeId;
 
 @ApplicationScoped
 @Typed(RiskCharacteristicDeviceTypeDao.class)

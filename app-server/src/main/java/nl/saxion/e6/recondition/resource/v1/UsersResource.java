@@ -41,7 +41,7 @@ public class UsersResource implements UsersApi {
           "me".equals(userId)
               ? securityIdentity.getRealUser()
               : userService.getUser(
-                  Long.valueOf(userId), nl.saxion.e6.recondition.domain.User.USER_ORGANIZATION);
+                  Long.valueOf(userId), nl.saxion.e6.recondition.domain.entity.User.USER_ORGANIZATION);
       if (domUser != null) {
         rsp = Response.ok(userMapper.map(domUser)).build();
       } else {

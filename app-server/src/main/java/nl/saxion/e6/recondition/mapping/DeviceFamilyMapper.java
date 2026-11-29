@@ -1,7 +1,7 @@
 package nl.saxion.e6.recondition.mapping;
 
 import java.util.List;
-import nl.saxion.e6.recondition.domain.DeviceFamily;
+import nl.saxion.e6.recondition.domain.entity.DeviceFamily;
 import nl.saxion.e6.recondition.mapping.annotations.Deep;
 import nl.saxion.e6.recondition.mapping.annotations.DeviceFamilyMapperQualifier;
 import nl.saxion.e6.recondition.mapping.annotations.Shallow;

@@ -10,31 +10,31 @@
            data source, this configuration uses the JakartaEE default data source is just for development and testing! -->
         <jta-data-source>java:jboss/datasources/RA</jta-data-source>
         <!-- somehow the automatic scanning does not work since Flyway is used. Workaround: List all entities. -->
-        <class>nl.saxion.e6.recondition.domain.ApprovalRule</class>
-        <class>nl.saxion.e6.recondition.domain.ConfigSectionDefinition</class>
-        <class>nl.saxion.e6.recondition.domain.ConfigSectionRule</class>
-        <class>nl.saxion.e6.recondition.domain.ConfigurationChangeLog</class>
-        <class>nl.saxion.e6.recondition.domain.ConfigurationMediaAsset</class>
-        <class>nl.saxion.e6.recondition.domain.ConfigurationPayload</class>
-        <class>nl.saxion.e6.recondition.domain.ConfigurationSection</class>
-        <class>nl.saxion.e6.recondition.domain.ConfigurationSet</class>
-        <class>nl.saxion.e6.recondition.domain.ConfigurationVersion</class>
-        <class>nl.saxion.e6.recondition.domain.Device</class>
-        <class>nl.saxion.e6.recondition.domain.DeviceFamily</class>
-        <class>nl.saxion.e6.recondition.domain.DeviceType</class>
-        <class>nl.saxion.e6.recondition.domain.Job</class>
-        <class>nl.saxion.e6.recondition.domain.JobStep</class>
-        <class>nl.saxion.e6.recondition.domain.JobAttempt</class>
-        <class>nl.saxion.e6.recondition.domain.JobEscalationHistory</class>
-        <class>nl.saxion.e6.recondition.domain.JobIdempotencyResult</class>
-        <class>nl.saxion.e6.recondition.domain.JobAudit</class>
-        <class>nl.saxion.e6.recondition.domain.MediaAsset</class>
-        <class>nl.saxion.e6.recondition.domain.Organization</class>
-        <class>nl.saxion.e6.recondition.domain.RiskCharacteristic</class>
-        <class>nl.saxion.e6.recondition.domain.RiskCharacteristicDeviceType</class>
-        <class>nl.saxion.e6.recondition.domain.Rule</class>
-        <class>nl.saxion.e6.recondition.domain.RuleMediaAsset</class>
-        <class>nl.saxion.e6.recondition.domain.User</class>
+        <class>nl.saxion.e6.recondition.domain.entity.ApprovalRule</class>
+        <class>nl.saxion.e6.recondition.domain.entity.ConfigSectionDefinition</class>
+        <class>nl.saxion.e6.recondition.domain.entity.ConfigSectionRule</class>
+        <class>nl.saxion.e6.recondition.domain.entity.ConfigurationChangeLog</class>
+        <class>nl.saxion.e6.recondition.domain.entity.ConfigurationMediaAsset</class>
+        <class>nl.saxion.e6.recondition.domain.entity.ConfigurationPayload</class>
+        <class>nl.saxion.e6.recondition.domain.entity.ConfigurationSection</class>
+        <class>nl.saxion.e6.recondition.domain.entity.ConfigurationSet</class>
+        <class>nl.saxion.e6.recondition.domain.entity.ConfigurationVersion</class>
+        <class>nl.saxion.e6.recondition.domain.entity.Device</class>
+        <class>nl.saxion.e6.recondition.domain.entity.DeviceFamily</class>
+        <class>nl.saxion.e6.recondition.domain.entity.DeviceType</class>
+        <class>nl.saxion.e6.recondition.domain.entity.Job</class>
+        <class>nl.saxion.e6.recondition.domain.entity.JobStep</class>
+        <class>nl.saxion.e6.recondition.domain.entity.JobAttempt</class>
+        <class>nl.saxion.e6.recondition.domain.entity.JobEscalationHistory</class>
+        <class>nl.saxion.e6.recondition.domain.entity.JobIdempotencyResult</class>
+        <class>nl.saxion.e6.recondition.domain.entity.JobAudit</class>
+        <class>nl.saxion.e6.recondition.domain.entity.MediaAsset</class>
+        <class>nl.saxion.e6.recondition.domain.entity.Organization</class>
+        <class>nl.saxion.e6.recondition.domain.entity.RiskCharacteristic</class>
+        <class>nl.saxion.e6.recondition.domain.entity.RiskCharacteristicDeviceType</class>
+        <class>nl.saxion.e6.recondition.domain.entity.Rule</class>
+        <class>nl.saxion.e6.recondition.domain.entity.RuleMediaAsset</class>
+        <class>nl.saxion.e6.recondition.domain.entity.User</class>
         <exclude-unlisted-classes>true</exclude-unlisted-classes>
         <properties>
             <property name="jboss.as.jpa.providerModule" value="application"/>

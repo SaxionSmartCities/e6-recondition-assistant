@@ -1,6 +1,6 @@
 package nl.saxion.e6.recondition.mapping;
 
-import nl.saxion.e6.recondition.domain.ConfigurationVersion;
+import nl.saxion.e6.recondition.domain.entity.ConfigurationVersion;
 import nl.saxion.e6.recondition.mapping.annotations.ConfigurationSectionMapperQualifier;
 import nl.saxion.e6.recondition.mapping.annotations.ConfigurationVersionMapperQualifier;
 import nl.saxion.e6.recondition.mapping.annotations.EffectiveConfiguration;

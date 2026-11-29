@@ -6,6 +6,7 @@ import static org.mockito.Mockito.*;
 import jakarta.ws.rs.ForbiddenException;
 import java.util.Set;
 import nl.saxion.e6.recondition.domain.*;
+import nl.saxion.e6.recondition.domain.entity.*;
 import nl.saxion.e6.recondition.security.SecurityIdentity;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;

@@ -4,8 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 import java.util.List;
-import nl.saxion.e6.recondition.domain.EscalationSummary;
-import nl.saxion.e6.recondition.domain.JobSummary;
+import nl.saxion.e6.recondition.domain.projection.EscalationSummary;
+import nl.saxion.e6.recondition.domain.projection.JobSummary;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;

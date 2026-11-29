@@ -18,6 +18,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import nl.saxion.e6.recondition.domain.*;
+import nl.saxion.e6.recondition.domain.entity.*;
 import nl.saxion.e6.recondition.repository.*;
 import nl.saxion.e6.recondition.security.SecurityIdentity;
 import nl.saxion.e6.reconditioner.workflow.*;

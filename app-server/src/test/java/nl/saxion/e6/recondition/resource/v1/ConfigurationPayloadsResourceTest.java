@@ -2,7 +2,7 @@ package nl.saxion.e6.recondition.resource.v1;
 
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.ws.rs.core.MediaType;
-import nl.saxion.e6.recondition.domain.ConfigurationPayload;
+import nl.saxion.e6.recondition.domain.entity.ConfigurationPayload;
 import nl.saxion.e6.recondition.exceptions.NotFoundException;
 import nl.saxion.e6.recondition.security.SecurityIdentity;
 import nl.saxion.e6.recondition.service.ConfigurationService;
@@ -28,9 +28,9 @@ class ConfigurationPayloadsResourceTest {
     private ConfigurationPayloadsResource resource;
 
     @Test
-    void declaresOnlyWorkerRole() throws Exception {
+    void declaresOnlyAdministratorRole() throws Exception {
         var method = ConfigurationPayloadsResource.class.getMethod("getConfigurationPayload", Long.class);
-        assertArrayEquals(new String[]{"service-worker"}, method.getAnnotation(RolesAllowed.class).value());
+        assertArrayEquals(new String[]{"administrator"}, method.getAnnotation(RolesAllowed.class).value());
     }
 
     @Test

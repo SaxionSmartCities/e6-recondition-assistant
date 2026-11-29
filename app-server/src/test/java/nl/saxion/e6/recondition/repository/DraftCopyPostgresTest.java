@@ -22,11 +22,11 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-import nl.saxion.e6.recondition.domain.User;
-import nl.saxion.e6.recondition.domain.ConfigurationVersion;
+import nl.saxion.e6.recondition.domain.entity.User;
+import nl.saxion.e6.recondition.domain.entity.ConfigurationVersion;
 import nl.saxion.e6.recondition.domain.ConfigVersionStateType;
-import nl.saxion.e6.recondition.domain.Rule;
-import nl.saxion.e6.recondition.domain.RiskCharacteristic;
+import nl.saxion.e6.recondition.domain.entity.Rule;
+import nl.saxion.e6.recondition.domain.entity.RiskCharacteristic;
 import nl.saxion.e6.recondition.domain.RuleType;
 import nl.saxion.e6.recondition.domain.OverrideModeType;
 import nl.saxion.e6.recondition.mapping.SectionWriteRequest;
@@ -153,8 +153,8 @@ class DraftCopyPostgresTest {
         assertEquals("R1", em.find(Rule.class, 10L).getDisplayName());
         assertEquals(2L, em.createQuery("select count(l) from ConfigSectionRule l where l.rule.id = :id", Long.class).setParameter("id", result.id()).getSingleResult());
         assertEquals(java.util.List.of(99, 4), em.createQuery("select l.sortOrder from ConfigSectionRule l where l.rule.id = :id order by l.configurationSection.id", Integer.class).setParameter("id", result.id()).getResultList());
-        assertEquals(1, em.find(nl.saxion.e6.recondition.domain.ConfigurationSection.class, 200L).getVersion());
-        assertEquals(1, em.find(nl.saxion.e6.recondition.domain.ConfigurationSection.class, 201L).getVersion());
+        assertEquals(1, em.find(nl.saxion.e6.recondition.domain.entity.ConfigurationSection.class, 200L).getVersion());
+        assertEquals(1, em.find(nl.saxion.e6.recondition.domain.entity.ConfigurationSection.class, 201L).getVersion());
         assertEquals(1L, em.createQuery("select count(l) from ConfigSectionRule l where l.rule.id = 10 and l.configurationSection.configurationVersion.id = 100", Long.class).getSingleResult());
         em.getTransaction().rollback();
         em.clear();

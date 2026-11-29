@@ -4,10 +4,10 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.ForbiddenException;
 import java.util.Objects;
-import nl.saxion.e6.recondition.domain.User;
+import nl.saxion.e6.recondition.domain.entity.User;
 import nl.saxion.e6.recondition.domain.UserStatusType;
 import nl.saxion.e6.recondition.domain.OrgStatusType;
-import nl.saxion.e6.recondition.domain.Organization;
+import nl.saxion.e6.recondition.domain.entity.Organization;
 import nl.saxion.e6.recondition.repository.OrganizationDao;
 import nl.saxion.e6.recondition.filter.JobFilter;
 import nl.saxion.e6.recondition.security.SecurityIdentity;
@@ -69,7 +69,7 @@ public class JobAuthorization {
     return user;
   }
 
-  nl.saxion.e6.recondition.domain.Job job(String jobId, boolean lock) {
+  nl.saxion.e6.recondition.domain.entity.Job job(String jobId, boolean lock) {
     java.util.UUID id;
     try {
       id = java.util.UUID.fromString(jobId);
@@ -81,7 +81,7 @@ public class JobAuthorization {
         .orElseThrow(() -> new jakarta.ws.rs.NotFoundException("Job not found"));
   }
 
-  void authorizeOwner(User user, nl.saxion.e6.recondition.domain.Job job) {
+  void authorizeOwner(User user, nl.saxion.e6.recondition.domain.entity.Job job) {
     if (!hasRole(user, "administrator")
         && !Objects.equals(job.getOrganizationId(), user.getOrganization().getId())) {
       throw new ForbiddenException("Job access denied");
