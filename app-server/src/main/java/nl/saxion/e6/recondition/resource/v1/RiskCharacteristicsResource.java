@@ -1,5 +1,6 @@
 package nl.saxion.e6.recondition.resource.v1;
 
+import jakarta.annotation.security.PermitAll;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.inject.Inject;
@@ -20,13 +21,13 @@ public class RiskCharacteristicsResource implements RiskManagementApi {
   @Context private UriInfo uriInfo;
 
   @Override
-  @RolesAllowed({"operator", "technician", "supervisor", "administrator", "service-worker"})
+  @PermitAll
   public Response listRiskManagementCharacteristics() {
     return Response.ok(mapper.mapRisks(service.list())).build();
   }
 
   @Override
-  @RolesAllowed({"operator", "technician", "supervisor", "administrator", "service-worker"})
+  @PermitAll
   public Response getRiskManagementCharacteristic(Long id) {
     return Response.ok(mapper.map(service.get(id))).build();
   }
@@ -55,7 +56,7 @@ public class RiskCharacteristicsResource implements RiskManagementApi {
   }
 
   @Override
-  @RolesAllowed({"operator", "technician", "supervisor", "administrator", "service-worker"})
+  @PermitAll
   public Response listRiskManagementFamilyCharacteristics(Long familyId) {
     return Response.ok(mapper.mapRisks(service.listFamily(familyId))).build();
   }
@@ -75,7 +76,7 @@ public class RiskCharacteristicsResource implements RiskManagementApi {
   }
 
   @Override
-  @RolesAllowed({"operator", "technician", "supervisor", "administrator", "service-worker"})
+  @PermitAll
   public Response listRiskManagementTypeOverrides(Long typeId) {
     return Response.ok(mapper.mapOverrides(service.listOverrides(typeId))).build();
   }
@@ -99,7 +100,7 @@ public class RiskCharacteristicsResource implements RiskManagementApi {
   }
 
   @Override
-  @RolesAllowed({"operator", "technician", "supervisor", "administrator", "service-worker"})
+  @PermitAll
   public Response listRiskManagementApplicableCharacteristics(Long typeId) {
     return Response.ok(mapper.mapRisks(service.resolveEffective(typeId))).build();
   }

@@ -5,11 +5,10 @@ import jakarta.enterprise.inject.Typed;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
+import nl.saxion.e6.recondition.domain.entity.RiskCharacteristic;
 
 import java.util.List;
 import java.util.Optional;
-
-import nl.saxion.e6.recondition.domain.entity.RiskCharacteristic;
 
 @ApplicationScoped
 @Typed(RiskCharacteristicDao.class)
@@ -31,7 +30,7 @@ public class RiskCharacteristicDao extends AbstractDao<RiskCharacteristic, Long>
     }
 
     public List<RiskCharacteristic> listOrdered() {
-        return em.createQuery("select r from RiskCharacteristic r order by r.code, r.id", RiskCharacteristic.class)
+        return em.createQuery("select r from RiskCharacteristic r order by r.id", RiskCharacteristic.class)
                 .getResultList();
     }
 
