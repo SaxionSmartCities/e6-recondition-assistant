@@ -20,8 +20,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.postgresql.ds.PGSimpleDataSource;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
@@ -55,7 +53,6 @@ class IdentityReconciliationPostgresTest {
         source.setCurrentSchema(schema);
         Flyway.configure().dataSource(source).defaultSchema(schema)
                 .locations("classpath:db/migration").target("0").load().migrate();
-        sql(Files.readString(Path.of("src/main/resources/db/migration/V004__user_organization_constraints.sql")));
         factory = Persistence.createEntityManagerFactory("migration-metadata", Map.of(
                 "jakarta.persistence.nonJtaDataSource", source,
                 "hibernate.hbm2ddl.auto", "none",

@@ -38,6 +38,9 @@ This document outlines the technical tasks required to implement the Guided Reco
 - [x] **Task 1.1.2c: Make device seeding compatible with WildFly**
     - Replace PostgreSQL COPY operations with inserts for Flyway migrations.
     - *Link: [DP 1.1], [US-11.1]*
+- [ ] **Task 1.1.2d: Verify consolidated database baseline**
+    - Validate the consolidated baseline and seed migrations on PostgreSQL, including isolated test schemas.
+    - *Link: [DP 1.1], [US-11.1]*
 - [x] **Task 1.1.3: OIDC & JWT Security Configuration**
     - Configure WildFly with MicroProfile JWT SmallRye.
     - Set up OIDC provider metadata (issuer, jwks-uri) in `microprofile-config.properties`.

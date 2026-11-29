@@ -14,8 +14,6 @@ import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.OptimisticLockException;
 import jakarta.persistence.Persistence;
 import jakarta.persistence.RollbackException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.Map;
@@ -33,23 +31,28 @@ import org.postgresql.ds.PGSimpleDataSource;
 /** PostgreSQL tests: set TEST_POSTGRES_URL, TEST_POSTGRES_USER and TEST_POSTGRES_PASSWORD. */
 class ConfigurationSetPostgresTest {
   private PGSimpleDataSource source;
-  private String schema;
+  private PGSimpleDataSource admin;
+  private String database;
   private EntityManagerFactory factory;
 
   @BeforeEach
   void setUp() throws Exception {
     String url = System.getenv("TEST_POSTGRES_URL");
     assumeTrue(url != null && !url.isBlank(), "TEST_POSTGRES_URL not configured");
-    schema = "config_test_" + UUID.randomUUID().toString().replace("-", "");
+    database = "config_test_" + UUID.randomUUID().toString().replace("-", "");
+    admin = new PGSimpleDataSource();
+    admin.setURL(url);
+    admin.setUser(System.getenv("TEST_POSTGRES_USER"));
+    admin.setPassword(System.getenv("TEST_POSTGRES_PASSWORD"));
+    try (Connection connection = admin.getConnection();
+        var statement = connection.createStatement()) {
+      statement.execute("CREATE DATABASE " + database);
+    }
     source = new PGSimpleDataSource();
     source.setURL(url);
     source.setUser(System.getenv("TEST_POSTGRES_USER"));
     source.setPassword(System.getenv("TEST_POSTGRES_PASSWORD"));
-    try (Connection connection = source.getConnection();
-        var statement = connection.createStatement()) {
-      statement.execute("CREATE SCHEMA " + schema);
-    }
-    source.setCurrentSchema(schema);
+    source.setDatabaseName(database);
   }
 
   @AfterEach
@@ -57,10 +60,10 @@ class ConfigurationSetPostgresTest {
     if (factory != null) {
       factory.close();
     }
-    if (source != null && schema != null) {
-      try (Connection connection = source.getConnection();
+    if (admin != null && database != null) {
+      try (Connection connection = admin.getConnection();
           var statement = connection.createStatement()) {
-        statement.execute("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
+        statement.execute("DROP DATABASE IF EXISTS " + database);
       }
     }
   }
@@ -69,7 +72,7 @@ class ConfigurationSetPostgresTest {
     var config =
         Flyway.configure()
             .dataSource(source)
-            .defaultSchema(schema)
+            .defaultSchema("public")
             .locations("classpath:db/migration");
     if (target != null) {
       config.target(target);
@@ -85,14 +88,14 @@ class ConfigurationSetPostgresTest {
   }
 
   private void fixtures() throws SQLException {
-    sql("INSERT INTO device_family(id) VALUES (1)");
-    sql("INSERT INTO device_type(id, device_family) VALUES (1, 1), (2, 1)");
+    sql("INSERT INTO device_family(id) VALUES (900000)");
+    sql("INSERT INTO device_type(id, device_family) VALUES (900000, 900000), (900001, 900000)");
     sql(
         "INSERT INTO organization(id, code, display_name, email_domain, managed_id, status,"
-            + " record_version) VALUES (1, 'one', 'One', 'one.test', '1', 'ACTIVE', 0), (2, 'two',"
+            + " record_version) VALUES (900000, 'one', 'One', 'one.test', '1', 'ACTIVE', 0), (900001, 'two',"
             + " 'Two', 'two.test', '2', 'ACTIVE', 0)");
     sql(
-        "INSERT INTO app_user(id, email, issuer, subject, status) VALUES (1, 'user@test', 'issuer',"
+        "INSERT INTO app_user(id, organization_id, email, issuer, subject, status) VALUES (900000, 900000, 'user@test', 'issuer',"
             + " 'subject', 'ACTIVE')");
   }
 
@@ -107,7 +110,7 @@ class ConfigurationSetPostgresTest {
             + organization
             + ", '"
             + scope
-            + "', 'original', now(), 1)");
+            + "', 'original', now(), 900000)");
   }
 
   private void openFactory() {
@@ -123,35 +126,32 @@ class ConfigurationSetPostgresTest {
 
   @Test
   void applicabilitySchemaEnforcesTargetsModesAndRelationships() throws Exception {
-    flyway("1").migrate();
+    flyway("0").migrate();
     fixtures();
-    sql(Files.readString(Path.of("src/main/resources/db/migration/V016__configuration_set_applicability.sql")));
     sql("INSERT INTO device_family(id) VALUES (900001), (900002)");
-    sql("INSERT INTO device_type(id, device_family) VALUES (900001, 900001)");
-    sql("INSERT INTO app_user(id, email, issuer, subject, status) "
-        + "VALUES (900001, 'applicability@test', 'issuer', 'applicability', 'ACTIVE')");
+    sql("INSERT INTO device_type(id, device_family) VALUES (900002, 900001)");
     String base = "INSERT INTO configuration_set(id, device_type_id, device_family_id, "
         + "applicability_mode, scope_type, display_name, created_at, created_by) VALUES ";
-    sql(base + "(900001, NULL, 900001, NULL, 'GLOBAL', 'family', now(), 900001)");
-    sql(base + "(900002, 900001, NULL, 'ALL_EXCEPT', 'GLOBAL', 'type', now(), 900001)");
-    sql(base + "(900003, NULL, 900002, 'ONLY_INCLUDED', 'GLOBAL', 'family', now(), 900001)");
-    assertThrows(SQLException.class, () -> sql(base + "(900004, NULL, NULL, NULL, 'GLOBAL', 'bad', now(), 900001)"));
-    assertThrows(SQLException.class, () -> sql(base + "(900004, 900001, 900001, NULL, 'GLOBAL', 'bad', now(), 900001)"));
-    assertThrows(SQLException.class, () -> sql(base + "(900004, NULL, 900001, 'INVALID', 'SITE', 'bad', now(), 900001)"));
-    assertThrows(SQLException.class, () -> sql(base + "(900004, NULL, 999999, NULL, 'GLOBAL', 'bad', now(), 900001)"));
-    assertThrows(SQLException.class, () -> sql(base + "(900004, NULL, 900001, NULL, 'GLOBAL', 'duplicate', now(), 900001)"));
-    sql("INSERT INTO configuration_set_device_type VALUES (900001, 900001)");
-    assertThrows(SQLException.class, () -> sql("INSERT INTO configuration_set_device_type VALUES (900001, 900001)"));
+    sql(base + "(900001, NULL, 900001, NULL, 'GLOBAL', 'family', now(), 900000)");
+    sql(base + "(900002, 900002, NULL, 'ALL_EXCEPT', 'GLOBAL', 'type', now(), 900000)");
+    sql(base + "(900003, NULL, 900002, 'ONLY_INCLUDED', 'GLOBAL', 'family', now(), 900000)");
+    assertThrows(SQLException.class, () -> sql(base + "(900004, NULL, NULL, NULL, 'GLOBAL', 'bad', now(), 900000)"));
+    assertThrows(SQLException.class, () -> sql(base + "(900004, 900002, 900001, NULL, 'GLOBAL', 'bad', now(), 900000)"));
+    assertThrows(SQLException.class, () -> sql(base + "(900004, NULL, 900001, 'INVALID', 'SITE', 'bad', now(), 900000)"));
+    assertThrows(SQLException.class, () -> sql(base + "(900004, NULL, 999999, NULL, 'GLOBAL', 'bad', now(), 900000)"));
+    assertThrows(SQLException.class, () -> sql(base + "(900004, NULL, 900001, NULL, 'GLOBAL', 'duplicate', now(), 900000)"));
+    sql("INSERT INTO configuration_set_device_type VALUES (900001, 900002)");
+    assertThrows(SQLException.class, () -> sql("INSERT INTO configuration_set_device_type VALUES (900001, 900002)"));
     assertThrows(SQLException.class, () -> sql("INSERT INTO configuration_set_device_type VALUES (900001, 999999)"));
-    assertThrows(SQLException.class, () -> sql("INSERT INTO configuration_set_device_type VALUES (999999, 900001)"));
+    assertThrows(SQLException.class, () -> sql("INSERT INTO configuration_set_device_type VALUES (999999, 900002)"));
   }
 
   @Test
   void upgradeAndRepeatedMigrationPreserveExistingData() throws Exception {
     flyway("0").migrate();
     fixtures();
-    insert(10, 1, "NULL", "GLOBAL");
-    assertEquals(1, flyway(null).migrate().migrationsExecuted);
+    insert(10, 900000, "NULL", "GLOBAL");
+    assertEquals(4, flyway(null).migrate().migrationsExecuted);
     assertEquals(0, flyway(null).migrate().migrationsExecuted);
     try (Connection connection = source.getConnection();
         var statement = connection.createStatement();
@@ -176,22 +176,22 @@ class ConfigurationSetPostgresTest {
   void globalAndOrganizationIdentitiesAreUnique() throws Exception {
     flyway(null).migrate();
     fixtures();
-    insert(10, 1, "NULL", "GLOBAL");
-    SQLException global = assertThrows(SQLException.class, () -> insert(11, 1, "NULL", "GLOBAL"));
+    insert(10, 900000, "NULL", "GLOBAL");
+    SQLException global = assertThrows(SQLException.class, () -> insert(11, 900000, "NULL", "GLOBAL"));
     assertEquals(POSTGRES_UNIQUE_CONSTRAINT_VIOLATION, global.getSQLState());
-    insert(12, 2, "NULL", "GLOBAL");
-    insert(13, 1, "1", "ORGANIZATION");
-    SQLException org = assertThrows(SQLException.class, () -> insert(14, 1, "1", "ORGANIZATION"));
+    insert(12, 900001, "NULL", "GLOBAL");
+    insert(13, 900000, "900000", "ORGANIZATION");
+    SQLException org = assertThrows(SQLException.class, () -> insert(14, 900000, "900000", "ORGANIZATION"));
     assertEquals(POSTGRES_UNIQUE_CONSTRAINT_VIOLATION, org.getSQLState());
-    insert(15, 1, "2", "ORGANIZATION");
-    insert(16, 2, "1", "ORGANIZATION");
+    insert(15, 900000, "900001", "ORGANIZATION");
+    insert(16, 900001, "900000", "ORGANIZATION");
   }
 
   @Test
   void staleEntityCannotOverwriteCommittedUpdate() throws Exception {
     flyway(null).migrate();
     fixtures();
-    insert(10, 1, "NULL", "GLOBAL");
+    insert(10, 900000, "NULL", "GLOBAL");
     openFactory();
     EntityManager first = factory.createEntityManager();
     EntityManager stale = factory.createEntityManager();
@@ -218,7 +218,7 @@ class ConfigurationSetPostgresTest {
   void simultaneousUpdatesHaveExactlyOneWinner() throws Exception {
     flyway(null).migrate();
     fixtures();
-    insert(10, 1, "NULL", "GLOBAL");
+    insert(10, 900000, "NULL", "GLOBAL");
     openFactory();
     CountDownLatch loaded = new CountDownLatch(2);
     CountDownLatch start = new CountDownLatch(1);

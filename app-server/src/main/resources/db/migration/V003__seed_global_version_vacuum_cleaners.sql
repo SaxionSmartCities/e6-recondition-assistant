@@ -8,43 +8,47 @@ VALUES (1, 1, 'Jaap Reitsma', 'j.reitsma@saxion.nl', 'https://care2repair.eu', '
 
 INSERT INTO public.rule (id, record_version, created_at, created_by, modified_at, modified_by,
                          rule_key, rule_type, display_name,
-                         description, global, metadata, schema_version, organization_id, device_family_id)
+                         description, global, organization_id, device_family_id, risk_characteristic_id)
 VALUES  (1, 1, now(), 1, now(), 1,
          'power_cable', 'SAFETY_GATE', 'Is the power cable, plug, or battery connector damaged?',
-         NULL, TRUE, '{"risk_action": "LOCK_JOB"}', '1.0.0', NULL, NULL),
+         NULL, TRUE, NULL, NULL,
+         (select id from risk_characteristic where code = 'MAINS_VOLTAGE_EXPOSURE')),
         (2, 1, now(), 1, now(), 1,
          'burnt_smell', 'SAFETY_GATE', 'Are there signs of burning, melting, or strong burnt smell?',
-         NULL, TRUE, '{"risk_action": "LOCK_JOB"}', '1.0.0', NULL, NULL),
+         NULL, TRUE, NULL, NULL,
+         (select id from risk_characteristic where code = 'MAINS_VOLTAGE_EXPOSURE')),
         (3, 1, now(), 1, now(), 1,
          'leaking_battery', 'SAFETY_GATE', 'Is the battery swollen, leaking, or cracked?',
-         NULL, TRUE, '{"risk_action": "LOCK_JOB"}', '1.0.0', NULL, NULL),
+         NULL, TRUE,  NULL, NULL,
+         (select id from risk_characteristic where code = 'BATTERY_PRESENT')),
         (4, 1, now(), 1, now(), 1,
          'liquid_inside', 'SAFETY_GATE', 'Is liquid visible inside the dust compartment or motor area?',
-         NULL, TRUE, '{"risk_action": "LOCK_JOB"}', '1.0.0', NULL, NULL),
+         NULL, TRUE, NULL, NULL,
+         (select id from risk_characteristic where code = 'MAINS_VOLTAGE_EXPOSURE')),
         (5, 1, now(), 1, now(),1,
          'housing', 'INSPECTION_POINT', 'Housing (Cracks/Seams)',
-         'Instructions for housing inspection', TRUE, '{"photo_required": true}', '1.0.0', NULL, NULL),
+         'Instructions for housing inspection', TRUE, NULL, NULL, NULL),
         (6, 1, now(), 1,now(), 1,
          'wheels', 'INSPECTION_POINT', 'Wheels (Rotation)',
-         'Instructions for wheels inspection', TRUE, '{"photo_required": true}', '1.0.0', NULL, NULL),
+         'Instructions for wheels inspection', TRUE, NULL, NULL, NULL),
         (7, 1, now(), 1,now(), 1,
          'buttons', 'INSPECTION_POINT', 'Buttons / Switch',
-         'Instructions for buttons inspection', TRUE, '{"photo_required": true}', '1.0.0', NULL, NULL),
+         'Instructions for buttons inspection', TRUE, NULL, NULL, NULL),
         (8, 1, now(), 1,now(), 1,
          'hose', 'INSPECTION_POINT', 'Hose / Nozzle (Tears/Blockages)',
-         'Instructions for hose inspection', TRUE, '{"photo_required": true}', '1.0.0', NULL, 204),
+         'Instructions for hose inspection', TRUE, NULL, 204, NULL),
         (9, 1, now(), 1,now(), 1,
          'clean_container', 'APPROVED_ACTION', 'Clean dust container',
-         'Details on cleaning', TRUE, NULL, NULL, NULL, 204),
+         'Details on cleaning', TRUE, NULL, 204, NULL),
         (10, 1, now(), 1,now(), 1,
          'clear_blockage', 'APPROVED_ACTION', 'Clear hose and nozzle blockages',
-         'Details on clearing blockages', TRUE, NULL, NULL, NULL, 204),
+         'Details on clearing blockages', TRUE,  NULL, 204, NULL),
         (11, 1, now(), 1, now(), 1,
          'replace_filter', 'APPROVED_ACTION', 'Replace filter (pre-approved type only)',
-         'Details on filter replacement', TRUE, NULL, NULL, NULL, 204),
+         'Details on filter replacement', TRUE,  NULL, 204, NULL),
         (12, 1, now(), 1,now(), 1,
          'clean_brush', 'APPROVED_ACTION', 'Remove wrapped debris from brush roll (manual)',
-         'Details on brush cleaning', TRUE, NULL, NULL, NULL, 204);
+         'Details on brush cleaning', TRUE, NULL, 204, NULL);
 
 INSERT INTO public.config_section_definition (section_key, display_name, record_version, rule_type, created_at, created_by, modified_at, modified_by, organization_id)
 VALUES ('initial-evidence', 'Initial Evidence', 1, 'INSPECTION_POINT', now(), 1, now(), 1, NULL),
@@ -59,30 +63,14 @@ VALUES ('initial-evidence', 'Initial Evidence', 1, 'INSPECTION_POINT', now(), 1,
        ('final-quality-gate', 'Final Quality Gate', 1, 'INSPECTION_POINT', now(), 1, now(), 1, NULL);
 
 INSERT INTO public.configuration_set (id, created_at, created_by, modified_at, modified_by,
-                                      display_name, scope_type, organization_id, device_type_id)
+                                      display_name, scope_type, organization_id, device_family_id)
 VALUES (1, now(), 1, now(), 1,
-        'Household vacuum cleaners', 'GLOBAL', NULL, (SELECT id FROM device_type WHERE display_name = 'Vacuum cleaner'));
+        'Household vacuum cleaners', 'GLOBAL', NULL, (SELECT id FROM device_family WHERE display_name = 'Vacuum Cleaners'));
 
 INSERT INTO public.configuration_version (id, record_version, created_at, created_by, modified_at, modified_by,
-                                          version_number, configuration_set_id, published_at, status, change_summary,
-                                          metadata, schema_version)
+                                          version_number, configuration_set_id, published_at, status, change_summary)
 VALUES (1, 1, now(), 1, now(), 1,
-        1, 1, now(), 'PUBLISHED', 'Initial version',
-        '{
-          "included_variants": ["Bagged", "Bagless", "Corded Stick", "Cordless Stick (removable battery)"],
-          "excluded_variants": ["Robot", "Central", "Industrial"],
-
-          "risk_profile": {
-            "risk_level": "Medium",
-            "hazards": ["Mains voltage exposure", "Fast-moving parts (motor/brush roll)"]
-          },
-          "classification_rules": [
-            {"code": "A", "label": "Reconditioned - Fully Functional"},
-            {"code": "B", "label": "Reconditioned - Cosmetic Wear"},
-            {"code": "C", "label": "Limited Functionality"},
-            {"code": "REJECT", "label": "Safety or functional failure"}
-          ]
-        }', '1.0.0');
+        1, 1, now(), 'PUBLISHED', 'Initial version');
 
 
 INSERT INTO public.configuration_section (id, record_version, created_at, created_by, modified_at, modified_by,
@@ -108,30 +96,21 @@ VALUES (1, 1, 10),
 -- Add rule to inspect serial number tag and check with recorded one.
 INSERT INTO public.rule (id, record_version, created_at, created_by, modified_at, modified_by,
                          rule_key, rule_type, display_name,
-                         description, global, metadata, schema_version, organization_id, device_family_id)
+                         description, global, organization_id, device_family_id)
 VALUES (13, 1, now(), 1, now(), 1,
         'serial_number', 'INSPECTION_POINT', 'Validate and Photo Serial Number Tag',
-        NULL, FALSE, '{"photo_required": true}', '1.0.0', 1 , NULL);
+        NULL, FALSE, 1 , NULL);
 
 INSERT INTO public.configuration_set (id, created_at, created_by, modified_at, modified_by,
-                                      display_name, scope_type, organization_id, device_type_id)
+                                      display_name, scope_type, organization_id, device_family_id)
 VALUES (2, now(), 1, now(), 1,
-        'Saxion household vacuum cleaners', 'ORGANIZATION', 1, (SELECT id FROM device_type WHERE display_name = 'Vacuum cleaner'));
+        'Saxion household vacuum cleaners', 'ORGANIZATION', 1, (SELECT id FROM device_family WHERE display_name = 'Vacuum Cleaners'));
 
 INSERT INTO public.configuration_version (id, record_version, created_at, created_by, modified_at, modified_by,
-                                          version_number, configuration_set_id, published_at, status, change_summary,
-                                          metadata, schema_version)
+                                          version_number, configuration_set_id, published_at, status, change_summary)
 VALUES (2, 1, now(), 1, now(), 1,
         1, 2, now(), 'PUBLISHED',
-        'Saxion override: Added Serial Number check and restricted filter replacement.',
-        '{
-          "classification_rules": [
-            {"code": "A", "label": "Reconditioned - Fully Functional"},
-            {"code": "B", "label": "Reconditioned - Slight Wear"},
-            {"code": "C", "label": "Limited Functionality"},
-            {"code": "REJECT", "label": "Safety or functional failure"}
-          ]
-        }', '1.0.0');
+        'Saxion override: Added Serial Number check and restricted filter replacement.');
 INSERT INTO public.configuration_section (id, record_version, created_at, created_by, modified_at, modified_by,
                                           configuration_version_id, section_definition, override_mode, required, sort_order)
 VALUES (4, 1, now(), 1, now(), 1, 2, 'visual-inspection', 'APPEND', TRUE, 20),

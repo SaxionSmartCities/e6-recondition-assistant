@@ -15,8 +15,9 @@ class RiskCharacteristicSeedTest {
   void seedsCandidatesWithGeneratedIdsAndRejectsDuplicateCodes() throws Exception {
     try (var connection = DriverManager.getConnection("jdbc:h2:mem:risk_seed;MODE=PostgreSQL");
         var statement = connection.createStatement()) {
-      statement.execute(Files.readString(Path.of("src/main/resources/db/migration/V008__risk_characteristic.sql")));
-      String seed = Files.readString(Path.of("src/main/resources/db/migration/V011__seed_risk_characteristics.sql"));
+      statement.execute("create sequence risk_characteristic_id_seq start with 1");
+      statement.execute("create table risk_characteristic (id bigint primary key, code varchar(32) not null unique, characteristic varchar(255) not null, potential_hazard text, example text)");
+      String seed = Files.readString(Path.of("src/main/resources/db/migration/V001__seed_risk_characteristics.sql"));
       statement.execute(seed);
       try (var rows = statement.executeQuery(
           "select count(*), count(distinct id), count(distinct code) from risk_characteristic")) {

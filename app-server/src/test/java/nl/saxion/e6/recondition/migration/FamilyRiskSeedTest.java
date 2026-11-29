@@ -16,7 +16,7 @@ class FamilyRiskSeedTest {
     var directory = Path.of("src/main/resources/db/migration");
     String devices = Files.readString(directory.resolve("V002__seed_devices.sql"));
     String familyRows = devices.split(Pattern.quote("$data$"))[1].trim();
-    String seed = Files.readString(directory.resolve("V012__seed_family_risk_characteristics.sql"));
+    String seed = Files.readString(directory.resolve("V004__seed_family_risk_characteristics.sql"));
     try (var connection = DriverManager.getConnection("jdbc:h2:mem:family_risk_seed;MODE=PostgreSQL");
         var statement = connection.createStatement()) {
       statement.execute("create table device_family (id bigint primary key)");
@@ -27,11 +27,11 @@ class FamilyRiskSeedTest {
           insert.executeUpdate();
         }
       }
-      for (String migration : new String[] {
-          "V008__risk_characteristic.sql", "V009__risk_characteristic_device_family.sql",
-          "V010__risk_characteristic_device_type.sql", "V011__seed_risk_characteristics.sql"}) {
-        statement.execute(Files.readString(directory.resolve(migration)));
-      }
+      statement.execute("create sequence risk_characteristic_id_seq start with 1");
+      statement.execute("create table risk_characteristic (id bigint primary key, code varchar(32) not null unique, characteristic varchar(255) not null, potential_hazard text, example text)");
+      statement.execute("create table risk_characteristic_device_family (device_family_id bigint references device_family(id), risk_characteristic_id bigint references risk_characteristic(id), primary key (device_family_id, risk_characteristic_id))");
+      statement.execute("create table risk_characteristic_device_type (device_type_id bigint references device_type(id), risk_characteristic_id bigint references risk_characteristic(id), override_action varchar(7), primary key (device_type_id, risk_characteristic_id))");
+      statement.execute(Files.readString(directory.resolve("V001__seed_risk_characteristics.sql")));
       statement.execute(seed);
       try (var rows = statement.executeQuery(
           "select count(distinct risk_characteristic_id) from risk_characteristic_device_family")) {

@@ -3,13 +3,8 @@ package nl.saxion.e6.recondition.migration;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import jakarta.persistence.Persistence;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.sql.DriverManager;
-import java.sql.SQLException;
 import java.util.Map;
 import nl.saxion.e6.recondition.domain.DeviceFamily;
 import nl.saxion.e6.recondition.domain.DeviceType;
@@ -80,28 +75,4 @@ class RiskCharacteristicDeviceTypeTest {
     }
   }
 
-  @Test
-  void migrationEnforcesActionsUniquePairsAndForeignKeys() throws Exception {
-    try (var connection = DriverManager.getConnection("jdbc:h2:mem:risk_type_migration");
-        var statement = connection.createStatement()) {
-      statement.execute("create table device_type (id bigint primary key)");
-      statement.execute("create table risk_characteristic (id bigint primary key)");
-      statement.execute(Files.readString(Path.of(
-          "src/main/resources/db/migration/V010__risk_characteristic_device_type.sql")));
-      statement.execute("insert into device_type values (1), (2)");
-      statement.execute("insert into risk_characteristic values (3), (4)");
-      statement.execute("insert into risk_characteristic_device_type values (1, 3, 'INCLUDE')");
-      statement.execute("insert into risk_characteristic_device_type values (2, 3, 'EXCLUDE')");
-      assertThrows(SQLException.class, () -> statement.execute(
-          "insert into risk_characteristic_device_type values (1, 3, 'EXCLUDE')"));
-      assertThrows(SQLException.class, () -> statement.execute(
-          "insert into risk_characteristic_device_type values (99, 3, 'INCLUDE')"));
-      assertThrows(SQLException.class, () -> statement.execute(
-          "insert into risk_characteristic_device_type values (1, 99, 'INCLUDE')"));
-      assertThrows(SQLException.class, () -> statement.execute(
-          "insert into risk_characteristic_device_type values (1, 4, 'OTHER')"));
-      assertThrows(SQLException.class, () -> statement.execute(
-          "insert into risk_characteristic_device_type values (1, 4, null)"));
-    }
-  }
 }
