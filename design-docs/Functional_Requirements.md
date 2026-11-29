@@ -90,8 +90,8 @@ The application shall require selection of a device category using images rather
 Examples:
 - Dishwashers
 - Vacuum cleaners
-- Audio / visual device
-- Battery-powered handheld device
+- Portable Audio & Video
+- Flat Panel Display
 
 ### 5.2 Device Risk Profiling
 The system shall assign a risk and workflow profile based on selected attributes.
@@ -105,7 +105,9 @@ Attributes may include:
 
 ---
 
-## 6. Safety Gate Module (Hard Stop)
+## 6. Safety Gate Module
+The Safety Gate is a mandatory step in the workflow. It is the first step that operators must complete. 
+If the Safety Gate is not passed, the job is immediately locked.
 
 ### 6.1 Universal Safety Screening
 The application shall present observation-only safety questions, such as:
@@ -153,7 +155,7 @@ The application shall:
 - Warn before energizing devices
 
 🔧 **[DEVICE-SPECIFIC CONFIGURATION REQUIRED]**
-Definition of "basic function" per device category.
+Definition of "basic function" per device category, explaining clearly what can be expected from a 'normally working' device.
 
 ### 8.2 Observable Outcomes
 Operators may select only:
@@ -280,10 +282,41 @@ The system shall provide data to improve workflows rather than rely on retrainin
 
 - Tablet-friendly, shop-floor usable UI
 - Visual-first interaction design
-- Offline operation with later synchronization
 - Multi-language support
 - Role-based access control
 - Audit-ready logging
+
+---
+
+## 17. Configuration Governance & Approval Workflow
+
+The system shall ensure that all changes to device configurations and workflows follow a controlled process.
+
+### 17.1 Versioning & Immutability
+- Every configuration change shall create a new version.
+- Published versions shall be immutable.
+
+### 17.2 Approval Lifecycle
+The system shall support a multi-stage lifecycle for configurations:
+1. **Draft**: Working version under modification.
+2. **Pending Approval**: Version locked for review.
+3. **Approved**: Version verified but not yet active.
+4. **Published**: The active version used on the shop floor.
+
+### 17.3 Mandatory Review
+- The system shall support configurable approval rules (e.g., four-eyes principle).
+- Configuration changes must be approved by a user with a different role or higher authority than the creator.
+
+### 17.4 Layered Configuration & Inheritance
+The system shall support a layered configuration model to allow for both standardization and localization.
+
+1. **Base Configuration**: Administrators shall be able to define global standard workflows and rules for each device family.
+2. **Organization Overrides**: Specific organizations shall be able to define overrides for a base configuration.
+3. **Inheritance Logic**: The system shall support different override modes for configuration sections:
+    - **Inherit**: Use the base configuration value.
+    - **Replace**: Completely replace the base section with organization-specific content.
+    - **Merge/Append**: Combine base rules with organization-specific rules.
+4. **Effective Configuration Resolution**: The system shall automatically resolve the "effective" configuration for a job based on the device family and the operator's organization at runtime.
 
 ---
 
