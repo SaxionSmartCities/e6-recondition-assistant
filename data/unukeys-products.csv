@@ -1,0 +1,303 @@
+﻿unu_key;product
+102;Dishwasher
+103;Boiler
+103;Hob (ceramic / induction/ solid plate)
+103;Oven
+103;Range (combined stovetop and oven)
+103;Stovetop
+104;Washing machine / Combi dryer
+105;Centrifuge
+105;Wash dryer (non-heat pump)
+106;Heater
+106;Ventilator
+108;Fridge / combi freezer
+109;Freezer
+109;Ice cube maker
+111;Air conditioner
+111;Air freshener / Air purifier
+112;Dehumidifier
+112;Wash dryer (heat pump)
+114;Microwave /  Combi oven
+201;Air pump
+201;Alarm clock
+201;Baby monitor
+201;Battery
+201;Battery charger
+201;Bicycle battery
+201;Charger
+201;Clock
+201;Cooking timer
+201;Cool box
+201;Digital photo frame
+201;Dimmer
+201;Doorbell
+201;Electric blanket
+201;Fan
+201;Heating pad / heat cushion
+201;Humidifier
+201;Iron
+201;Laminator
+201;Multimeter
+201;Pencil sharpener
+201;Personal scale
+201;Polisher
+201;Pond pump
+201;Power cabel
+201;Power cable reel
+201;Power extension
+201;Power supply
+201;Powerbank
+201;Pruning shears / Garden shears
+201;Stapler
+201;Steam appliance (for textiles)
+201;Steam iron / Steam ironing station
+201;Thermostat
+201;Time switch
+201;Transformer
+201;Travel alarm clock
+201;Typewriter
+201;Ultrasonic cleaner
+201;Water pump
+201;Weather station
+201;Window wiper
+201;Wrist watch
+202;Air fryer
+202;Blender
+202;Bread maker
+202;Chopper
+202;Citrus press
+202;Coffee grinder
+202;Digital scale
+202;Electric baking tray
+202;Electric knife
+202;Electric pan
+202;Food processor
+202;Fryer
+202;Griddle
+202;Grill
+202;Grinding mill
+202;Hand mixer
+202;Hot plate
+202;Ice cream maker
+202;Juice extractor / Juicer
+202;Kitchen scale
+202;Meat cutter
+202;Milk frother
+202;Pepper mill / Pepper grinder
+202;Pizza oven
+202;Popcorn machine
+202;Pressure cooker
+202;Raclette
+202;Rice cooker
+202;Rollator
+202;Slicer
+202;Slow cooker
+202;Smoothie maker
+202;Soup maker
+202;Stand mixer
+202;Steamer
+202;Stick mixer (immersion blender)
+202;Table grill
+202;Toaster
+202;Vacuum sealer
+202;Waffle iron
+202;Yogurt machine
+203;Drip coffee maker
+203;Egg cooker
+203;Espresso machine
+203;Kettle
+203;Percolator
+203;Pod/Capsule machine
+203;Teamaker / teasmade
+204;Carpet cleaner
+204;Handheld vacuum cleaner
+204;Robotic vacuum cleaner
+204;Upright vacuum cleaner
+204;Vacuum cleaner
+204;Water vacuum cleaner
+205;Beard trimmer
+205;Clipper / trimmer
+205;Curler set
+205;Curling iron
+205;Electric hairbrush
+205;Electric toothbrush
+205;Epilator
+205;Foot massage machine
+205;Footbath
+205;Hair clippers
+205;Hair dryer
+205;Hair straightener
+205;Hair styler
+205;Make-up mirror
+205;Massage equipment
+205;Nail care
+205;Oral shower
+205;Pedicure appliance
+205;Shaver
+205;Toothbrush
+205;Water flosser
+301;Computer power supply
+301;Extension cord
+301;External hard drive
+301;Hard disk drive
+301;Keyboard (computer)
+301;Mouse
+301;PC accessory
+301;PC cable
+301;Router
+301;Switch
+301;Touchpad / trackpad
+302;Desktop computer
+303;E-reader / E-book reader
+303;Laptop
+303;Tablet
+304;Printer
+304;Printer / Copier
+304;Printer / Copier / Scanner
+304;Printer / Copier / Scanner / Fax
+305;Telephone (not mobile or smartphone)
+306;Smart Phone / Pager
+306;Mobile phone / Cell phone
+401;Calculator
+401;Earbuds
+401;Headphones
+401;Headset
+401;Hearing aid
+401;MP3 player
+401;Remote control
+401;Voice recorder
+402;Alarm clock  / radio
+402;Car radio
+402;DAB radio
+402;Navigation system
+402;Portable audio
+402;Portable cassette player
+402;Portable radio
+402;Portable radio / CD player
+402;Portable radio / Tape recorder
+403;Amplifier
+403;Blu Ray Player
+403;Cassette player
+403;CD player
+403;Electric guitar
+403;Electric piano
+403;Guitar pedal
+403;Karaokeset
+403;Keyboard (musical instrument)
+403;Microphone
+403;Mini stereoset
+403;Radio / Cassette player
+403;Radio / CD player
+403;Radio / CD player / Cassette player
+403;Receiver
+403;Sound mixer
+403;Stereoset (hi-fi set)
+403;Tape recorder
+403;Tuner
+403;Turntable
+404;Beamer
+404;Decoder TV
+404;DVD Cinema System
+404;DVD player / recorder
+404;Film projector
+404;Home cinema
+404;Set-top box
+404;Slide projector
+404;Video tape player / recorder
+405;Bluetooth speaker
+405;Soundbar
+405;Speaker
+406;Digital compact camera
+406;Photo camera
+406;Video camera
+407;Tube Television
+408;Flat Display Panel Television (LCD, LED, Plasma)
+501;Small lighting equipment (excl. LED & incandescent)
+502;Compact Fluorescent Lamp (CFL)
+503;Straight Tube Fluorescent Lamp (LFL, TL)
+505;LED Lamp
+506;Bicycle light
+506;Ceiling lamp
+506;Christmas decoration
+506;Decorative or safety lights
+506;Desk lamp
+506;Fairy lights
+506;Floor lamp
+506;Magnifier with light
+506;Night light
+506;Outdoor lamp
+506;Reading light
+506;Solar lamp
+506;Table lamp
+506;Torch
+601;Air compressor
+601;Angle grinder / Disc cutter
+601;Bag sewing machine
+601;Barometer
+601;Beer tap
+601;Belt sander
+601;Cable reel
+601;Camera, analog
+601;Chainsaw
+601;Circular saw
+601;Cut off saw
+601;Cutting machine
+601;Dremel tool
+601;Drilling machine
+601;Drying hood
+601;Edge cutter
+601;Electric bed
+601;Extractor hood
+601;Fitness machine
+601;Fridge
+601;Glue gun
+601;Gourmet set
+601;Grinding machine
+601;Hammer drill
+601;Hand drill
+601;Hedge shear / hedge trimmer
+601;Jigsaw
+601;Lawnmower
+601;Leaf blower
+601;Lighter
+601;Milling cutter
+601;Mobility scooter
+601;Mop machine
+601;Multitool
+601;Nail milling machine
+601;Oil filled radiator (mobile)
+601;Overlock machine
+601;Paint burner
+601;Saber saw / reciprocating saw
+601;Sander
+601;Sawing machine
+601;Scarifier
+601;Screwdriver / Drilling machine
+601;Sewing machine
+601;Shredder
+601;Soldering iron
+601;Steam cleaner
+601;Straight grinder
+601;Strimmer
+601;Tacker
+601;Water blaster / High-pressure cleaner
+601;Window washer
+701;Drone
+701;Electric train
+701;Game
+701;Hoverboard
+701;Music box (toy)
+701;Racing track
+701;Remote controlled car
+701;Robot
+701;Singing doll
+701;Teddy bear
+701;Toy
+701;Toy piano
+702;Game console
+702;Playstation
+702;Wii
+703;Electric bicycle
+801;Blood pressure monitor
+801;Thermometer
+901;Smoke detector
