@@ -1,0 +1,17 @@
+@startuml
+!include domain-model.puml
+
+title Domain Model - Configuration Management View
+
+' Hide classes related to IAM and Global Rules
+remove User
+remove Organization
+remove UserStatusType
+remove OrgStatusType
+remove ApprovalRule
+remove Audit
+remove Identifiable
+remove Auditable
+remove AbstractIdentifiable
+
+@enduml

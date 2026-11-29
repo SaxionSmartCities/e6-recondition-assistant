@@ -1,0 +1,90 @@
+plugins {
+    id 'war'
+    id "org.openapi.generator" version "7.27.0"
+}
+
+dependencies {
+    implementation project(':common')
+
+    // Import WildFly BOM for version management
+    providedCompile platform('org.wildfly.bom:wildfly-ee:40.0.0.Final')
+
+    providedCompile 'jakarta.platform:jakarta.jakartaee-api:11.0.0'
+    providedCompile 'org.eclipse.microprofile.config:microprofile-config-api:3.1.2'
+    providedCompile 'org.eclipse.microprofile.jwt:microprofile-jwt-auth-api:2.2'
+    providedCompile 'org.hibernate.orm:hibernate-core:7.3.2.Final'
+    providedCompile('com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.21.3')
+
+    implementation 'org.apache.commons:commons-lang3:3.19.0'
+    implementation "org.mapstruct:mapstruct:${mapstructVersion}"
+    implementation 'io.swagger:swagger-annotations:1.6.16'
+    implementation("org.openapitools:jackson-databind-nullable:0.2.12")
+    implementation "io.temporal:temporal-sdk:${temporalVersion}"
+
+    annotationProcessor "org.hibernate.orm:hibernate-processor:7.3.8.Final"
+    annotationProcessor "org.mapstruct:mapstruct-processor:${mapstructVersion}"
+    
+    // Testing
+    testImplementation testFixtures(project(':common'))
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    testRuntimeOnly 'org.jboss.resteasy:resteasy-core:6.2.19.Final'
+    testRuntimeOnly 'org.jboss.resteasy:resteasy-client:6.2.19.Final'
+    testRuntimeOnly 'org.hibernate.validator:hibernate-validator:9.1.0.Final'
+    testRuntimeOnly 'org.glassfish.expressly:expressly:5.0.0'
+    testRuntimeOnly 'org.eclipse.parsson:parsson:1.1.7'
+    testImplementation 'org.mockito:mockito-core:5.14.2'
+    testImplementation 'org.mockito:mockito-junit-jupiter:5.14.2'
+    testImplementation 'org.jboss.weld:weld-junit5:4.0.5.Final'
+    testImplementation "io.temporal:temporal-testing:${temporalVersion}"
+}
+
+sourceSets.main.java.srcDir layout.buildDirectory.dir('generated/sources/openapi')
+
+openApiGenerate {
+    generatorName = 'jaxrs-spec'
+    inputSpec = "$projectDir/src/main/api-spec/reconditioner-api-v1.yaml"
+    outputDir = layout.buildDirectory.dir('generated')
+    modelPackage = 'nl.saxion.e6.recondition.api.v1.model'
+    apiPackage = 'nl.saxion.e6.recondition.api.v1'
+    generateApiTests = false
+    generateModelTests = false
+    generateModelDocumentation = true
+    configOptions['dateLibrary'] = 'java8'
+    configOptions['interfaceOnly'] = 'true'
+    configOptions['generatePom'] = 'false'
+    configOptions['java8'] = 'true'
+    configOptions['openApiSpecFileLocation'] = '/openapi/src/main/resources/META-INF/reconditioner-api-v1.yaml'
+    configOptions['returnResponse'] = 'true'
+    configOptions['sortParamsByRequiredFlag'] = 'false'
+    configOptions['sourceFolder'] = '/sources/openapi'
+    configOptions['useBeanValidation'] = 'false'
+    configOptions['useJakartaEe'] = 'true'
+    configOptions['useJsonbAnnotations'] = 'true'
+    configOptions['useSwaggerAnnotations'] = 'true'
+    configOptions['withXml'] = 'false'
+}
+
+openApiValidate {
+    inputSpec = '$projectDir/src/main/api-spec/reconditioner-api-v1.yaml'
+    recommend = true
+}
+
+compileJava {
+    dependsOn tasks.openApiGenerate
+    options.compilerArgs += [
+        '-Amapstruct.defaultComponentModel=jakarta-cdi'
+    ]
+}
+
+tasks.named('war') {
+    archiveFileName = 'ra.war'
+}
+
+// Task to clean and compile (runs annotation processors)
+tasks.register('rebuild') {
+    group = 'build'
+    description = 'Performs a clean and compileJava to ensure all annotation processors run.'
+    dependsOn 'clean', 'openApiGenerate', 'compileJava'
+}
+

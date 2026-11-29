@@ -1,0 +1,94 @@
+plugins {
+  id 'base'
+  id 'com.github.node-gradle.node' version '7.1.0'
+  id 'org.openapi.generator' version '7.27.0'
+}
+
+node {
+  // Download and provision a specific Node.js and npm version locally
+  version = '24.16.0'
+  npmVersion = '11.13.0'
+  download = true
+}
+
+openApiGenerate {
+  generatorName = 'typescript-axios'
+  inputSpec = "$projectDir/../app-server/src/main/api-spec/reconditioner-api-v1.yaml"
+  outputDir = layout.buildDirectory.dir('generated')
+  modelPackage = 'model'
+  apiPackage = 'api'
+  configOptions['withSeparateModelsAndApi'] = 'true'
+}
+
+openApiValidate {
+  inputSpec = '$projectDir/../app-server/src/main/api-spec/reconditioner-api-v1.yaml'
+  recommend = true
+}
+
+// 1. Build task (runs: npm run build -> tsc -b && vite build)
+tasks.register('npmBuild', NpmTask) {
+  dependsOn tasks.named('openApiGenerate')
+// Register generated dir as input for Gradle cache tracking
+  inputs.dir(layout.buildDirectory.dir('generated'))
+
+  dependsOn tasks.named('npmInstall')
+  args = ['run', 'build']
+
+  // Define inputs and outputs for Gradle incremental build caching
+  inputs.dir('src')
+  inputs.dir('public')
+  inputs.file('index.html')
+  inputs.file('package.json')
+  inputs.file('package-lock.json')
+  inputs.file('tsconfig.json')
+  inputs.file('tsconfig.app.json')
+  inputs.file('tsconfig.node.json')
+  inputs.file('vite.config.ts')
+
+  outputs.dir('dist')
+}
+
+// 2. Unit test task (runs: npm run test -> vitest run)
+tasks.register('npmTest', NpmTask) {
+  dependsOn tasks.named('openApiGenerate')
+  dependsOn tasks.named('npmInstall')
+  args = ['run', 'test']
+
+  inputs.dir('src')
+  inputs.file('package.json')
+  inputs.file('package-lock.json')
+  inputs.file('vite.config.ts')
+
+  // Mark test results directory if applicable, or treat as non-cached verification
+  outputs.upToDateWhen { false }
+}
+
+// 3. Lint task (runs: npm run lint -> eslint .)
+tasks.register('npmLint', NpmTask) {
+  dependsOn tasks.named('openApiGenerate')
+  dependsOn tasks.named('npmInstall')
+  args = ['run', 'lint']
+
+  inputs.dir('src')
+  inputs.file('eslint.config.js')
+  inputs.file('package.json')
+  inputs.file('package-lock.json')
+
+  outputs.upToDateWhen { false }
+}
+
+// 4. Hook into standard Gradle lifecycle tasks
+tasks.named('assemble') {
+  dependsOn tasks.named('npmBuild')
+}
+
+tasks.named('check') {
+  dependsOn tasks.named('npmTest')
+  dependsOn tasks.named('npmLint')
+}
+
+// Clean generated dist directory on ./gradlew clean
+tasks.named('clean') {
+  delete 'dist'
+}
+
