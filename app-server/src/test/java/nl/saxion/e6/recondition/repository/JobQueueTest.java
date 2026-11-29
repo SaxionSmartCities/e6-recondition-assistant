@@ -13,7 +13,7 @@ import nl.saxion.e6.recondition.domain.entity.JobEscalationHistory;
 import nl.saxion.e6.recondition.domain.JobExecutionState;
 import nl.saxion.e6.recondition.filter.JobFilter;
 import nl.saxion.e6.recondition.utils.Cursor;
-import nl.saxion.e6.recondition.workflow.JobStatus;
+import nl.saxion.e6.recondition.domain.JobStatus;
 import org.junit.jupiter.api.Test;
 
 class JobQueueTest {

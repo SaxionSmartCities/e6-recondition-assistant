@@ -193,7 +193,7 @@ public class JobsResource implements JobsApi {
             var cursor = new Cursor(pageSize, pageIndex);
             var filter = new JobFilter();
             filter.setStatus(status == null ? null : status.stream()
-                    .map(value -> nl.saxion.e6.recondition.workflow.JobStatus.valueOf(value.name())).toList());
+                    .map(value -> nl.saxion.e6.recondition.domain.JobStatus.valueOf(value.name())).toList());
             filter.setExecutionState(nl.saxion.e6.recondition.domain.JobExecutionState.valueOf(
                     (executionState == null ? JobExecutionState.ALL : executionState).name()));
             filter.setOperatorId(assignedOperator);

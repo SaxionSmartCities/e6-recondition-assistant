@@ -1,4 +1,4 @@
-package nl.saxion.e6.recondition.workflow;
+package nl.saxion.e6.recondition.domain;
 
 import java.util.Arrays;
 

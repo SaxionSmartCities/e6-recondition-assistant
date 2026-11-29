@@ -18,7 +18,7 @@ import nl.saxion.e6.recondition.security.SecurityIdentity;
 import nl.saxion.e6.recondition.utils.Cursor;
 import nl.saxion.e6.recondition.utils.PagedResult;
 import nl.saxion.e6.recondition.workflow.EscalationResolution;
-import nl.saxion.e6.recondition.workflow.JobStatus;
+import nl.saxion.e6.recondition.domain.JobStatus;
 import nl.saxion.e6.recondition.workflow.JobStatusInfo;
 import nl.saxion.e6.recondition.workflow.StepAction;
 import nl.saxion.e6.recondition.workflow.StepSubmission;

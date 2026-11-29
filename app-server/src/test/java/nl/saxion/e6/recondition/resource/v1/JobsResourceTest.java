@@ -53,7 +53,7 @@ import nl.saxion.e6.recondition.workflow.JobStatusInfo;
 import nl.saxion.e6.recondition.workflow.WorkflowConfig;
 import nl.saxion.e6.recondition.utils.Cursor;
 import nl.saxion.e6.recondition.utils.PagedResult;
-import nl.saxion.e6.recondition.workflow.JobStatus;
+import nl.saxion.e6.recondition.domain.JobStatus;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;

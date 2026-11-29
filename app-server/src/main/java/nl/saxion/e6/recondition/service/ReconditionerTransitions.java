@@ -3,7 +3,7 @@ package nl.saxion.e6.recondition.service;
 import java.util.List;
 import java.util.Map;
 import nl.saxion.e6.recondition.workflow.EscalationResolution;
-import nl.saxion.e6.recondition.workflow.JobStatus;
+import nl.saxion.e6.recondition.domain.JobStatus;
 import nl.saxion.e6.recondition.workflow.StepAction;
 import nl.saxion.e6.recondition.workflow.StepRulePrompt;
 import nl.saxion.e6.recondition.workflow.StepSubmission;

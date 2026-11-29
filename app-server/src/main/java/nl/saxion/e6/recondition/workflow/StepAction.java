@@ -1,5 +1,7 @@
 package nl.saxion.e6.recondition.workflow;
 
+import nl.saxion.e6.recondition.domain.JobStatus;
+
 import java.util.List;
 
 /**
