@@ -102,7 +102,8 @@ class WorkflowConfigMapperTest {
     ConfigurationVersion optionalApi = json.readValue(
         json.writeValueAsString(versionMapper.mapEffectiveConfiguration(domain)), ConfigurationVersion.class);
     assertEquals(false, optionalApi.getConfigurationSections().get(0).getRequired());
-    assertThrows(IllegalArgumentException.class, () -> mapper.toWorkflowConfig(optionalApi));
+    WorkflowConfig optionalResult = mapper.toWorkflowConfig(optionalApi);
+    assertEquals(List.of(true, true), optionalResult.sections().stream().map(s -> s.required()).toList());
   }
 
   private static void inject(Object target, String name, Object value) throws Exception {

@@ -57,8 +57,6 @@ public interface WorkflowConfigMapper {
         throw new IllegalArgumentException("Section sort order is required");
       int order = section.getSortOrder() == null ? 0 : section.getSortOrder();
       if (!orders.add(order)) throw new IllegalArgumentException("Duplicate section sort order: " + order);
-      if (Boolean.FALSE.equals(section.getRequired()))
-        throw new IllegalArgumentException("Optional section is unsupported: " + key);
       String type = definition.getRuleType() == null ? "" : definition.getRuleType().toString();
       if (!Set.of("SAFETY_GATE", "INSPECTION_POINT", "APPROVED_ACTION").contains(type))
         throw new IllegalArgumentException("Unsupported rule type: " + type);
