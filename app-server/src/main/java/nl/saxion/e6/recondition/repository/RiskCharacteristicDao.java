@@ -30,7 +30,7 @@ public class RiskCharacteristicDao extends AbstractDao<RiskCharacteristic, Long>
     }
 
     public List<RiskCharacteristic> listOrdered() {
-        return em.createQuery("select r from RiskCharacteristic r order by r.id", RiskCharacteristic.class)
+        return em.createQuery("select r from RiskCharacteristic r order by r.code, r.id", RiskCharacteristic.class)
                 .getResultList();
     }
 

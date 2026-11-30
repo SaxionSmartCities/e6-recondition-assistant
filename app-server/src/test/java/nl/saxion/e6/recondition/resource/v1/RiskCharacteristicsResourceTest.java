@@ -3,6 +3,7 @@ package nl.saxion.e6.recondition.resource.v1;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import jakarta.annotation.security.PermitAll;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.core.Response;
@@ -10,7 +11,6 @@ import jakarta.ws.rs.core.UriBuilder;
 import jakarta.ws.rs.core.UriInfo;
 import java.net.URI;
 import java.util.List;
-import java.util.Set;
 import nl.saxion.e6.recondition.api.v1.RiskManagementApi;
 import nl.saxion.e6.recondition.api.v1.model.RiskCharacteristic;
 import nl.saxion.e6.recondition.api.v1.model.RiskCharacteristicInput;
@@ -41,13 +41,19 @@ class RiskCharacteristicsResourceTest {
   private final RiskCharacteristicInput input = new RiskCharacteristicInput("R1", "Sharp").potentialHazard("Cut").example("Blade");
 
   @Test
-  void implementsContractAndRetainsRoles() throws Exception {
+  void implementsContractAndDeclaresSecurityPolicies() throws Exception {
     assertTrue(RiskManagementApi.class.isAssignableFrom(RiskCharacteristicsResource.class));
-    Set<String> readers = Set.of("operator", "technician", "supervisor", "administrator", "service-worker");
     for (var method : RiskManagementApi.class.getDeclaredMethods()) {
       var implementation = RiskCharacteristicsResource.class.getMethod(method.getName(), method.getParameterTypes());
-      var roles = Set.of(implementation.getAnnotation(RolesAllowed.class).value());
-      assertEquals(method.getName().startsWith("list") || method.getName().startsWith("get") ? readers : Set.of("administrator"), roles);
+      if (method.getName().startsWith("list") || method.getName().startsWith("get")) {
+        assertNotNull(implementation.getAnnotation(PermitAll.class), method.getName());
+        assertNull(implementation.getAnnotation(RolesAllowed.class), method.getName());
+      } else {
+        assertNull(implementation.getAnnotation(PermitAll.class), method.getName());
+        var roles = implementation.getAnnotation(RolesAllowed.class);
+        assertNotNull(roles, method.getName());
+        assertArrayEquals(new String[] {"administrator"}, roles.value(), method.getName());
+      }
     }
   }
 

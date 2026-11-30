@@ -25,7 +25,8 @@ paths:
       tags: [RiskManagement]
       operationId: listRiskManagementCharacteristics
       summary: List risk characteristics
-      description: Requires authentication. Results are ordered by code and then id.
+      description: Results are ordered by code and then id.
+      security: []
       responses:
         '200':
           description: Risk characteristics.
@@ -34,7 +35,6 @@ paths:
               schema:
                 type: array
                 items: {$ref: '#/components/schemas/RiskCharacteristic'}
-        '401': {description: Authentication required.}
     post:
       tags: [RiskManagement]
       operationId: createRiskManagementCharacteristic
@@ -65,7 +65,8 @@ paths:
       tags: [RiskManagement]
       operationId: getRiskManagementCharacteristic
       summary: Get a risk characteristic
-      description: Requires authentication.
+      description: No authentication required.
+      security: []
       responses:
         '200':
           description: Risk characteristic.
@@ -73,7 +74,6 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/RiskCharacteristic'}
         '400': {description: Invalid id.}
-        '401': {description: Authentication required.}
         '404': {description: Risk characteristic not found.}
     put:
       tags: [RiskManagement]
@@ -118,7 +118,8 @@ paths:
       tags: [RiskManagement]
       operationId: listRiskManagementFamilyCharacteristics
       summary: List family risk characteristics
-      description: Requires authentication. Results are ordered by code and then id.
+      description: Results are ordered by code and then id.
+      security: []
       responses:
         '200':
           description: Risk characteristics associated with the family.
@@ -128,7 +129,6 @@ paths:
                 type: array
                 items: {$ref: '#/components/schemas/RiskCharacteristic'}
         '400': {description: Invalid family id.}
-        '401': {description: Authentication required.}
         '404': {description: Device family not found.}
   '/device-families/{familyId}/risk-characteristics/{riskId}':
     parameters:
@@ -172,7 +172,8 @@ paths:
       tags: [RiskManagement]
       operationId: listRiskManagementTypeOverrides
       summary: List type risk characteristic overrides
-      description: Requires authentication.
+      description: No authentication required.
+      security: []
       responses:
         '200':
           description: Explicit overrides for the type.
@@ -182,7 +183,6 @@ paths:
                 type: array
                 items: {$ref: '#/components/schemas/RiskCharacteristicOverride'}
         '400': {description: Invalid type id.}
-        '401': {description: Authentication required.}
         '404': {description: Device type not found.}
   '/device-types/{typeId}/risk-characteristic-overrides/{riskId}':
     parameters:
@@ -231,7 +231,8 @@ paths:
       tags: [RiskManagement]
       operationId: listRiskManagementApplicableCharacteristics
       summary: List applicable risk characteristics for a type
-      description: Requires authentication. Starts with family characteristics, adds INCLUDE overrides and removes EXCLUDE overrides. Results are ordered by code and then id.
+      description: No authentication required. Starts with family characteristics, adds INCLUDE overrides and removes EXCLUDE overrides. Results are ordered by code and then id.
+      security: []
       responses:
         '200':
           description: Effective risk characteristics.
@@ -241,7 +242,6 @@ paths:
                 type: array
                 items: {$ref: '#/components/schemas/RiskCharacteristic'}
         '400': {description: Invalid type id.}
-        '401': {description: Authentication required.}
         '404': {description: Device type not found.}
   '/configuration-payloads/{configurationPayloadId}':
     get:
@@ -801,7 +801,7 @@ paths:
               schema:
                 type: array
                 items:
-                  $ref: '#/components/schemas/OrganizationSummary'
+                  $ref: '#/components/schemas/Organization'
         '401':
           description: Authentication required.
         '403':

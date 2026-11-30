@@ -56,6 +56,12 @@ This document outlines the technical tasks required to implement the Guided Reco
 - [x] **Task 1.1.3n: Separate organization listing layers**
     - Route organization listing through the service and map API summaries with MapStruct.
     - *Link: [DP 1.2], [US-1.1]*
+- [x] **Task 1.1.3o: Correct organization resource unit tests**
+    - Verify the declared administrator role and organization mapping without assuming container interceptors run in unit tests.
+    - *Link: [DP 1.2], [US-1.1]*
+- [x] **Task 1.1.3p: Correct risk characteristic resource security tests**
+    - Verify public read annotations and administrator-only mutation annotations.
+    - *Link: [DP 1.2], [US-1.2], [US-11.2]*
 - [x] **Task 1.1.3b: Synchronize token organizations**
     - Reconcile organization attributes and user membership by external managed ID during authentication.
     - *Link: [DP 1.2], [US-1.1]*
