@@ -47,7 +47,7 @@ public interface DomainWorkflowConfigMapper {
     Rule rule = link.getRule();
     return new WorkflowRuleConfig(rule.getRuleKey(), rule.getRuleType() == null ? type : rule.getRuleType().name(),
         rule.getDisplayName() == null ? rule.getRuleKey() : rule.getDisplayName(),
-        rule.getDescription() == null ? "" : rule.getDescription(), rule.getRiskAction(),
+        rule.getDescription() == null ? "" : rule.getDescription(), rule.isLockJobOnUnacceptableOutcome(),
         rule.getFixable(), rule.getCorrectiveAction(), rule.getPhotoRequired());
   }
 }

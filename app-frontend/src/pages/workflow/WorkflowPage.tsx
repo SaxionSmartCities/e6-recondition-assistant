@@ -85,7 +85,7 @@ export default function WorkflowPage() {
   const locked = action && !completed && action.status !== 'IN_PROGRESS';
   const unsupported = rules.length > 1 || (rule && !['SAFETY_GATE', 'INSPECTION_POINT', 'APPROVED_ACTION'].includes(type ?? ''));
   const unsupportedRisk = type === 'SAFETY_GATE' && answer === true &&
-    String(rule?.riskAction ?? '').toUpperCase() !== 'LOCK_JOB';
+    rule?.lockJobOnUnacceptableOutcome !== true;
   const evidenceBlocked = !!action?.photoRequired;
   const canSubmit = action && !locked && !completed && !unsupported && !unsupportedRisk && !evidenceBlocked &&
     uncertain.current === null && (!rule || answer !== null);

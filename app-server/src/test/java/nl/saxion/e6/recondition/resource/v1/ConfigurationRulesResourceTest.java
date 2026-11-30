@@ -108,7 +108,7 @@ class ConfigurationRulesResourceTest {
     }
 
     private static RuleExecutionSettings settings() {
-        return new RuleExecutionSettings("LOCK_JOB", null, null, PhotoRequiredType.ON_UNACCEPTABLE_OUTCOME);
+        return new RuleExecutionSettings(true, null, null, PhotoRequiredType.ON_UNACCEPTABLE_OUTCOME);
     }
 
     private static CreateRuleRequest createRequest() {
@@ -119,7 +119,7 @@ class ConfigurationRulesResourceTest {
         request.setDescription("Check");
         request.setGlobal(false);
         request.setDeviceFamilyId(4L);
-        request.setRiskAction("LOCK_JOB");
+        request.setLockJobOnUnacceptableOutcome(true);
         request.setPhotoRequired(CreateRuleRequest.PhotoRequiredEnum.ON_UNACCEPTABLE_OUTCOME);
         return request;
     }
@@ -132,7 +132,7 @@ class ConfigurationRulesResourceTest {
         request.setGlobal(false);
         request.setDeviceFamilyId(4L);
         request.setRecordVersion(version);
-        request.setRiskAction("LOCK_JOB");
+        request.setLockJobOnUnacceptableOutcome(true);
         request.setPhotoRequired(UpdateRuleRequest.PhotoRequiredEnum.ON_UNACCEPTABLE_OUTCOME);
         return request;
     }

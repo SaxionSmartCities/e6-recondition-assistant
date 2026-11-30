@@ -49,6 +49,7 @@ class DomainWorkflowConfigMapperTest {
     var rule = section.rules().get(0);
     assertEquals("check", rule.displayName());
     assertEquals("", rule.description());
+    assertEquals(false, rule.lockJobOnUnacceptableOutcome());
     assertEquals(PhotoRequiredType.ON_UNACCEPTABLE_OUTCOME, rule.photoRequired());
     version.getConfigurationSections().get(0).setRequired(true);
     assertEquals(result.sections(), mapper.toWorkflowConfig(version).sections());
@@ -70,8 +71,7 @@ class DomainWorkflowConfigMapperTest {
 
   @Test
   void rejectsMalformedExecutableRules() {
-    assertThrows(IllegalArgumentException.class, () -> validateRule(new WorkflowRuleConfig("r", "SAFETY_GATE", "r", "", null, null, null, null)));
-    assertThrows(IllegalArgumentException.class, () -> validateRule(new WorkflowRuleConfig("r", "INSPECTION_POINT", "r", "", "LOCK_JOB", null, null, null)));
+    validateRule(new WorkflowRuleConfig("r", "INSPECTION_POINT", "r", "", true, null, null, null));
     assertThrows(IllegalArgumentException.class, () -> validateRule(new WorkflowRuleConfig("r", "INSPECTION_POINT", "r", "", null, null, "repair", null)));
     assertThrows(IllegalArgumentException.class, () -> validateRule(new WorkflowRuleConfig("r", "APPROVED_ACTION", "r", "", null, null, null, null)));
   }
@@ -96,7 +96,7 @@ class DomainWorkflowConfigMapperTest {
     var safetyRule = new Rule();
     safetyRule.setRuleKey("safety");
     safetyRule.setRuleType(RuleType.SAFETY_GATE);
-    safetyRule.setRiskAction("LOCK_JOB");
+    safetyRule.setLockJobOnUnacceptableOutcome(true);
     var safetyLink = new ConfigSectionRule();
     safetyLink.setRule(safetyRule);
     var safetyDefinition = new ConfigSectionDefinition();
@@ -110,7 +110,7 @@ class DomainWorkflowConfigMapperTest {
 
     var result = mapper.toWorkflowConfig(version);
     assertEquals(List.of("safety", "inspection"), result.sections().stream().map(WorkflowSectionConfig::sectionKey).toList());
-    assertEquals("LOCK_JOB", result.sections().get(0).rules().get(0).riskAction());
+    assertEquals(true, result.sections().get(0).rules().get(0).lockJobOnUnacceptableOutcome());
     assertEquals(List.of("check", "repair"), result.sections().get(1).rules().stream().map(WorkflowRuleConfig::ruleKey).toList());
     assertEquals("Repair", result.sections().get(1).rules().get(1).correctiveAction());
     assertEquals("repair", inspection.getRules().get(0).getRule().getRuleKey());

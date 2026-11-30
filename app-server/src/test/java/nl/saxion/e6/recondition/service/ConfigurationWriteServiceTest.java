@@ -46,9 +46,11 @@ import java.util.List;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
@@ -396,6 +398,7 @@ class ConfigurationWriteServiceTest {
         verify(ruleDao).save(saved.capture());
         assertSame(draft.getConfigurationSet().getOrganization(), saved.getValue().getOrganization());
         assertEquals("key", saved.getValue().getRuleKey());
+        assertFalse(saved.getValue().isLockJobOnUnacceptableOutcome());
         assertEquals(0, result.recordVersion());
     }
 
@@ -404,14 +407,33 @@ class ConfigurationWriteServiceTest {
         admin();
         sectionDraft();
         var settings = new ConfigurationWriteService.RuleExecutionSettings(
-                "LOCK_JOB", false, "repair", PhotoRequiredType.NO);
+                true, false, "repair", PhotoRequiredType.NO);
         service.createRule(7L, ruleRequest(RuleType.SAFETY_GATE, null), settings);
         ArgumentCaptor<Rule> saved = ArgumentCaptor.forClass(Rule.class);
         verify(ruleDao).save(saved.capture());
-        assertEquals("LOCK_JOB", saved.getValue().getRiskAction());
+        assertTrue(saved.getValue().isLockJobOnUnacceptableOutcome());
         assertEquals(false, saved.getValue().getFixable());
         assertEquals("repair", saved.getValue().getCorrectiveAction());
         assertEquals(PhotoRequiredType.NO, saved.getValue().getPhotoRequired());
+    }
+
+    @Test
+    void ruleCreateValidatesUnacceptableResponseOverride() {
+        admin();
+        sectionDraft();
+        var allowed = nl.saxion.e6.recondition.domain.UnacceptableOutcomeType.HOLD;
+        var invalid = nl.saxion.e6.recondition.domain.UnacceptableOutcomeType.CORRECT_AND_RETEST;
+        var settings = new ConfigurationWriteService.RuleExecutionSettings(null, null, null, null, List.of(allowed), false);
+        service.createRule(7L, ruleRequest(RuleType.SAFETY_GATE, null), settings);
+        ArgumentCaptor<Rule> saved = ArgumentCaptor.forClass(Rule.class);
+        verify(ruleDao).save(saved.capture());
+        assertEquals(java.util.Set.of(allowed), saved.getValue().getUnacceptableResponseOverride());
+        assertThrows(BadRequestException.class, () -> service.createRule(7L, ruleRequest(RuleType.SAFETY_GATE, null),
+                new ConfigurationWriteService.RuleExecutionSettings(null, null, null, null, List.of(invalid), false)));
+        assertThrows(BadRequestException.class, () -> service.createRule(7L, ruleRequest(RuleType.SAFETY_GATE, null),
+                new ConfigurationWriteService.RuleExecutionSettings(null, null, null, null, List.of(), false)));
+        assertThrows(BadRequestException.class, () -> service.createRule(7L, ruleRequest(RuleType.SAFETY_GATE, null),
+                new ConfigurationWriteService.RuleExecutionSettings(null, null, null, null, List.of(allowed, allowed), false)));
     }
 
     @Test
@@ -422,7 +444,9 @@ class ConfigurationWriteServiceTest {
         original.setId(1L);
         original.setRuleKey("key");
         original.setGlobal(true);
-        original.setRiskAction("LOCK_JOB");
+        original.setLockJobOnUnacceptableOutcome(true);
+        original.setRuleType(RuleType.SAFETY_GATE);
+        original.setAllowedUnacceptableResponses(java.util.Set.of(nl.saxion.e6.recondition.domain.UnacceptableOutcomeType.HOLD));
         original.setFixable(false);
         original.setCorrectiveAction("repair");
         original.setPhotoRequired(PhotoRequiredType.YES);
@@ -448,7 +472,8 @@ class ConfigurationWriteServiceTest {
         verify(links).save(replacement.capture());
         assertEquals(7, replacement.getValue().getSortOrder());
         assertEquals(2L, replacement.getValue().getRule().getId());
-        assertEquals("LOCK_JOB", replacement.getValue().getRule().getRiskAction());
+        assertTrue(replacement.getValue().getRule().isLockJobOnUnacceptableOutcome());
+        assertEquals(original.getUnacceptableResponseOverride(), replacement.getValue().getRule().getUnacceptableResponseOverride());
         assertEquals(false, replacement.getValue().getRule().getFixable());
         assertEquals("repair", replacement.getValue().getRule().getCorrectiveAction());
         assertEquals(PhotoRequiredType.YES, replacement.getValue().getRule().getPhotoRequired());
@@ -463,7 +488,7 @@ class ConfigurationWriteServiceTest {
         Rule original = new Rule();
         original.setRuleKey("key");
         original.setGlobal(true);
-        original.setRiskAction("LOCK_JOB");
+        original.setLockJobOnUnacceptableOutcome(true);
         original.setFixable(true);
         original.setCorrectiveAction("repair");
         original.setPhotoRequired(PhotoRequiredType.YES);
@@ -482,12 +507,45 @@ class ConfigurationWriteServiceTest {
         service.updateRule(7L, 1L, ruleRequest(RuleType.SAFETY_GATE, 0), settings);
         ArgumentCaptor<Rule> saved = ArgumentCaptor.forClass(Rule.class);
         verify(ruleDao).save(saved.capture());
-        assertEquals("LOCK_JOB", saved.getValue().getRiskAction());
+        assertTrue(saved.getValue().isLockJobOnUnacceptableOutcome());
         assertEquals(false, saved.getValue().getFixable());
         assertEquals("repair", saved.getValue().getCorrectiveAction());
         assertEquals(PhotoRequiredType.NO, saved.getValue().getPhotoRequired());
         assertEquals(true, original.getFixable());
         assertEquals(PhotoRequiredType.YES, original.getPhotoRequired());
+    }
+
+    @Test
+    void ruleUpdateCanResetOverride() {
+        admin();
+        sectionDraft();
+        Rule original = new Rule();
+        original.setRuleKey("key");
+        original.setGlobal(true);
+        original.setRuleType(RuleType.SAFETY_GATE);
+        original.setLockJobOnUnacceptableOutcome(true);
+        original.setAllowedUnacceptableResponses(java.util.Set.of(nl.saxion.e6.recondition.domain.UnacceptableOutcomeType.HOLD));
+        ConfigSectionDefinition definition = new ConfigSectionDefinition();
+        definition.setRuleType(RuleType.SAFETY_GATE);
+        ConfigurationSection section = new ConfigurationSection();
+        section.setId(3L);
+        section.setSectionDefinition(definition);
+        ConfigSectionRule link = new ConfigSectionRule();
+        link.setRule(original);
+        link.setConfigurationSection(section);
+        when(ruleDao.find(1L)).thenReturn(Optional.of(original));
+        when(ruleDao.findLinksInVersion(7L, 1L)).thenReturn(List.of(link));
+        when(sections.incrementVersion(section, 0)).thenReturn(true);
+        var reset = new ConfigurationWriteService.RuleExecutionSettings(false, null, null, null, null, true);
+        service.updateRule(7L, 1L, ruleRequest(RuleType.SAFETY_GATE, 0), reset);
+        ArgumentCaptor<Rule> saved = ArgumentCaptor.forClass(Rule.class);
+        verify(ruleDao).save(saved.capture());
+        assertNull(saved.getValue().getUnacceptableResponseOverride());
+        assertFalse(saved.getValue().isLockJobOnUnacceptableOutcome());
+        assertTrue(original.isLockJobOnUnacceptableOutcome());
+        assertThrows(BadRequestException.class, () -> service.updateRule(7L, 1L, ruleRequest(RuleType.SAFETY_GATE, 0),
+                new ConfigurationWriteService.RuleExecutionSettings(null, null, null, null,
+                        List.of(nl.saxion.e6.recondition.domain.UnacceptableOutcomeType.HOLD), true)));
     }
 
     private ConfigurationVersion sectionDraft() {

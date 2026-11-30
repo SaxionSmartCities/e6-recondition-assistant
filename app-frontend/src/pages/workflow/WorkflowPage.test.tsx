@@ -7,7 +7,7 @@ import WorkflowPage from './WorkflowPage';
 
 const safety: StepAction = {
   jobId: 'job-1', stepKey: 'safety', actionRevision: 1, status: 'IN_PROGRESS',
-  rules: [{ ruleKey: 'hazard', ruleType: 'SAFETY_GATE', promptText: 'Hazard?', riskAction: 'LOCK_JOB' }],
+  rules: [{ ruleKey: 'hazard', ruleType: 'SAFETY_GATE', promptText: 'Hazard?', lockJobOnUnacceptableOutcome: true }],
 };
 const inspection: StepAction = {
   ...safety, actionRevision: 2,
@@ -125,12 +125,22 @@ describe('WorkflowPage', () => {
     expect(sessionStorage.getItem('workflow-uncertain:job-1')).toBeNull();
   });
 
-  it('blocks unsupported safety hazards and shows scrapped terminal state', async () => {
-    const get = vi.spyOn(jobsService, 'getCurrentAction').mockResolvedValue({ ...safety, rules: [{ ...safety.rules![0], riskAction: undefined }] });
+  it.each([false, undefined])('blocks safety hazards when locking is %s', async (lockJobOnUnacceptableOutcome) => {
+    vi.spyOn(jobsService, 'getCurrentAction').mockResolvedValue({ ...safety, rules: [{ ...safety.rules![0], lockJobOnUnacceptableOutcome }] });
+    const submit = vi.spyOn(jobsService, 'submitStepAction');
     renderPage();
     fireEvent.click(await screen.findByLabelText('Yes'));
     expect(screen.getByText(/unsupported safety risk action/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Submit' })).toBeDisabled();
+    expect(submit).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByLabelText('No'));
+    expect(screen.getByRole('button', { name: 'Submit' })).toBeEnabled();
+  });
+
+  it('shows scrapped terminal state', async () => {
+    const get = vi.spyOn(jobsService, 'getCurrentAction').mockResolvedValue(safety);
+    renderPage();
+    await screen.findByLabelText('Yes');
     get.mockResolvedValue({ ...safety, status: 'SCRAPPED', completionMessage: 'Not repairable' });
     fireEvent.click(screen.getByRole('button', { name: 'Reload current action' }));
     expect(await screen.findByText(/Scrapped: Not repairable/)).toBeInTheDocument();

@@ -58,7 +58,7 @@ public final class WorkflowConfigValidator {
         if (!ruleKeys.add(rule.getRuleKey())) throw new IllegalArgumentException("Duplicate rule key");
         order(link.getSortOrder(), links.size(), ruleOrders);
         if (rule.getRuleType() != null && !type.equals(rule.getRuleType().name())) throw new IllegalArgumentException("Rule type mismatch");
-        settings(type, rule.getRiskAction(), rule.getFixable(), rule.getCorrectiveAction());
+        settings(type, rule.getFixable(), rule.getCorrectiveAction());
       }
     }
   }
@@ -80,14 +80,14 @@ public final class WorkflowConfigValidator {
         key(rule.ruleKey());
         if (!ruleKeys.add(rule.ruleKey()) || !section.ruleType().equals(rule.ruleType()))
           throw new IllegalArgumentException("Invalid rule");
-        settings(section.ruleType(), rule.riskAction(), rule.fixable(), rule.correctiveAction());
+        settings(section.ruleType(), rule.fixable(), rule.correctiveAction());
       }
     }
   }
 
-  private static void settings(String type, String risk, Boolean fix, String action) {
-    if ("SAFETY_GATE".equals(type) ? !"LOCK_JOB".equalsIgnoreCase(risk) || fix != null : risk != null)
-      throw new IllegalArgumentException("Unsupported risk settings");
+  private static void settings(String type, Boolean fix, String action) {
+    if ("SAFETY_GATE".equals(type) && fix != null)
+      throw new IllegalArgumentException("Unsupported safety settings");
     if (action != null && (!"INSPECTION_POINT".equals(type) || !Boolean.TRUE.equals(fix) || action.isBlank()))
       throw new IllegalArgumentException("Invalid corrective action");
   }

@@ -18,7 +18,7 @@ import nl.saxion.e6.recondition.domain.workflow.WorkflowSectionConfig;
 import org.junit.jupiter.api.Test;
 
 class ReconditionerTransitionsTest {
-  private WorkflowConfig config(String type, String risk, Boolean fixable, String corrective, PhotoRequiredType photo) {
+  private WorkflowConfig config(String type, Boolean risk, Boolean fixable, String corrective, PhotoRequiredType photo) {
     return new WorkflowConfig(1L, "1", List.of(new WorkflowSectionConfig("inspection", "Inspection",
         type, true, 1, List.of(new WorkflowRuleConfig("check", type, "Check", "", risk, fixable, corrective, photo)))));
   }
@@ -42,20 +42,20 @@ class ReconditionerTransitionsTest {
     assertThrows(IllegalArgumentException.class, () -> submit(always, initial, true));
     assertEquals(JobStatus.COMPLETED, submitWithPhoto(always, initial, true).status());
 
-    WorkflowConfig conditional = config("INSPECTION_POINT", null, null, null, PhotoRequiredType.ON_UNACCEPTABLE_OUTCOME);
+    WorkflowConfig conditional = config("INSPECTION_POINT", true, null, null, PhotoRequiredType.ON_UNACCEPTABLE_OUTCOME);
     State inspection = ReconditionerTransitions.start("job", conditional);
     assertEquals(false, inspection.action().photoRequired());
     assertEquals(JobStatus.COMPLETED, submit(conditional, inspection, true).status());
     assertThrows(IllegalArgumentException.class, () -> submit(conditional, inspection, false));
     assertEquals(JobStatus.AWAITING_SUPERVISOR, submitWithPhoto(conditional, inspection, false).status());
 
-    WorkflowConfig safety = config("SAFETY_GATE", "LOCK_JOB", null, null, PhotoRequiredType.ON_UNACCEPTABLE_OUTCOME);
+    WorkflowConfig safety = config("SAFETY_GATE", true, null, null, PhotoRequiredType.ON_UNACCEPTABLE_OUTCOME);
     State gate = ReconditionerTransitions.start("job", safety);
     assertEquals(JobStatus.COMPLETED, submit(safety, gate, false).status());
     assertThrows(IllegalArgumentException.class, () -> submit(safety, gate, true));
     assertEquals(JobStatus.AWAITING_SUPERVISOR, submitWithPhoto(safety, gate, true).status());
 
-    WorkflowConfig never = config("INSPECTION_POINT", null, null, null, PhotoRequiredType.NO);
+    WorkflowConfig never = config("INSPECTION_POINT", true, null, null, PhotoRequiredType.NO);
     assertEquals(JobStatus.AWAITING_SUPERVISOR, submit(never, ReconditionerTransitions.start("job", never), false).status());
   }
 
@@ -74,7 +74,7 @@ class ReconditionerTransitionsTest {
 
   @Test
   void correctiveRetestAndCompletion() {
-    WorkflowConfig config = config("INSPECTION_POINT", null, true, "Repair", null);
+    WorkflowConfig config = config("INSPECTION_POINT", false, true, "Repair", null);
     State start = ReconditionerTransitions.start("job", config);
     assertEquals(true, start.action().rules().get(0).fixable());
     assertEquals("Repair", start.action().rules().get(0).correctiveAction());
@@ -88,12 +88,19 @@ class ReconditionerTransitionsTest {
     assertEquals(JobStatus.COMPLETED, complete.status());
     assertEquals(1, complete.completed());
     assertEquals(4, complete.action().actionRevision());
-    assertEquals(JobStatus.AWAITING_SUPERVISOR, submit(config, retest, false).status());
+    assertThrows(IllegalStateException.class, () -> submit(config, retest, false));
+  }
+
+  @Test
+  void inspectionLockTakesPrecedenceOverRepair() {
+    WorkflowConfig config = config("INSPECTION_POINT", true, true, "Repair", null);
+    assertEquals(JobStatus.AWAITING_SUPERVISOR,
+        submit(config, ReconditionerTransitions.start("job", config), false).status());
   }
 
   @Test
   void safetyAndResolution() {
-    WorkflowConfig config = config("SAFETY_GATE", "LOCK_JOB", null, null, null);
+    WorkflowConfig config = config("SAFETY_GATE", true, null, null, null);
     State start = ReconditionerTransitions.start("job", config);
     State locked = submit(config, start, true);
     assertEquals(JobStatus.AWAITING_SUPERVISOR, locked.status());
@@ -112,7 +119,7 @@ class ReconditionerTransitionsTest {
 
   @Test
   void missingCorrectiveInstruction() {
-    WorkflowConfig nonfixable = config("INSPECTION_POINT", null, true, null, null);
+    WorkflowConfig nonfixable = config("INSPECTION_POINT", true, true, null, null);
     assertEquals(JobStatus.AWAITING_SUPERVISOR, submit(nonfixable, ReconditionerTransitions.start("job", nonfixable), false).status());
   }
 
@@ -132,5 +139,26 @@ class ReconditionerTransitionsTest {
     State second = submit(config, first, true);
     assertEquals("two", second.action().rules().get(0).ruleKey());
     assertEquals(3, submit(config, second, true).completed());
+  }
+
+  @Test
+  void unacceptableOutcomesFailClosedWithoutLockAndRepairStillWorks() {
+    WorkflowConfig safety = config("SAFETY_GATE", false, null, null, null);
+    State gate = ReconditionerTransitions.start("job", safety);
+    assertEquals(false, gate.action().rules().get(0).lockJobOnUnacceptableOutcome());
+    assertThrows(IllegalStateException.class, () -> submit(safety, gate, true));
+    assertEquals(JobStatus.IN_PROGRESS, gate.status());
+    assertEquals(0, gate.completed());
+
+    WorkflowConfig inspection = config("INSPECTION_POINT", false, null, null, null);
+    State check = ReconditionerTransitions.start("job", inspection);
+    assertThrows(IllegalStateException.class, () -> submit(inspection, check, false));
+    assertEquals(JobStatus.COMPLETED, submit(inspection, check, true).status());
+
+    WorkflowConfig fixable = config("INSPECTION_POINT", false, true, "Repair", null);
+    State repair = submit(fixable, ReconditionerTransitions.start("job", fixable), false);
+    State retest = submit(fixable, repair, true);
+    assertThrows(IllegalStateException.class, () -> submit(fixable, retest, false));
+    assertEquals(JobStatus.COMPLETED, submit(fixable, retest, true).status());
   }
 }

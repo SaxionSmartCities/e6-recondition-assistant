@@ -54,7 +54,7 @@ class JobServiceSnapshotTest {
         {"workflowConfig":{"configurationVersionId":1,"schemaVersion":"1",
           "sections":[{"sectionKey":"inspection","displayName":"Inspection",
           "ruleType":"INSPECTION_POINT","rules":[{"ruleKey":"check","ruleType":"INSPECTION_POINT",
-          "displayName":"Check","description":"","riskAction":null,"fixable":null,"correctiveAction":null,"photoRequired":null}]}]},
+          "displayName":"Check","description":"","lockJobOnUnacceptableOutcome":false,"fixable":null,"correctiveAction":null,"photoRequired":null}]}]},
          "sourceConfigurations":[{"versionId":1,"versionNumber":1,"setId":2,"displayName":"Base","scope":"GLOBAL"}]}
         """);
     return payload;
@@ -124,7 +124,7 @@ class JobServiceSnapshotTest {
         valid.replace("\"ruleKey\":\"check\"", "\"ruleKey\":\"\""),
         valid.replace("\"photoRequired\":null", "\"photoRequired\":\"INVALID\""),
         valid.replace("\"fixable\":null", "\"fixable\":\"true\""),
-        valid.replace("\"riskAction\":null", "\"metadata\":{}"),
+        valid.replace("\"lockJobOnUnacceptableOutcome\":false", "\"metadata\":{}"),
         valid.replace("\"versionNumber\":1", "\"versionNumber\":\"1\""),
         valid + " {}")) {
       var payload = payload();

@@ -21,11 +21,12 @@ class StepActionMapperTest {
     field.setAccessible(true);
     field.set(mapper, Mappers.getMapper(StepRulePromptMapper.class));
     var prompt = new StepRulePrompt("check", "INSPECTION_POINT", "Check", "Details",
-        "LOCK_JOB", true, "Repair", PhotoRequiredType.ON_UNACCEPTABLE_OUTCOME);
+        true, true, "Repair", PhotoRequiredType.ON_UNACCEPTABLE_OUTCOME);
     var action = new StepAction("job", "step", "Step", "Instructions", "CHECKLIST",
         true, false, List.of(prompt), JobStatus.IN_PROGRESS, null, 1L);
     var json = new ObjectMapper().valueToTree(mapper.map(action)).path("rules").get(0);
-    assertEquals("LOCK_JOB", json.path("riskAction").textValue());
+    assertTrue(json.path("lockJobOnUnacceptableOutcome").booleanValue());
+    assertFalse(json.has("riskAction"));
     assertTrue(json.path("fixable").isBoolean());
     assertTrue(json.path("fixable").booleanValue());
     assertEquals("Repair", json.path("correctiveAction").textValue());

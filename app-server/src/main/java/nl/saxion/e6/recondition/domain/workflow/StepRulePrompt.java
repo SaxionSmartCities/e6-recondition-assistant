@@ -9,7 +9,7 @@ import nl.saxion.e6.recondition.domain.PhotoRequiredType;
  * @param ruleType Type of rule (e.g. SAFETY_GATE, INSPECTION_POINT, APPROVED_ACTION)
  * @param promptText Primary prompt or question text
  * @param description Optional detailed guidance text
- * @param riskAction Safety risk action, if applicable
+ * @param lockJobOnUnacceptableOutcome Whether an unacceptable result locks the job
  * @param fixable Whether the rule is fixable
  * @param correctiveAction Corrective instruction, if applicable
  * @param photoRequired Photo policy, or null for no photo requirement
@@ -19,7 +19,7 @@ public record StepRulePrompt(
     String ruleType,
     String promptText,
     String description,
-    String riskAction,
+    Boolean lockJobOnUnacceptableOutcome,
     Boolean fixable,
     String correctiveAction,
     PhotoRequiredType photoRequired) {}

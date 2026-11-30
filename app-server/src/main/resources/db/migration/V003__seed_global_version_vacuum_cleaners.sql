@@ -153,7 +153,7 @@ VALUES (organization_visual_section_id, serial_number_id, 5),
        (organization_corrective_section_id, replace_filter_id, 30),
        (organization_corrective_section_id, clean_brush_id, 40);
 
-UPDATE public.rule SET risk_action = 'LOCK_JOB'
+UPDATE public.rule SET lock_job_on_unacceptable_outcome = true
 WHERE id IN (power_cable_id, burnt_smell_id, leaking_battery_id, liquid_inside_id);
 UPDATE public.configuration_version SET schema_version = '1.0.0'
 WHERE id IN (global_version_id, organization_version_id);

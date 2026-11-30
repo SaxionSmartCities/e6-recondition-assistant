@@ -28,8 +28,8 @@ describe('effective configuration', () => {
     vi.mocked(deviceTypesService.getEffectiveConfiguration).mockResolvedValue({
       workflowConfig: { configurationVersionId: 4, schemaVersion: 'v1', sections: [
         { sectionKey: 'safety', displayName: 'Safety', ruleType: 'CHECK', rules: [
-          { displayName: 'Check cable', ruleKey: 'cable', ruleType: 'CHECK', description: 'Inspect the cable', riskAction: 'LOCK_JOB', fixable: false, correctiveAction: 'Repair', photoRequired: 'YES' },
-          { displayName: 'Check plug', ruleKey: 'plug', ruleType: 'CHECK', description: '' },
+          { displayName: 'Check cable', ruleKey: 'cable', ruleType: 'CHECK', description: 'Inspect the cable', lockJobOnUnacceptableOutcome: true, fixable: false, correctiveAction: 'Repair', photoRequired: 'YES' },
+          { displayName: 'Check plug', ruleKey: 'plug', ruleType: 'CHECK', description: '', lockJobOnUnacceptableOutcome: false },
         ] },
         { sectionKey: 'finish', displayName: 'Finish', ruleType: 'ACTION', rules: [] },
       ] },
@@ -47,7 +47,8 @@ describe('effective configuration', () => {
     expect(screen.getByText('Organization: Acme')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Safety' })).toBeInTheDocument();
     expect(screen.getByText('Schema version: v1')).toBeInTheDocument();
-    expect(screen.getByText('riskAction: LOCK_JOB')).toBeInTheDocument();
+    expect(screen.getByText('lockJobOnUnacceptableOutcome: true')).toBeInTheDocument();
+    expect(screen.getByText('lockJobOnUnacceptableOutcome: false')).toBeInTheDocument();
     expect(screen.getByText('fixable: false')).toBeInTheDocument();
     expect(screen.getByText('correctiveAction: Repair')).toBeInTheDocument();
     expect(screen.getByText('photoRequired: YES')).toBeInTheDocument();

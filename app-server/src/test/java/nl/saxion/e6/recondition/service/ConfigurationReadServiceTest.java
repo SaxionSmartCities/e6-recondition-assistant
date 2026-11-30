@@ -295,6 +295,25 @@ class ConfigurationReadServiceTest {
   }
 
   @Test
+  void readsEffectiveResponsesAndExplicitOverrideSeparately() {
+    Organization own = org(1, "own");
+    user(own);
+    Rule defaults = rule(1, own);
+    Rule overridden = rule(2, own);
+    overridden.setLockJobOnUnacceptableOutcome(true);
+    overridden.setAllowedUnacceptableResponses(java.util.Set.of(UnacceptableOutcomeType.HOLD));
+    when(em.createQuery(anyString(), eq(Rule.class))).thenReturn(rules);
+    when(rules.getResultList()).thenReturn(List.of(defaults, overridden));
+    var result = service.listRules(null, null, null, null);
+    assertFalse(result.getFirst().getLockJobOnUnacceptableOutcome());
+    assertTrue(result.getLast().getLockJobOnUnacceptableOutcome());
+    assertNull(result.getFirst().getUnacceptableResponseOverride());
+    assertEquals(defaults.getAllowedUnacceptableResponses().size(), result.getFirst().getAllowedUnacceptableResponses().size());
+    assertEquals(List.of(nl.saxion.e6.recondition.api.v1.model.UnacceptableResponse.HOLD), result.getLast().getUnacceptableResponseOverride());
+    assertEquals(result.getLast().getUnacceptableResponseOverride(), result.getLast().getAllowedUnacceptableResponses());
+  }
+
+  @Test
   void listQueriesEnforceAccessAndAdminCanSeeAll() {
     User user = user(null);
     when(em.createQuery(anyString(), eq(ConfigurationSet.class))).thenReturn(sets);

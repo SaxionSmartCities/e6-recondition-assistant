@@ -240,6 +240,12 @@ This document outlines the technical tasks required to implement the Guided Reco
 - [x] **Task 2.1.1k: Model configuration set applicability**
     - Add family or type targets and family applicability mode and device type associations.
     - *Link: [DP 2.1], [US-11.2]*
+- [x] **Task 2.1.1l: Configure allowed unacceptable responses**
+    - Persist per-rule response overrides, defaulting to rule-type candidates and preserving existing safety workflow behavior.
+    - *Link: [DP 2.1], [US-11.2]*
+- [x] **Task 2.1.1m: Configure unacceptable-outcome locking**
+    - Replace risk action with a per-rule supervisor-lock setting, defaulting to false.
+    - *Link: [DP 2.1], [US-11.2]*
 - [ ] **Task 2.1.2: JSONB Mapping for ConfigurationPayload**
     - Implement the Jackson mapping and Hibernate JSONB type for the flexible `ConfigurationPayload`.
     - *Link: [DP 2.1], [US-11.2]*

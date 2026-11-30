@@ -622,9 +622,10 @@ CREATE TABLE public.rule (
                              organization_id bigint,
                              photo_required character varying(255) DEFAULT 'ON_UNACCEPTABLE_OUTCOME'::character varying NOT NULL,
                              risk_characteristic_id bigint,
-                             risk_action character varying(255),
+                             lock_job_on_unacceptable_outcome boolean DEFAULT false NOT NULL,
                              fixable boolean,
                              corrective_action text,
+                             unacceptable_response_override character varying(255),
                              CONSTRAINT rule_rule_type_check CHECK (((rule_type)::text = ANY ((ARRAY['SAFETY_GATE'::character varying, 'INSPECTION_POINT'::character varying, 'APPROVED_ACTION'::character varying])::text[])))
 );
 

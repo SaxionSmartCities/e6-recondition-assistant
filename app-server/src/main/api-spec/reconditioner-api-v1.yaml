@@ -1533,8 +1533,9 @@ components:
         photoRequired:
           type: string
           enum: ['YES', 'NO', ON_UNACCEPTABLE_OUTCOME]
-        riskAction:
-          type: string
+        lockJobOnUnacceptableOutcome:
+          type: boolean
+          default: false
         fixable:
           type: boolean
         correctiveAction:
@@ -1627,10 +1628,16 @@ components:
         description: {type: string}
         global: {type: boolean}
         deviceFamilyId: {type: integer, format: int64, minimum: 1}
-        riskAction: {type: string}
+        lockJobOnUnacceptableOutcome: {type: boolean, description: Defaults to false when omitted.}
         fixable: {type: boolean}
         correctiveAction: {type: string}
         photoRequired: {type: string, enum: ['YES', 'NO', ON_UNACCEPTABLE_OUTCOME]}
+        unacceptableResponseOverride:
+          type: array
+          nullable: true
+          description: Optional non-empty subset of responses permitted for the rule type.
+          minItems: 1
+          items: {$ref: '#/components/schemas/UnacceptableResponse'}
     UpdateRuleRequest:
       type: object
       description: Omitted execution settings retain their existing values.
@@ -1644,10 +1651,22 @@ components:
         global: {type: boolean}
         deviceFamilyId: {type: integer, format: int64, minimum: 1}
         recordVersion: {type: integer, format: int32, minimum: 0}
-        riskAction: {type: string}
+        lockJobOnUnacceptableOutcome: {type: boolean}
         fixable: {type: boolean}
         correctiveAction: {type: string}
         photoRequired: {type: string, enum: ['YES', 'NO', ON_UNACCEPTABLE_OUTCOME]}
+        unacceptableResponseOverride:
+          type: array
+          nullable: true
+          description: Optional non-empty subset; omit to retain the existing override.
+          minItems: 1
+          items: {$ref: '#/components/schemas/UnacceptableResponse'}
+        resetUnacceptableResponseOverride:
+          type: boolean
+          description: Restore rule-type defaults; cannot be combined with an override.
+    UnacceptableResponse:
+      type: string
+      enum: [ESCALATE, SCRAP, CORRECT_AND_RETEST, HOLD, REJECT]
     RuleWriteResponse:
       type: object
       required: [id, recordVersion]
@@ -1743,10 +1762,19 @@ components:
         global: {type: boolean}
         organizationId: {type: integer, format: int64}
         deviceFamilyId: {type: integer, format: int64}
-        riskAction: {type: string}
+        lockJobOnUnacceptableOutcome: {type: boolean}
         fixable: {type: boolean}
         correctiveAction: {type: string}
         photoRequired: {type: string, enum: ['YES', 'NO', ON_UNACCEPTABLE_OUTCOME]}
+        allowedUnacceptableResponses:
+          type: array
+          description: Effective allowed responses, including rule-type defaults.
+          items: {$ref: '#/components/schemas/UnacceptableResponse'}
+        unacceptableResponseOverride:
+          type: array
+          nullable: true
+          description: Explicit override, or null when rule-type defaults apply.
+          items: {$ref: '#/components/schemas/UnacceptableResponse'}
     ConfigurationSectionRuleRead:
       type: object
       required: [sortOrder, rule]
@@ -1926,7 +1954,7 @@ components:
         ruleType: {type: string}
         displayName: {type: string}
         description: {type: string}
-        riskAction: {type: string, nullable: true}
+        lockJobOnUnacceptableOutcome: {type: boolean, default: false}
         fixable: {type: boolean, nullable: true}
         correctiveAction: {type: string, nullable: true}
         photoRequired: {type: string, nullable: true}
@@ -2095,7 +2123,7 @@ components:
           type: string
         description:
           type: string
-        riskAction: {type: string, nullable: true}
+        lockJobOnUnacceptableOutcome: {type: boolean, default: false}
         fixable: {type: boolean, nullable: true}
         correctiveAction: {type: string, nullable: true}
         photoRequired: {type: string, nullable: true}

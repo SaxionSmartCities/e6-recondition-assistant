@@ -37,7 +37,7 @@ class JobServicePostgresIntegrationTest {
       {"workflowConfig":{"configurationVersionId":1,"schemaVersion":"1",
         "sections":[{"sectionKey":"inspection","displayName":"Inspection",
         "ruleType":"INSPECTION_POINT","rules":[{"ruleKey":"check","ruleType":"INSPECTION_POINT",
-        "displayName":"Check","description":"","riskAction":null,"fixable":null,"correctiveAction":null,"photoRequired":null}]}]},
+        "displayName":"Check","description":"","lockJobOnUnacceptableOutcome":false,"fixable":null,"correctiveAction":null,"photoRequired":null}]}]},
        "sourceConfigurations":[{"versionId":1,"versionNumber":1,"setId":2,"displayName":"Base","scope":"GLOBAL"}]}
       """;
 

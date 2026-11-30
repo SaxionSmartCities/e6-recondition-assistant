@@ -3,6 +3,7 @@ package nl.saxion.e6.recondition.domain.entity;
 import nl.saxion.e6.recondition.domain.*;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EntityListeners;
@@ -21,6 +22,7 @@ import jakarta.persistence.Transient;
 import jakarta.persistence.Version;
 
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * Stores the definition of a business rule for a specific section (e.g., Safety Gate, Inspection
@@ -51,14 +53,18 @@ public class Rule extends AbstractIdentifiable<Long> implements Auditable {
   @Column(name = "rule_type", nullable = false)
   private RuleType ruleType;
 
+  @Convert(converter = UnacceptableResponseSetConverter.class)
+  @Column(name = "unacceptable_response_override")
+  private Set<UnacceptableOutcomeType> unacceptableResponseOverride;
+
   /** Specifies when a photo is required; defaults to unacceptable outcomes. */
   @Enumerated(EnumType.STRING)
   @Column(name = "photo_required", nullable = false)
   private PhotoRequiredType photoRequired = PhotoRequiredType.ON_UNACCEPTABLE_OUTCOME;
 
-  /** Action on a positive safety-gate answer; currently only {@code LOCK_JOB} is supported. */
-  @Column(name = "risk_action")
-  private String riskAction;
+  /** Whether an unacceptable outcome requires supervisor resolution. */
+  @Column(name = "lock_job_on_unacceptable_outcome", nullable = false)
+  private boolean lockJobOnUnacceptableOutcome = false;
 
   /** Whether an inspection defect can be repaired before retesting; null is treated as false. */
   @Column(name = "fixable")
@@ -119,19 +125,47 @@ public class Rule extends AbstractIdentifiable<Long> implements Auditable {
   }
 
   public void setRuleType(RuleType ruleType) {
+    if (unacceptableResponseOverride != null
+        && !optionsFor(ruleType).containsAll(unacceptableResponseOverride)) {
+      throw new IllegalArgumentException("Override contains responses unavailable for the rule type");
+    }
     this.ruleType = ruleType;
+  }
+
+  /** Returns the explicit override, or null when the rule type defaults apply. */
+  public Set<UnacceptableOutcomeType> getUnacceptableResponseOverride() {
+    return unacceptableResponseOverride == null ? null : Set.copyOf(unacceptableResponseOverride);
+  }
+
+  /** Returns the effective allowed responses, including rule type defaults. */
+  public Set<UnacceptableOutcomeType> getAllowedUnacceptableResponses() {
+    return unacceptableResponseOverride == null
+        ? optionsFor(ruleType) : Set.copyOf(unacceptableResponseOverride);
+  }
+
+  /** Sets an explicit override; null restores the rule type defaults. */
+  public void setAllowedUnacceptableResponses(Set<UnacceptableOutcomeType> responses) {
+    if (responses != null && (responses.isEmpty() || responses.stream().anyMatch(Objects::isNull)
+        || !optionsFor(ruleType).containsAll(responses))) {
+      throw new IllegalArgumentException("Override must be a non-empty subset of responses for the rule type");
+    }
+    unacceptableResponseOverride = responses == null ? null : Set.copyOf(responses);
+  }
+
+  private static Set<UnacceptableOutcomeType> optionsFor(RuleType type) {
+    return Set.of(outcomeOptionsFor(type));
   }
 
   public PhotoRequiredType getPhotoRequired() {
     return photoRequired;
   }
 
-  public String getRiskAction() {
-    return riskAction;
+  public boolean isLockJobOnUnacceptableOutcome() {
+    return lockJobOnUnacceptableOutcome;
   }
 
-  public void setRiskAction(String riskAction) {
-    this.riskAction = riskAction;
+  public void setLockJobOnUnacceptableOutcome(boolean lockJobOnUnacceptableOutcome) {
+    this.lockJobOnUnacceptableOutcome = lockJobOnUnacceptableOutcome;
   }
 
   public Boolean getFixable() {
@@ -164,10 +198,14 @@ public class Rule extends AbstractIdentifiable<Long> implements Auditable {
    */
   @Transient
   public UnacceptableOutcomeType[] getUnacceptableOutcomeOptions() {
-    if (ruleType == null) {
+    return outcomeOptionsFor(ruleType);
+  }
+
+  private static UnacceptableOutcomeType[] outcomeOptionsFor(RuleType type) {
+    if (type == null) {
       return new UnacceptableOutcomeType[0];
     }
-    return switch (ruleType) {
+    return switch (type) {
       case SAFETY_GATE -> new UnacceptableOutcomeType[] {
         UnacceptableOutcomeType.ESCALATE, UnacceptableOutcomeType.HOLD, UnacceptableOutcomeType.SCRAP
       };

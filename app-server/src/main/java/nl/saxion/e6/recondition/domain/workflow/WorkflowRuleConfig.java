@@ -9,7 +9,7 @@ import nl.saxion.e6.recondition.domain.PhotoRequiredType;
  * @param ruleType Type of rule
  * @param displayName Display label for the rule
  * @param description Detailed rule description or question
- * @param riskAction Safety risk action, if applicable
+ * @param lockJobOnUnacceptableOutcome Whether an unacceptable result locks the job
  * @param fixable Whether the rule is fixable
  * @param correctiveAction Corrective instruction, if applicable
  * @param photoRequired Photo policy, or null for no photo requirement
@@ -19,7 +19,11 @@ public record WorkflowRuleConfig(
     String ruleType,
     String displayName,
     String description,
-    String riskAction,
+    Boolean lockJobOnUnacceptableOutcome,
     Boolean fixable,
     String correctiveAction,
-    PhotoRequiredType photoRequired) {}
+    PhotoRequiredType photoRequired) {
+  public WorkflowRuleConfig {
+    if (lockJobOnUnacceptableOutcome == null) lockJobOnUnacceptableOutcome = false;
+  }
+}

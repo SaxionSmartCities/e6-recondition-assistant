@@ -6,6 +6,7 @@ import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.Response.Status;
 
 import java.util.HashSet;
+import java.util.List;
 
 import nl.saxion.e6.recondition.api.v1.ConfigurationVersionsApi;
 import nl.saxion.e6.recondition.api.v1.model.CreateRuleRequest;
@@ -20,6 +21,8 @@ import nl.saxion.e6.recondition.service.ConfigurationWriteService.RuleExecutionS
 import nl.saxion.e6.recondition.service.dto.RuleWriteRequest;
 import nl.saxion.e6.recondition.service.dto.SectionWriteRequest;
 import nl.saxion.e6.recondition.domain.PhotoRequiredType;
+import nl.saxion.e6.recondition.domain.UnacceptableOutcomeType;
+import nl.saxion.e6.recondition.api.v1.model.UnacceptableResponse;
 
 @RequestScoped
 public class ConfigurationVersionsResource implements ConfigurationVersionsApi {
@@ -59,8 +62,9 @@ public class ConfigurationVersionsResource implements ConfigurationVersionsApi {
         }
         return Response.status(Status.CREATED)
                 .entity(ruleMapper.map(configurationWriteService.createRule(versionId, mapped,
-                        new RuleExecutionSettings(request.getRiskAction(), request.getFixable(), request.getCorrectiveAction(),
-                                request.getPhotoRequired() == null ? null : PhotoRequiredType.valueOf(request.getPhotoRequired().name())))))
+                        new RuleExecutionSettings(request.getLockJobOnUnacceptableOutcome(), request.getFixable(), request.getCorrectiveAction(),
+                                request.getPhotoRequired() == null ? null : PhotoRequiredType.valueOf(request.getPhotoRequired().name()),
+                                mapResponses(request.getUnacceptableResponseOverride()), false))))
                 .build();
     }
 
@@ -75,9 +79,15 @@ public class ConfigurationVersionsResource implements ConfigurationVersionsApi {
             return Response.status(Status.BAD_REQUEST).build();
         }
         return Response.ok(ruleMapper.map(configurationWriteService.updateRule(versionId, ruleId, mapped,
-                        new RuleExecutionSettings(request.getRiskAction(), request.getFixable(), request.getCorrectiveAction(),
-                                request.getPhotoRequired() == null ? null : PhotoRequiredType.valueOf(request.getPhotoRequired().name())))))
+                        new RuleExecutionSettings(request.getLockJobOnUnacceptableOutcome(), request.getFixable(), request.getCorrectiveAction(),
+                                request.getPhotoRequired() == null ? null : PhotoRequiredType.valueOf(request.getPhotoRequired().name()),
+                                mapResponses(request.getUnacceptableResponseOverride()), Boolean.TRUE.equals(request.getResetUnacceptableResponseOverride())))))
                 .build();
+    }
+
+    private List<UnacceptableOutcomeType> mapResponses(List<UnacceptableResponse> responses) {
+        return responses == null ? null : responses.stream()
+                .map(response -> response == null ? null : UnacceptableOutcomeType.valueOf(response.name())).toList();
     }
 
     private boolean validRule(RuleWriteRequest request) {

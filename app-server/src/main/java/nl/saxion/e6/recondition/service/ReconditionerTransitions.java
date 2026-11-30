@@ -62,8 +62,6 @@ public final class ReconditionerTransitions {
             && !"APPROVED_ACTION".equalsIgnoreCase(type)) throw new IllegalStateException("Unsupported rule type: " + type);
         if (!yes(answer) && !no(answer)) throw new IllegalArgumentException("Unsupported answer");
         if ("APPROVED_ACTION".equalsIgnoreCase(type) && !yes(answer)) throw new IllegalArgumentException("Approved action must be confirmed");
-        if ("SAFETY_GATE".equalsIgnoreCase(type) && yes(answer)
-            && !"LOCK_JOB".equalsIgnoreCase(rule.riskAction())) throw new IllegalStateException("Unsupported safety risk action");
       }
     } else if (answers != null && !answers.isEmpty()) throw new IllegalArgumentException("Section-only actions do not accept answers");
     boolean conditionalPhoto = rule != null && rule.photoRequired() == PhotoRequiredType.ON_UNACCEPTABLE_OUTCOME
@@ -74,22 +72,26 @@ public final class ReconditionerTransitions {
     if (state.corrective()) return action(new State(state.jobId(), state.section(), state.rule(), false, true,
         state.completed(), state.status(), current), config, true);
     if (rule != null && "SAFETY_GATE".equalsIgnoreCase(rule.ruleType()) && yes(answer)) {
+      if (!rule.lockJobOnUnacceptableOutcome()) throw new IllegalStateException("Unacceptable safety outcome handling is not supported");
       return escalation(state, "safety-escalation-review", "Safety Gate Lock",
           "Critical safety violation detected: " + rule.displayName() + " failed: " + answer + ". Awaiting supervisor resolution.");
     }
     if (rule != null && "INSPECTION_POINT".equalsIgnoreCase(rule.ruleType()) && no(answer)) {
       String reason = rule.displayName() + " defect identified";
+      if (rule.lockJobOnUnacceptableOutcome()) {
+        return escalation(state, "escalation-review", "Defect Escalation",
+            "Unresolved defect detected: " + reason + ". Awaiting supervisor review.");
+      }
       String text = rule.correctiveAction();
       if (!state.retest() && Boolean.TRUE.equals(rule.fixable()) && text != null && !text.isBlank()) {
         StepRulePrompt prompt = new StepRulePrompt("corrective-fix-confirm", "APPROVED_ACTION",
-            "Confirm Corrective Action Applied", text, null, null, null, null);
+            "Confirm Corrective Action Applied", text, false, null, null, null);
         StepAction next = new StepAction(state.jobId(), "corrective-actions", "Corrective Action: " + section.displayName(),
             "Apply recommended repair for " + reason + " before retesting.", "ACTION_CONFIRM", true, false,
             List.of(prompt), state.status(), null, current.actionRevision() + 1);
         return new State(state.jobId(), state.section(), state.rule(), true, true, state.completed(), state.status(), next);
       }
-      return escalation(state, "escalation-review", "Defect Escalation",
-          "Unresolved defect detected: " + reason + ". Awaiting supervisor review.");
+      throw new IllegalStateException("Unacceptable inspection outcome handling is not supported");
     }
     return advance(config, state, state.completed() + 1);
   }
@@ -128,7 +130,7 @@ public final class ReconditionerTransitions {
     if (section.rules() != null && !section.rules().isEmpty()) {
       WorkflowRuleConfig rule = section.rules().get(state.rule());
       prompts = List.of(new StepRulePrompt(rule.ruleKey(), rule.ruleType(), rule.displayName(), rule.description(),
-          rule.riskAction(), rule.fixable(), rule.correctiveAction(), rule.photoRequired()));
+          rule.lockJobOnUnacceptableOutcome(), rule.fixable(), rule.correctiveAction(), rule.photoRequired()));
       photo = rule.photoRequired() == PhotoRequiredType.YES;
     }
     String type = section.ruleType();

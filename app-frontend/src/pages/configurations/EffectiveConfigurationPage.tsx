@@ -245,7 +245,7 @@ export default function EffectiveConfigurationPage() {
                       </Text>
                     )}
                     {rule.description && <Text>{rule.description}</Text>}
-                    {rule.riskAction != null && <Text>riskAction: {rule.riskAction}</Text>}
+                    {rule.lockJobOnUnacceptableOutcome != null && <Text>lockJobOnUnacceptableOutcome: {String(rule.lockJobOnUnacceptableOutcome)}</Text>}
                     {rule.fixable != null && <Text>fixable: {String(rule.fixable)}</Text>}
                     {rule.correctiveAction != null && <Text>correctiveAction: {rule.correctiveAction}</Text>}
                     {rule.photoRequired != null && <Text>photoRequired: {rule.photoRequired}</Text>}

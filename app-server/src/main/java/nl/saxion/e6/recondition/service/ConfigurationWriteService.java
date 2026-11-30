@@ -20,6 +20,7 @@ import nl.saxion.e6.recondition.domain.entity.DeviceType;
 import nl.saxion.e6.recondition.domain.entity.DeviceFamily;
 import nl.saxion.e6.recondition.domain.entity.Organization;
 import nl.saxion.e6.recondition.domain.PhotoRequiredType;
+import nl.saxion.e6.recondition.domain.UnacceptableOutcomeType;
 import nl.saxion.e6.recondition.domain.entity.Rule;
 import nl.saxion.e6.recondition.service.dto.ConfigurationSetWriteResult;
 import nl.saxion.e6.recondition.service.dto.DraftVersionWriteResult;
@@ -42,12 +43,19 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.Arrays;
 
 @ApplicationScoped
 @Transactional
 public class ConfigurationWriteService {
     public record RuleExecutionSettings(
-            String riskAction, Boolean fixable, String correctiveAction, PhotoRequiredType photoRequired) {}
+            Boolean lockJobOnUnacceptableOutcome, Boolean fixable, String correctiveAction, PhotoRequiredType photoRequired,
+            List<UnacceptableOutcomeType> unacceptableResponseOverride, boolean resetUnacceptableResponseOverride) {
+        public RuleExecutionSettings(Boolean lockJobOnUnacceptableOutcome, Boolean fixable, String correctiveAction, PhotoRequiredType photoRequired) {
+            this(lockJobOnUnacceptableOutcome, fixable, correctiveAction, photoRequired, null, false);
+        }
+    }
     @Inject
     private DeviceTypeDao deviceTypes;
     @Inject
@@ -259,11 +267,16 @@ public class ConfigurationWriteService {
         }
         Rule copy = new Rule();
         copy.setRuleKey(original.getRuleKey());
-        copy.setRiskAction(original.getRiskAction());
+        copy.setLockJobOnUnacceptableOutcome(original.isLockJobOnUnacceptableOutcome());
         copy.setFixable(original.getFixable());
         copy.setCorrectiveAction(original.getCorrectiveAction());
         copy.setPhotoRequired(original.getPhotoRequired());
         applyRule(copy, version.getConfigurationSet(), request);
+        if (original.getUnacceptableResponseOverride() != null
+                && (settings == null || (!settings.resetUnacceptableResponseOverride()
+                && settings.unacceptableResponseOverride() == null))) {
+            setOverride(copy, original.getUnacceptableResponseOverride());
+        }
         applyExecutionSettings(copy, settings);
         for (ConfigSectionRule link : existing) {
             checkOrganization(version.getConfigurationSet(), link.getConfigurationSection().getSectionDefinition().getOrganization());
@@ -298,10 +311,30 @@ public class ConfigurationWriteService {
         if (settings == null) {
             return;
         }
-        if (settings.riskAction() != null) rule.setRiskAction(settings.riskAction());
+        if (settings.lockJobOnUnacceptableOutcome() != null) rule.setLockJobOnUnacceptableOutcome(settings.lockJobOnUnacceptableOutcome());
         if (settings.fixable() != null) rule.setFixable(settings.fixable());
         if (settings.correctiveAction() != null) rule.setCorrectiveAction(settings.correctiveAction());
         if (settings.photoRequired() != null) rule.setPhotoRequired(settings.photoRequired());
+        if (settings.resetUnacceptableResponseOverride() && settings.unacceptableResponseOverride() != null) {
+            throw new BadRequestException("Cannot reset and set the override together");
+        }
+        if (settings.resetUnacceptableResponseOverride()) {
+            rule.setAllowedUnacceptableResponses(null);
+        } else if (settings.unacceptableResponseOverride() != null) {
+            var responses = settings.unacceptableResponseOverride();
+            if (responses.isEmpty() || responses.stream().anyMatch(Objects::isNull)
+                    || new HashSet<>(responses).size() != responses.size()) {
+                throw new BadRequestException("Invalid unacceptable response override");
+            }
+            setOverride(rule, new HashSet<>(responses));
+        }
+    }
+
+    private void setOverride(Rule rule, Set<UnacceptableOutcomeType> responses) {
+        if (responses.isEmpty() || !Arrays.asList(rule.getUnacceptableOutcomeOptions()).containsAll(responses)) {
+            throw new BadRequestException("Override contains responses not allowed for this rule type");
+        }
+        rule.setAllowedUnacceptableResponses(responses);
     }
 
     private void validateRuleRequest(Long versionId, Long ruleId, RuleWriteRequest request, boolean update) {

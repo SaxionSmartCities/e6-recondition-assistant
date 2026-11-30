@@ -44,7 +44,7 @@ class SeedSequencePostgresTest {
                 + " WHERE cs.scope_type = 'ORGANIZATION' AND s.section_definition = 'visual-inspection'"
                 + " AND r.rule_key = 'serial_number' AND sr.sort_order = 5),"
                 + " nextval('public.rule_id_seq'),"
-                + " (SELECT count(*) FROM rule WHERE rule_type = 'SAFETY_GATE' AND risk_action = 'LOCK_JOB'),"
+                + " (SELECT count(*) FROM rule WHERE rule_type = 'SAFETY_GATE' AND lock_job_on_unacceptable_outcome),"
                 + " (SELECT count(*) FROM configuration_version WHERE schema_version = '1.0.0')")) {
           assertTrue(result.next());
           assertEquals(101, result.getLong(1));
