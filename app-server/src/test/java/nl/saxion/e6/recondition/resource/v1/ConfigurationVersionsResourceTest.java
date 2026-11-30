@@ -18,9 +18,9 @@ import nl.saxion.e6.recondition.api.v1.model.OverrideMode;
 import nl.saxion.e6.recondition.api.v1.model.SectionWriteResponse;
 import nl.saxion.e6.recondition.api.v1.model.UpdateSectionRequest;
 import nl.saxion.e6.recondition.domain.OverrideModeType;
-import nl.saxion.e6.recondition.mapping.SectionWriteMapper;
-import nl.saxion.e6.recondition.mapping.SectionWriteRequest;
-import nl.saxion.e6.recondition.mapping.SectionWriteResult;
+import nl.saxion.e6.recondition.mapping.WorkflowConfigMapper;
+import nl.saxion.e6.recondition.service.dto.SectionWriteRequest;
+import nl.saxion.e6.recondition.service.dto.SectionWriteResult;
 import nl.saxion.e6.recondition.service.ConfigurationWriteService;
 import nl.saxion.e6.recondition.service.ConfigurationReadService;
 import org.junit.jupiter.api.Test;
@@ -42,7 +42,7 @@ class ConfigurationVersionsResourceTest {
     @Mock
     private ConfigurationReadService readService;
     @Spy
-    private SectionWriteMapper mapper = Mappers.getMapper(SectionWriteMapper.class);
+    private WorkflowConfigMapper.SectionWriteMapper mapper = Mappers.getMapper(WorkflowConfigMapper.SectionWriteMapper.class);
     @InjectMocks
     private ConfigurationVersionsResource resource;
 

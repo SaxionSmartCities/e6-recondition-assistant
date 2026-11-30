@@ -1,4 +1,4 @@
-package nl.saxion.e6.recondition.mapping;
+package nl.saxion.e6.recondition.service.dto;
 
 import java.util.List;
 

@@ -20,7 +20,6 @@ import jakarta.ws.rs.BadRequestException;
 import java.sql.Connection;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 
 import nl.saxion.e6.recondition.domain.entity.User;
 import nl.saxion.e6.recondition.domain.entity.ConfigurationVersion;
@@ -29,8 +28,8 @@ import nl.saxion.e6.recondition.domain.entity.Rule;
 import nl.saxion.e6.recondition.domain.entity.RiskCharacteristic;
 import nl.saxion.e6.recondition.domain.RuleType;
 import nl.saxion.e6.recondition.domain.OverrideModeType;
-import nl.saxion.e6.recondition.mapping.SectionWriteRequest;
-import nl.saxion.e6.recondition.mapping.RuleWriteRequest;
+import nl.saxion.e6.recondition.service.dto.SectionWriteRequest;
+import nl.saxion.e6.recondition.service.dto.RuleWriteRequest;
 import jakarta.ws.rs.ClientErrorException;
 import nl.saxion.e6.recondition.domain.support.JsonNodeConverter;
 import nl.saxion.e6.recondition.security.SecurityIdentity;

@@ -10,11 +10,17 @@ import java.util.Set;
 import nl.saxion.e6.recondition.api.v1.model.ConfigSectionDefinition;
 import nl.saxion.e6.recondition.api.v1.model.ConfigurationSection;
 import nl.saxion.e6.recondition.api.v1.model.ConfigurationVersion;
+import nl.saxion.e6.recondition.api.v1.model.CreateSectionRequest;
 import nl.saxion.e6.recondition.api.v1.model.Rule;
+import nl.saxion.e6.recondition.api.v1.model.SectionWriteResponse;
+import nl.saxion.e6.recondition.api.v1.model.UpdateSectionRequest;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowConfig;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowRuleConfig;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowSectionConfig;
+import nl.saxion.e6.recondition.service.dto.SectionWriteRequest;
+import nl.saxion.e6.recondition.service.dto.SectionWriteResult;
 import org.mapstruct.Mapper;
+import org.mapstruct.Mapping;
 
 /** Maps an API configuration snapshot to the validated execution configuration. */
 @Mapper
@@ -109,5 +115,15 @@ public interface WorkflowConfigMapper {
 
   private static void requireKey(String value, String name) {
     if (value == null || value.isBlank()) throw new IllegalArgumentException(name + " must not be blank");
+  }
+
+  @Mapper
+  interface SectionWriteMapper {
+      @Mapping(target = "recordVersion", ignore = true)
+      SectionWriteRequest map(CreateSectionRequest source);
+
+      SectionWriteRequest map(UpdateSectionRequest source);
+
+      SectionWriteResponse map(SectionWriteResult source);
   }
 }
