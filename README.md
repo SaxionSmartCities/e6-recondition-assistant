@@ -1,6 +1,7 @@
 # Reconditioning Assistant
 
-The Reconditioning Assistant supports guided reconditioning of devices through a Jakarta EE backend and a React frontend. Jobs are managed by the application and persisted in PostgreSQL; starting or advancing a job invokes transactional application services rather than a Temporal workflow. No Temporal server, task queue, or standalone worker is part of the target deployment.
+The Reconditioning Assistant supports guided reconditioning of devices through a Jakarta EE backend and a React 
+frontend. Jobs are managed by the application and persisted in PostgreSQL; starting or advancing a job invokes transactional application services.
 
 ## Deployment prerequisites
 
