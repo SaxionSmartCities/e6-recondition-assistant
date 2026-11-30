@@ -49,47 +49,62 @@ public class JobService {
     private JobAuthorization authorization;
     @Inject
     private JobEvidenceService evidenceService;
+    @Inject
+    private ConfigurationService configurationService;
+    private final nl.saxion.e6.recondition.mapping.WorkflowConfigMapper workflowConfigMapper =
+            org.mapstruct.factory.Mappers.getMapper(nl.saxion.e6.recondition.mapping.WorkflowConfigMapper.class);
 
-
-    public record StartTarget(Organization organization, DeviceType deviceType) {}
-
-    /** Resolve and authorize the target before the resource pins its configuration. */
-    @jakarta.transaction.Transactional
-    public StartTarget resolveStartTarget(Long deviceTypeId, Long organizationId) throws NotFoundException {
+    @jakarta.transaction.Transactional(rollbackOn = Exception.class)
+    public StepAction startJob(Long deviceTypeId, String deviceId, Long organizationId) throws NotFoundException, CreateException {
         var caller = authorization.access(false);
         var organization = authorization.startOrganization(caller, organizationId);
         var deviceType = deviceService.findDeviceType(deviceTypeId)
                 .orElseThrow(() -> new NotFoundException("Device type not found: " + deviceTypeId));
-        return new StartTarget(organization, deviceType);
+        var payload = configurationService.getEffectiveConfigurationPayload(deviceType, organization);
+        if (payload.getId() == null || payload.getId() <= 0)
+            throw new jakarta.ws.rs.BadRequestException("Invalid configuration snapshot ID");
+        var config = decodeSnapshot(payload.getPayload());
+        return start(caller, organization, deviceTypeId, deviceId, payload.getId(), config);
     }
 
-    /** Authorizes access before exposing a job's immutable snapshot ID. */
-    @jakarta.transaction.Transactional
-    public long getPinnedConfigurationPayloadId(String jobId, boolean technician) {
-        var caller = authorization.access(technician);
-        var job = authorization.job(jobId, false);
-        authorization.authorizeOwner(caller, job);
-        return job.getConfigurationPayloadId();
-    }
-
-    /** Checks an authorized retry before the resource reads or decodes the snapshot. */
-    @jakarta.transaction.Transactional
-    public Optional<StepAction> findStepActionReplay(String jobId, String key, StepSubmission submission) {
-        var caller = authorization.access(false);
-        var job = authorization.job(jobId, false);
-        authorization.authorizeOwner(caller, job);
-        return replay(job, key, normalizedSubmission(key, submission, caller));
-    }
-
-
-    /** Internal resource contract: config must have been decoded from the supplied snapshot ID. */
     @jakarta.transaction.Transactional(rollbackOn = Exception.class)
-    public StepAction startJob(@NotNull Long deviceTypeId, @NotNull @NotBlank String deviceId, Long selectedOrganizationId,
-                               long payloadId, @NotNull WorkflowConfig config) throws NotFoundException, CreateException {
+    public StepAction submitStepAction(String jobId, String key, StepSubmission submission) throws NotFoundException {
         var caller = authorization.access(false);
-        var targetOrganization = authorization.startOrganization(caller, selectedOrganizationId);
-        deviceService.findDeviceType(deviceTypeId)
-                .orElseThrow(() -> new NotFoundException("Device type not found: " + deviceTypeId));
+        var job = authorization.job(jobId, true);
+        authorization.authorizeOwner(caller, job);
+        var existing = replay(job, key, normalizedSubmission(key, submission, caller));
+        if (existing.isPresent()) return existing.get();
+        var config = loadSnapshot(job.getConfigurationPayloadId());
+        return submit(jobId, key, submission, caller, job, config);
+    }
+
+    @jakarta.transaction.Transactional(rollbackOn = Exception.class)
+    public StepAction resolveEscalation(String jobId, EscalationResolution resolution) throws NotFoundException {
+        var caller = authorization.access(true);
+        var job = authorization.job(jobId, true);
+        authorization.authorizeOwner(caller, job);
+        var config = loadSnapshot(job.getConfigurationPayloadId());
+        return resolve(resolution, caller, job, config);
+    }
+
+    private WorkflowConfig loadSnapshot(long id) throws NotFoundException {
+        return decodeSnapshot(configurationService.getConfigurationPayloadById(id).getPayload());
+    }
+
+    private WorkflowConfig decodeSnapshot(String payload) {
+        try {
+            var version = json.readValue(payload, nl.saxion.e6.recondition.api.v1.model.ConfigurationVersion.class);
+            var config = workflowConfigMapper.toWorkflowConfig(version);
+            if (config == null) throw new IllegalArgumentException("Configuration required");
+            return config;
+        } catch (com.fasterxml.jackson.core.JsonProcessingException | IllegalArgumentException e) {
+            throw new jakarta.ws.rs.ClientErrorException("Invalid configuration snapshot", 422, e);
+        }
+    }
+
+
+    private StepAction start(User caller, Organization targetOrganization, Long deviceTypeId, String deviceId,
+                             long payloadId, WorkflowConfig config) throws CreateException {
         if (payloadId <= 0) throw new jakarta.ws.rs.BadRequestException("Invalid configuration snapshot ID");
         UUID id = UUID.randomUUID();
         var state = ReconditionerTransitions.start(id.toString(), requireConfig(config));
@@ -109,18 +124,10 @@ public class JobService {
     }
 
 
-    /** Internal resource contract: config must have been decoded from the supplied snapshot ID. */
-    @jakarta.transaction.Transactional(rollbackOn = Exception.class)
-    public StepAction submitStepAction(String jobId, String idempotencyKey, StepSubmission submission,
-                                       long payloadId, WorkflowConfig config) {
-        var caller = authorization.access(false);
-        var job = authorization.job(jobId, true);
-        authorization.authorizeOwner(caller, job);
-        checkPayloadId(job, payloadId);
+    private StepAction submit(String jobId, String idempotencyKey, StepSubmission submission, User caller,
+                              nl.saxion.e6.recondition.domain.entity.Job job, WorkflowConfig config) {
         submission = normalizedSubmission(idempotencyKey, submission, caller);
         String fingerprint = fingerprint(submission);
-        var existing = replay(job, idempotencyKey, submission);
-        if (existing.isPresent()) return existing.get();
         evidenceService.validateReferences(jobId, submission.assetReferences());
         var previous = state(job);
         ReconditionerTransitions.State next;
@@ -196,13 +203,8 @@ public class JobService {
     }
 
 
-    /** Internal resource contract: config must have been decoded from the supplied snapshot ID. */
-    @jakarta.transaction.Transactional(rollbackOn = Exception.class)
-    public StepAction resolveEscalation(String jobId, EscalationResolution resolution, long payloadId, WorkflowConfig config) {
-        var caller = authorization.access(true);
-        var job = authorization.job(jobId, true);
-        authorization.authorizeOwner(caller, job);
-        checkPayloadId(job, payloadId);
+    private StepAction resolve(EscalationResolution resolution, User caller,
+                               nl.saxion.e6.recondition.domain.entity.Job job, WorkflowConfig config) {
         if (resolution == null) throw new jakarta.ws.rs.BadRequestException("Resolution required");
         resolution = new EscalationResolution(caller.getId(), resolution.decision(), resolution.justificationText());
         var previous = state(job);
@@ -226,11 +228,6 @@ public class JobService {
 
     private ReconditionerTransitions.State state(nl.saxion.e6.recondition.domain.entity.Job job) {
         return read(job.getCursor(), ReconditionerTransitions.State.class);
-    }
-
-    private void checkPayloadId(nl.saxion.e6.recondition.domain.entity.Job job, long payloadId) {
-        if (job.getConfigurationPayloadId() != payloadId)
-            throw new jakarta.ws.rs.ClientErrorException("Configuration snapshot mismatch", 409);
     }
 
     private WorkflowConfig requireConfig(WorkflowConfig config) {

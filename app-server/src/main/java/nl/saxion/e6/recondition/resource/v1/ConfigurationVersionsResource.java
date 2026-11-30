@@ -13,12 +13,12 @@ import nl.saxion.e6.recondition.api.v1.model.CreateSectionRequest;
 import nl.saxion.e6.recondition.api.v1.model.UpdateRuleRequest;
 import nl.saxion.e6.recondition.api.v1.model.UpdateSectionRequest;
 import nl.saxion.e6.recondition.mapping.RuleWriteMapper;
-import nl.saxion.e6.recondition.mapping.RuleWriteRequest;
-import nl.saxion.e6.recondition.mapping.SectionWriteMapper;
-import nl.saxion.e6.recondition.mapping.SectionWriteRequest;
+import nl.saxion.e6.recondition.mapping.WorkflowConfigMapper.SectionWriteMapper;
 import nl.saxion.e6.recondition.service.ConfigurationReadService;
 import nl.saxion.e6.recondition.service.ConfigurationWriteService;
 import nl.saxion.e6.recondition.service.ConfigurationWriteService.RuleExecutionSettings;
+import nl.saxion.e6.recondition.service.dto.RuleWriteRequest;
+import nl.saxion.e6.recondition.service.dto.SectionWriteRequest;
 import nl.saxion.e6.recondition.domain.PhotoRequiredType;
 
 @RequestScoped

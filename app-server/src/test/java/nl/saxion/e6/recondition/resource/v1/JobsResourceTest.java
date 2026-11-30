@@ -4,18 +4,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.verifyNoMoreInteractions;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.when;
-
-import com.fasterxml.jackson.databind.ObjectMapper;
 
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.ClientErrorException;
@@ -42,15 +35,8 @@ import nl.saxion.e6.recondition.mapping.EscalationSummaryMapper;
 import nl.saxion.e6.recondition.mapping.JobSummaryMapper;
 import nl.saxion.e6.recondition.mapping.PageMapper;
 import nl.saxion.e6.recondition.mapping.StepActionMapper;
-import nl.saxion.e6.recondition.mapping.WorkflowConfigMapper;
-import nl.saxion.e6.recondition.service.ConfigurationService;
-import nl.saxion.e6.recondition.service.JobConfigurationSnapshotService;
 import nl.saxion.e6.recondition.service.JobService;
-import nl.saxion.e6.recondition.domain.entity.ConfigurationPayload;
-import nl.saxion.e6.recondition.domain.entity.DeviceType;
-import nl.saxion.e6.recondition.domain.entity.Organization;
 import nl.saxion.e6.recondition.domain.workflow.JobStatusInfo;
-import nl.saxion.e6.recondition.domain.workflow.WorkflowConfig;
 import nl.saxion.e6.recondition.utils.Cursor;
 import nl.saxion.e6.recondition.utils.PagedResult;
 import nl.saxion.e6.recondition.domain.JobStatus;
@@ -73,33 +59,8 @@ class JobsResourceTest {
   @Mock private EscalationSummaryMapper escalationSummaryMapper;
   @Mock private PageMapper pageMapper;
   @Mock private EscalationResolutionMapper escalationResolutionMapper;
-  @Mock private ConfigurationService configurationService;
-  @Mock private JobConfigurationSnapshotService snapshotService;
-  @Mock private ObjectMapper objectMapper;
-  @Mock private WorkflowConfigMapper workflowConfigMapper;
-  @Mock private DeviceType deviceType;
-  @Mock private Organization organization;
 
   @InjectMocks private JobsResource jobsResource;
-
-  private WorkflowConfig stubSnapshot() throws Exception {
-    var payload = new ConfigurationPayload();
-    payload.setPayload("snapshot-json");
-    var version = new nl.saxion.e6.recondition.api.v1.model.ConfigurationVersion();
-    var config = new WorkflowConfig(12L, 1, "1", List.of());
-    when(configurationService.getConfigurationPayloadById(5L)).thenReturn(payload);
-    when(objectMapper.readValue("snapshot-json", nl.saxion.e6.recondition.api.v1.model.ConfigurationVersion.class))
-        .thenReturn(version);
-    when(workflowConfigMapper.toWorkflowConfig(version)).thenReturn(config);
-    return config;
-  }
-
-  private WorkflowConfig stubStart(Long organizationId) throws Exception {
-    when(jobService.resolveStartTarget(1L, organizationId))
-        .thenReturn(new JobService.StartTarget(organization, deviceType));
-    when(snapshotService.pin(deviceType, organization)).thenReturn(5L);
-    return stubSnapshot();
-  }
 
   @Test
   void testStartJob_Success() throws Exception {
@@ -123,8 +84,7 @@ class JobsResourceTest {
     apiAction.setDisplayName("Intake Evidence");
 
     request.setOrganizationId(42L);
-    var config = stubStart(42L);
-    when(jobService.startJob(1L, "SN-TEST-1234", 42L, 5L, config)).thenReturn(domainAction);
+    when(jobService.startJob(1L, "SN-TEST-1234", 42L)).thenReturn(domainAction);
     when(stepActionMapper.map(domainAction)).thenReturn(apiAction);
 
     try (Response response = jobsResource.startJob(request)) {
@@ -134,19 +94,13 @@ class JobsResourceTest {
       assertEquals("initial-evidence", action.getStepKey());
       assertEquals("Intake Evidence", action.getDisplayName());
     }
-    var order = inOrder(jobService, snapshotService, configurationService, objectMapper, workflowConfigMapper);
-    order.verify(jobService).resolveStartTarget(1L, 42L);
-    order.verify(snapshotService).pin(deviceType, organization);
-    order.verify(configurationService).getConfigurationPayloadById(5L);
-    order.verify(objectMapper).readValue("snapshot-json", nl.saxion.e6.recondition.api.v1.model.ConfigurationVersion.class);
-    order.verify(workflowConfigMapper).toWorkflowConfig(any());
-    order.verify(jobService).startJob(1L, "SN-TEST-1234", 42L, 5L, config);
+    verify(jobService).startJob(1L, "SN-TEST-1234", 42L);
   }
 
   @Test
   void testStartJob_DeviceTypeNotFound() throws Exception {
     StartJobRequest request = new StartJobRequest(999L, "SN-UNKNOWN");
-    when(jobService.resolveStartTarget(999L, null))
+    when(jobService.startJob(999L, "SN-UNKNOWN", null))
         .thenThrow(new NotFoundException("Device type not found: 999"));
 
     try (Response response = jobsResource.startJob(request)) {
@@ -176,16 +130,14 @@ class JobsResourceTest {
   @Test
   void testStartJob_ServerError() throws Exception {
     StartJobRequest request = new StartJobRequest(1L, "SN-123");
-    var config = stubStart(null);
-    when(jobService.startJob(1L, "SN-123", null, 5L, config)).thenThrow(new RuntimeException("Unexpected error"));
+    when(jobService.startJob(1L, "SN-123", null)).thenThrow(new RuntimeException("Unexpected error"));
 
     assertThrows(ServerErrorException.class, () -> jobsResource.startJob(request));
   }
 
   @Test
   void startupUncertaintyReturnsJobId() throws Exception {
-    var config = stubStart(null);
-    when(jobService.startJob(1L, "SN-123", null, 5L, config))
+    when(jobService.startJob(1L, "SN-123", null))
         .thenThrow(new nl.saxion.e6.recondition.service.JobStartupException(
             "job-123", "START_UNCERTAIN", "Job may exist", true));
     try (Response response = jobsResource.startJob(new StartJobRequest(1L, "SN-123"))) {
@@ -196,8 +148,7 @@ class JobsResourceTest {
 
   @Test
   void startupConfigurationFailuresAreExplicit() throws Exception {
-    var config = stubStart(null);
-    when(jobService.startJob(1L, "SN-123", null, 5L, config))
+    when(jobService.startJob(1L, "SN-123", null))
         .thenThrow(new nl.saxion.e6.recondition.service.JobStartupException(
             "job-123", "MissingConfiguration", "Missing", false))
         .thenThrow(new nl.saxion.e6.recondition.service.JobStartupException(
@@ -213,139 +164,22 @@ class JobsResourceTest {
   }
 
   @Test
-  void unauthorizedStartNeverPinsOrReadsSnapshot() throws Exception {
-    when(jobService.resolveStartTarget(1L, null)).thenThrow(new jakarta.ws.rs.ForbiddenException());
+  void unauthorizedOperationsReturnForbidden() throws Exception {
+    when(jobService.startJob(1L, "SN-123", null)).thenThrow(new jakarta.ws.rs.ForbiddenException());
     assertEquals(403, assertThrows(WebApplicationException.class,
         () -> jobsResource.startJob(new StartJobRequest(1L, "SN-123"))).getResponse().getStatus());
-    verifyNoInteractions(snapshotService, configurationService, objectMapper, workflowConfigMapper);
-  }
-
-  @Test
-  void unauthorizedSubmissionAndEscalationNeverReadSnapshot() {
-    when(jobService.findStepActionReplay(eq("job-1"), eq("key"), any()))
+    when(jobService.submitStepAction(eq("job-1"), eq("key"), any()))
         .thenThrow(new jakarta.ws.rs.ForbiddenException());
     try (Response response = jobsResource.submitStepAction("job-1", "key", new StepSubmission("step", 1L))) {
       assertEquals(403, response.getStatus());
     }
-    when(jobService.getPinnedConfigurationPayloadId("job-1", true))
+    when(jobService.resolveEscalation(eq("job-1"), any()))
         .thenThrow(new jakarta.ws.rs.ForbiddenException());
+    var resolution = new EscalationResolution(EscalationDecision.UNLOCK_AND_PROCEED, "ok");
+    when(escalationResolutionMapper.map(resolution)).thenReturn(
+        new nl.saxion.e6.recondition.domain.workflow.EscalationResolution(null, "UNLOCK_AND_PROCEED", "ok"));
     assertEquals(403, assertThrows(WebApplicationException.class,
-        () -> jobsResource.resolveEscalation("job-1", new EscalationResolution(EscalationDecision.UNLOCK_AND_PROCEED, "ok")))
-        .getResponse().getStatus());
-    verify(jobService, never()).getPinnedConfigurationPayloadId("job-1", false);
-    verifyNoInteractions(configurationService, objectMapper, workflowConfigMapper);
-  }
-
-  @Test
-  void unauthorizedPinnedLookupAfterReplayMissNeverReadsSnapshot() {
-    when(jobService.getPinnedConfigurationPayloadId("job-1", false))
-        .thenThrow(new jakarta.ws.rs.ForbiddenException());
-    try (Response response = jobsResource.submitStepAction("job-1", "key", new StepSubmission("step", 1L))) {
-      assertEquals(403, response.getStatus());
-    }
-    var order = inOrder(jobService);
-    order.verify(jobService).findStepActionReplay(eq("job-1"), eq("key"), any());
-    order.verify(jobService).getPinnedConfigurationPayloadId("job-1", false);
-    verifyNoInteractions(configurationService, objectMapper, workflowConfigMapper);
-  }
-
-  @Test
-  void nullMappedConfigurationIsInvalid() throws Exception {
-    var payload = new ConfigurationPayload();
-    payload.setPayload("snapshot-json");
-    var version = new nl.saxion.e6.recondition.api.v1.model.ConfigurationVersion();
-    when(jobService.getPinnedConfigurationPayloadId("job-1", true)).thenReturn(5L);
-    when(configurationService.getConfigurationPayloadById(5L)).thenReturn(payload);
-    when(objectMapper.readValue("snapshot-json", nl.saxion.e6.recondition.api.v1.model.ConfigurationVersion.class))
-        .thenReturn(version);
-    assertEquals(422, assertThrows(WebApplicationException.class,
-        () -> jobsResource.resolveEscalation("job-1", new EscalationResolution(EscalationDecision.UNLOCK_AND_PROCEED, "ok")))
-        .getResponse().getStatus());
-    verify(workflowConfigMapper).toWorkflowConfig(version);
-    verify(jobService, never()).resolveEscalation(any(), any(), anyLong(), any());
-  }
-
-  @Test
-  void replayAndConflictingKeyAreHandledBeforeSnapshotAccess() {
-    var domain = new nl.saxion.e6.recondition.domain.workflow.StepAction(
-        "job-1", "step", "Step", "Instructions", "PHOTO", true, false,
-        List.of(), JobStatus.IN_PROGRESS, null);
-    var mapped = new StepAction();
-    mapped.setStepKey("step");
-    when(jobService.findStepActionReplay(eq("job-1"), eq("key"), any()))
-        .thenReturn(java.util.Optional.of(domain))
-        .thenThrow(new ClientErrorException("Idempotency key already used", 409));
-    when(stepActionMapper.map(domain)).thenReturn(mapped);
-    var submission = new StepSubmission("step", 1L);
-    try (Response response = jobsResource.submitStepAction("job-1", "key", submission)) {
-      assertEquals(200, response.getStatus());
-      assertEquals("step", ((StepAction) response.getEntity()).getStepKey());
-    }
-    try (Response response = jobsResource.submitStepAction("job-1", "key", submission)) {
-      assertEquals(409, response.getStatus());
-      assertEquals("Idempotency key already used", response.getEntity());
-    }
-    verify(jobService, never()).getPinnedConfigurationPayloadId(any(), eq(false));
-    verifyNoInteractions(configurationService, objectMapper, workflowConfigMapper);
-  }
-
-  @Test
-  void missingSnapshotStopsAllThreeFlows() throws Exception {
-    when(jobService.resolveStartTarget(1L, null)).thenReturn(new JobService.StartTarget(organization, deviceType));
-    when(snapshotService.pin(deviceType, organization)).thenReturn(5L);
-    when(jobService.getPinnedConfigurationPayloadId("job-1", false)).thenReturn(5L);
-    when(jobService.getPinnedConfigurationPayloadId("job-1", true)).thenReturn(5L);
-    when(configurationService.getConfigurationPayloadById(5L)).thenThrow(new NotFoundException("missing snapshot"));
-    try (Response response = jobsResource.startJob(new StartJobRequest(1L, "SN-123"))) {
-      assertEquals(404, response.getStatus());
-    }
-    try (Response response = jobsResource.submitStepAction("job-1", "key", new StepSubmission("step", 1L))) {
-      assertEquals(404, response.getStatus());
-    }
-    try (Response response = jobsResource.resolveEscalation("job-1", new EscalationResolution(EscalationDecision.UNLOCK_AND_PROCEED, "ok"))) {
-      assertEquals(404, response.getStatus());
-    }
-    verifyNoInteractions(objectMapper, workflowConfigMapper);
-    verify(jobService, never()).startJob(any(), any(), any(), anyLong(), any());
-    verify(jobService, never()).submitStepAction(any(), any(), any(), anyLong(), any());
-    verify(jobService, never()).resolveEscalation(any(), any(), anyLong(), any());
-  }
-
-  @Test
-  void invalidSnapshotStopsAllThreeFlows() throws Exception {
-    when(jobService.resolveStartTarget(1L, null)).thenReturn(new JobService.StartTarget(organization, deviceType));
-    when(snapshotService.pin(deviceType, organization)).thenReturn(5L);
-    when(jobService.getPinnedConfigurationPayloadId("job-1", false)).thenReturn(5L);
-    when(jobService.getPinnedConfigurationPayloadId("job-1", true)).thenReturn(5L);
-    var payload = new ConfigurationPayload();
-    payload.setPayload("invalid");
-    when(configurationService.getConfigurationPayloadById(5L)).thenReturn(payload);
-    when(objectMapper.readValue("invalid", nl.saxion.e6.recondition.api.v1.model.ConfigurationVersion.class))
-        .thenThrow(new com.fasterxml.jackson.core.JsonParseException(null, "invalid"));
-    assertEquals(422, assertThrows(WebApplicationException.class,
-        () -> jobsResource.startJob(new StartJobRequest(1L, "SN-123"))).getResponse().getStatus());
-    try (Response response = jobsResource.submitStepAction("job-1", "key", new StepSubmission("step", 1L))) {
-      assertEquals(422, response.getStatus());
-    }
-    assertEquals(422, assertThrows(WebApplicationException.class,
-        () -> jobsResource.resolveEscalation("job-1", new EscalationResolution(EscalationDecision.UNLOCK_AND_PROCEED, "ok")))
-        .getResponse().getStatus());
-    verifyNoInteractions(workflowConfigMapper);
-    verify(jobService, never()).startJob(any(), any(), any(), anyLong(), any());
-    verify(jobService, never()).submitStepAction(any(), any(), any(), anyLong(), any());
-    verify(jobService, never()).resolveEscalation(any(), any(), anyLong(), any());
-  }
-
-  @Test
-  void failedStartDoesNotUndoPreviouslyPinnedSnapshot() throws Exception {
-    var config = stubStart(null);
-    when(jobService.startJob(1L, "SN-123", null, 5L, config)).thenThrow(new RuntimeException("start failed"));
-    assertThrows(ServerErrorException.class, () -> jobsResource.startJob(new StartJobRequest(1L, "SN-123")));
-    var order = inOrder(snapshotService, jobService);
-    order.verify(snapshotService).pin(deviceType, organization);
-    order.verify(jobService).startJob(1L, "SN-123", null, 5L, config);
-    verify(configurationService).getConfigurationPayloadById(5L);
-    verifyNoMoreInteractions(snapshotService, configurationService);
+        () -> jobsResource.resolveEscalation("job-1", resolution)).getResponse().getStatus());
   }
 
   @Test
@@ -373,10 +207,8 @@ class JobsResourceTest {
     apiAction.setStepKey("safety-gate");
     apiAction.setActionRevision(8L);
 
-    var config = stubSnapshot();
-    when(jobService.getPinnedConfigurationPayloadId(jobId, false)).thenReturn(5L);
     when(jobService.submitStepAction(
-            eq(jobId), eq("retry-key-1"), any(nl.saxion.e6.recondition.domain.workflow.StepSubmission.class), eq(5L), eq(config)))
+            eq(jobId), eq("retry-key-1"), any(nl.saxion.e6.recondition.domain.workflow.StepSubmission.class)))
         .thenReturn(nextDomainAction);
     when(stepActionMapper.map(nextDomainAction)).thenReturn(apiAction);
 
@@ -388,7 +220,7 @@ class JobsResourceTest {
     }
     ArgumentCaptor<nl.saxion.e6.recondition.domain.workflow.StepSubmission> captor =
         ArgumentCaptor.forClass(nl.saxion.e6.recondition.domain.workflow.StepSubmission.class);
-    verify(jobService).submitStepAction(eq(jobId), eq("retry-key-1"), captor.capture(), eq(5L), eq(config));
+    verify(jobService).submitStepAction(eq(jobId), eq("retry-key-1"), captor.capture());
     var domainSubmission = captor.getValue();
     assertEquals(7L, domainSubmission.actionRevision());
     assertEquals(42L, domainSubmission.operatorId());
@@ -447,10 +279,8 @@ class JobsResourceTest {
   void testSubmitStepAction_ClientBadRequest() throws Exception {
     String jobId = "job-123";
     StepSubmission submission = new StepSubmission("step-1", 1L);
-    var config = stubSnapshot();
-    when(jobService.getPinnedConfigurationPayloadId(jobId, false)).thenReturn(5L);
     when(jobService.submitStepAction(
-            eq(jobId), eq("retry-key"), any(nl.saxion.e6.recondition.domain.workflow.StepSubmission.class), eq(5L), eq(config)))
+            eq(jobId), eq("retry-key"), any(nl.saxion.e6.recondition.domain.workflow.StepSubmission.class)))
         .thenThrow(new BadRequestException("Invalid argument"));
 
     try (Response response = jobsResource.submitStepAction(jobId, "retry-key", submission)) {
@@ -463,10 +293,8 @@ class JobsResourceTest {
   void testSubmitStepAction_Conflict() throws Exception {
     String jobId = "job-123";
     StepSubmission submission = new StepSubmission("step-1", 1L);
-    var config = stubSnapshot();
-    when(jobService.getPinnedConfigurationPayloadId(jobId, false)).thenReturn(5L);
     when(jobService.submitStepAction(
-            eq(jobId), eq("retry-key"), any(nl.saxion.e6.recondition.domain.workflow.StepSubmission.class), eq(5L), eq(config)))
+            eq(jobId), eq("retry-key"), any(nl.saxion.e6.recondition.domain.workflow.StepSubmission.class)))
         .thenThrow(new ClientErrorException("Stale action revision", 409))
         .thenThrow(new ClientErrorException("Job is locked", 409))
         .thenThrow(new ClientErrorException("Idempotency key already used", 409));
@@ -483,10 +311,8 @@ class JobsResourceTest {
   void testSubmitStepAction_ServerError() throws Exception {
     String jobId = "job-123";
     StepSubmission submission = new StepSubmission("step-1", 1L);
-    var config = stubSnapshot();
-    when(jobService.getPinnedConfigurationPayloadId(jobId, false)).thenReturn(5L);
     when(jobService.submitStepAction(
-            eq(jobId), eq("retry-key"), any(nl.saxion.e6.recondition.domain.workflow.StepSubmission.class), eq(5L), eq(config)))
+            eq(jobId), eq("retry-key"), any(nl.saxion.e6.recondition.domain.workflow.StepSubmission.class)))
         .thenThrow(new RuntimeException("Server error"));
 
     assertThrows(
@@ -631,9 +457,7 @@ class JobsResourceTest {
     apiAction.setStepKey("visual-inspection");
 
     when(escalationResolutionMapper.map(resolution)).thenReturn(domainResolution);
-    var config = stubSnapshot();
-    when(jobService.getPinnedConfigurationPayloadId(jobId, true)).thenReturn(5L);
-    when(jobService.resolveEscalation(jobId, domainResolution, 5L, config)).thenReturn(updatedDomainAction);
+    when(jobService.resolveEscalation(jobId, domainResolution)).thenReturn(updatedDomainAction);
     when(stepActionMapper.map(updatedDomainAction)).thenReturn(apiAction);
 
     try (Response response = jobsResource.resolveEscalation(jobId, resolution)) {
@@ -670,9 +494,7 @@ class JobsResourceTest {
             "Secondary safety check passed");
 
     when(escalationResolutionMapper.map(resolution)).thenReturn(domainResolution);
-    var config = stubSnapshot();
-    when(jobService.getPinnedConfigurationPayloadId(jobId, true)).thenReturn(5L);
-    when(jobService.resolveEscalation(jobId, domainResolution, 5L, config))
+    when(jobService.resolveEscalation(jobId, domainResolution))
         .thenThrow(new RuntimeException("Error"));
 
     assertThrows(

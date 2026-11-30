@@ -9,7 +9,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import jakarta.transaction.Transactional;
 import java.lang.reflect.Field;
 import java.util.List;
 import java.util.Map;
@@ -35,7 +34,6 @@ class JobServiceSnapshotTest {
   private final JobService service = new JobService();
   private final DeviceService devices = mock(DeviceService.class);
   private final SecurityIdentity identity = mock(SecurityIdentity.class);
-  private final JobConfigurationSnapshotService snapshots = mock(JobConfigurationSnapshotService.class);
   private final DeviceType device = mock(DeviceType.class);
   private final Organization organization = mock(Organization.class);
   private final User user = mock(User.class);
@@ -47,6 +45,17 @@ class JobServiceSnapshotTest {
   static WorkflowConfig configuration() {
     return new WorkflowConfig(1L, 1, "1", List.of(new WorkflowSectionConfig("inspection", "Inspection",
         "INSPECTION_POINT", true, 1, List.of(new WorkflowRuleConfig("check", "INSPECTION_POINT", "Check", "", Map.of())))));
+  }
+
+  static ConfigurationPayload payload() {
+    var payload = new ConfigurationPayload();
+    payload.setId(5L);
+    payload.setPayload("""
+        {"versionNumber":1,"schemaVersion":"1","configurationSections":[
+          {"sectionDefinition":{"sectionKey":"inspection","ruleType":"INSPECTION_POINT"},
+           "rules":[{"ruleKey":"check"}]}]}
+        """);
+    return payload;
   }
 
   @BeforeEach
@@ -62,6 +71,7 @@ class JobServiceSnapshotTest {
     setField("devices", deviceDao);
     setField("jobs", jobDao);
     setField("audit", audit);
+    setField("configurationService", configurations);
   }
 
   private void setField(String name, Object value) throws Exception {
@@ -71,21 +81,36 @@ class JobServiceSnapshotTest {
   }
 
   @Test
-  void typedStartUsesSuppliedSnapshotWithoutReadingOrPinning() throws Exception {
+  void serviceLoadsAndValidatesEffectiveSnapshotBeforeStarting() throws Exception {
     when(devices.findDeviceType(1L)).thenReturn(Optional.of(device));
     when(user.getId()).thenReturn(3L);
+    var payload = new ConfigurationPayload();
+    payload.setId(5L);
+    payload.setPayload("""
+        {"versionNumber":1,"schemaVersion":"1","configurationSections":[
+          {"sectionDefinition":{"sectionKey":"inspection","ruleType":"INSPECTION_POINT"},
+           "rules":[{"ruleKey":"check"}]}]}
+        """);
+    when(configurations.getEffectiveConfigurationPayload(device, organization)).thenReturn(payload);
     var registered = mock(Device.class);
     when(registered.getId()).thenReturn(7L);
     when(deviceDao.register(4L, "serial", 1L)).thenReturn(registered);
-    var target = service.resolveStartTarget(1L, null);
-    assertEquals(organization, target.organization());
-    assertEquals(device, target.deviceType());
-    var action = service.startJob(1L, "serial", null, 5L, configuration());
+    assertEquals("inspection", service.startJob(1L, "serial", null).stepKey());
     var captured = org.mockito.ArgumentCaptor.forClass(Job.class);
     verify(jobDao).save(captured.capture());
     assertEquals(5L, captured.getValue().getConfigurationPayloadId());
-    assertEquals("inspection", action.stepKey());
-    verifyNoInteractions(snapshots, configurations);
+  }
+
+  @Test
+  void invalidEffectiveSnapshotDoesNotStartJob() throws Exception {
+    when(devices.findDeviceType(1L)).thenReturn(Optional.of(device));
+    var payload = new ConfigurationPayload();
+    payload.setId(5L);
+    payload.setPayload("{\"versionNumber\":1,\"schemaVersion\":\"1\"}");
+    when(configurations.getEffectiveConfigurationPayload(device, organization)).thenReturn(payload);
+    assertEquals(422, assertThrows(jakarta.ws.rs.ClientErrorException.class,
+        () -> service.startJob(1L, "serial", null)).getResponse().getStatus());
+    verifyNoInteractions(deviceDao, jobDao, audit);
   }
 
   @Test
@@ -95,7 +120,8 @@ class JobServiceSnapshotTest {
     var registered = mock(Device.class);
     when(registered.getId()).thenReturn(7L);
     when(deviceDao.register(4L, "serial", 1L)).thenReturn(registered);
-    var action = service.startJob(1L, "serial", null, 5L, configuration());
+    when(configurations.getEffectiveConfigurationPayload(device, organization)).thenReturn(payload());
+    var action = service.startJob(1L, "serial", null);
     var captured = org.mockito.ArgumentCaptor.forClass(Job.class);
     verify(jobDao).save(captured.capture());
     var job = captured.getValue();
@@ -124,7 +150,9 @@ class JobServiceSnapshotTest {
     var registered = mock(Device.class);
     when(registered.getId()).thenReturn(7L);
     when(deviceDao.register(9L, "serial", 1L)).thenReturn(registered);
-    service.startJob(1L, "serial", 9L, 5L, configuration());
+    when(configurations.getEffectiveConfigurationPayload(device, target)).thenReturn(payload());
+    service.startJob(1L, "serial", 9L);
+    verify(configurations).getEffectiveConfigurationPayload(device, target);
     var captured = org.mockito.ArgumentCaptor.forClass(Job.class);
     verify(jobDao).save(captured.capture());
     assertEquals(9L, captured.getValue().getOrganizationId());
@@ -133,22 +161,28 @@ class JobServiceSnapshotTest {
   @Test
   void missingSnapshotIdPreventsWorkflowStart() throws Exception {
     when(devices.findDeviceType(1L)).thenReturn(Optional.of(device));
+    var payload = payload();
+    payload.setId(0L);
+    when(configurations.getEffectiveConfigurationPayload(device, organization)).thenReturn(payload);
     assertThrows(jakarta.ws.rs.BadRequestException.class,
-        () -> service.startJob(1L, "serial", null, 0L, configuration()));
+        () -> service.startJob(1L, "serial", null));
     verifyNoInteractions(deviceDao, jobDao, audit);
   }
 
   @Test
   void missingDevicePreventsSnapshotAndWorkflowStart() {
     when(devices.findDeviceType(1L)).thenReturn(Optional.empty());
-    assertThrows(NotFoundException.class, () -> service.startJob(1L, "serial", null, 5L, configuration()));
-    verifyNoInteractions(snapshots);
+    assertThrows(NotFoundException.class, () -> service.startJob(1L, "serial", null));
+    verifyNoInteractions(configurations);
   }
 
   @Test
   void invalidConfigurationPreventsPersistence() throws Exception {
     when(devices.findDeviceType(1L)).thenReturn(Optional.of(device));
-    assertThrows(jakarta.ws.rs.BadRequestException.class, () -> service.startJob(1L, "serial", null, 5L, null));
+    var payload = payload();
+    payload.setPayload("{}");
+    when(configurations.getEffectiveConfigurationPayload(device, organization)).thenReturn(payload);
+    assertThrows(jakarta.ws.rs.ClientErrorException.class, () -> service.startJob(1L, "serial", null));
     verifyNoInteractions(deviceDao, jobDao, audit);
   }
 
@@ -156,7 +190,8 @@ class JobServiceSnapshotTest {
   void deviceRegistrationFailurePreventsJobAndAudit() throws Exception {
     when(devices.findDeviceType(1L)).thenReturn(Optional.of(device));
     when(deviceDao.register(4L, "serial", 1L)).thenThrow(new IllegalArgumentException("wrong type"));
-    assertThrows(IllegalArgumentException.class, () -> service.startJob(1L, "serial", null, 5L, configuration()));
+    when(configurations.getEffectiveConfigurationPayload(device, organization)).thenReturn(payload());
+    assertThrows(IllegalArgumentException.class, () -> service.startJob(1L, "serial", null));
     verifyNoInteractions(jobDao, audit);
   }
 
@@ -168,27 +203,9 @@ class JobServiceSnapshotTest {
     when(registered.getId()).thenReturn(7L);
     when(deviceDao.register(4L, "serial", 1L)).thenReturn(registered);
     when(jobDao.save(any())).thenThrow(new IllegalStateException("database unavailable"));
-    assertThrows(IllegalStateException.class, () -> service.startJob(1L, "serial", null, 5L, configuration()));
+    when(configurations.getEffectiveConfigurationPayload(device, organization)).thenReturn(payload());
+    assertThrows(IllegalStateException.class, () -> service.startJob(1L, "serial", null));
     verifyNoInteractions(audit);
   }
 
-  @Test
-  void pinDelegatesToEffectiveConfiguration() throws Exception {
-    var config = mock(ConfigurationService.class);
-    var payload = mock(ConfigurationPayload.class);
-    var pinning = new JobConfigurationSnapshotService();
-    Field field = JobConfigurationSnapshotService.class.getDeclaredField("configurationService");
-    field.setAccessible(true);
-    field.set(pinning, config);
-    when(config.getEffectiveConfigurationPayload(device, organization)).thenReturn(payload);
-    when(payload.getId()).thenReturn(5L);
-    assertEquals(5L, pinning.pin(device, organization));
-  }
-
-  @Test
-  void snapshotBoundaryCommitsIndependently() throws Exception {
-    Transactional annotation = JobConfigurationSnapshotService.class
-        .getMethod("pin", DeviceType.class, Organization.class).getAnnotation(Transactional.class);
-    assertEquals(Transactional.TxType.REQUIRES_NEW, annotation.value());
-  }
 }

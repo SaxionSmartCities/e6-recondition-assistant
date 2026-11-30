@@ -66,10 +66,9 @@ class JobServicePostgresIntegrationTest {
               "insert into configuration_payload(payload, schema_version, checksum, record_version, created_at, created_by) values (:payload, '1', :checksum, 0, now(), 987651) returning id")
               .setParameter("payload", CONFIG).setParameter("checksum", UUID.randomUUID().toString()).getSingleResult()).longValue();
           em.getTransaction().commit();
-          var config = JobServiceSnapshotTest.configuration();
           var failing = service(em, true);
           em.getTransaction().begin();
-          assertThrows(IllegalStateException.class, () -> failing.startJob(987651L, "rolled-back", null, payloadId, config));
+          assertThrows(IllegalStateException.class, () -> failing.startJob(987651L, "rolled-back", null));
           em.getTransaction().rollback();
           assertEquals(1, count(source, "configuration_payload"));
           assertEquals(0, count(source, "device"));
@@ -77,7 +76,7 @@ class JobServicePostgresIntegrationTest {
           assertEquals(0, count(source, "job_audit_event"));
 
           em.getTransaction().begin();
-          StepAction initial = service(em, false).startJob(987651L, "serial", null, payloadId, config);
+          StepAction initial = service(em, false).startJob(987651L, "serial", null);
           em.getTransaction().commit();
           assertEquals(1, count(source, "configuration_payload"));
           assertEquals(1, count(source, "job"));
@@ -98,8 +97,8 @@ class JobServicePostgresIntegrationTest {
           try {
             lockHolder.getTransaction().begin();
             inject(new JobDao(), "em", lockHolder).lock(UUID.fromString(initial.jobId())).orElseThrow();
-            var one = pool.submit(() -> submit(factory, gate, initial.jobId(), submission, payloadId, config));
-            var two = pool.submit(() -> submit(factory, gate, initial.jobId(), submission, payloadId, config));
+            var one = pool.submit(() -> submit(factory, gate, initial.jobId(), submission));
+            var two = pool.submit(() -> submit(factory, gate, initial.jobId(), submission));
             gate.countDown();
             assertThrows(TimeoutException.class, () -> one.get(1, TimeUnit.SECONDS));
             lockHolder.getTransaction().commit();
@@ -120,10 +119,10 @@ class JobServicePostgresIntegrationTest {
           String escalatedId;
           try {
             escalation.getTransaction().begin();
-            StepAction action = service(escalation, false).startJob(987651L, "escalated", null, payloadId, config);
+            StepAction action = service(escalation, false).startJob(987651L, "escalated", null);
             escalatedId = action.jobId();
             StepAction blocked = service(escalation, false).submitStepAction(escalatedId, "failure",
-                new StepSubmission("inspection", 987651L, Map.of("check", false), null, null, action.actionRevision()), payloadId, config);
+                new StepSubmission("inspection", 987651L, Map.of("check", false), null, null, action.actionRevision()));
             assertEquals(JobStatus.AWAITING_SUPERVISOR, blocked.status());
             escalation.getTransaction().commit();
           } finally {
@@ -136,8 +135,8 @@ class JobServicePostgresIntegrationTest {
           try {
             resolutionLock.getTransaction().begin();
             inject(new JobDao(), "em", resolutionLock).lock(UUID.fromString(escalatedId)).orElseThrow();
-            var first = resolvers.submit(() -> resolve(factory, resolutionGate, escalatedId, payloadId, config));
-            var second = resolvers.submit(() -> resolve(factory, resolutionGate, escalatedId, payloadId, config));
+            var first = resolvers.submit(() -> resolve(factory, resolutionGate, escalatedId));
+            var second = resolvers.submit(() -> resolve(factory, resolutionGate, escalatedId));
             resolutionGate.countDown();
             assertThrows(TimeoutException.class, () -> first.get(1, TimeUnit.SECONDS));
             resolutionLock.getTransaction().commit();
@@ -156,7 +155,7 @@ class JobServicePostgresIntegrationTest {
             conflict.getTransaction().begin();
             var changed = new StepSubmission("inspection", 987651L, Map.of("check", false), null, null, initial.actionRevision());
             var error = assertThrows(jakarta.ws.rs.ClientErrorException.class,
-                () -> service(conflict, false).submitStepAction(initial.jobId(), "same-key", changed, payloadId, config));
+                () -> service(conflict, false).submitStepAction(initial.jobId(), "same-key", changed));
             assertEquals(409, error.getResponse().getStatus());
             conflict.getTransaction().rollback();
           } finally { conflict.close(); }
@@ -175,13 +174,13 @@ class JobServicePostgresIntegrationTest {
     }
   }
 
-  private static StepAction submit(EntityManagerFactory factory, CountDownLatch gate, String id, StepSubmission submission, long payloadId, WorkflowConfig config) throws Exception {
+  private static StepAction submit(EntityManagerFactory factory, CountDownLatch gate, String id, StepSubmission submission) throws Exception {
     EntityManager em = factory.createEntityManager();
     try {
       var service = service(em, false);
       gate.await();
       em.getTransaction().begin();
-      StepAction result = service.submitStepAction(id, "same-key", submission, payloadId, config);
+      StepAction result = service.submitStepAction(id, "same-key", submission);
       em.getTransaction().commit();
       return result;
     } finally {
@@ -190,14 +189,14 @@ class JobServicePostgresIntegrationTest {
     }
   }
 
-  private static int resolve(EntityManagerFactory factory, CountDownLatch gate, String id, long payloadId, WorkflowConfig config) throws Exception {
+  private static int resolve(EntityManagerFactory factory, CountDownLatch gate, String id) throws Exception {
     EntityManager em = factory.createEntityManager();
     try {
       var service = service(em, false);
       gate.await();
       em.getTransaction().begin();
       try {
-        StepAction result = service.resolveEscalation(id, new EscalationResolution(987651L, "SCRAP_DEVICE", "unsafe"), payloadId, config);
+        StepAction result = service.resolveEscalation(id, new EscalationResolution(987651L, "SCRAP_DEVICE", "unsafe"));
         assertEquals(JobStatus.SCRAPPED, result.status());
         em.getTransaction().commit();
         return 200;
@@ -239,6 +238,12 @@ class JobServicePostgresIntegrationTest {
     JobAuditService audit = failAudit ? mock(JobAuditService.class) : inject(new JobAuditService(), "auditDao", auditDao);
     if (failAudit) doThrow(new IllegalStateException("injected audit failure")).when(audit).appendHuman(any(), any(), anyString(), anyString());
     var service = new JobService();
+    var configurations = mock(ConfigurationService.class);
+    when(configurations.getEffectiveConfigurationPayload(any(), any())).thenAnswer(invocation ->
+        em.createQuery("select p from ConfigurationPayload p", ConfigurationPayload.class).getSingleResult());
+    when(configurations.getConfigurationPayloadById(anyLong())).thenAnswer(invocation ->
+        em.find(ConfigurationPayload.class, invocation.getArgument(0)));
+    inject(service, "configurationService", configurations);
     inject(service, "jobs", jobs);
     inject(service, "devices", devices);
     inject(service, "history", history);

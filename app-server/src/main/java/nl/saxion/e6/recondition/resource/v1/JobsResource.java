@@ -1,8 +1,5 @@
 package nl.saxion.e6.recondition.resource.v1;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
-
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.inject.Inject;
@@ -22,10 +19,6 @@ import nl.saxion.e6.recondition.filter.JobFilter;
 import nl.saxion.e6.recondition.mapping.EscalationResolutionMapper;
 import nl.saxion.e6.recondition.mapping.PageMapper;
 import nl.saxion.e6.recondition.mapping.StepActionMapper;
-import nl.saxion.e6.recondition.mapping.WorkflowConfigMapper;
-import nl.saxion.e6.recondition.service.ConfigurationService;
-import nl.saxion.e6.recondition.service.JobConfigurationSnapshotService;
-import nl.saxion.e6.recondition.domain.workflow.WorkflowConfig;
 import nl.saxion.e6.recondition.service.JobService;
 import nl.saxion.e6.recondition.service.JobStartupException;
 import nl.saxion.e6.recondition.utils.Cursor;
@@ -46,10 +39,6 @@ public class JobsResource implements JobsApi {
     private Logger logger;
     @Inject
     private JobService jobService;
-    @Inject private JobConfigurationSnapshotService snapshotService;
-    @Inject private ConfigurationService configurationService;
-    @Inject private ObjectMapper objectMapper;
-    @Inject private WorkflowConfigMapper workflowConfigMapper;
     @Inject
     StepActionMapper stepActionMapper;
     @Inject
@@ -57,19 +46,6 @@ public class JobsResource implements JobsApi {
     @Inject
     EscalationResolutionMapper escalationResolutionMapper;
 
-    private WorkflowConfig loadConfiguration(long payloadId) throws nl.saxion.e6.recondition.exceptions.NotFoundException {
-        String payload = configurationService.getConfigurationPayloadById(payloadId).getPayload();
-        try {
-            var version = objectMapper.readValue(payload, nl.saxion.e6.recondition.api.v1.model.ConfigurationVersion.class);
-            var config = workflowConfigMapper.toWorkflowConfig(version);
-            if (config == null) {
-                throw new IllegalArgumentException("Configuration must not be null");
-            }
-            return config;
-        } catch (JsonProcessingException | IllegalArgumentException e) {
-            throw new WebApplicationException("Invalid configuration snapshot", e, 422);
-        }
-    }
 
     @Override
     public Response startJob(StartJobRequest startJobRequest) {
@@ -82,10 +58,7 @@ public class JobsResource implements JobsApi {
 
         logger.debug("Starting reconditioning job for deviceTypeId: {}", startJobRequest.getDeviceTypeId());
         try {
-            var target = jobService.resolveStartTarget(startJobRequest.getDeviceTypeId(), startJobRequest.getOrganizationId());
-            long payloadId = snapshotService.pin(target.deviceType(), target.organization());
-            var configuration = loadConfiguration(payloadId);
-            var stepAction = jobService.startJob(startJobRequest.getDeviceTypeId(), startJobRequest.getDeviceIdentifier(), startJobRequest.getOrganizationId(), payloadId, configuration);
+            var stepAction = jobService.startJob(startJobRequest.getDeviceTypeId(), startJobRequest.getDeviceIdentifier(), startJobRequest.getOrganizationId());
 
             return Response.status(Status.CREATED).entity(stepActionMapper.map(stepAction)).build();
         } catch (JobStartupException e) {
@@ -124,13 +97,7 @@ public class JobsResource implements JobsApi {
                             stepSubmission.getAssetReferences(),
                             stepSubmission.getOperatorNotes(),
                             stepSubmission.getActionRevision());
-            var replay = jobService.findStepActionReplay(jobId, idempotencyKey, domainSubmission);
-            if (replay.isPresent()) {
-                return Response.ok(stepActionMapper.map(replay.get())).build();
-            }
-            long payloadId = jobService.getPinnedConfigurationPayloadId(jobId, false);
-            var nextAction = jobService.submitStepAction(jobId, idempotencyKey, domainSubmission,
-                    payloadId, loadConfiguration(payloadId));
+            var nextAction = jobService.submitStepAction(jobId, idempotencyKey, domainSubmission);
             return Response.ok(stepActionMapper.map(nextAction)).build();
         } catch (nl.saxion.e6.recondition.exceptions.NotFoundException e) {
             return Response.status(Status.NOT_FOUND).entity(e.getMessage()).build();
@@ -234,9 +201,7 @@ public class JobsResource implements JobsApi {
         }
 
         try {
-            long payloadId = jobService.getPinnedConfigurationPayloadId(jobId, true);
-            var nextAction = jobService.resolveEscalation(jobId, escalationResolutionMapper.map(escalationResolution),
-                    payloadId, loadConfiguration(payloadId));
+            var nextAction = jobService.resolveEscalation(jobId, escalationResolutionMapper.map(escalationResolution));
             return Response.ok(stepActionMapper.map(nextAction)).build();
         } catch (nl.saxion.e6.recondition.exceptions.NotFoundException e) {
             return Response.status(Status.NOT_FOUND).entity(e.getMessage()).build();

@@ -303,6 +303,12 @@ This document outlines the technical tasks required to implement the Guided Reco
     - Evaluate and recover one rule at a time, with immediate safety locking and revision-protected, idempotent submissions.
     - Block required per-rule evidence until durable storage is available and unsupported rule behavior until defined.
     - *Link: [DP 3.4], [DP 3.5], [US-4.1], [US-5.1]*
+- [x] **Task 3.1.6: Own pinned job configuration in the service**
+    - Resolve and validate the job configuration within the service for startup and subsequent workflow actions.
+    - *Link: [DP 3.4], [DP 3.5], [US-4.1], [US-5.1]*
+- [ ] **Task 3.1.7: Validate effective configuration before pinning**
+    - Validate merged executable configurations before storing or reusing snapshots, and handle historical snapshot compatibility.
+    - *Link: [DP 3.4], [DP 5.1], [US-4.1], [US-11.3]*
 
 ### 3.2 Frontend (Dynamic Steps)
 - [ ] **Task 3.2.1: Dynamic Step Renderer (Angular)**
