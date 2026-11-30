@@ -19,7 +19,7 @@ import org.junit.jupiter.api.Test;
 
 class ReconditionerTransitionsTest {
   private WorkflowConfig config(String type, String risk, Boolean fixable, String corrective, PhotoRequiredType photo) {
-    return new WorkflowConfig(1L, 1, "1", List.of(new WorkflowSectionConfig("inspection", "Inspection",
+    return new WorkflowConfig(1L, "1", List.of(new WorkflowSectionConfig("inspection", "Inspection",
         type, true, 1, List.of(new WorkflowRuleConfig("check", type, "Check", "", risk, fixable, corrective, photo)))));
   }
 
@@ -62,7 +62,7 @@ class ReconditionerTransitionsTest {
   @Test
   void approvedActionExposesInstructionsAndRequiresConfirmation() {
     WorkflowRuleConfig rule = new WorkflowRuleConfig("repair", "APPROVED_ACTION", "Repair", "Replace the seal", null, null, null, null);
-    WorkflowConfig config = new WorkflowConfig(1L, 1, "1", List.of(
+    WorkflowConfig config = new WorkflowConfig(1L, "1", List.of(
         new WorkflowSectionConfig("repair", "Repair", "APPROVED_ACTION", true, 1, List.of(rule))));
     State initial = ReconditionerTransitions.start("job", config);
     assertEquals("ACTION_CONFIRM", initial.action().stepType());
@@ -122,7 +122,7 @@ class ReconditionerTransitionsTest {
     WorkflowSectionConfig inspection = new WorkflowSectionConfig("checks", "Checks", "INSPECTION_POINT", true, 1,
         List.of(new WorkflowRuleConfig("one", "INSPECTION_POINT", "One", "", null, null, null, null),
             new WorkflowRuleConfig("two", "INSPECTION_POINT", "Two", "", null, null, null, null)));
-    WorkflowConfig config = new WorkflowConfig(1L, 1, "1", List.of(photo, inspection));
+    WorkflowConfig config = new WorkflowConfig(1L, "1", List.of(photo, inspection));
     State initial = ReconditionerTransitions.start("job", config);
     assertThrows(IllegalArgumentException.class, () -> ReconditionerTransitions.submit(config, initial,
         new StepSubmission("evidence", 1L, Map.of(), List.of(), null, 1L)));
