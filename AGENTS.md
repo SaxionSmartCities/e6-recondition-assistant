@@ -74,6 +74,7 @@ Domain entities and projections live in `domain/`; MapStruct mappers in `mapping
 - Keep authentication and authorization consistent across backend and frontend. Do not rely on frontend checks as the security boundary.
 - Test success and failure cases at the appropriate layer: mock collaborators in unit tests and use database-backed tests where persistence or transactions matter. Frontend tests use Vitest.
 - Use Google Java Format and the existing Checkstyle and SpotBugs configuration. The root build defines an 80% per-class JaCoCo verification rule; consult the build configuration for task scope.
+- During development there is no need for backward compatibility unless explicitly requested. There is no legacy code to maintain.
 
 ## Common Commands
 
