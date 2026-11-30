@@ -26,7 +26,7 @@ describe('effective configuration', () => {
     vi.mocked(appServerApi.organizations.listOrganizations).mockResolvedValue({ data: [{ id: 5, displayName: 'Acme' }, { id: 6, displayName: 'Other' }] } as never);
     vi.mocked(usersService.whoAmI).mockResolvedValue({ status: 'ACTIVE', organization: { id: 5, displayName: 'Acme' } } as never);
     vi.mocked(deviceTypesService.getEffectiveConfiguration).mockResolvedValue({
-      workflowConfig: { configurationVersionId: 4, versionNumber: 2, schemaVersion: 'v1', sourceVersionIds: [4, 3], sections: [
+      workflowConfig: { configurationVersionId: 4, schemaVersion: 'v1', sections: [
         { sectionKey: 'safety', displayName: 'Safety', ruleType: 'CHECK', rules: [
           { displayName: 'Check cable', ruleKey: 'cable', ruleType: 'CHECK', description: 'Inspect the cable', riskAction: 'LOCK_JOB', fixable: false, correctiveAction: 'Repair', photoRequired: 'YES' },
           { displayName: 'Check plug', ruleKey: 'plug', ruleType: 'CHECK', description: '' },
@@ -86,7 +86,7 @@ describe('effective configuration', () => {
   it('shows loading, errors, retry and an empty configuration', async () => {
     let reject!: (error: Error) => void;
     vi.mocked(deviceTypesService.getEffectiveConfiguration).mockImplementationOnce(() => new Promise((_resolve, fail) => { reject = fail; }));
-    vi.mocked(deviceTypesService.getEffectiveConfiguration).mockResolvedValue({ workflowConfig: { configurationVersionId: null, versionNumber: 0, schemaVersion: 'v1', sections: [], sourceVersionIds: [] }, sourceConfigurations: [] });
+    vi.mocked(deviceTypesService.getEffectiveConfiguration).mockResolvedValue({ workflowConfig: { configurationVersionId: null, schemaVersion: 'v1', sections: [] }, sourceConfigurations: [] });
     show('/configurations/effective?type=2&organization=5');
     await waitFor(() => expect(reject).toBeDefined());
     expect(screen.getByRole('status')).toBeInTheDocument();

@@ -15,7 +15,7 @@ Store and return an `EffectiveConfiguration` containing the merged executable `W
 # Technical Design
 
 ### Snapshot and validation
-Introduce `service.dto.EffectiveConfiguration(WorkflowConfig workflowConfig, List<SourceConfiguration> sourceConfigurations)` and a compact `SourceConfiguration` record with version ID and number, set ID, display name and scope. Keep source version IDs already present in `WorkflowConfig` for existing consumers, deriving them from the same selected sources.
+Introduce `service.dto.EffectiveConfiguration(WorkflowConfig workflowConfig, List<SourceConfiguration> sourceConfigurations)` and a compact `SourceConfiguration` record with version ID and number, set ID, display name and scope. Source descriptions are the sole source of version provenance; `WorkflowConfig` does not duplicate their IDs.
 
 In `ConfigurationService`, select the source versions locally, merge as today, then map their descriptions after the merge in the same override-first order. Remove transient source tracking from `domain.entity.ConfigurationVersion` and adjust callers of `createEffectiveConfigurationVersion` as needed. A dedicated MapStruct mapper maps sources directly to the restricted record; another domain-to-workflow mapping replaces the current API-model intermediary.
 

@@ -29,7 +29,6 @@ public final class WorkflowConfigValidator {
           || ids.contains(source.versionId())) throw new IllegalArgumentException("Invalid source");
       ids.add(source.versionId());
     }
-    if (!ids.equals(config.sourceVersionIds())) throw new IllegalArgumentException("Source versions mismatch");
   }
 
   public static void validateMerged(ConfigurationVersion version) {
@@ -66,11 +65,9 @@ public final class WorkflowConfigValidator {
 
   public static void validateWorkflow(WorkflowConfig config) {
     if (config == null || (config.configurationVersionId() != null && config.configurationVersionId() <= 0)
-        || config.versionNumber() <= 0 || config.sections() == null || config.sections().isEmpty())
+        || config.sections() == null || config.sections().isEmpty())
       throw new IllegalArgumentException("Invalid workflow");
     key(config.schemaVersion());
-    if (config.sourceVersionIds() != null && config.sourceVersionIds().stream().anyMatch(id -> id == null || id <= 0))
-      throw new IllegalArgumentException("Invalid source version");
     Set<String> keys = new HashSet<>();
     for (var section : config.sections()) {
       if (section == null) throw new IllegalArgumentException("Invalid section");

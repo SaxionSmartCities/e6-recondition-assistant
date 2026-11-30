@@ -43,10 +43,7 @@ class DomainWorkflowConfigMapperTest {
   @Test
   void mapsOptionalSectionAsMandatoryWorkflowAndPreservesDefaults() {
     var version = version();
-    var source = new ConfigurationVersion();
-    source.setId(42L);
-    var result = mapper.toWorkflowConfig(version, List.of(source));
-    assertEquals(List.of(42L), result.sourceVersionIds());
+    var result = mapper.toWorkflowConfig(version);
     var section = result.sections().get(0);
     assertEquals("inspection", section.displayName());
     var rule = section.rules().get(0);
@@ -54,7 +51,7 @@ class DomainWorkflowConfigMapperTest {
     assertEquals("", rule.description());
     assertEquals(PhotoRequiredType.ON_UNACCEPTABLE_OUTCOME, rule.photoRequired());
     version.getConfigurationSections().get(0).setRequired(true);
-    assertEquals(result.sections(), mapper.toWorkflowConfig(version, List.of(source)).sections());
+    assertEquals(result.sections(), mapper.toWorkflowConfig(version).sections());
   }
 
   @Test
@@ -126,7 +123,7 @@ class DomainWorkflowConfigMapperTest {
   }
 
   private void validateRule(WorkflowRuleConfig rule) {
-    WorkflowConfigValidator.validateWorkflow(new WorkflowConfig(null, 1, "1", List.of(
+    WorkflowConfigValidator.validateWorkflow(new WorkflowConfig(null, "1", List.of(
         new WorkflowSectionConfig("section", "section", "INSPECTION_POINT", List.of(rule)))));
   }
 }

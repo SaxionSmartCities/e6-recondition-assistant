@@ -15,21 +15,10 @@ import org.mapstruct.Mapping;
 /** Maps an already merged domain configuration to its executable representation. */
 @Mapper
 public interface DomainWorkflowConfigMapper {
-  default WorkflowConfig toWorkflowConfig(ConfigurationVersion source) {
-    return toWorkflowConfig(source, List.of());
-  }
-
-  default WorkflowConfig toWorkflowConfig(ConfigurationVersion source, List<ConfigurationVersion> sources) {
-    if (source == null) return null;
-    return mapVersion(source, sources.stream().map(ConfigurationVersion::getId).toList());
-  }
-
   @Mapping(target = "configurationVersionId", source = "source.id")
-  @Mapping(target = "versionNumber", source = "source.versionNumber")
   @Mapping(target = "schemaVersion", source = "source.schemaVersion")
   @Mapping(target = "sections", source = "source.configurationSections")
-  @Mapping(target = "sourceVersionIds", source = "sourceVersionIds")
-  WorkflowConfig mapVersion(ConfigurationVersion source, List<Long> sourceVersionIds);
+  WorkflowConfig toWorkflowConfig(ConfigurationVersion source);
 
   default List<WorkflowSectionConfig> mapSections(List<ConfigurationSection> sections) {
     return sections.stream().sorted(Comparator.comparingInt(s -> s.getSortOrder() == null ? 0 : s.getSortOrder()))

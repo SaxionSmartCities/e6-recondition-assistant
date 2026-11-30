@@ -120,7 +120,7 @@ public class ConfigurationService {
 
     try {
       WorkflowConfigValidator.validateMerged(result.version());
-      var workflow = domainWorkflowConfigMapper.toWorkflowConfig(result.version(), result.sources());
+      var workflow = domainWorkflowConfigMapper.toWorkflowConfig(result.version());
       var snapshot = new nl.saxion.e6.recondition.service.dto.EffectiveConfiguration(
           workflow, result.sources().stream().map(sourceConfigurationMapper::map).toList());
       WorkflowConfigValidator.validateSnapshot(snapshot);

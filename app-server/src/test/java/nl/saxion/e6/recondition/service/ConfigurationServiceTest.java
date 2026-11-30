@@ -627,7 +627,7 @@ class ConfigurationServiceTest {
         var mapper = org.mapstruct.factory.Mappers.getMapper(
                 nl.saxion.e6.recondition.mapping.DomainWorkflowConfigMapper.class);
         var snapshot = new nl.saxion.e6.recondition.service.dto.EffectiveConfiguration(
-                mapper.toWorkflowConfig(version, List.of(version)),
+                mapper.toWorkflowConfig(version),
                 List.of(new SourceConfiguration(version.getId(), version.getVersionNumber(), 7L, "name", ConfigSetScopeType.ORGANIZATION, "Acme")));
         return objectMapper.writer().with(com.fasterxml.jackson.databind.SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS)
                 .writeValueAsString(snapshot);
@@ -650,7 +650,12 @@ class ConfigurationServiceTest {
         ConfigurationPayload first = configurationService.getEffectiveConfigurationPayload(device, organization);
         var snapshot = objectMapper.readValue(first.getPayload(),
                 nl.saxion.e6.recondition.service.dto.EffectiveConfiguration.class);
-        assertEquals(List.of(10L), snapshot.workflowConfig().sourceVersionIds());
+        var json = objectMapper.readTree(first.getPayload());
+        assertEquals(3, json.get("workflowConfig").size());
+        org.junit.jupiter.api.Assertions.assertFalse(json.get("workflowConfig").has("versionNumber"));
+        assertEquals("1.0.0", json.get("workflowConfig").get("schemaVersion").asText());
+        assertEquals(1, json.get("sourceConfigurations").get(0).get("versionNumber").asInt());
+        assertEquals(10L, snapshot.sourceConfigurations().getFirst().versionId());
         assertEquals("inspect", snapshot.workflowConfig().sections().getFirst().sectionKey());
         assertEquals("café", snapshot.sourceConfigurations().getFirst().displayName());
         var apiSnapshot = objectMapper.readValue(first.getPayload(),
@@ -711,9 +716,10 @@ class ConfigurationServiceTest {
         when(configurationVersionDao.findEffective(device, organization, ConfigSetScopeType.ORGANIZATION))
                 .thenReturn(Optional.of(version));
         for (SourceConfiguration source : List.of(
+                new SourceConfiguration(10L, 0, 7L, "name", ConfigSetScopeType.ORGANIZATION, "Acme"),
                 new SourceConfiguration(10L, 1, 0L, "name", ConfigSetScopeType.ORGANIZATION, "Acme"),
                 new SourceConfiguration(10L, 1, 7L, " ", ConfigSetScopeType.ORGANIZATION, "Acme"),
-                new SourceConfiguration(11L, 1, 7L, "name", ConfigSetScopeType.ORGANIZATION, "Acme"))) {
+                new SourceConfiguration(0L, 1, 7L, "name", ConfigSetScopeType.ORGANIZATION, "Acme"))) {
             when(sourceConfigurationMapper.map(version)).thenReturn(source);
             assertThrows(IllegalArgumentException.class,
                     () -> configurationService.getEffectiveConfigurationPayload(device, organization));

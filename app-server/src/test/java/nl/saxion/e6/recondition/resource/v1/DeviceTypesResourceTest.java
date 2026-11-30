@@ -174,8 +174,8 @@ class DeviceTypesResourceTest {
     user.setOrganization(organization);
 
     ConfigurationPayload domPayload = new ConfigurationPayload();
-    String jsonConfig = "{\"workflowConfig\":{\"configurationVersionId\":null,\"versionNumber\":1,"
-        + "\"schemaVersion\":\"1\",\"sections\":[],\"sourceVersionIds\":[3]},"
+    String jsonConfig = "{\"workflowConfig\":{\"configurationVersionId\":null,"
+        + "\"schemaVersion\":\"1\",\"sections\":[]},"
         + "\"sourceConfigurations\":[{\"versionId\":3,\"versionNumber\":1,\"setId\":2,"
         + "\"displayName\":\"café\",\"scope\":\"GLOBAL\"}]}";
     domPayload.setPayload(jsonConfig);

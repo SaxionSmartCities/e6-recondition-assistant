@@ -43,7 +43,7 @@ class JobServiceSnapshotTest {
   private final JobDao jobDao = mock(JobDao.class);
   private final JobAuditService audit = mock(JobAuditService.class);
   static WorkflowConfig configuration() {
-    return new WorkflowConfig(1L, 1, "1", List.of(new WorkflowSectionConfig("inspection", "Inspection",
+    return new WorkflowConfig(1L, "1", List.of(new WorkflowSectionConfig("inspection", "Inspection",
         "INSPECTION_POINT", true, 1, List.of(new WorkflowRuleConfig("check", "INSPECTION_POINT", "Check", "", null, null, null, null)))));
   }
 
@@ -51,8 +51,8 @@ class JobServiceSnapshotTest {
     var payload = new ConfigurationPayload();
     payload.setId(5L);
     payload.setPayload("""
-        {"workflowConfig":{"configurationVersionId":1,"versionNumber":1,"schemaVersion":"1",
-          "sourceVersionIds":[1],"sections":[{"sectionKey":"inspection","displayName":"Inspection",
+        {"workflowConfig":{"configurationVersionId":1,"schemaVersion":"1",
+          "sections":[{"sectionKey":"inspection","displayName":"Inspection",
           "ruleType":"INSPECTION_POINT","rules":[{"ruleKey":"check","ruleType":"INSPECTION_POINT",
           "displayName":"Check","description":"","riskAction":null,"fixable":null,"correctiveAction":null,"photoRequired":null}]}]},
          "sourceConfigurations":[{"versionId":1,"versionNumber":1,"setId":2,"displayName":"Base","scope":"GLOBAL"}]}
@@ -120,7 +120,7 @@ class JobServiceSnapshotTest {
         valid.replace("\"scope\":\"GLOBAL\"", "\"scope\":null"),
         valid.replace("\"scope\":\"GLOBAL\"", "\"scope\":0"),
         valid.replace("\"displayName\":\"Base\"", "\"displayName\":\"  \""),
-        valid.replace("\"sourceVersionIds\":[1]", "\"sourceVersionIds\":[9]"),
+        valid.replace("\"sourceConfigurations\":[{", "\"sourceConfigurations\":[{\"versionId\":1,\"versionNumber\":1,\"setId\":2,\"displayName\":\"Base\",\"scope\":\"GLOBAL\"},{"),
         valid.replace("\"ruleKey\":\"check\"", "\"ruleKey\":\"\""),
         valid.replace("\"photoRequired\":null", "\"photoRequired\":\"INVALID\""),
         valid.replace("\"fixable\":null", "\"fixable\":\"true\""),

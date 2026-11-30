@@ -32,7 +32,7 @@ describe('endpoint service facades', () => {
   it('forwards device type operations including effective configuration', async () => {
     const search = vi.spyOn(appServerApi, 'searchDeviceTypes').mockResolvedValue({ data: [{ id: 3 }] } as never);
     const get = vi.spyOn(appServerApi, 'getDeviceType').mockResolvedValue({ data: { id: 3 } } as never);
-    const effective = { workflowConfig: { configurationVersionId: 4, versionNumber: 1, schemaVersion: 'v1', sections: [], sourceVersionIds: [4] }, sourceConfigurations: [{ versionId: 4, versionNumber: 1, setId: 2, displayName: 'Base', scope: 'GLOBAL' }] };
+    const effective = { workflowConfig: { configurationVersionId: 4, schemaVersion: 'v1', sections: [] }, sourceConfigurations: [{ versionId: 4, versionNumber: 1, setId: 2, displayName: 'Base', scope: 'GLOBAL' }] };
     const configuration = vi.spyOn(appServerApi.deviceTypes, 'getEffectiveConfiguration').mockResolvedValue({ data: effective } as never);
     expect(await deviceTypesService.searchDeviceTypes('vac', 0)).toEqual([{ id: 3 }]);
     expect(search).toHaveBeenCalledWith('vac', 0);

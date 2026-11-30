@@ -1901,17 +1901,13 @@ components:
         organizationName: {type: string, nullable: true, description: 'Owning organization display name, or null for global configurations.'}
     WorkflowConfig:
       type: object
-      required: [configurationVersionId, versionNumber, schemaVersion, sections, sourceVersionIds]
+      required: [configurationVersionId, schemaVersion, sections]
       properties:
         configurationVersionId: {type: integer, format: int64, nullable: true}
-        versionNumber: {type: integer, format: int32}
         schemaVersion: {type: string}
         sections:
           type: array
           items: {$ref: '#/components/schemas/WorkflowSectionConfig'}
-        sourceVersionIds:
-          type: array
-          items: {type: integer, format: int64}
     WorkflowSectionConfig:
       type: object
       required: [sectionKey, displayName, ruleType, rules]
