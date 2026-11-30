@@ -63,9 +63,7 @@
           "ruleType": "SAFETY_GATE",
           "schemaVersion": "1.0.0",
           "displayName": "Is the power cable, plug, or battery connector damaged?",
-          "metadata": {
-            "risk_action": "LOCK_JOB"
-          },
+          "riskAction": "LOCK_JOB",
           "sortOrder": 10
         },
         {
@@ -74,9 +72,7 @@
           "ruleType": "SAFETY_GATE",
           "schemaVersion": "1.0.0",
           "displayName": "Are there signs of burning, melting, or strong burnt smell?",
-          "metadata": {
-            "risk_action": "LOCK_JOB"
-          },
+          "riskAction": "LOCK_JOB",
           "sortOrder": 20
         },
         {
@@ -85,9 +81,7 @@
           "ruleType": "SAFETY_GATE",
           "schemaVersion": "1.0.0",
           "displayName": "Is the battery swollen, leaking, or cracked?",
-          "metadata": {
-            "risk_action": "LOCK_JOB"
-          },
+          "riskAction": "LOCK_JOB",
           "sortOrder": 30
         },
         {
@@ -96,9 +90,7 @@
           "ruleType": "SAFETY_GATE",
           "schemaVersion": "1.0.0",
           "displayName": "Is liquid visible inside the dust compartment or motor area?",
-          "metadata": {
-            "risk_action": "LOCK_JOB"
-          },
+          "riskAction": "LOCK_JOB",
           "sortOrder": 40
         }
       ]
@@ -119,9 +111,7 @@
           "schemaVersion": "1.0.0",
           "displayName": "Housing (Cracks/Seams)",
           "description": "Instructions for housing inspection",
-          "metadata": {
-            "photo_required": true
-          },
+          "photoRequired": "YES",
           "sortOrder": 10
         },
         {
@@ -131,9 +121,7 @@
           "schemaVersion": "1.0.0",
           "displayName": "Wheels (Rotation)",
           "description": "Instructions for wheels inspection",
-          "metadata": {
-            "photo_required": true
-          },
+          "photoRequired": "YES",
           "sortOrder": 20
         },
         {
@@ -143,9 +131,7 @@
           "schemaVersion": "1.0.0",
           "displayName": "Buttons / Switch",
           "description": "Instructions for buttons inspection",
-          "metadata": {
-            "photo_required": true
-          },
+          "photoRequired": "YES",
           "sortOrder": 30
         },
         {
@@ -155,9 +141,7 @@
           "schemaVersion": "1.0.0",
           "displayName": "Hose / Nozzle (Tears/Blockages)",
           "description": "Instructions for hose inspection",
-          "metadata": {
-            "photo_required": true
-          },
+          "photoRequired": "YES",
           "sortOrder": 40
         }
       ]

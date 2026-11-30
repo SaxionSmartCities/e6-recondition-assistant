@@ -58,13 +58,8 @@ public interface ConfigurationVersionMapper {
   @Mapping(target = "effectiveTo", ignore = true)
   @Mapping(target = "publishedAt", ignore = true)
   @Mapping(target = "removeConfigurationSectionsItem", ignore = true)
-  @Mapping(target = "removeSourceConfigurationsItem", ignore = true)
   @Mapping(target = "status", ignore = true)
   @Mapping(target = "removeMetadataItem", ignore = true)
-  @Mapping(
-      target = "sourceConfigurations",
-      source = "sourceConfigurations",
-      qualifiedBy = TraceConfiguration.class)
   nl.saxion.e6.recondition.api.v1.model.ConfigurationVersion mapEffectiveConfiguration(
       ConfigurationVersion source);
 

@@ -25,18 +25,41 @@ describe('effective configuration', () => {
     vi.mocked(deviceTypesService.searchDeviceTypes).mockResolvedValue([{ id: 2, displayName: 'Vacuum' }]);
     vi.mocked(appServerApi.organizations.listOrganizations).mockResolvedValue({ data: [{ id: 5, displayName: 'Acme' }, { id: 6, displayName: 'Other' }] } as never);
     vi.mocked(usersService.whoAmI).mockResolvedValue({ status: 'ACTIVE', organization: { id: 5, displayName: 'Acme' } } as never);
-    vi.mocked(deviceTypesService.getEffectiveConfiguration).mockResolvedValue({ schemaVersion: 'v1', metadata: { limit: 3 }, configurationSections: [{ id: 1, sectionDefinition: { displayName: 'Safety' }, rules: [{ id: 8, displayName: 'Check cable', ruleKey: 'cable' }] }] });
+    vi.mocked(deviceTypesService.getEffectiveConfiguration).mockResolvedValue({
+      workflowConfig: { configurationVersionId: 4, versionNumber: 2, schemaVersion: 'v1', sourceVersionIds: [4, 3], sections: [
+        { sectionKey: 'safety', displayName: 'Safety', ruleType: 'CHECK', rules: [
+          { displayName: 'Check cable', ruleKey: 'cable', ruleType: 'CHECK', description: 'Inspect the cable', riskAction: 'LOCK_JOB', fixable: false, correctiveAction: 'Repair', photoRequired: 'YES' },
+          { displayName: 'Check plug', ruleKey: 'plug', ruleType: 'CHECK', description: '' },
+        ] },
+        { sectionKey: 'finish', displayName: 'Finish', ruleType: 'ACTION', rules: [] },
+      ] },
+      sourceConfigurations: [
+        { versionId: 4, versionNumber: 2, setId: 10, displayName: 'Local', scope: 'ORGANIZATION', organizationName: 'Acme' },
+        { versionId: 3, versionNumber: 1, setId: 9, displayName: 'Base', scope: 'GLOBAL' },
+      ],
+    });
   });
 
-  it('restores administrator selections and renders returned rules without invented provenance', async () => {
+  it('restores selections and renders ordered workflow and source descriptions', async () => {
     show('/configurations/effective?type=2&organization=5');
     expect(await screen.findByText('Check cable')).toBeInTheDocument();
     expect(deviceTypesService.getEffectiveConfiguration).toHaveBeenCalledWith(2, 5);
     expect(screen.getByText('Organization: Acme')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Safety' })).toBeInTheDocument();
     expect(screen.getByText('Schema version: v1')).toBeInTheDocument();
-    expect(screen.getByText(/"limit": 3/)).toBeInTheDocument();
-    expect(screen.queryByText('Returned source configurations')).not.toBeInTheDocument();
+    expect(screen.getByText('riskAction: LOCK_JOB')).toBeInTheDocument();
+    expect(screen.getByText('fixable: false')).toBeInTheDocument();
+    expect(screen.getByText('correctiveAction: Repair')).toBeInTheDocument();
+    expect(screen.getByText('photoRequired: YES')).toBeInTheDocument();
+    expect(screen.getByText('Inspect the cable')).toBeInTheDocument();
+    expect(screen.getByText(/Local.*ORGANIZATION.*2/)).toBeInTheDocument();
+    expect(screen.getByText(/Local.*ORGANIZATION.*Acme/)).toBeInTheDocument();
+    expect(screen.getByText(/Base.*GLOBAL.*1/)).toBeInTheDocument();
+    expect(screen.getByText(/Local.*ORGANIZATION/).compareDocumentPosition(screen.getByText(/Base.*GLOBAL/)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByText('Check cable').compareDocumentPosition(screen.getByText('Check plug')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Safety' }).compareDocumentPosition(screen.getByRole('heading', { name: 'Finish' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByText(/Override mode/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Required:/)).not.toBeInTheDocument();
   });
 
   it('ignores a manipulated supervisor organization and uses only the authenticated organization', async () => {
@@ -63,7 +86,7 @@ describe('effective configuration', () => {
   it('shows loading, errors, retry and an empty configuration', async () => {
     let reject!: (error: Error) => void;
     vi.mocked(deviceTypesService.getEffectiveConfiguration).mockImplementationOnce(() => new Promise((_resolve, fail) => { reject = fail; }));
-    vi.mocked(deviceTypesService.getEffectiveConfiguration).mockResolvedValue({ configurationSections: [] });
+    vi.mocked(deviceTypesService.getEffectiveConfiguration).mockResolvedValue({ workflowConfig: { configurationVersionId: null, versionNumber: 0, schemaVersion: 'v1', sections: [], sourceVersionIds: [] }, sourceConfigurations: [] });
     show('/configurations/effective?type=2&organization=5');
     await waitFor(() => expect(reject).toBeDefined());
     expect(screen.getByRole('status')).toBeInTheDocument();

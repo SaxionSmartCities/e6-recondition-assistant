@@ -1,6 +1,6 @@
 package nl.saxion.e6.recondition.domain.workflow;
 
-import java.util.Map;
+import nl.saxion.e6.recondition.domain.PhotoRequiredType;
 
 /**
  * Configured rule within a workflow section.
@@ -9,11 +9,17 @@ import java.util.Map;
  * @param ruleType Type of rule
  * @param displayName Display label for the rule
  * @param description Detailed rule description or question
- * @param metadata Type-specific metadata (e.g. risk_action, choices, thresholds, photo_required)
+ * @param riskAction Safety risk action, if applicable
+ * @param fixable Whether the rule is fixable
+ * @param correctiveAction Corrective instruction, if applicable
+ * @param photoRequired Photo policy, or null for no photo requirement
  */
 public record WorkflowRuleConfig(
     String ruleKey,
     String ruleType,
     String displayName,
     String description,
-    Map<String, Object> metadata) {}
+    String riskAction,
+    Boolean fixable,
+    String correctiveAction,
+    PhotoRequiredType photoRequired) {}

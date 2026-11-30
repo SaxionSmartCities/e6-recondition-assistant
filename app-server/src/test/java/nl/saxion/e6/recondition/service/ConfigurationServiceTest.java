@@ -6,7 +6,10 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -33,6 +36,9 @@ import nl.saxion.e6.recondition.domain.OverrideModeType;
 import nl.saxion.e6.recondition.domain.entity.Rule;
 import nl.saxion.e6.recondition.exceptions.NotFoundException;
 import nl.saxion.e6.recondition.mapping.ConfigurationVersionMapper;
+import nl.saxion.e6.recondition.mapping.SourceConfigurationMapper;
+import nl.saxion.e6.recondition.domain.RuleType;
+import nl.saxion.e6.recondition.service.dto.SourceConfiguration;
 import nl.saxion.e6.recondition.repository.ConfigurationPayloadDao;
 import nl.saxion.e6.recondition.repository.ConfigurationVersionDao;
 import org.junit.jupiter.api.BeforeEach;
@@ -55,6 +61,8 @@ class ConfigurationServiceTest {
     private ConfigurationPayloadDao configurationPayloadDao;
     @Mock
     private ConfigurationVersionMapper configurationVersionMapper;
+    @Mock
+    private SourceConfigurationMapper sourceConfigurationMapper;
 
     @InjectMocks
     private ConfigurationService configurationService;
@@ -66,6 +74,10 @@ class ConfigurationServiceTest {
     void setUp() {
         baseVersion = new ConfigurationVersion();
         overrideVersion = new ConfigurationVersion();
+        org.mockito.Mockito.lenient().when(sourceConfigurationMapper.map(any())).thenAnswer(invocation -> {
+            ConfigurationVersion version = invocation.getArgument(0);
+            return new SourceConfiguration(version.getId(), version.getVersionNumber(), 7L, "name", ConfigSetScopeType.ORGANIZATION, "Acme");
+        });
     }
 
     @Test
@@ -282,11 +294,9 @@ class ConfigurationServiceTest {
         organization.setId(1L);
         organization.setCode("ORG1");
 
-        ConfigurationVersion cv = new ConfigurationVersion();
+        ConfigurationVersion cv = validVersion();
         cv.setId(100L);
-        var mapped = new nl.saxion.e6.recondition.api.v1.model.ConfigurationVersion();
-        mapped.setChangeSummary("café 東京");
-        String json = objectMapper.writeValueAsString(mapped);
+        String json = snapshotJson(cv);
         String checksum = checksum(json);
         ConfigurationPayload cachedPayload = payload(json, "1.0.0");
 
@@ -295,7 +305,6 @@ class ConfigurationServiceTest {
                 .thenReturn(Optional.of(cv));
         when(configurationVersionDao.findEffective(deviceType, null, ConfigSetScopeType.GLOBAL))
                 .thenReturn(Optional.empty());
-        when(configurationVersionMapper.mapEffectiveConfiguration(cv)).thenReturn(mapped);
         when(configurationPayloadDao.findByChecksum(checksum)).thenReturn(Optional.of(cachedPayload));
 
         // Act
@@ -304,7 +313,7 @@ class ConfigurationServiceTest {
 
         // Assert
         assertSame(cachedPayload, result);
-        verify(configurationVersionMapper).mapEffectiveConfiguration(cv);
+        verify(sourceConfigurationMapper).map(cv);
         verify(configurationPayloadDao).findByChecksum(checksum);
         verify(configurationPayloadDao, never()).insertIfAbsent(any(), any(), any());
     }
@@ -316,16 +325,12 @@ class ConfigurationServiceTest {
         first.setId(1L);
         Organization second = new Organization();
         second.setId(2L);
-        ConfigurationVersion firstVersion = new ConfigurationVersion();
+        ConfigurationVersion firstVersion = validVersion();
         firstVersion.setId(10L);
-        ConfigurationVersion secondVersion = new ConfigurationVersion();
+        ConfigurationVersion secondVersion = validVersion();
         secondVersion.setId(20L);
-        var firstMapped = new nl.saxion.e6.recondition.api.v1.model.ConfigurationVersion();
-        firstMapped.setChangeSummary("first");
-        var secondMapped = new nl.saxion.e6.recondition.api.v1.model.ConfigurationVersion();
-        secondMapped.setChangeSummary("second");
-        String firstJson = objectMapper.writeValueAsString(firstMapped);
-        String secondJson = objectMapper.writeValueAsString(secondMapped);
+        String firstJson = snapshotJson(firstVersion);
+        String secondJson = snapshotJson(secondVersion);
         ConfigurationPayload firstPayload = payload(firstJson, "1.0.0");
         ConfigurationPayload secondPayload = payload(secondJson, "1.0.0");
         when(configurationVersionDao.findEffective(device, first, ConfigSetScopeType.ORGANIZATION))
@@ -334,29 +339,24 @@ class ConfigurationServiceTest {
                 .thenReturn(Optional.of(secondVersion));
         when(configurationVersionDao.findEffective(device, null, ConfigSetScopeType.GLOBAL))
                 .thenReturn(Optional.empty());
-        when(configurationVersionMapper.mapEffectiveConfiguration(firstVersion)).thenReturn(firstMapped);
-        when(configurationVersionMapper.mapEffectiveConfiguration(secondVersion)).thenReturn(secondMapped);
         when(configurationPayloadDao.findByChecksum(checksum(firstJson))).thenReturn(Optional.of(firstPayload));
         when(configurationPayloadDao.findByChecksum(checksum(secondJson))).thenReturn(Optional.of(secondPayload));
 
         assertSame(firstPayload, configurationService.getEffectiveConfigurationPayload(device, first));
         assertSame(secondPayload, configurationService.getEffectiveConfigurationPayload(device, second));
-        verify(configurationVersionMapper).mapEffectiveConfiguration(firstVersion);
-        verify(configurationVersionMapper).mapEffectiveConfiguration(secondVersion);
+        verify(sourceConfigurationMapper).map(firstVersion);
+        verify(sourceConfigurationMapper).map(secondVersion);
     }
 
     @Test
     void pinnedPayloadRemainsUnchangedWhenEffectiveVersionChanges() throws Exception {
         DeviceType device = new DeviceType();
         Organization organization = new Organization();
-        ConfigurationVersion oldVersion = new ConfigurationVersion();
-        ConfigurationVersion newVersion = new ConfigurationVersion();
-        var oldMapped = new nl.saxion.e6.recondition.api.v1.model.ConfigurationVersion();
-        oldMapped.setChangeSummary("original");
-        var newMapped = new nl.saxion.e6.recondition.api.v1.model.ConfigurationVersion();
-        newMapped.setChangeSummary("updated");
-        String oldJson = objectMapper.writeValueAsString(oldMapped);
-        String newJson = objectMapper.writeValueAsString(newMapped);
+        ConfigurationVersion oldVersion = validVersion();
+        ConfigurationVersion newVersion = validVersion();
+        newVersion.setId(20L);
+        String oldJson = snapshotJson(oldVersion);
+        String newJson = snapshotJson(newVersion);
         ConfigurationPayload oldPayload = payload(oldJson, "1.0.0");
         oldPayload.setId(41L);
         ConfigurationPayload newPayload = payload(newJson, "1.0.0");
@@ -365,8 +365,6 @@ class ConfigurationServiceTest {
                 .thenReturn(Optional.empty());
         when(configurationVersionDao.findEffective(device, organization, ConfigSetScopeType.ORGANIZATION))
                 .thenReturn(Optional.of(oldVersion), Optional.of(newVersion));
-        when(configurationVersionMapper.mapEffectiveConfiguration(oldVersion)).thenReturn(oldMapped);
-        when(configurationVersionMapper.mapEffectiveConfiguration(newVersion)).thenReturn(newMapped);
         when(configurationPayloadDao.findByChecksum(checksum(oldJson))).thenReturn(Optional.of(oldPayload));
         when(configurationPayloadDao.findByChecksum(checksum(newJson))).thenReturn(Optional.of(newPayload));
         when(configurationPayloadDao.find(41L)).thenReturn(Optional.of(oldPayload));
@@ -387,21 +385,17 @@ class ConfigurationServiceTest {
         organization.setId(1L);
         organization.setCode("ORG1");
 
-        ConfigurationVersion cv = new ConfigurationVersion();
+        ConfigurationVersion cv = validVersion();
         cv.setId(100L);
-        cv.setConfigurationSections(List.of());
 
         when(configurationVersionDao.findEffective(
                 deviceType, organization, ConfigSetScopeType.ORGANIZATION))
                 .thenReturn(Optional.of(cv));
         when(configurationVersionDao.findEffective(deviceType, null, ConfigSetScopeType.GLOBAL))
                 .thenReturn(Optional.empty());
-        var mapped = new nl.saxion.e6.recondition.api.v1.model.ConfigurationVersion();
-        String json = objectMapper.writeValueAsString(mapped);
+        String json = snapshotJson(cv);
         String checksum = checksum(json);
         ConfigurationPayload inserted = payload(json, "1.0.0");
-        when(configurationVersionMapper.mapEffectiveConfiguration(any()))
-                .thenReturn(mapped);
         when(configurationPayloadDao.findByChecksum(checksum)).thenReturn(Optional.empty());
         when(configurationPayloadDao.insertIfAbsent(json, "1.0.0", checksum)).thenReturn(inserted);
 
@@ -411,7 +405,7 @@ class ConfigurationServiceTest {
 
         // Assert
         assertSame(inserted, result);
-        verify(configurationVersionMapper).mapEffectiveConfiguration(cv);
+        verify(sourceConfigurationMapper).map(cv);
         verify(configurationPayloadDao).findByChecksum(checksum);
         verify(configurationPayloadDao).insertIfAbsent(json, "1.0.0", checksum);
     }
@@ -420,15 +414,13 @@ class ConfigurationServiceTest {
     void rejectsCachedPayloadWithDifferentJsonOrSchema() throws Exception {
         DeviceType device = new DeviceType();
         Organization organization = new Organization();
-        ConfigurationVersion version = new ConfigurationVersion();
-        var mapped = new nl.saxion.e6.recondition.api.v1.model.ConfigurationVersion();
-        String json = objectMapper.writeValueAsString(mapped);
+        ConfigurationVersion version = validVersion();
+        String json = snapshotJson(version);
         String checksum = checksum(json);
         when(configurationVersionDao.findEffective(device, null, ConfigSetScopeType.GLOBAL))
                 .thenReturn(Optional.empty());
         when(configurationVersionDao.findEffective(device, organization, ConfigSetScopeType.ORGANIZATION))
                 .thenReturn(Optional.of(version));
-        when(configurationVersionMapper.mapEffectiveConfiguration(version)).thenReturn(mapped);
         when(configurationPayloadDao.findByChecksum(checksum))
                 .thenReturn(Optional.of(payload("different", "1.0.0")))
                 .thenReturn(Optional.of(payload(json, "2.0.0")));
@@ -444,15 +436,13 @@ class ConfigurationServiceTest {
     void rejectsConflictingPayloadReturnedByInsertIfAbsent() throws Exception {
         DeviceType device = new DeviceType();
         Organization organization = new Organization();
-        ConfigurationVersion version = new ConfigurationVersion();
-        var mapped = new nl.saxion.e6.recondition.api.v1.model.ConfigurationVersion();
-        String json = objectMapper.writeValueAsString(mapped);
+        ConfigurationVersion version = validVersion();
+        String json = snapshotJson(version);
         String checksum = checksum(json);
         when(configurationVersionDao.findEffective(device, null, ConfigSetScopeType.GLOBAL))
                 .thenReturn(Optional.empty());
         when(configurationVersionDao.findEffective(device, organization, ConfigSetScopeType.ORGANIZATION))
                 .thenReturn(Optional.of(version));
-        when(configurationVersionMapper.mapEffectiveConfiguration(version)).thenReturn(mapped);
         when(configurationPayloadDao.findByChecksum(checksum)).thenReturn(Optional.empty());
         when(configurationPayloadDao.insertIfAbsent(json, "1.0.0", checksum))
                 .thenReturn(payload("different", "1.0.0"));
@@ -473,7 +463,7 @@ class ConfigurationServiceTest {
 
         assertThrows(NotFoundException.class,
                 () -> configurationService.getEffectiveConfigurationPayload(device, organization));
-        verify(configurationVersionMapper, never()).mapEffectiveConfiguration(any());
+        verify(sourceConfigurationMapper, never()).map(any());
         verify(configurationPayloadDao, never()).findByChecksum(any());
         verify(configurationPayloadDao, never()).insertIfAbsent(any(), any(), any());
     }
@@ -487,10 +477,57 @@ class ConfigurationServiceTest {
                 .thenReturn(Optional.of(baseVersion));
         when(configurationVersionDao.findEffective(device, org, ConfigSetScopeType.ORGANIZATION))
                 .thenReturn(Optional.of(overrideVersion));
-        var result = configurationService.createEffectiveConfigurationVersion(device, org);
-        assertEquals(List.of(overrideVersion, baseVersion), result.getSourceConfigurations());
+        var result = configurationService.resolveEffectiveConfiguration(device, org);
+        assertEquals(List.of(overrideVersion, baseVersion), result.sources());
+        assertEquals(result.sources(), configurationService.resolveEffectiveConfiguration(device, org).sources());
+        assertThrows(UnsupportedOperationException.class, () -> result.sources().add(baseVersion));
         verify(configurationVersionDao, never()).findEffectiveForFamily(any(), any(), any());
     }
+
+    @Test
+    void mergeSortsNullSectionAndRuleOrdersLast() throws Exception {
+        ConfigSectionDefinition definition = new ConfigSectionDefinition();
+        definition.setSectionKey("shared");
+        Rule firstRule = new Rule();
+        firstRule.setRuleKey("first");
+        ConfigSectionRule unorderedRule = new ConfigSectionRule();
+        unorderedRule.setRule(firstRule);
+        unorderedRule.setSortOrder(null);
+        ConfigurationSection base = new ConfigurationSection();
+        base.setSectionDefinition(definition);
+        base.setSortOrder(null);
+        base.setRules(List.of(unorderedRule));
+        baseVersion.setConfigurationSections(List.of(base));
+
+        Rule secondRule = new Rule();
+        secondRule.setRuleKey("second");
+        ConfigSectionRule orderedRule = new ConfigSectionRule();
+        orderedRule.setRule(secondRule);
+        orderedRule.setSortOrder(1);
+        ConfigurationSection override = new ConfigurationSection();
+        override.setSectionDefinition(definition);
+        override.setOverrideMode(OverrideModeType.APPEND);
+        override.setRules(List.of(orderedRule));
+        ConfigSectionDefinition otherDefinition = new ConfigSectionDefinition();
+        otherDefinition.setSectionKey("other");
+        ConfigurationSection orderedSection = new ConfigurationSection();
+        orderedSection.setSectionDefinition(otherDefinition);
+        orderedSection.setSortOrder(1);
+        overrideVersion.setConfigurationSections(List.of(override, orderedSection));
+
+        DeviceType device = new DeviceType();
+        Organization org = new Organization();
+        when(configurationVersionDao.findEffective(device, org, ConfigSetScopeType.ORGANIZATION))
+                .thenReturn(Optional.of(overrideVersion));
+        when(configurationVersionDao.findEffective(device, null, ConfigSetScopeType.GLOBAL))
+                .thenReturn(Optional.of(baseVersion));
+        var result = configurationService.resolveEffectiveConfiguration(device, org);
+        assertEquals("other", result.version().getConfigurationSections().get(0).getSectionDefinition().getSectionKey());
+        var rules = result.version().getConfigurationSections().get(1).getRules();
+        assertEquals(List.of("second", "first"), rules.stream().map(r -> r.getRule().getRuleKey()).toList());
+        assertSame(unorderedRule, base.getRules().get(0));
+    }
+
 
     @Test
     void globalFamilyFallsBackAndMergesWithOrganizationType() throws Exception {
@@ -504,8 +541,8 @@ class ConfigurationServiceTest {
                 .thenReturn(Optional.of(baseVersion));
         when(configurationVersionDao.findEffective(device, org, ConfigSetScopeType.ORGANIZATION))
                 .thenReturn(Optional.of(overrideVersion));
-        var result = configurationService.createEffectiveConfigurationVersion(device, org);
-        assertEquals(List.of(overrideVersion, baseVersion), result.getSourceConfigurations());
+        var result = configurationService.resolveEffectiveConfiguration(device, org);
+        assertEquals(List.of(overrideVersion, baseVersion), result.sources());
         verify(configurationVersionDao, never()).findEffectiveForFamily(family, org, ConfigSetScopeType.ORGANIZATION);
     }
 
@@ -521,8 +558,8 @@ class ConfigurationServiceTest {
                 .thenReturn(Optional.empty());
         when(configurationVersionDao.findEffectiveForFamily(family, org, ConfigSetScopeType.ORGANIZATION))
                 .thenReturn(Optional.of(overrideVersion));
-        var result = configurationService.createEffectiveConfigurationVersion(device, org);
-        assertEquals(List.of(overrideVersion, baseVersion), result.getSourceConfigurations());
+        var result = configurationService.resolveEffectiveConfiguration(device, org);
+        assertEquals(List.of(overrideVersion, baseVersion), result.sources());
         verify(configurationVersionDao, never()).findEffectiveForFamily(family, null, ConfigSetScopeType.GLOBAL);
     }
 
@@ -536,8 +573,9 @@ class ConfigurationServiceTest {
                 .thenReturn(Optional.empty());
         when(configurationVersionDao.findEffectiveForFamily(family, org, ConfigSetScopeType.ORGANIZATION))
                 .thenReturn(Optional.of(overrideVersion));
-        assertSame(overrideVersion, configurationService.createEffectiveConfigurationVersion(device, org));
-        assertEquals(List.of(overrideVersion), overrideVersion.getSourceConfigurations());
+        var result = configurationService.resolveEffectiveConfiguration(device, org);
+        assertSame(overrideVersion, result.version());
+        assertEquals(List.of(overrideVersion), result.sources());
         verify(configurationVersionDao).findEffectiveForFamily(family, null, ConfigSetScopeType.GLOBAL);
     }
 
@@ -554,11 +592,14 @@ class ConfigurationServiceTest {
         DeviceType device = new DeviceType();
         DeviceFamily family = new DeviceFamily();
         device.setDeviceFamily(family);
+        Organization org = new Organization();
         IllegalStateException error = new IllegalStateException("duplicate");
+        when(configurationVersionDao.findEffectiveForFamily(family, org, ConfigSetScopeType.ORGANIZATION))
+                .thenReturn(Optional.empty());
         when(configurationVersionDao.findEffectiveForFamily(family, null, ConfigSetScopeType.GLOBAL))
                 .thenThrow(error);
         assertSame(error, assertThrows(IllegalStateException.class,
-                () -> configurationService.createEffectiveConfigurationVersion(device, new Organization())));
+                () -> configurationService.createEffectiveConfigurationVersion(device, org)));
     }
 
     @Test
@@ -580,6 +621,124 @@ class ConfigurationServiceTest {
     private static String checksum(String json) throws Exception {
         return Base64.getEncoder().encodeToString(
                 MessageDigest.getInstance("SHA-256").digest(json.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    private String snapshotJson(ConfigurationVersion version) throws Exception {
+        var mapper = org.mapstruct.factory.Mappers.getMapper(
+                nl.saxion.e6.recondition.mapping.DomainWorkflowConfigMapper.class);
+        var snapshot = new nl.saxion.e6.recondition.service.dto.EffectiveConfiguration(
+                mapper.toWorkflowConfig(version, List.of(version)),
+                List.of(new SourceConfiguration(version.getId(), version.getVersionNumber(), 7L, "name", ConfigSetScopeType.ORGANIZATION, "Acme")));
+        return objectMapper.writer().with(com.fasterxml.jackson.databind.SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS)
+                .writeValueAsString(snapshot);
+    }
+
+    @Test
+    void workflowSnapshotRoundTripsAndReusesIdentity() throws Exception {
+        DeviceType device = new DeviceType();
+        Organization organization = new Organization();
+        ConfigurationVersion version = validVersion();
+        when(configurationVersionDao.findEffective(device, organization, ConfigSetScopeType.ORGANIZATION))
+                .thenReturn(Optional.of(version));
+        when(sourceConfigurationMapper.map(version)).thenReturn(
+                new SourceConfiguration(10L, 1, 7L, "café", ConfigSetScopeType.ORGANIZATION, "Acme"));
+        when(configurationPayloadDao.insertIfAbsent(any(), any(), any())).thenAnswer(invocation -> {
+            ConfigurationPayload created = payload(invocation.getArgument(0), invocation.getArgument(1));
+            created.setId(42L);
+            return created;
+        });
+        ConfigurationPayload first = configurationService.getEffectiveConfigurationPayload(device, organization);
+        var snapshot = objectMapper.readValue(first.getPayload(),
+                nl.saxion.e6.recondition.service.dto.EffectiveConfiguration.class);
+        assertEquals(List.of(10L), snapshot.workflowConfig().sourceVersionIds());
+        assertEquals("inspect", snapshot.workflowConfig().sections().getFirst().sectionKey());
+        assertEquals("café", snapshot.sourceConfigurations().getFirst().displayName());
+        var apiSnapshot = objectMapper.readValue(first.getPayload(),
+                nl.saxion.e6.recondition.api.v1.model.EffectiveConfiguration.class);
+        assertEquals("inspect", apiSnapshot.getWorkflowConfig().getSections().getFirst().getSectionKey());
+        assertEquals("check", apiSnapshot.getWorkflowConfig().getSections().getFirst().getRules().getFirst().getRuleKey());
+        assertEquals("café", apiSnapshot.getSourceConfigurations().getFirst().getDisplayName());
+        when(configurationPayloadDao.findByChecksum(checksum(first.getPayload()))).thenReturn(Optional.of(first));
+        assertSame(first, configurationService.getEffectiveConfigurationPayload(device, organization));
+        verify(configurationPayloadDao).insertIfAbsent(first.getPayload(), "1.0.0", checksum(first.getPayload()));
+        version.setVersionNumber(99);
+        assertEquals(1, objectMapper.readValue(first.getPayload(),
+                nl.saxion.e6.recondition.service.dto.EffectiveConfiguration.class)
+                .sourceConfigurations().getFirst().versionNumber());
+    }
+
+    @Test
+    void metadataMapKeysAreSerializedInCanonicalOrder() throws Exception {
+        DeviceType device = new DeviceType();
+        Organization organization = new Organization();
+        ConfigurationVersion version = validVersion();
+        Rule rule = version.getConfigurationSections().getFirst().getRules().getFirst().getRule();
+        rule.setPhotoRequired(nl.saxion.e6.recondition.domain.PhotoRequiredType.NO);
+        rule.setFixable(true);
+        rule.setCorrectiveAction("repair");
+        when(configurationVersionDao.findEffective(device, organization, ConfigSetScopeType.ORGANIZATION))
+                .thenReturn(Optional.of(version));
+        when(configurationPayloadDao.insertIfAbsent(any(), any(), any())).thenAnswer(invocation ->
+                payload(invocation.getArgument(0), invocation.getArgument(1)));
+        ConfigurationPayload first = configurationService.getEffectiveConfigurationPayload(device, organization);
+        ConfigurationPayload second = configurationService.getEffectiveConfigurationPayload(device, organization);
+        assertEquals(first.getPayload(), second.getPayload());
+        org.junit.jupiter.api.Assertions.assertTrue(first.getPayload().contains(
+                "\"correctiveAction\":\"repair\""));
+        org.junit.jupiter.api.Assertions.assertTrue(first.getPayload().contains("\"fixable\":true"));
+        org.junit.jupiter.api.Assertions.assertTrue(first.getPayload().contains("\"photoRequired\":\"NO\""));
+        org.junit.jupiter.api.Assertions.assertFalse(first.getPayload().contains("\"metadata\""));
+        verify(configurationPayloadDao, org.mockito.Mockito.times(2)).findByChecksum(checksum(first.getPayload()));
+    }
+
+    @Test
+    void invalidMergedConfigurationNeverAccessesPayloadDao() {
+        DeviceType device = new DeviceType();
+        Organization organization = new Organization();
+        when(configurationVersionDao.findEffective(device, organization, ConfigSetScopeType.ORGANIZATION))
+                .thenReturn(Optional.of(new ConfigurationVersion()));
+        assertThrows(IllegalArgumentException.class,
+                () -> configurationService.getEffectiveConfigurationPayload(device, organization));
+        verify(configurationPayloadDao, never()).findByChecksum(any());
+        verify(configurationPayloadDao, never()).insertIfAbsent(any(), any(), any());
+    }
+
+    @Test
+    void invalidSourceDescriptionsNeverAccessPayloadDao() {
+        DeviceType device = new DeviceType();
+        Organization organization = new Organization();
+        ConfigurationVersion version = validVersion();
+        when(configurationVersionDao.findEffective(device, organization, ConfigSetScopeType.ORGANIZATION))
+                .thenReturn(Optional.of(version));
+        for (SourceConfiguration source : List.of(
+                new SourceConfiguration(10L, 1, 0L, "name", ConfigSetScopeType.ORGANIZATION, "Acme"),
+                new SourceConfiguration(10L, 1, 7L, " ", ConfigSetScopeType.ORGANIZATION, "Acme"),
+                new SourceConfiguration(11L, 1, 7L, "name", ConfigSetScopeType.ORGANIZATION, "Acme"))) {
+            when(sourceConfigurationMapper.map(version)).thenReturn(source);
+            assertThrows(IllegalArgumentException.class,
+                    () -> configurationService.getEffectiveConfigurationPayload(device, organization));
+        }
+        verify(configurationPayloadDao, never()).findByChecksum(any());
+        verify(configurationPayloadDao, never()).insertIfAbsent(any(), any(), any());
+    }
+
+    private ConfigurationVersion validVersion() {
+        ConfigurationVersion version = new ConfigurationVersion();
+        version.setId(10L);
+        version.setVersionNumber(1);
+        version.setSchemaVersion("1.0.0");
+        ConfigSectionDefinition definition = new ConfigSectionDefinition();
+        definition.setSectionKey("inspect");
+        definition.setRuleType(RuleType.INSPECTION_POINT);
+        Rule rule = new Rule();
+        rule.setRuleKey("check");
+        ConfigSectionRule link = new ConfigSectionRule();
+        link.setRule(rule);
+        ConfigurationSection section = new ConfigurationSection();
+        section.setSectionDefinition(definition);
+        section.setRules(List.of(link));
+        version.setConfigurationSections(List.of(section));
+        return version;
     }
 
     private static ConfigurationPayload payload(String json, String schemaVersion) {

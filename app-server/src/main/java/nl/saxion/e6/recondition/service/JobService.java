@@ -51,8 +51,6 @@ public class JobService {
     private JobEvidenceService evidenceService;
     @Inject
     private ConfigurationService configurationService;
-    private final nl.saxion.e6.recondition.mapping.WorkflowConfigMapper workflowConfigMapper =
-            org.mapstruct.factory.Mappers.getMapper(nl.saxion.e6.recondition.mapping.WorkflowConfigMapper.class);
 
     @jakarta.transaction.Transactional(rollbackOn = Exception.class)
     public StepAction startJob(Long deviceTypeId, String deviceId, Long organizationId) throws NotFoundException, CreateException {
@@ -93,10 +91,16 @@ public class JobService {
 
     private WorkflowConfig decodeSnapshot(String payload) {
         try {
-            var version = json.readValue(payload, nl.saxion.e6.recondition.api.v1.model.ConfigurationVersion.class);
-            var config = workflowConfigMapper.toWorkflowConfig(version);
-            if (config == null) throw new IllegalArgumentException("Configuration required");
-            return config;
+            var mapper = json.copy()
+                    .disable(com.fasterxml.jackson.databind.MapperFeature.ALLOW_COERCION_OF_SCALARS)
+                    .disable(com.fasterxml.jackson.databind.DeserializationFeature.ACCEPT_FLOAT_AS_INT)
+                    .enable(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_NUMBERS_FOR_ENUMS)
+                    .enable(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
+                    .enable(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+                    .enable(com.fasterxml.jackson.core.JsonParser.Feature.STRICT_DUPLICATE_DETECTION);
+            var snapshot = mapper.readValue(payload, nl.saxion.e6.recondition.service.dto.EffectiveConfiguration.class);
+            nl.saxion.e6.recondition.mapping.WorkflowConfigValidator.validateSnapshot(snapshot);
+            return snapshot.workflowConfig();
         } catch (com.fasterxml.jackson.core.JsonProcessingException | IllegalArgumentException e) {
             throw new jakarta.ws.rs.ClientErrorException("Invalid configuration snapshot", 422, e);
         }

@@ -2,6 +2,7 @@ package nl.saxion.e6.recondition.service;
 
 import java.util.List;
 import java.util.Map;
+import nl.saxion.e6.recondition.domain.PhotoRequiredType;
 import nl.saxion.e6.recondition.domain.workflow.EscalationResolution;
 import nl.saxion.e6.recondition.domain.JobStatus;
 import nl.saxion.e6.recondition.domain.workflow.StepAction;
@@ -62,11 +63,10 @@ public final class ReconditionerTransitions {
         if (!yes(answer) && !no(answer)) throw new IllegalArgumentException("Unsupported answer");
         if ("APPROVED_ACTION".equalsIgnoreCase(type) && !yes(answer)) throw new IllegalArgumentException("Approved action must be confirmed");
         if ("SAFETY_GATE".equalsIgnoreCase(type) && yes(answer)
-            && (rule.metadata() == null || !(rule.metadata().get("risk_action") instanceof String risk)
-            || !"LOCK_JOB".equalsIgnoreCase(risk))) throw new IllegalStateException("Unsupported safety risk action");
+            && !"LOCK_JOB".equalsIgnoreCase(rule.riskAction())) throw new IllegalStateException("Unsupported safety risk action");
       }
     } else if (answers != null && !answers.isEmpty()) throw new IllegalArgumentException("Section-only actions do not accept answers");
-    boolean conditionalPhoto = rule != null && "ON_UNACCEPTABLE_OUTCOME".equals(photoPolicy(rule))
+    boolean conditionalPhoto = rule != null && rule.photoRequired() == PhotoRequiredType.ON_UNACCEPTABLE_OUTCOME
         && (("SAFETY_GATE".equalsIgnoreCase(rule.ruleType()) && yes(answer))
             || ("INSPECTION_POINT".equalsIgnoreCase(rule.ruleType()) && no(answer)));
     if ((current.photoRequired() || conditionalPhoto) && (submission.assetReferences() == null || submission.assetReferences().isEmpty()))
@@ -79,13 +79,10 @@ public final class ReconditionerTransitions {
     }
     if (rule != null && "INSPECTION_POINT".equalsIgnoreCase(rule.ruleType()) && no(answer)) {
       String reason = rule.displayName() + " defect identified";
-      Map<String, Object> metadata = rule.metadata();
-      Object fixable = metadata == null ? null : metadata.get("fixable");
-      Object instruction = metadata == null ? null : metadata.get("corrective_action");
-      if (!state.retest() && (Boolean.TRUE.equals(fixable) || "true".equalsIgnoreCase(String.valueOf(fixable)))
-          && instruction instanceof String text && !text.isBlank()) {
+      String text = rule.correctiveAction();
+      if (!state.retest() && Boolean.TRUE.equals(rule.fixable()) && text != null && !text.isBlank()) {
         StepRulePrompt prompt = new StepRulePrompt("corrective-fix-confirm", "APPROVED_ACTION",
-            "Confirm Corrective Action Applied", text, Map.of());
+            "Confirm Corrective Action Applied", text, null, null, null, null);
         StepAction next = new StepAction(state.jobId(), "corrective-actions", "Corrective Action: " + section.displayName(),
             "Apply recommended repair for " + reason + " before retesting.", "ACTION_CONFIRM", true, false,
             List.of(prompt), state.status(), null, current.actionRevision() + 1);
@@ -130,8 +127,9 @@ public final class ReconditionerTransitions {
     boolean photo = false;
     if (section.rules() != null && !section.rules().isEmpty()) {
       WorkflowRuleConfig rule = section.rules().get(state.rule());
-      prompts = List.of(new StepRulePrompt(rule.ruleKey(), rule.ruleType(), rule.displayName(), rule.description(), rule.metadata()));
-      photo = "YES".equals(photoPolicy(rule));
+      prompts = List.of(new StepRulePrompt(rule.ruleKey(), rule.ruleType(), rule.displayName(), rule.description(),
+          rule.riskAction(), rule.fixable(), rule.correctiveAction(), rule.photoRequired()));
+      photo = rule.photoRequired() == PhotoRequiredType.YES;
     }
     String type = section.ruleType();
     String stepType = "PHOTO".equalsIgnoreCase(type) || section.sectionKey().contains("evidence") ? "PHOTO"
@@ -145,7 +143,7 @@ public final class ReconditionerTransitions {
         retest ? "Repeat verification after corrective action."
             : "APPROVED_ACTION".equalsIgnoreCase(type) && !prompts.isEmpty()
                 ? prompts.get(0).description() : section.displayName() + " - Please follow instructions and record observations.",
-        stepType, section.required(), photo, prompts, state.status(), null, revision(state));
+        stepType, true, photo, prompts, state.status(), null, revision(state));
     return new State(state.jobId(), state.section(), state.rule(), state.corrective(), state.retest(), state.completed(), state.status(), next);
   }
 
@@ -160,12 +158,6 @@ public final class ReconditionerTransitions {
   }
 
   private static long revision(State state) { return state.action() == null ? 1 : state.action().actionRevision() + 1; }
-  private static String photoPolicy(WorkflowRuleConfig rule) {
-    Object policy = rule.metadata() == null ? null : rule.metadata().get("photo_required");
-    if (policy == null) return "NO";
-    if (policy instanceof String value && List.of("YES", "NO", "ON_UNACCEPTABLE_OUTCOME").contains(value)) return value;
-    throw new IllegalArgumentException("Unsupported photo policy for rule: " + rule.ruleKey());
-  }
   private static boolean yes(Object value) { return Boolean.TRUE.equals(value) || "YES".equalsIgnoreCase(String.valueOf(value)) || "TRUE".equalsIgnoreCase(String.valueOf(value)); }
   private static boolean no(Object value) { return Boolean.FALSE.equals(value) || "NO".equalsIgnoreCase(String.valueOf(value)) || "FALSE".equalsIgnoreCase(String.valueOf(value)); }
 }

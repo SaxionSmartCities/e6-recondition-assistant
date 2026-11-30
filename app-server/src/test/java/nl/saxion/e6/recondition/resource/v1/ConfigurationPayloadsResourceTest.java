@@ -35,7 +35,10 @@ class ConfigurationPayloadsResourceTest {
 
     @Test
     void workerReceivesExactStoredJson() throws Exception {
-        String json = "{ \"name\": \"café\",\n \"unknown\": [1, 2] }";
+        String json = "{ \"workflowConfig\": {\"configurationVersionId\": null, \"versionNumber\": 1,"
+                + " \"schemaVersion\": \"1\", \"sections\": [], \"sourceVersionIds\": [3]},\n"
+                + " \"sourceConfigurations\": [{\"versionId\": 3, \"versionNumber\": 1, \"setId\": 2,"
+                + " \"displayName\": \"café\", \"scope\": \"GLOBAL\"}], \"unknown\": [1, 2] }";
         ConfigurationPayload payload = new ConfigurationPayload();
         payload.setPayload(json);
         when(securityIdentity.isWorker()).thenReturn(true);

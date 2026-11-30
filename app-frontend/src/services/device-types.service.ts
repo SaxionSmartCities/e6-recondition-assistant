@@ -1,4 +1,4 @@
-import type { ConfigurationVersion, DeviceType } from '@api/model';
+import type { EffectiveConfiguration, DeviceType } from '@api/model';
 import { appServerApi } from './api';
 
 export class DeviceTypesService {
@@ -10,7 +10,7 @@ export class DeviceTypesService {
     return (await appServerApi.getDeviceType(deviceTypeId)).data;
   }
 
-  async getEffectiveConfiguration(deviceTypeId: number, organizationId?: number): Promise<ConfigurationVersion> {
+  async getEffectiveConfiguration(deviceTypeId: number, organizationId?: number): Promise<EffectiveConfiguration> {
     return (await appServerApi.deviceTypes.getEffectiveConfiguration(deviceTypeId, organizationId)).data;
   }
 }

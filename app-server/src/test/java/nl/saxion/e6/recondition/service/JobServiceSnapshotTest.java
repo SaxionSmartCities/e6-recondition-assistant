@@ -44,16 +44,18 @@ class JobServiceSnapshotTest {
   private final JobAuditService audit = mock(JobAuditService.class);
   static WorkflowConfig configuration() {
     return new WorkflowConfig(1L, 1, "1", List.of(new WorkflowSectionConfig("inspection", "Inspection",
-        "INSPECTION_POINT", true, 1, List.of(new WorkflowRuleConfig("check", "INSPECTION_POINT", "Check", "", Map.of())))));
+        "INSPECTION_POINT", true, 1, List.of(new WorkflowRuleConfig("check", "INSPECTION_POINT", "Check", "", null, null, null, null)))));
   }
 
   static ConfigurationPayload payload() {
     var payload = new ConfigurationPayload();
     payload.setId(5L);
     payload.setPayload("""
-        {"versionNumber":1,"schemaVersion":"1","configurationSections":[
-          {"sectionDefinition":{"sectionKey":"inspection","ruleType":"INSPECTION_POINT"},
-           "rules":[{"ruleKey":"check"}]}]}
+        {"workflowConfig":{"configurationVersionId":1,"versionNumber":1,"schemaVersion":"1",
+          "sourceVersionIds":[1],"sections":[{"sectionKey":"inspection","displayName":"Inspection",
+          "ruleType":"INSPECTION_POINT","rules":[{"ruleKey":"check","ruleType":"INSPECTION_POINT",
+          "displayName":"Check","description":"","riskAction":null,"fixable":null,"correctiveAction":null,"photoRequired":null}]}]},
+         "sourceConfigurations":[{"versionId":1,"versionNumber":1,"setId":2,"displayName":"Base","scope":"GLOBAL"}]}
         """);
     return payload;
   }
@@ -84,13 +86,7 @@ class JobServiceSnapshotTest {
   void serviceLoadsAndValidatesEffectiveSnapshotBeforeStarting() throws Exception {
     when(devices.findDeviceType(1L)).thenReturn(Optional.of(device));
     when(user.getId()).thenReturn(3L);
-    var payload = new ConfigurationPayload();
-    payload.setId(5L);
-    payload.setPayload("""
-        {"versionNumber":1,"schemaVersion":"1","configurationSections":[
-          {"sectionDefinition":{"sectionKey":"inspection","ruleType":"INSPECTION_POINT"},
-           "rules":[{"ruleKey":"check"}]}]}
-        """);
+    var payload = payload();
     when(configurations.getEffectiveConfigurationPayload(device, organization)).thenReturn(payload);
     var registered = mock(Device.class);
     when(registered.getId()).thenReturn(7L);
@@ -110,6 +106,33 @@ class JobServiceSnapshotTest {
     when(configurations.getEffectiveConfigurationPayload(device, organization)).thenReturn(payload);
     assertEquals(422, assertThrows(jakarta.ws.rs.ClientErrorException.class,
         () -> service.startJob(1L, "serial", null)).getResponse().getStatus());
+    verifyNoInteractions(deviceDao, jobDao, audit);
+  }
+
+  @Test
+  void rejectsMalformedWorkflowAndSourcesBeforeAnyPersistence() throws Exception {
+    when(devices.findDeviceType(1L)).thenReturn(Optional.of(device));
+    String valid = payload().getPayload();
+    for (String invalid : List.of(
+        "null", "{", "{}", "{\"versionNumber\":1,\"schemaVersion\":\"1\",\"configurationSections\":[]}",
+        valid.replace("\"sourceConfigurations\":[{", "\"sourceConfigurations\":[null,{"),
+        valid.replace("\"sourceConfigurations\":[{\"versionId\":1", "\"sourceConfigurations\":[{\"versionId\":0"),
+        valid.replace("\"scope\":\"GLOBAL\"", "\"scope\":null"),
+        valid.replace("\"scope\":\"GLOBAL\"", "\"scope\":0"),
+        valid.replace("\"displayName\":\"Base\"", "\"displayName\":\"  \""),
+        valid.replace("\"sourceVersionIds\":[1]", "\"sourceVersionIds\":[9]"),
+        valid.replace("\"ruleKey\":\"check\"", "\"ruleKey\":\"\""),
+        valid.replace("\"photoRequired\":null", "\"photoRequired\":\"INVALID\""),
+        valid.replace("\"fixable\":null", "\"fixable\":\"true\""),
+        valid.replace("\"riskAction\":null", "\"metadata\":{}"),
+        valid.replace("\"versionNumber\":1", "\"versionNumber\":\"1\""),
+        valid + " {}")) {
+      var payload = payload();
+      payload.setPayload(invalid);
+      when(configurations.getEffectiveConfigurationPayload(device, organization)).thenReturn(payload);
+      assertEquals(422, assertThrows(jakarta.ws.rs.ClientErrorException.class,
+          () -> service.startJob(1L, "serial", null), invalid).getResponse().getStatus());
+    }
     verifyNoInteractions(deviceDao, jobDao, audit);
   }
 

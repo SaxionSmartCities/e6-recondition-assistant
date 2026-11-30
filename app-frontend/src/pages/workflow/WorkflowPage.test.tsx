@@ -7,7 +7,7 @@ import WorkflowPage from './WorkflowPage';
 
 const safety: StepAction = {
   jobId: 'job-1', stepKey: 'safety', actionRevision: 1, status: 'IN_PROGRESS',
-  rules: [{ ruleKey: 'hazard', ruleType: 'SAFETY_GATE', promptText: 'Hazard?', metadata: { risk_action: 'LOCK_JOB' } }],
+  rules: [{ ruleKey: 'hazard', ruleType: 'SAFETY_GATE', promptText: 'Hazard?', riskAction: 'LOCK_JOB' }],
 };
 const inspection: StepAction = {
   ...safety, actionRevision: 2,
@@ -126,7 +126,7 @@ describe('WorkflowPage', () => {
   });
 
   it('blocks unsupported safety hazards and shows scrapped terminal state', async () => {
-    const get = vi.spyOn(jobsService, 'getCurrentAction').mockResolvedValue({ ...safety, rules: [{ ...safety.rules![0], metadata: {} }] });
+    const get = vi.spyOn(jobsService, 'getCurrentAction').mockResolvedValue({ ...safety, rules: [{ ...safety.rules![0], riskAction: undefined }] });
     renderPage();
     fireEvent.click(await screen.findByLabelText('Yes'));
     expect(screen.getByText(/unsupported safety risk action/)).toBeInTheDocument();

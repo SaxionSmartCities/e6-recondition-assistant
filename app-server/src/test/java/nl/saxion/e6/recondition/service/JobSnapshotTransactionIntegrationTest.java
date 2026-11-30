@@ -53,9 +53,11 @@ class JobSnapshotTransactionIntegrationTest {
     private final JobDao jobDao = mock(JobDao.class);
     private final JobAuditService audit = mock(JobAuditService.class);
     private static final String VALID = """
-        {"versionNumber":1,"schemaVersion":"1","configurationSections":[
-          {"sectionDefinition":{"sectionKey":"inspection","ruleType":"INSPECTION_POINT"},
-           "rules":[{"ruleKey":"check"}]}]}
+        {"workflowConfig":{"configurationVersionId":1,"versionNumber":1,"schemaVersion":"1",
+          "sourceVersionIds":[1],"sections":[{"sectionKey":"inspection","displayName":"Inspection",
+          "ruleType":"INSPECTION_POINT","rules":[{"ruleKey":"check","ruleType":"INSPECTION_POINT",
+          "displayName":"Check","description":"","riskAction":null,"fixable":null,"correctiveAction":null,"photoRequired":null}]}]},
+         "sourceConfigurations":[{"versionId":1,"versionNumber":1,"setId":2,"displayName":"Base","scope":"GLOBAL"}]}
         """;
 
     @Test

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -33,13 +34,16 @@ import nl.saxion.e6.recondition.domain.OverrideModeType;
 import nl.saxion.e6.recondition.exceptions.BusinessException;
 import nl.saxion.e6.recondition.exceptions.NotFoundException;
 import nl.saxion.e6.recondition.filter.ConfigurationVersionFilter;
-import nl.saxion.e6.recondition.mapping.ConfigurationVersionMapper;
+import nl.saxion.e6.recondition.mapping.DomainWorkflowConfigMapper;
+import nl.saxion.e6.recondition.mapping.SourceConfigurationMapper;
+import nl.saxion.e6.recondition.mapping.WorkflowConfigValidator;
 import nl.saxion.e6.recondition.repository.ConfigurationPayloadDao;
 import nl.saxion.e6.recondition.repository.ConfigurationVersionDao;
 import nl.saxion.e6.recondition.utils.Cursor;
 import nl.saxion.e6.recondition.utils.Logging;
 import nl.saxion.e6.recondition.utils.PagedResult;
 import org.slf4j.Logger;
+import org.mapstruct.factory.Mappers;
 
 /**
  * Service bean for the management of the ledger.
@@ -65,7 +69,9 @@ public class ConfigurationService {
   @Inject private ConfigurationPayloadDao configurationPayloadDao;
 
   @Inject private ObjectMapper objectMapper;
-  @Inject private ConfigurationVersionMapper configurationVersionMapper;
+  @Inject private SourceConfigurationMapper sourceConfigurationMapper;
+  private final DomainWorkflowConfigMapper domainWorkflowConfigMapper =
+      Mappers.getMapper(DomainWorkflowConfigMapper.class);
 
   public ConfigurationPayload getConfigurationPayloadById(Long id) throws NotFoundException {
     return configurationPayloadDao
@@ -110,12 +116,16 @@ public class ConfigurationService {
   public ConfigurationPayload getEffectiveConfigurationPayload(
       DeviceType deviceType, Organization organization) throws NotFoundException {
 
-    ConfigurationVersion effectiveVersion =
-        createEffectiveConfigurationVersion(deviceType, organization);
+    EffectiveConfiguration result = resolveEffectiveConfiguration(deviceType, organization);
 
     try {
-      var apiCv = configurationVersionMapper.mapEffectiveConfiguration(effectiveVersion);
-      String json = objectMapper.writeValueAsString(apiCv);
+      WorkflowConfigValidator.validateMerged(result.version());
+      var workflow = domainWorkflowConfigMapper.toWorkflowConfig(result.version(), result.sources());
+      var snapshot = new nl.saxion.e6.recondition.service.dto.EffectiveConfiguration(
+          workflow, result.sources().stream().map(sourceConfigurationMapper::map).toList());
+      WorkflowConfigValidator.validateSnapshot(snapshot);
+      String json = objectMapper.writer().with(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS)
+          .writeValueAsString(snapshot);
 
       String schemaVersion = "1.0.0";
       String checksum = calculateChecksum(json);
@@ -151,15 +161,26 @@ public class ConfigurationService {
    */
   public ConfigurationVersion createEffectiveConfigurationVersion(
       DeviceType deviceType, Organization organization) throws NotFoundException {
+    return resolveEffectiveConfiguration(deviceType, organization).version();
+  }
+
+  record EffectiveConfiguration(ConfigurationVersion version, List<ConfigurationVersion> sources) {
+    EffectiveConfiguration {
+      sources = List.copyOf(sources);
+    }
+  }
+
+  EffectiveConfiguration resolveEffectiveConfiguration(
+      DeviceType deviceType, Organization organization) throws NotFoundException {
     List<ConfigurationVersion> cvs = new ArrayList<>();
-    var cvGlobal =
-        findEffectiveForScope(deviceType, null, ConfigSetScopeType.GLOBAL);
-    cvGlobal.ifPresent(cvs::add);
     var cvOrg =
         findEffectiveForScope(
             deviceType, organization, ConfigSetScopeType.ORGANIZATION);
     cvOrg.ifPresent(cvs::add);
     // Future feature: Add site
+    var cvGlobal =
+        findEffectiveForScope(deviceType, null, ConfigSetScopeType.GLOBAL);
+    cvGlobal.ifPresent(cvs::add);
     if (cvs.isEmpty()) {
       throw new NotFoundException(
           String.format(
@@ -167,13 +188,11 @@ public class ConfigurationService {
               deviceType.getDeviceFamily() == null ? deviceType.getDisplayName() : deviceType,
               organization, ConfigSetScopeType.ORGANIZATION));
     }
-    var cvEff = cvs.removeFirst();
-    cvEff.getSourceConfigurations().addFirst(cvEff);
-    while (!cvs.isEmpty()) {
-      var cv = cvs.removeFirst();
-      cvEff = mergeConfiguration(cvEff, cv);
+    var cvEff = cvs.getLast();
+    for (int i = cvs.size() - 2; i >= 0; i--) {
+      cvEff = mergeConfiguration(cvEff, cvs.get(i));
     }
-    return cvEff;
+    return new EffectiveConfiguration(cvEff, cvs);
   }
 
   private Optional<ConfigurationVersion> findEffectiveForScope(
@@ -199,8 +218,6 @@ public class ConfigurationService {
       ConfigurationVersion cvCurr, ConfigurationVersion cv) {
     // 1. Create a new effective version container
     ConfigurationVersion cvEff = new ConfigurationVersion();
-    cvEff.getSourceConfigurations().addAll(cvCurr.getSourceConfigurations());
-    cvEff.getSourceConfigurations().addFirst(cv);
     cvEff.setConfigurationSet(cv.getConfigurationSet());
     cvEff.setStatus(
         ConfigVersionStateType.PUBLISHED); // Perhaps use a different logic for effective version
@@ -237,7 +254,8 @@ public class ConfigurationService {
     }
 
     // Sort sections if needed (using sortOrder)
-    effectiveSections.sort(Comparator.comparingInt(ConfigurationSection::getSortOrder));
+    effectiveSections.sort(Comparator.comparing(ConfigurationSection::getSortOrder,
+        Comparator.nullsLast(Comparator.naturalOrder())));
     cvEff.setConfigurationSections(effectiveSections);
 
     return cvEff;
@@ -336,7 +354,8 @@ public class ConfigurationService {
     }
 
     // Re-sort rules
-    target.getRules().sort(Comparator.comparingInt(ConfigSectionRule::getSortOrder));
+    target.getRules().sort(Comparator.comparing(ConfigSectionRule::getSortOrder,
+        Comparator.nullsLast(Comparator.naturalOrder())));
 
     return target;
   }

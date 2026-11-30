@@ -262,7 +262,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ConfigurationVersion'
+                $ref: '#/components/schemas/EffectiveConfiguration'
         '401': {description: Authentication required.}
         '403': {description: Identity is not a service worker.}
         '404': {description: Configuration snapshot not found.}
@@ -775,11 +775,11 @@ paths:
             minimum: 1
       responses:
         '200':
-          description: Successful response containing the effective configuration version.
+          description: Successful response containing the effective configuration snapshot.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ConfigurationVersion'
+                $ref: '#/components/schemas/EffectiveConfiguration'
         '400':
           description: Invalid organization ID, or missing organization ID for a worker.
         '401':
@@ -1340,6 +1340,7 @@ components:
         - INACTIVE
     Organization:
       title: Tenant or organization using the application
+      required: [id, displayName, code, emailDomain, managedId, status]
       type: object
       properties:
         id:
@@ -1879,11 +1880,60 @@ components:
         publishedAt:
           format: date-time
           type: string
+    EffectiveConfiguration:
+      type: object
+      required: [workflowConfig, sourceConfigurations]
+      properties:
+        workflowConfig: {$ref: '#/components/schemas/WorkflowConfig'}
         sourceConfigurations:
           type: array
-          description: List of source configurations that were used to create this configuration version
-          items:
-            $ref: '#/components/schemas/ConfigurationVersion'
+          description: Source configurations in override-first order.
+          items: {$ref: '#/components/schemas/SourceConfiguration'}
+    SourceConfiguration:
+      type: object
+      required: [versionId, versionNumber, setId, displayName, scope]
+      properties:
+        versionId: {type: integer, format: int64}
+        versionNumber: {type: integer, format: int32}
+        setId: {type: integer, format: int64}
+        displayName: {type: string}
+        scope: {type: string, enum: [GLOBAL, ORGANIZATION, SITE]}
+        organizationName: {type: string, nullable: true, description: 'Owning organization display name, or null for global configurations.'}
+    WorkflowConfig:
+      type: object
+      required: [configurationVersionId, versionNumber, schemaVersion, sections, sourceVersionIds]
+      properties:
+        configurationVersionId: {type: integer, format: int64, nullable: true}
+        versionNumber: {type: integer, format: int32}
+        schemaVersion: {type: string}
+        sections:
+          type: array
+          items: {$ref: '#/components/schemas/WorkflowSectionConfig'}
+        sourceVersionIds:
+          type: array
+          items: {type: integer, format: int64}
+    WorkflowSectionConfig:
+      type: object
+      required: [sectionKey, displayName, ruleType, rules]
+      properties:
+        sectionKey: {type: string}
+        displayName: {type: string}
+        ruleType: {type: string}
+        rules:
+          type: array
+          items: {$ref: '#/components/schemas/WorkflowRuleConfig'}
+    WorkflowRuleConfig:
+      type: object
+      required: [ruleKey, ruleType, displayName, description]
+      properties:
+        ruleKey: {type: string}
+        ruleType: {type: string}
+        displayName: {type: string}
+        description: {type: string}
+        riskAction: {type: string, nullable: true}
+        fixable: {type: boolean, nullable: true}
+        correctiveAction: {type: string, nullable: true}
+        photoRequired: {type: string, nullable: true}
     RiskLevel:
       title: Risk severity level
       type: string
@@ -2049,9 +2099,10 @@ components:
           type: string
         description:
           type: string
-        metadata:
-          type: object
-          additionalProperties: true
+        riskAction: {type: string, nullable: true}
+        fixable: {type: boolean, nullable: true}
+        correctiveAction: {type: string, nullable: true}
+        photoRequired: {type: string, nullable: true}
     StepAction:
       title: Action for the frontend operator to execute
       type: object
