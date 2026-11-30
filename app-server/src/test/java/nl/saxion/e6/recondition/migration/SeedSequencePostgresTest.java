@@ -4,60 +4,62 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-import java.nio.charset.StandardCharsets;
-import java.sql.DriverManager;
-import java.util.UUID;
-import java.util.regex.Pattern;
+import nl.saxion.e6.recondition.PostgresTestDatabase;
+import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 
 class SeedSequencePostgresTest {
   @Test
-  void seededSequencesAdvancePastIdsWithoutMovingBackwards() throws Exception {
+  void seedUsesAdvancedSequencesAndPreservesRelationships() throws Exception {
     String url = System.getenv("TEST_POSTGRES_URL");
     assumeTrue(url != null && !url.isBlank(), "TEST_POSTGRES_URL not configured");
-    String schema = "seed_seq_" + UUID.randomUUID().toString().replace("-", "");
-    String[][] sequences = {
-      {"organization", "organization_id_seq", "1"},
-      {"app_user", "user_id_seq", "1"},
-      {"rule", "rule_id_seq", "13"},
-      {"configuration_set", "configuration_set_id_seq", "2"},
-      {"configuration_version", "configuration_version_id_seq", "2"},
-      {"configuration_section", "configuration_section_id_seq", "5"}
-    };
-    String migration;
-    try (var input = getClass().getResourceAsStream(
-        "/db/migration/V003__seed_global_version_vacuum_cleaners.sql")) {
-      migration = new String(input.readAllBytes(), StandardCharsets.UTF_8);
-    }
-    try (var connection = DriverManager.getConnection(
-            url, System.getenv("TEST_POSTGRES_USER"), System.getenv("TEST_POSTGRES_PASSWORD"));
-        var statement = connection.createStatement()) {
-      statement.execute("CREATE SCHEMA " + schema);
-      try {
-        for (String[] entry : sequences) {
-          String table = schema + "." + entry[0];
-          String sequence = schema + "." + entry[1];
-          statement.execute("CREATE TABLE " + table + " (id bigint PRIMARY KEY)");
-          statement.execute("CREATE SEQUENCE " + sequence);
-          statement.execute("INSERT INTO " + table + " VALUES (" + entry[2] + ")");
-          var matcher = Pattern.compile("(?m)^SELECT setval\\('public\\."
-              + entry[1] + "'.*;$").matcher(migration);
-          assertTrue(matcher.find(), "Missing reset for " + entry[1]);
-          String reset = matcher.group().replace("public.", schema + ".");
-          statement.execute(reset);
-          try (var result = statement.executeQuery("SELECT nextval('" + sequence + "')")) {
-            assertTrue(result.next());
-            assertEquals(Long.parseLong(entry[2]) + 1, result.getLong(1));
-          }
-          statement.execute("SELECT setval('" + sequence + "', 100, true)");
-          statement.execute(reset);
-          try (var result = statement.executeQuery("SELECT nextval('" + sequence + "')")) {
-            assertTrue(result.next());
-            assertEquals(101, result.getLong(1));
-          }
+    try (var database = new PostgresTestDatabase(url)) {
+      Flyway.configure().dataSource(database.source()).target("2").load().migrate();
+      try (var connection = database.source().getConnection();
+          var statement = connection.createStatement()) {
+        for (String sequence : new String[] {
+            "organization_id_seq", "user_id_seq", "rule_id_seq", "configuration_set_id_seq",
+            "configuration_version_id_seq", "configuration_section_id_seq"}) {
+          statement.execute("SELECT setval('public." + sequence + "', 100, true)");
         }
-      } finally {
-        statement.execute("DROP SCHEMA " + schema + " CASCADE");
+      }
+      Flyway.configure().dataSource(database.source()).target("3").load().migrate();
+      try (var connection = database.source().getConnection();
+          var statement = connection.createStatement()) {
+        try (var result = statement.executeQuery(
+            "SELECT (SELECT id FROM organization WHERE code = 'Saxion'),"
+                + " (SELECT organization_id FROM app_user WHERE subject = '13'),"
+                + " (SELECT count(*) FROM rule WHERE id > 100),"
+                + " (SELECT count(*) FROM configuration_set WHERE id > 100),"
+                + " (SELECT count(*) FROM configuration_version WHERE id > 100),"
+                + " (SELECT count(*) FROM configuration_section WHERE id > 100),"
+                + " (SELECT count(*) FROM config_section_rule),"
+                + " (SELECT count(*) FROM rule r JOIN device_family f ON r.device_family_id = f.id"
+                + " WHERE f.display_name = 'Vacuum Cleaners'),"
+                + " (SELECT count(*) FROM config_section_rule sr"
+                + " JOIN configuration_section s ON s.id = sr.configuration_section_id"
+                + " JOIN rule r ON r.id = sr.rule_id"
+                + " JOIN configuration_version v ON v.id = s.configuration_version_id"
+                + " JOIN configuration_set cs ON cs.id = v.configuration_set_id"
+                + " WHERE cs.scope_type = 'ORGANIZATION' AND s.section_definition = 'visual-inspection'"
+                + " AND r.rule_key = 'serial_number' AND sr.sort_order = 5),"
+                + " nextval('public.rule_id_seq'),"
+                + " (SELECT count(*) FROM rule WHERE rule_type = 'SAFETY_GATE' AND risk_action = 'LOCK_JOB'),"
+                + " (SELECT count(*) FROM configuration_version WHERE schema_version = '1.0.0')")) {
+          assertTrue(result.next());
+          assertEquals(101, result.getLong(1));
+          assertEquals(101, result.getLong(2));
+          assertEquals(13, result.getInt(3));
+          assertEquals(2, result.getInt(4));
+          assertEquals(2, result.getInt(5));
+          assertEquals(5, result.getInt(6));
+          assertEquals(16, result.getInt(7));
+          assertEquals(5, result.getInt(8));
+          assertEquals(1, result.getInt(9));
+          assertEquals(114, result.getLong(10));
+          assertEquals(4, result.getInt(11));
+          assertEquals(2, result.getInt(12));
+        }
       }
     }
   }
