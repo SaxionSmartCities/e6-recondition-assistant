@@ -56,12 +56,15 @@ public class Rule extends AbstractIdentifiable<Long> implements Auditable {
   @Column(name = "photo_required", nullable = false)
   private PhotoRequiredType photoRequired = PhotoRequiredType.ON_UNACCEPTABLE_OUTCOME;
 
+  /** Action on a positive safety-gate answer; currently only {@code LOCK_JOB} is supported. */
   @Column(name = "risk_action")
   private String riskAction;
 
+  /** Whether an inspection defect can be repaired before retesting; null is treated as false. */
   @Column(name = "fixable")
   private Boolean fixable;
 
+  /** Repair instructions presented for a fixable inspection defect, if provided. */
   @Column(name = "corrective_action")
   private String correctiveAction;
 
