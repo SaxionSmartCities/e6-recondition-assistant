@@ -1,5 +1,7 @@
 # Application to Support Non-Technical Reconditioning Staff
 
+> **Review status: Needs review.** See the [requirements index](index.md). This describes product intent, not proof of implementation.
+
 This document describes a **guided, layered support model** for employees who recondition household electrical and electronic devices without requiring technical expertise. The model focuses on replacing individual skill with system support.
 
 ---
@@ -23,7 +25,8 @@ Operators should never be required to diagnose, calculate, or reason technically
 - **Operator:** follows guided, observation-based workflows without overriding safety or quality gates.
 - **Technician:** inherits Operator capabilities, reviews escalations in their own organization, and can unlock or redirect jobs with justification.
 - **Supervisor:** works only within their own organization, inherits Technician capabilities, and manages its configurations, reference media, users, and permissions.
-- **Administrator:** system-wide superuser who manages global and organization configurations as well as system settings and users.
+- **Administrator:** system-wide superuser who manages global and organization configurations as well as system 
+  settings and users. has supervisor permissions within their own organization and read-only job access elsewhere.
 
 These are requirements for the role model, not a claim that authorization is already enforced. Existing safety and configuration approval safeguards remain applicable.
 
@@ -144,6 +147,13 @@ Learning occurs *through outcomes*, not training sessions.
 - Escalation frequency
 - Workflow bottlenecks
 
+### Administrator Feedback
+- System-wide analysis
+- Usage by organizations
+- Escalation frequency
+- Workflow bottlenecks
+- Device quality metrics
+
 ### Purpose
 Continuously improve workflows instead of relying on staff improvement alone.
 
@@ -151,7 +161,7 @@ Continuously improve workflows instead of relying on staff improvement alone.
 
 ## 8. Minimal Training Requirements
 
-Employees require only:
+Employees (operators) require only:
 - Basic safety awareness
 - How to use the application
 - How and when to escalate

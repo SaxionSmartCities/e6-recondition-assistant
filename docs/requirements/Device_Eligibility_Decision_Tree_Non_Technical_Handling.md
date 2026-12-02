@@ -1,6 +1,8 @@
 # Device Eligibility Decision Tree
 # Qualification for Non-Technical Reconditioning Handling
 
+> **Review status: Proposed; needs review.** See the [requirements index](index.md). Automatic enforcement and device exclusions require product and safety review and are not established by the [workflow model](../design/workflow-model.md).
+
 This decision tree defines **which devices qualify for handling by non‑technical operators** within the guided reconditioning system.
 
 It is designed to:

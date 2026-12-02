@@ -1,5 +1,7 @@
 # Domain Model
 
+> **Status: Needs review.** See the [design index](index.md) before relying on this document.
+
 This document provides visual representations of the domain model using PlantUML. To maintain readability, the model is split into several targeted views.
 
 ## Targeted Views

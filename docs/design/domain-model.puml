@@ -1,4 +1,5 @@
 @startuml
+' Status: Needs review. See docs/design/index.md for scope and document status.
 skinparam linetype ortho
 hide empty members
 set separator none

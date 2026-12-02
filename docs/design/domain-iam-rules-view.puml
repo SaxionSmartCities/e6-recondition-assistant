@@ -1,4 +1,5 @@
 @startuml
+' Status: Needs review. See docs/design/index.md for scope and document status.
 !include domain-model.puml
 
 title Domain Model - IAM & Rules View

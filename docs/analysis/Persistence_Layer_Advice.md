@@ -46,7 +46,8 @@ Store the default configuration for each device family as the platform baseline.
 Store changes for a specific organization separately, without altering the base configuration.
 
 ### 3. Effective configuration
-At runtime, compute the final configuration by combining the base configuration with any applicable overrides.
+At runtime, compute the final configuration by combining the base configuration with any applicable overrides. Store 
+the configuration as a snapshot in a separate table, serialized to JSON. 
 
 ## Persistence pattern
 

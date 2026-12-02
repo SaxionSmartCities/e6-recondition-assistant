@@ -1,5 +1,7 @@
 # Functional Requirements for a Guided Reconditioning Application
 
+> **Review status: Needs review.** See the [requirements index](index.md); workflow, safety and evidence requirements need reconciliation. The [workflow model](../design/workflow-model.md) is authoritative for workflow behavior.
+
 This document specifies **functional requirements** for a guided application that supports 
 **non-technical operators** in reconditioning household electrical and electronic devices. 
 The requirements are **device-agnostic by default** and rely on configuration rather than 

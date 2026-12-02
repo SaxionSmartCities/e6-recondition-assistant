@@ -1,6 +1,8 @@
 # Appendix B – Filled Example Configuration
 ## Device Family: Vacuum Cleaners
 
+> **Status: Illustrative.** See the [requirements index](index.md). Safety actions and classifications require qualified review; this example is not an approved operational policy.
+
 This appendix provides a **fully filled example** of Appendix A for the device family *Vacuum Cleaners*. It can be used as:
 - A reference implementation
 - A training example for configuration managers

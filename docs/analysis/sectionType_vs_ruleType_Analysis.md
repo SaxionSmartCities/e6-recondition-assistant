@@ -34,7 +34,9 @@ Following the analysis of the domain model and architectural requirements, we ha
 
 ## 5. Candidate Configuration Section Names
 
-Based on the **High-Level Requirements** and **Functional Requirements**, the following are candidate names for `ConfigurationSection` (to be used as `sectionKey` or `sectionType`). These align with the mandatory modules and logical steps of the reconditioning workflow.
+Based on the **High-Level Requirements** and **Functional Requirements**, the following are candidate names for 
+`ConfigurationSection` (to be used as `sectionKey` or `sectionType`). These align with the mandatory modules and 
+logical steps of the reconditioning workflow. These are examples, not mandatory section names.
 
 ### Core Workflow Sections (Sequence-based)
 *   **`initial-evidence`**: For the mandatory "as received" photo.

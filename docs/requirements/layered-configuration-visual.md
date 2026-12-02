@@ -1,5 +1,7 @@
 # Layered Configuration Model
 
+> **Review status: Needs review.** See the [requirements index](index.md). This conceptual model, including site overrides, requires reconciliation and is not proof of implementation.
+
 This document explains the layered configuration model used in the Guided Reconditioning Application. This model allows for global standardization while providing the flexibility needed for organization-specific requirements.
 
 ## Configuration Hierarchy

@@ -1,5 +1,7 @@
 # Functional Requirements Appendix
 
+> **Review status: Needs review.** See the [requirements index](index.md). The configuration and safety-outcome assumptions require reconciliation with the [workflow model](../design/workflow-model.md).
+
 (See main document for full requirements. This appendix defines how device-specific configuration is applied.)
 
 ---

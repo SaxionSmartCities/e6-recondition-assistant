@@ -1,5 +1,7 @@
 # Configuration editor
 
+> **Status: Needs review.** See the [design index](index.md) before relying on this document.
+
 ## Navigation and lifecycle
 
 The authenticated landing-page configuration action opens `/configurations`. Search device types using the existing device type API, then filter the visible set list by the selected type. Each set links to `/configurations/sets/:setId`, whose versions link to `/configurations/versions/:versionId`. Preserve the selection in navigation and expose loading, empty and access-denied states.

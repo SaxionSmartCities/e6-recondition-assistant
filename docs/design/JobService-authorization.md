@@ -1,5 +1,7 @@
 # JobService authorization analysis
 
+> **Status: Needs review.** See the [design index](index.md) before relying on this document.
+
 ## Current observations
 
 **Historical analysis:** The database-backed job implementation now includes `JobAuthorization` and scoped queries. Recheck the observations and recommendations below against the current implementation; they are not a statement of current enforcement.

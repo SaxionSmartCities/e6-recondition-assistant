@@ -162,7 +162,7 @@ This document outlines the technical tasks required to implement the Guided Reco
     - *Link: [DP 1.3], [DP 1.5], [US-2.1], [US-3.1]*
 - [ ] **Task 1.2.4b: Job authorization**
     - Define and enforce job access policies for each role and operation, including organization-scoped lists and direct job IDs.
-    - Address trusted ownership, error handling, and authorization tests as described in [JobService authorization analysis](docs/analysis/JobService-authorization.md).
+    - Address trusted ownership, error handling, and authorization tests as described in [JobService authorization analysis](docs/design/JobService-authorization.md).
     - Step 1: Enforce identity, role inheritance, tenant-scoped listing and Temporal-owned direct job access; derive update actors from identity. Existing jobs without organization metadata fail closed; administrators select an active organization for job creation and snapshots.
     - Allow system-wide administrators without an organization claim to authenticate safely.
     - *Link: [DP 1.2], [DP 1.3], [DP 5.2], [US-1.1], [US-2.1], [US-8.2]*

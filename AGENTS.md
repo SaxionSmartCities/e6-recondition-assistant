@@ -55,6 +55,13 @@ ReconditioningAssistant/
 
 Generated sources and build outputs belong under module build directories; do not edit generated code directly. The backend OpenAPI specification is `app-server/src/main/api-spec/reconditioner-api-v1.yaml`.
 
+## Requirements and Design Authority
+
+- Consult [the design index](docs/design/index.md) and [the requirements index](docs/requirements/index.md) first for each document's scope and status. Use authoritative documents only within their stated scope; proposed and review-pending material is not an approved requirement.
+- [The workflow model](docs/design/workflow-model.md) is authoritative for workflow behavior. Do not infer unspecified behavior from the historical workflow model or other superseded designs.
+- When requirements conflict or authoritative behavior is unspecified, flag the issue and ask for clarification instead of combining incompatible documents or assuming a resolution.
+- `development-plan.md` describes sequencing and `tasks.md` tracks work; neither independently defines product requirements. Existing user stories and checklist entries may conflict with the new workflow model and require reconciliation.
+
 ## Layered Architecture
 
 The usual request path is **Resource → Service → Repository**:

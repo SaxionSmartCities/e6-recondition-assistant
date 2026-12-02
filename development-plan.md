@@ -1,81 +1,87 @@
 # Development Plan: Guided Reconditioning Application
 
 ## Overview
-The goal of this project is to develop a **Guided Reconditioning Application** using an **Agile methodology**. We focus on delivering incremental value through iterations, starting with a "Walking Skeleton" and expanding functionality in each sprint. The system uses **Temporal** for orchestration and **Jakarta EE 11** for business logic, "replacing skill with system" to enable non-technical operators to safely recondition devices.
+The Guided Reconditioning Application is developed incrementally using an Agile methodology. Establish a small backend foundation first, then deliver end-to-end workflow slices using Jakarta EE 11, PostgreSQL and React. [The desired workflow model](docs/design/workflow-model.md) is authoritative; unspecified behavior remains open rather than being inherited from the previous model.
+
+Retain the frontend shell, navigation and dashboard where practical, while adapting or replacing the workflow view and backend runtime as needed. Reuse existing infrastructure, including layered configuration resolution and transactional persistence, where it fits the new model. Define the OpenAPI contract alongside each slice and regenerate clients; test the engine, persistence, authorization and relevant UI flows together.
+
+The seven iterations and item numbers are retained for existing checklist links. Item meanings have changed: completed checklist entries describe historical work, not completion of the new workflow. Reconcile `tasks.md` and its links separately against this plan without erasing completed history.
 
 ---
 
 ## Iterations and Incremental Goals
 
 ### Iteration 1: Walking Skeleton & Foundation
-*Goal: Establish infrastructure and a minimal end-to-end "Device Intake" path.*
-1.  **Infrastructure Setup**: Provision PostgreSQL, WildFly 40, and Temporal development environment.
-2.  **OIDC & JWT Security**: Configure external OIDC provider integration and implement JWT authentication using MicroProfile JWT.
-3.  **Base Domain & Auth Mapping**: Implement Users, Organizations, and mapping of OIDC claims to application roles.
-4.  **Basic Intake Workflow**: Implement a minimal Temporal workflow for Device Intake (ID scan + "as received" photo).
-5.  **Initial UI**: Mobile-friendly Angular layout with OIDC login integration and a basic Job Initialization view.
+*Goal: Establish the infrastructure and runtime foundations for the new workflow.*
+1.  **Infrastructure and Persistence**: Maintain PostgreSQL, WildFly 40, Jakarta EE and the database migration and transactional persistence infrastructure.
+2.  **OIDC & JWT Security**: Maintain external OIDC integration, MicroProfile JWT authentication and backend authorization foundations.
+3.  **Base Domain & Identity**: Maintain users, organizations and role mapping; establish job ownership and assignment foundations.
+4.  **Workflow Runtime Foundation**: Define job state and cursor, distinct section-occurrence identity, immutable configuration snapshots, append-only outcomes and invalidations, and transition history. Design atomic state/history updates and job-wide stale-request protection from the start.
+5.  **Initial UI and Contract**: Retain the mobile-friendly React shell, login, navigation and dashboard where practical. Define the evolving API contract alongside the runtime foundation.
 
-### Iteration 2: Core Persistence & Basic Config
-*Goal: Establish robust configuration storage and bridge to the UI.*
-1.  **Persistence Layer (JPA & JSONB)**: Implement the full JPA domain for `ConfigurationVersion`, `DeviceFamily`, and the JSONB-based `ConfigurationPayload`.
-2.  **Configuration Repositories**: Develop repositories for managing immutable configuration versions and their relationships.
-3.  **Basic Config API**: Create REST endpoints for fetching specific configuration versions.
-4.  **Config-Driven UI Bridge**: Demonstrate the "Dynamic Renderer" by loading a basic "Welcome" or "Info" step from the database configuration.
-5.  **Static UI Shell**: Build the navigation and common layout for the Operator interface.
+### Iteration 2: Workflow Configuration
+*Goal: Extend the existing layered configuration foundation to express the new workflow.*
+1.  **Persistence Layer**: Adapt configuration versions, device families and immutable effective payloads to the new section and rule model.
+2.  **Layered Resolution**: Extend existing configuration repositories and resolver for ordered, repeated and empty section occurrences and mixed rule types in any phase.
+3.  **Configuration API**: Evolve the OpenAPI contract and endpoints for authoring and retrieving the new configuration, including immutable snapshots.
+4.  **Validation and Scoring Configuration**: Validate rule weights, section cutoffs and safety priorities, including configurations without scored rules and configurations with no executable rules.
+5.  **Configuration UI Bridge**: Adapt the React configuration and workflow rendering boundaries to the resolved model while retaining the common shell.
 
-### Iteration 3: Core Safety & Static Inspection
-*Goal: Implement the "Safety First" principle, eligibility, and guided observation.*
-1.  **Eligibility Decision Tree**: Implement the "Hard Stop" logic to filter devices before they enter safety screening.
-2.  **Workflow Versioning**: Implement Temporal's versioning patterns to allow seamless evolution of the reconditioning workflow.
-3.  **Configuration Service (V1)**: Logic for identifying the current active configuration for a Device Family.
-4.  **Safety Gate Module**: Implement guided safety screening and automatic "Hard Stop" locking logic.
-5.  **Visual Inspection**: Develop the step-by-step guided checklist for external device condition.
-6.  **Dynamic UI Rendering**: Enhance the Angular app to render all steps dynamically based on configuration.
+### Iteration 3: First End-to-End Workflow Slice
+*Goal: Create and complete a configured job through an authorized, safety-aware path.*
+1.  **Atomic Job Start**: Create and start a job atomically at the first executable rule, skipping empty sections and rejecting configurations with no rules.
+2.  **Ordered Execution and History**: Execute rules in configuration order against the job's immutable snapshot, recording outcomes and transitions atomically with state changes and rejecting stale requests.
+3.  **Section Evaluation**: Implement weighted scoring with exact cutoff comparisons, all-scored-rules-failed scrapping, and correct handling of unscored and empty sections.
+4.  **Immediate Safety Enforcement**: Enforce failed safety rules immediately, including configured escalation priority, before section evaluation.
+5.  **Completion and Authorization**: Advance through sections to completion or the required scrap/escalation state; enforce organization and assigned-operator permissions in the backend.
+6.  **React Workflow Slice**: Connect job creation and rule execution to a minimal workflow view using the regenerated API. Do not expose an incomplete workflow for production without the safety and authorization guarantees required by its available configuration.
 
-### Iteration 4: Functional Testing & Issue Resolution
-*Goal: Add interactive testing and guidance for fixing common issues.*
-1.  **Functional Test Module**: Implement scripted instructions for functional testing and observable outcome recording.
-2.  **Corrective Action Guidance**: Develop the logic for approved corrective actions (cleaning, reseating).
-3.  **Media & Evidence**: Integrate comprehensive photo evidence capture for defects and finished states.
-4.  **Quality Assurance (QA)**: Implement the mandatory finishing checklist and final classification rules.
+### Iteration 4: Safety and Review
+*Goal: Deliver assistance and review flows with appropriate permissions and auditability.*
+1.  **Assistance Requests**: Add `HELP` and `TECH_REVIEW`, communicating `URGENT` and `NORMAL` priority as specified.
+2.  **Escalation Review**: Support justified technician or supervisor decisions to resume to hold, schedule repair, scrap or terminate, closing the active escalation while retaining its history.
+3.  **Authorization and Handoffs**: Enforce organization and role permissions, assigned-operator restrictions and cross-organization administrator read-only job access in the backend and UI.
+4.  **Review Experience**: Show relevant status instructions, review decisions and the technician list for urgent escalation; integrate the slice through API and React.
 
-### Iteration 5: Advanced Configuration & Supervisor Oversight
-*Goal: Enable enterprise-scale management and exception handling.*
-1.  **Layered Configuration Resolver**: Implement the complex logic for merging Global Base vs. Organization-level overrides.
-2.  **Escalation Management**: Support Technician and Supervisor review, unlocking and redirection of escalations in their own organization, with justification and audit records for unlocks and redirects. Implement and verify organization authorization rather than assuming it is enforced.
-3.  **Audit & Compliance**: Ensure immutable audit logging of all actions and versions for regulatory requirements.
-4.  **Admin Tools**: Build interfaces for managing the complex configuration layers and rule sets.
+### Iteration 5: Handover and Correction
+*Goal: Support safe pauses, reassignment and correction while preserving history.*
+1.  **Hold and Resume**: Implement hold, operator reassignment on resume and phase-dependent resets, including restarting the current safety-check section occurrence.
+2.  **Go Back**: Implement `GO_BACK` across executable rules, including invalidation of affected outcomes and scores and rejection at the first rule.
+3.  **History and Evidence**: Preserve immutable answers, decisions, ordered invalidations and uploaded evidence across resets; derive active outcomes without reusing invalidated answers.
+4.  **Configuration Administration**: Adapt configuration management interfaces for the new sections, rules, scoring and status-specific instruction content.
 
-### Iteration 6: Hardening & "Should Have" Features
-*Goal: Address quality-of-life improvements and advanced workflow logic.*
-1.  **Risk Profiling & Adaptive Workflows**: Automatically assign risk profiles to adapt safety protocols based on device metadata.
-2.  **Evidence & Maintenance Tracking**: Implement replacement logging for parts/consumables and mandatory defect photos.
-3.  **Enhanced Testing**: Add qualitative performance prompts (sound/heat) and post-reassembly verification tests.
-4.  **Handling Guidance**: Integrate specific physical handling and storage instructions for hazardous devices.
+### Iteration 6: Repair, Recovery and Hardening
+*Goal: Complete the remaining lifecycle transitions and verify recovery and concurrency.*
+1.  **Repair Lifecycle**: Implement repair completion, cancellation and related decisions, with justification, the specified resets and operator reassignment on resume.
+2.  **Termination and Undo**: Implement authorized termination and `UNDO` of eligible completed or scrapped jobs, preserving history and evidence and applying the specified reset.
+3.  **Failure Recovery**: Implement guarded failure recording in a separate transaction, distinguishing expected rejections from application failures and preserving terminal or concurrently changed jobs.
+4.  **Concurrency and Integration Testing**: Verify stale-request rejection for every committed job modification, atomic state/history updates, guarded failure recording and race conditions across persistence, API and UI.
 
-### Iteration 7: "Could Have" Features & Final Polish
-*Goal: Enhance user experience and finalize enterprise-grade features.*
-1.  **Visual Assistance**: Implement the visual gallery for category selection and a reference library for side-by-side comparisons.
-2.  **Governance & Localization**: Build the multi-stage configuration approval workflow and multi-language infrastructure.
-3.  **Advanced Monitoring**: Develop management dashboards for performance and quality bottleneck analysis.
-4.  **Hardening**: Final end-to-end performance tuning and scenario-based load testing.
+### Iteration 7: Optional Enhancements & Final Polish
+*Goal: Improve usability and operational quality according to product priorities.*
+1.  **Visual Assistance**: Consider a visual gallery and reference library for category selection and comparisons.
+2.  **Governance & Localization**: Consider configuration approval workflows and multi-language support.
+3.  **Advanced Monitoring**: Consider dashboards for performance and quality bottlenecks.
+4.  **Hardening**: Perform end-to-end performance tuning and scenario-based load testing as prioritized.
 
 ---
 
 ## Dependencies, Risks, and Considerations
 
 ### Dependencies
-- **Temporal Server**: The application's core logic relies entirely on the availability of the Temporal cluster.
-- **Visual Content Asset Store**: A reliable storage solution (e.g., S3 or local storage) is needed. *Initial local implementation required in Iteration 1 for Intake photos.*
-- **Jakarta EE / WildFly Compatibility**: Ensuring smooth integration between the Temporal Java SDK and Jakarta CDI within the WildFly environment.
+- **PostgreSQL and WildFly**: Transactional persistence, migrations, Jakarta EE and identity-provider integration must be available and operational.
+- **Asset Storage**: If evidence capture is required, provide reliable storage and retain uploaded evidence across workflow resets; the workflow model does not prescribe a storage implementation.
+- **API and Client Generation**: Keep the OpenAPI specification and generated backend and frontend contracts aligned with each delivered slice.
 
 ### Risks
-- **Workflow Determinism**: High risk of breaking Temporal's determinism rules during development, leading to replay failures.
-- **Performance of JSONB Resolution**: Complex layered configurations might lead to slow resolution times if not indexed/cached properly.
-- **Connectivity on Shop Floor**: The application must handle potential network interruptions gracefully, relying on Temporal's durability to resume work.
-- **Non-Technical User Adoption**: The UI must be exceptionally intuitive to truly "replace skill with system" without extensive training.
+- **Concurrency and Recovery**: Stale requests, partial history writes and failure-recording races can corrupt workflow state; enforce atomicity and guarded recovery from the foundation and verify them with integration tests.
+- **Configuration Resolution Performance**: Layered configuration resolution and JSONB persistence may require indexing or caching as usage grows.
+- **Connectivity on the Shop Floor**: Handle interrupted or ambiguous requests safely, refresh current state and avoid duplicate operations.
+- **Non-Technical User Adoption**: The operator interface must be intuitive and usable under shop-floor conditions.
 
 ### Key Considerations
-- **Immutable Versioning**: Every configuration change must be versioned to prevent breaking in-flight jobs.
-- **Mobile-First Design**: Operators will likely use tablets; the UI must be optimized for touch and shop-floor conditions (high contrast, large buttons).
-- **Rule Engine Flexibility**: The system must support adding new device categories and safety rules via database entries without requiring redeployments.
+- **Immutable Versioning and History**: Each job uses its immutable effective configuration; preserve answers, decisions, invalidations and transition history.
+- **Scope**: Status-specific instructions are content, not executable workflow sections. Physical repair, hazard resolution and disposal are outside the application.
+- **Unconfirmed Requirements**: Eligibility trees, mandatory intake or defect photos, adaptive risk profiling and mandatory finishing checklists are not requirements of the new workflow model; consider them only as separately confirmed product requirements.
+- **Mobile-First Design**: Optimize the React interface for touch, high contrast and shop-floor use.
+- **Configuration Flexibility**: Support new device categories and safety rules through validated configuration without redeployment where practical.

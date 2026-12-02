@@ -1,7 +1,9 @@
 # ADR: Selection of Workflow Management Framework
 
+> **Review status: Needs review.** See the [ADR index](index.md). The database-backed decision below supersedes the original Temporal decision; the [workflow model](../design/workflow-model.md) is authoritative for workflow behavior.
+
 ## Status
-Superseded by the database-backed decision below. The original decision is retained for context.
+The original Temporal decision is superseded by the database-backed decision below and retained for context.
 
 ## Current decision: database-backed job transitions
 The reconditioning process is human-driven and has no durable timers, external retries,
@@ -17,7 +19,11 @@ There is no migration of prior Temporal executions or existing data. The applica
 durability and observability and must revisit this decision if timers or external orchestration
 become requirements. No workflow engine, workers, or task queue are required.
 
-## Context
+## Historical context and considered options
+
+The following context, drivers and options describe the original decision, not current workflow requirements.
+
+### Context
 The "Guided Reconditioning Application" requires a robust mechanism to manage step-by-step workflows for non-technical staff. According to the [High-level Requirements](../requirements/High_level_requirements.md) and [Functional Requirements](../requirements/Functional_Requirements.md), the system must:
 - Enforce mandatory, linear progression through tasks.
 - Handle conditional branching automatically based on user input.
@@ -73,7 +79,7 @@ Building a custom state machine using a database (e.g., Postgres) and a task que
     - **Poor Observability**: Lack of a specialized UI for debugging long-running flows.
     - **Maintenance Burden**: High long-term cost as complexity grows (e.g., adding sub-workflows or complex branching).
 
-## Decision: Temporal
+## Superseded decision: Temporal
 We have chosen **Temporal** as the workflow management framework.
 
 ### Justification
@@ -83,7 +89,7 @@ We have chosen **Temporal** as the workflow management framework.
 4. **Developer Experience**: Given the project uses Java 21 and Jakarta EE 11, the Temporal Java SDK allows developers to use familiar tools and patterns (records, interfaces) while ensuring workflow safety.
 5. **Separation of Concerns**: Temporal enforces a clean separation between workflow orchestration (deterministic) and I/O activities (non-deterministic), which aligns with the goal of absorbing technical complexity.
 
-## Consequences
+## Historical consequences of the Temporal decision
 - **Determinism Constraint**: Developers must strictly follow Temporal's determinism rules (no `System.currentTimeMillis()`, etc., in workflows).
 - **Infrastructure Requirements**: A Temporal cluster must be maintained in the production environment.
 - **Testing Patterns**: Integration tests will use `TestWorkflowEnvironment` for time-skipping and workflow validation.

@@ -1,5 +1,7 @@
 # Relationship between Configuration Version Status and Change Log Action
 
+> **Status: Proposed.** See the [design index](index.md) before relying on this document.
+
 The relationship between the `status` field in `ConfigurationVersion` and the `actionType` field in `ConfigurationChangeLog` is that of **State vs. Transition (Event)**.
 
 ## 1. ConfigurationVersion.status (The "State")

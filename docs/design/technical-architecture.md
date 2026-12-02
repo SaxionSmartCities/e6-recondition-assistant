@@ -1,5 +1,7 @@
 # Technical Solution Architecture Recommendations
 
+> **Status: Needs review.** See the [design index](index.md) before relying on this document.
+
 This document outlines the proposed technical architecture for the **Guided Reconditioning Application**, designed to fulfill the requirements of the MVP and Functional Specifications.
 
 ## 1. Core Principles
@@ -25,7 +27,9 @@ The system has the following components:
 
 ### 2.4 Persistence Layer (PostgreSQL)
 *   **Relational Storage:** For high-integrity data: Users (identity references), Organizations, and Job audit records.
-*   **Document Storage (JSONB):** For flexible data: Dynamic checklists, device-specific instructions, and rule payloads.
+*   **Document Storage (JSONB):** For flexible data: Dynamic checklists, device-specific instructions, and rule 
+    payloads. Limit its use, because content is hard to verify, schema can be difficult to maintain. The first version 
+    of the application should not use JSONB.
 
 ### 2.5 Security & Authentication (OIDC/JWT)
 *   **Authentication:** Delegated to an external OpenID Connect (OIDC) provider (e.g., Keycloak, Service Hub).
@@ -35,7 +39,7 @@ The system has the following components:
 
 The target role model has four roles: Operators execute the basic workflow; Technicians inherit Operator capabilities and review, unlock or redirect escalations within their own organization; Supervisors inherit Technician capabilities within their own organization and manage its configuration, reference media, users and permissions; Administrators are system-wide superusers managing global and organization configuration. Unlocks and redirects require justification and an audit record, and safety restrictions still apply. Exact job ownership and approval permissions still need to be specified; configuration privileges must not be used to infer them.
 
-This is a target, not a complete description of enforced access. The [JobService authorization analysis](../analysis/JobService-authorization.md) is historical and should be checked against the current `JobAuthorization` implementation.
+This is a target, not a complete description of enforced access. The [JobService authorization analysis](JobService-authorization.md) is historical and should be checked against the current `JobAuthorization` implementation.
 
 ---
 

@@ -1,5 +1,7 @@
 # Desired workflow
 
+> **Status: Authoritative for workflow behavior.** See the [design index](index.md) for scope and document status.
+
 Describe only the workflow you want here. Leave undecided behavior **open**; existing behavior is not automatically 
 retained. Earlier discussion is preserved in [workflow-model-previous.md](workflow-model-previous.md) for reference, not as the 
 target workflow.

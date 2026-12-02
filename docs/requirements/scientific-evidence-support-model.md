@@ -1,5 +1,7 @@
 # Scientific Evidence for the Guided, Layered Support Model
 
+> **Status: Supporting rationale.** See the [requirements index](index.md). This is not acceptance criteria; independently validate the references and their applicability.
+
 This document links the "guided, layered support model" described in the high-level requirements to scientific research regarding task execution by non-technical or non-expert staff. The model's core philosophy—**replacing individual skill with system support**—is corroborated by evidence from cognitive psychology, labor economics, and human factors engineering.
 
 ### 1. Cognitive Load Theory (CLT) and Procedural Guidance

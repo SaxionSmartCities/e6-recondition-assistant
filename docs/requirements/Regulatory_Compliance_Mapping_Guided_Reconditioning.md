@@ -1,6 +1,8 @@
 # Regulatory & Compliance Mapping
 # Guided Reconditioning Application – EU Context
 
+> **Review status: Needs review.** See the [requirements index](index.md). This mapping is not legal advice or evidence of compliance; obtain qualified review.
+
 This section maps **regulatory and compliance requirements** to functional and configuration elements 
 of the guided reconditioning application. It is written for **EU-based operations** and supports 
 auditability, procurement, and quality assurance.

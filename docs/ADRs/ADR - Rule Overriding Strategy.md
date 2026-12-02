@@ -1,12 +1,14 @@
 # ADR: Rule Overriding Strategy - Version vs Section Level
 
+> **Review status: Proposed; needs review.** See the [ADR index](index.md). Section-to-rule links exist in the code, but this does not establish approval of this proposal or all its resolution semantics. The [workflow model](../design/workflow-model.md) permits mixed rule types within a section; do not infer a single allowed type from the [section-type analysis](../analysis/sectionType_vs_ruleType_Analysis.md).
+
 ## Status
 Proposed
 
 ## Context
 The system uses a layered configuration model where a "Global Base Configuration" can be overridden by "Organization-specific" or "Site-specific" configurations. A key component of these configurations is the set of `Rules` (Safety Gates, Inspection Points, etc.) applied to a device family.
 
-Currently, `ConfigurationVersion` links directly to `Rules` via `ConfigVersionRule`. However, the model also includes `ConfigurationSection`, which defines logical groupings (e.g., 'safety', 'inspection') and specifies an `override_mode` (e.g., `INHERIT`, `REPLACE`, `MERGE`). 
+The earlier model linked `ConfigurationVersion` directly to `Rules` via `ConfigVersionRule`. The model also includes `ConfigurationSection`, which defines logical groupings (e.g., 'safety', 'inspection') and specifies an `override_mode` (e.g., `INHERIT`, `REPLACE`, `MERGE`).
 
 The challenge is deciding where to anchor the relationship between rules and the configuration to best support the tiered override requirements.
 
@@ -19,7 +21,7 @@ The challenge is deciding where to anchor the relationship between rules and the
 
 ## Considered Options
 
-### 1. Link Rules to ConfigurationVersion (Current/Simplified)
+### 1. Link Rules to ConfigurationVersion (Historical/Simplified)
 Rules are associated directly with the version via a join table (`ConfigVersionRule`), and sections are treated as metadata or labels on the rules. This approach typically relies on flags like `isLocalOverride` on each link to track changes.
 -   **Pros**: 
     -   Simpler database schema (fewer joins to fetch all rules).
@@ -52,4 +54,4 @@ We decided to move towards **linking Rules to ConfigurationSection** (Option 2).
 -   **Schema Change**: `ConfigSectionRule` links `ConfigurationSection` and `Rule`.
 -   **Resolution Engine**: The engine must now group by `sectionKey` and apply the `override_mode` logic specifically to the collection of rules within that key.
 -   **UI Update**: The configuration editor must be updated to show rules nested within sections.
--   **Migration**: Existing rule links must be mapped to their appropriate sections based on `RuleType` or metadata.
+-   **Migration**: Any mapping of existing rule links to sections requires review against the workflow model; a rule type does not determine its section.

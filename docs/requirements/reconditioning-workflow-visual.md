@@ -1,5 +1,7 @@
 # Reconditioning Workflow Visual
 
+> **Review status: Historical; needs review.** See the [requirements index](index.md). This illustrates older candidate behavior; the [workflow model](../design/workflow-model.md) is authoritative for workflow behavior.
+
 This document visualizes the workflow of device reconditioning based on the formalized configuration sections.
 
 ## Workflow Diagram

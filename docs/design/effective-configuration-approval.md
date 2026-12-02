@@ -1,5 +1,7 @@
 # Effective configuration approval, pinning and provenance
 
+> **Status: Proposed.** See the [design index](index.md) before relying on this document.
+
 **Status:** Proposed future design; not implemented. This document records the decisions for configuration pinning and provenance, not a description of current guarantees.
 
 ## Purpose

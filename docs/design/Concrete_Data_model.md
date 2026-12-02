@@ -1,5 +1,7 @@
 # Concrete Data Model for Device Configuration Persistence
 
+> **Status: Needs review.** See the [design index](index.md) before relying on this document.
+
 ## Overview
 
 This model supports:

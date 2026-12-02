@@ -1,5 +1,7 @@
 # Configuration sections and operator answers
 
+> **Status: Needs review.** See the [design index](index.md) before relying on this document.
+
 This overview summarizes the documented requirements, not necessarily implemented screens. The [device configuration template](../requirements/Functional_Requirements_Appendix.md) defines these sections; the [vacuum cleaner example](../requirements/Appendix_Vacuum_Cleaner_Configuration_Example.md) illustrates them.
 
 | Section | Purpose | Operator input or answer |

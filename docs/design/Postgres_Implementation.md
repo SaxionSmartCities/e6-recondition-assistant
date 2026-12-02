@@ -1,5 +1,7 @@
 # PostgreSQL Implementation for Device Configuration
 
+> **Status: Needs review.** See the [design index](index.md) before relying on this document.
+
 This document provides a complete PostgreSQL implementation based on the device configuration model. It includes the SQL schema (DDL), constraints, indexes, and two detailed examples using the Vacuum Cleaner configuration family.
 
 ## 1. PostgreSQL Schema (DDL)

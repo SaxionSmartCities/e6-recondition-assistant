@@ -1,5 +1,7 @@
 # Configuration Override Modes
 
+> **Status: Needs review.** See the [design index](index.md) before relying on this document.
+
 The Reconditioning Assistant uses a **Layered Configuration Model** to balance global standardization with organization-specific localization. This document explains the different modes used to resolve the "effective" configuration from a **Base Configuration** and an **Organization Override**.
 
 ## Overview

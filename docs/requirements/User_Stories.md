@@ -1,6 +1,8 @@
 # User Stories
 # Guided Reconditioning Application – Household Electrical & Electronic Devices
 
+> **Review status: Needs review.** See the [requirements index](index.md). These stories include older workflow assumptions and conflicting evidence priorities; they are not implementation status.
+
 This document contains the **user stories** for the Guided Reconditioning Application, categorized by the MoSCoW method (Must Have, Should Have, Could Have, Won't Have) as defined in the `requirements-prioritization.md`.
 
 Notation:

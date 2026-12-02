@@ -1,10 +1,12 @@
 # ADR: Timestamp Type Standardization (Instant vs OffsetDateTime)
 
+> **Review status: Proposed; needs review.** See the [ADR index](index.md). The historical implementation observations below need revalidation; use of `Instant` in some entities does not establish complete adoption or approval.
+
 ## Status
 Proposed
 
 ## Context
-The application currently uses a mix of `java.time.Instant` and `java.time.OffsetDateTime` for representing timestamps in domain entities. 
+At the time of this analysis, the application used a mix of `java.time.Instant` and `java.time.OffsetDateTime` for representing timestamps in domain entities.
 - `Instant` is used in the `Audit` class (shared across most entities).
 - `OffsetDateTime` is used in `ConfigurationVersion`, `MediaAsset`, and other business-logic related entities.
 - The OpenAPI specification defines all timestamps as `format: date-time`, which the code generator maps to `OffsetDateTime`.
@@ -41,7 +43,7 @@ Store all timestamps with their associated offset.
     - Java `OffsetDateTime` equality includes the offset (e.g., 10:00+01:00 != 09:00Z), which can lead to bugs in logic if not careful.
     - PostgreSQL `TIMESTAMPTZ` does *not* store the offset; it converts to UTC, so the offset is lost anyway upon persistence.
 
-### 3. Hybrid Approach (Current State)
+### 3. Hybrid Approach (Historical State)
 Use `Instant` for technical auditing and `OffsetDateTime` for business timestamps.
 - **Pros**: Technical metadata is clean; business logic can theoretically use offsets.
 - **Cons**: Inconsistency leads to developer confusion and redundant `Instant` ↔ `OffsetDateTime` mappers.

@@ -1,5 +1,7 @@
 # Previous workflow discussion (reference only)
 
+> **Status: Historical.** See the [design index](index.md) for scope and document status.
+
 This is the previous document preserved for reference. It mixes historical behavior, earlier agreements and open questions; it is not the authoritative desired workflow. See [workflow-model.md](workflow-model.md) for the desired workflow.
 
 This is a working design and discussion document. **Current** describes existing behavior; **agreed** records feedback for future work; **undecided** identifies a gap.

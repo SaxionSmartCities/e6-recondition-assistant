@@ -1,5 +1,7 @@
 # MVP Definition: Guided Reconditioning Application
 
+> **Review status: Needs review.** See the [requirements index](index.md). This is a planning snapshot; priorities need reconciliation with the requirements and stories.
+
 This document lists the functions included Guided Reconditioning Application, as derived from the Functional Requirements.
 All functions marked as _Must_ are included in the Minimum Viable Product (MVP).
 

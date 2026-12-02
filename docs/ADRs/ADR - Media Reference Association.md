@@ -1,11 +1,13 @@
 # ADR: Media Reference Association
 
+> **Review status: Needs review.** See the [ADR index](index.md). The hybrid concept, entity names, relationships and runtime resolution described below require reconciliation; this record is not proof of implementation.
+
 ## Status
 Accepted
 
 ## Context
 The "Guided Reconditioning Application" uses media assets (photos, videos, documents) to provide instructions and reference material during the reconditioning process. 
-Currently, the `ConfigurationMediaReference` entity links a `MediaAsset` to a `ConfigurationVersion` and a `section_key`.
+At the time of this analysis, the `ConfigurationMediaReference` model was described as linking a `MediaAsset` to a `ConfigurationVersion` and a `section_key`. Current entity relationships differ and need review.
 
 As the system scales to support ~40 device families, many of which share the same safety and inspection rules, we need to decide whether media should remain linked to the configuration version (context-centric) or be linked directly to the rule definition (rule-centric).
 
@@ -17,7 +19,7 @@ As the system scales to support ~40 device families, many of which share the sam
 
 ## Considered Options
 
-### 1. Current Model: Media linked to ConfigurationVersion + SectionKey
+### 1. Historical model: Media linked to ConfigurationVersion + SectionKey
 Media references are defined at the version level.
 
 - **Pros**:

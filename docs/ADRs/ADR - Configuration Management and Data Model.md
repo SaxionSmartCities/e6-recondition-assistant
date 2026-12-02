@@ -1,5 +1,7 @@
 # ADR: Configuration Management and Data Model
 
+> **Review status: Needs review.** See the [ADR index](index.md). The accepted shared-rule direction is recorded below, but its version-to-rule relationship needs reconciliation with section-to-rule links. The [workflow model](../design/workflow-model.md) permits mixed rule types in a section; the restrictive [section-type analysis](../analysis/sectionType_vs_ruleType_Analysis.md) is not authoritative for workflow behavior.
+
 ## Status
 Accepted
 
