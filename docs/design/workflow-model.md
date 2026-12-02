@@ -1,0 +1,518 @@
+# Desired workflow
+
+Describe only the workflow you want here. Leave undecided behavior **open**; existing behavior is not automatically 
+retained. Earlier discussion is preserved in [workflow-model-previous.md](workflow-model-previous.md) for reference, not as the 
+target workflow.
+
+Verification that safety hazards have been resolved, and the physical inspection and actions themselves, are outside
+the scope of this app. Physical disposal of scrapped devices and the workflow for devices under repair are also outside
+the application.
+
+## Workflow overview
+
+A job starts in `IN_PROGRESS` at the first executable rule and normally progresses through its configured sections
+until it reaches `COMPLETED`. A failed safety gate or a request for assistance or review can move it to `ESCALATED`;
+section evaluation can also escalate or scrap the job. An operator or technician can pause work with `ON_HOLD`.
+
+A reviewer can resolve an escalation by putting the job on hold, scheduling repair, scrapping the device or terminating
+the job. Repair enters `IN_REPAIR`; a completed repair enters `REPAIRED` and restarts the workflow when an operator
+resumes it. A repair decision can also be cancelled, returning the job to `ON_HOLD`. Open jobs can be terminated,
+and an application failure can move a non-terminal job to `FAILED`.
+
+An authorized technician can undo `COMPLETED` or `SCRAPPED` to correct a human decision error, returning the job to
+`ON_HOLD` for an operator to resume. Physical disposal remains outside the application.
+
+`RESUME` has different effects depending on the status: from `ESCALATED` it
+[resolves the escalation](#resuming-an-escalated-job) and puts the job on hold; from `IN_REPAIR` it
+[cancels repair](#cancelling-repair) and puts the job on hold; from `ON_HOLD` it
+[resumes work](#hold) with a phase-dependent reset; and from `REPAIRED` it
+[restarts the workflow](#repair_done). See also [undoing a closed job](#undoing-a-closed-job) and
+[device under repair](#device-under-repair).
+
+## Application roles
+
+| Role | General responsibility |
+|---|---|
+| `OPERATOR` | Executes the basic reconditioning workflow. |
+| `TECHNICIAN` | Handles escalated devices and provides technical assistance. |
+| `SUPERVISOR` | Oversees work within an organization, including role assignment and configuration. |
+| `ADMINISTRATOR` | Administers the system across organizations; has supervisor permissions within their own organization and read-only job access elsewhere. |
+
+Every user, regardless of role, is a member of exactly one organization. A TECHNICIAN inherits OPERATOR permissions, 
+and a SUPERVISOR inherits TECHNICIAN permissions, within their organization. Restrictions stated specifically for a 
+lower role do not automatically restrict a higher role; broader permissions are stated explicitly. General workflow 
+and safety rules apply to all roles unless otherwise specified.
+
+An ADMINISTRATOR has all non-job permissions and read-only access to jobs across organizations. Within their own 
+organization, an administrator also has SUPERVISOR permissions, including job permissions, subject to the same 
+workflow and assignment rules. In other organizations, their job access is read-only.
+
+## Workflow configuration
+
+A workflow is defined by an immutable configuration version, derived from a ConfigurationSet. This mechanism is already
+implemented by the ConfigurationService with the effective payload. The effective configuration is built from
+optionally multiple configurations, using layers with a specific precedence order to resolve to a single configuration.
+
+A configuration set consists of multiple sections. Each section has a phase type, and sections and phases structure
+the work. Each section contains rules executed in configuration order. The happy path runs linearly from the first
+section to the end; events may cause an early exit to a terminal state. The job cursor controls movement between rules.
+
+### Sections and phases
+
+The complete configuration of a workflow for a device consists of a number of configuration sections.
+Each section has a phase that indicates its overall purpose and groups similar activities performed by the operator.
+
+The section phases are listed below.  
+
+| Type | Meaning | Prevalent Rule type |
+|---|---|---|
+| `SAFETY_CHECK` | The section is intended to check a risk. | `SAFETY_GATE` |
+| `INSPECTION` | Check a certain condition, optionally using a simple tool; | `INSPECTION_POINT` |
+| `ACTION` | Perform an action, e.g. 'clean brush'. | `APPROVED_ACTION` |
+
+Any rule type can appear in any phase; the prevalent rule types are typical associations, not restrictions.
+
+Any section can maintain a score for its non-safety rules, see below.
+
+#### Section definitions
+
+Section names are the primary progress labels, shown alongside the job status. A job retains
+its current section when it stops. The following global definitions are defined for now;
+their meanings are initial interpretations of their names, not specified workflow behavior.
+
+
+| Section key | Display name | Section phase | Meaning |
+|---|---|---|---|
+| `safety-gate` | Safety Gate | `SAFETY_CHECK` | Check for hazards before proceeding. |
+| `visual-inspection` | Visual Inspection | `INSPECTION` | Inspect the device for visible defects. |
+| `functional-test` | Functional Test | `INSPECTION` | Check whether the device's functions work. |
+| `performance-validation` | Performance Validation | `INSPECTION` | Assess the device's performance. |
+| `corrective-actions` | Corrective Actions | `ACTION` | Perform approved actions to address issues. |
+| `reassembly` | Reassembly | `INSPECTION` | Check the device after reassembly. |
+| `final-quality-gate` | Final Quality Gate | `INSPECTION` | Perform final quality checks. |
+
+Definitions are available phases, not necessarily steps in every job. The seeded global vacuum-cleaner
+configuration uses Safety Gate, Visual Inspection and Corrective Actions, in that order; an organization can
+provide section overrides. A section definition can be repeated in a configuration. Each occurrence has a distinct
+identity and order, even when occurrences share a definition and display name. The cursor, rule outcomes and section
+scores identify the occurrence to which they belong.
+
+### Rules
+
+A rule is the smallest executable item in the workflow. Rules contain instructions for the operator and are executed
+in their order in the section. The rule type determines its overall meaning:
+
+| Type | Meaning |
+|---|---|
+| `SAFETY_GATE` | The section is intended to check a risk. |
+| `INSPECTION_POINT` | Check a certain condition, e.g., 'Are cracks present?' |
+| `APPROVED_ACTION` | Perform an action, e.g. 'clean brush'. |
+
+Safety-gate outcomes are enforced immediately; other rule outcomes are evaluated at the end of the section. A safety
+rule may specify a priority for communication to the technician, defaulting to `NORMAL`. `URGENT` means immediate
+assistance is required because of a safety hazard; `NORMAL` means the technician should be informed, but not urgently.
+In an urgent situation the operator is expected to quickly fetch a technician. The application cannot and does not
+prevent the operator from continuing with a different job.
+
+
+## Job statuses
+
+| JobStatus | Current meaning or finding | Terminal? |
+|---|---|---|
+| `IN_PROGRESS` | An operator can submit the current action. Safety checks, inspections, corrections and retests run under this status. | No |
+| `ESCALATED` | The job is blocked pending review by a technician or supervisor. A different job can be worked on. | No |
+| `ON_HOLD` | The job is explicitly paused. The operator can leave the job screen and start another job. | No |
+| `IN_REPAIR` | The technician has decided to let the device be repaired. | No |
+| `REPAIRED` | Repair is reported complete; the workflow will restart at the beginning when an operator resumes it. | No |
+| `COMPLETED` | Terminal: the configured workflow has advanced past its last step. | Yes |
+| `SCRAPPED` | Terminal: the job is marked scrapped; physical disposal is outside the application. | Yes |
+| `TERMINATED` | A person ends the job because the device cannot continue through this workflow.| Yes |
+| `FAILED` | Terminal failure due to some application error. The error will be recorded. | Yes |
+
+`OPEN`, `CLOSED`, and `ALL` are query filters (`JobExecutionState`), not job statuses. The API defines `COMPLETED`, 
+`SCRAPPED`, `TERMINATED`, and `FAILED` as closed. Open covers the other statuses.
+`COMPLETED` and `SCRAPPED` are closed but can be reopened by `UNDO`; after the transition to `ON_HOLD`, the job is open.
+`TERMINATED` and `FAILED` cannot be undone.
+
+### Status-specific instructions
+
+Status-specific instructions are content, not executable rules. They do not participate in rule ordering, cursor
+movement, scoring or completion.
+
+Optional instructions may be configured for `ON_HOLD`, `ESCALATED`, `IN_REPAIR`, `COMPLETED` and `SCRAPPED`.
+When configured instructions are absent, the frontend or backend provides standard instructions for the status.
+The frontend or backend also provides standard instructions for `FAILED` and `TERMINATED`.
+
+For `REPAIRED`, use the standard message: “Repair is complete. Select `RESUME` to restart the workflow from the beginning.”
+
+Display the applicable instructions after the status change and when an authorized user reopens the job in that status.
+Acknowledgment is not required to leave, resume or resolve the job, and no acknowledgment is recorded.
+
+## Workflow runtime model
+
+The workflow runtime model is a representation of the current state of a job within the workflow. It includes the 
+current job status, a cursor pointing to the current section, and the current rule within that section. The 
+runtime model is used to determine the next steps to take in the workflow.
+
+The first executable rule is the first rule in configuration order, skipping empty sections. Creating a job and starting
+it are one atomic operation: the job enters `IN_PROGRESS` with its cursor at the first executable rule. A configuration
+with no rules produces an error and no job is created.
+
+We use a state-transition machine to model the workflow. Operator or technician inputs, the current state and the
+workflow configuration determine the next event. The event and current state determine the transition and trigger an
+action. The next state may be the same state.
+
+## Assignment and handover
+
+A job belongs to the organization of the user who creates it. Any operator in that organization may create and start
+a job, becoming its assigned operator.
+
+While a job is `IN_PROGRESS`, only its assigned operator may answer rules or issue operator commands. To hand it over,
+the assigned operator or a technician puts it `ON_HOLD`. Requesting a technician to assist with a handover is outside
+the application.
+
+The assigned-operator requirement for answering rules applies to operators, technicians and supervisors.
+An administrator who is a member of the job’s organization may answer rules when assigned to the job, like any other 
+supervisor. A technician who needs to answer rules on another operator's job must first put it `ON_HOLD` and resume it 
+to take assignment. A technician may hold another operator's `IN_PROGRESS` job or terminate any open job within the
+job's organization. These permissions also apply to supervisors and administrators who have supervisor permissions in
+that organization.
+
+Any operator in the job's organization may resume it from `ON_HOLD` or `REPAIRED`. The operator who resumes it becomes
+the assigned operator. Resuming from `ON_HOLD` follows the rules described under `HOLD`.
+Any operator in the job's organization may also terminate it in either status without taking assignment.
+
+## Operator input at each step
+
+| Decision | Description |
+|---|---|
+| `PASS` | The safety check, inspection or action was successful. |
+| `FAIL` | The safety check, inspection or action was unsuccessful. |
+
+The workflow engine evaluates the current state and the operator input.
+
+An inspection or action rule can be answered FAIL, but that does not necessarily mean the job fails: these 
+outcomes are evaluated together at the end of the section. 
+
+The evaluation proceeds as follows:
+1. Record the rule’s PASS or FAIL outcome. If a safety rule fails, emit EV_ESCALATE with its configured priority.
+2. Otherwise, if more rules remain in the current section, emit EV_PASS to advance to the next rule.
+3. If this was the last rule in the section, evaluate the section. Emit EV_SCRAP or EV_ESCALATE(NORMAL) if its 
+   evaluation requires it.
+4. If the section passes, emit EV_PASS to advance to the next rule in the next non-empty section, or EV_COMPLETED if no 
+   rules remain.
+
+The cursor moves only when the selected event is applied by the state transition table.
+
+## Section evaluation
+
+### Section score
+The section score represents the estimated quality of the device on a scale from 0 to 10. It is calculated after
+the last rule in the section has been answered, after any safety rule has been enforced.
+
+Scored rules are `INSPECTION_POINT` and `APPROVED_ACTION` rules with a weight greater than zero. Safety rules and
+zero-weight rules are excluded. The weight is stored on `ConfigSectionRule`, so the same rule can have different
+weights in different sections. Weights are decimal numbers from 0 to 10 and default to 1. Compare the score to each
+cutoff exactly, without rounding: compare 10 times the passed-weight sum with the cutoff times the total-weight sum.
+Rounding for display must not affect the evaluation.
+
+For a section with scored rules, calculate the normalized weighted sum:
+
+**Score = 10 × (sum of weights of passed scored rules) / (sum of weights of all scored rules)**
+
+For example, with weights 2, 3, and 5, passing the first two gives 10 × 5 / 10 = 5. Passing all three gives 10.
+
+Each section with scored rules, regardless of phase, defines a scrap cutoff and an escalation cutoff. Both are
+decimal numbers satisfying 0 ≤ scrap cutoff ≤ escalation cutoff ≤ 10. For sections without scored rules, the cutoffs
+are optional; if supplied, both must be supplied and validated as a pair. They have no effect without scored rules.
+Evaluate a section with scored rules in this order:
+
+1. If all scored rules failed, or the score is below the scrap cutoff, emit `EV_SCRAP`.
+2. Otherwise, if the score is below the escalation cutoff, emit `EV_ESCALATE(NORMAL)`.
+3. Otherwise, the section passes, including when its score equals the escalation cutoff.
+
+All scored rules failing causes scrapping regardless of the cutoff values, including when the scrap cutoff is zero.
+Zero-weight rules and safety rules do not affect whether all scored rules failed. A cutoff of 10 requires all scored
+rules to pass to reach that cutoff.
+
+Equal cutoffs disable score-based escalation, but all scored rules failing still causes scrapping. With both cutoffs
+set to zero, a section with scored rules is scrapped only when all scored rules fail; otherwise, it passes.
+
+A section without scored rules passes without calculating a score, once its safety gates have passed. An empty section
+is skipped when looking for the next rule. After a section passes, emit `EV_PASS` if more rules remain, or
+`EV_COMPLETED` otherwise.
+
+### Evaluation precedence
+Evaluate operator or technician commands as commands. For a rule answer, enforce the current safety rule first. A
+passed safety rule does not interrupt evaluation. If the answer is for the last rule of a section and safety
+enforcement does not produce an event, evaluate the section using the ordered conditions above: scrap, escalation,
+then pass. Only after a section passes can the workflow advance or complete.
+
+
+## Operator commands (or decisions)
+
+In general the workflow engine determines the next steps to take. The operator can also issue commands during workflow
+execution, subject to [assignment and handover](#assignment-and-handover) and the status and section phase restrictions
+below.
+
+| Command | Current JobStatus | Section Phase | Description |
+| --- | --- | --- | --- |
+| `GO_BACK` | `IN_PROGRESS` | any phase | Go to the previous rule, if one exists. |
+| `HELP` | `IN_PROGRESS` | any phase | Request assistance with `URGENT` priority. |
+| `HOLD` | `IN_PROGRESS` | any phase | Safely pause the job, e.g. because of waiting for a part. |
+| `RESUME` | `ON_HOLD`, `REPAIRED` | any phase | Resume the job according to the rules under `HOLD` and `REPAIR_DONE`. |
+| `TECH_REVIEW` | `IN_PROGRESS` | any phase | Request a review with `NORMAL` priority. |
+| `TERMINATE` | `IN_PROGRESS`, `ON_HOLD`, `REPAIRED` | any phase | Abort the job. |
+
+The commands are buttons in some form in the Operator GUI. A button is disabled when the command is not allowed.
+The backend rejects requests for commands that are not allowed, including requests that violate these status, phase or
+cursor restrictions.
+
+### GO_BACK
+`GO_BACK` moves the cursor to the previous executable rule in configuration order, skipping empty sections. The command
+is disabled at the first executable rule, and the backend rejects a request to go back from it.
+
+Clear the active outcomes of the target rule and all later rules. Retain calculated scores for sections entirely before
+the target section, and discard scores for the target section and all later sections. Outcomes before the target remain
+active. Previous answers and the `GO_BACK` action remain in the immutable job history; uploaded evidence is not
+automatically deleted.
+
+The operator must answer each revisited rule again; invalidated outcomes are not automatically reused. Safety failures
+are enforced immediately, and each section is reevaluated when its last rule is answered, using the normal scrap,
+escalation and completion rules.
+
+There is no limit to the number of `GO_BACK` commands. Each command moves one executable rule backward and invalidates
+outcomes from the new target onward.
+
+### HELP
+The Help command requests assistance from a technician.
+
+### HOLD
+Hold is used to pause the job, e.g. because of waiting for a part. The assigned operator or a technician may hold an
+`IN_PROGRESS` job in any phase, including `SAFETY_CHECK`.
+
+When an operator resumes from `ON_HOLD` in a `SAFETY_CHECK` section, reset the cursor to the first rule of that section
+occurrence. Clear active outcomes for that section and all later rules, and discard scores for that section and later
+sections. Retain outcomes and scores for earlier sections, previous answers and decisions in the immutable job
+history, and uploaded evidence. The operator answers the restarted section again, with normal safety enforcement and
+section evaluation.
+
+The application does not enforce a maximum duration for a SAFETY_CHECK section.
+
+In other phases, resuming from `ON_HOLD` leaves the cursor and existing active outcomes unchanged, even if the section
+contains `SAFETY_GATE` rules. Restarting depends on the section phase, not on the types of its rules.
+
+### TECH_REVIEW
+The Tech Review command is used to escalate a job to a technician or supervisor for review. It has low urgency. The job 
+is blocked until the review is completed. The operator can continue with a different job.
+
+### TERMINATE
+Terminate is used to abort the job. 
+
+## Technician (or supervisor) decisions on escalations
+
+An `ESCALATED` job has an escalation priority of `NORMAL` or `URGENT`. Whenever a job leaves `ESCALATED`, close the
+active escalation and clear its current priority, including when the job transitions to `FAILED` after an application
+failure. Retain the original priority and the relevant decision or failure in the immutable job history. Closing
+an escalation due to an application failure does not imply that the underlying issue was resolved.
+
+Both priorities block the affected job pending review by a technician or supervisor; the operator can start a different
+job. The same commands, permissions and resolution decisions apply to both priorities.
+
+For `URGENT` priority, the operator receives a list of technicians in their organization and reaches out to one of
+them for assistance. The method of reaching out is outside the application for now. For `NORMAL` priority, this list
+is not displayed. This list is the only current difference in behavior between the priorities.
+
+A technician or supervisor may resolve an escalated job within their authorized organization using 
+`TERMINATE`, `RESUME`, `SCRAP_DEVICE` or `REPAIR`, with a written justification. A reviewer 
+may resume a failed safety check after which the operator performs the check again; the app does not itself verify that 
+the hazard is resolved. 
+
+| Decision | Description|
+|---|---|
+| `RESUME` | Resolve the escalation and put the job on hold for an operator to resume. | 
+| `SCRAP_DEVICE` | End the job as `SCRAPPED`; physical disposal remains outside the application. |
+| `REPAIR` | Schedule the device for repair. The repair procedure is out of scope for the app.|
+| `TERMINATE` | Abort the Job. | 
+
+Each command or decision is discussed in the next subsections.
+
+### Resuming an escalated job
+A `RESUME` decision resolves the escalation and puts the job `ON_HOLD`. It clears the current
+rule's active outcome, if present, and leaves the cursor on that rule. If the rule is unanswered, clearing its outcome
+has no effect. The original answer and the reviewer's justification remain in the immutable job history. Do not
+automatically clear uploaded evidence. An operator must then resume the job, becoming its assigned operator.
+That operator resume follows the phase-specific rules under `HOLD`, including restarting a `SAFETY_CHECK` section.
+
+Discard any score for the current section, retaining scores for earlier sections. Reevaluate the current section
+when its last rule is answered again.
+For a section-score escalation, earlier outcomes in the section remain active unless the subsequent operator resume
+restarts a `SAFETY_CHECK` section. Earlier failed outcomes can therefore cause another escalation when the section is
+reevaluated.
+
+### SCRAP_DEVICE
+The Technician decides to scrap the device.  
+
+### REPAIR
+The technician schedules the device for repair. The workflow leading to a repaired device is out of scope for this
+application. When the device is returned, a technician has to let the operator know what to do next. See
+[Device under repair](#device-under-repair). The JobStatus will be set to `IN_REPAIR`.
+
+### TERMINATE 
+Technician is authorized to abort an open job.
+
+## Undoing a closed job
+
+An authorized technician may issue `UNDO` on a `COMPLETED` or `SCRAPPED` job in their organization to correct a human
+decision error. Supervisors and administrators within their own organization inherit this permission; administrators
+have only read-only job access in other organizations. The backend rejects unauthorized requests and requests for any
+other status. There are no time limits, disposal checks or other reopening restrictions. The technician is responsible
+for handling the physical state of the device; the application does not track or confirm disposal.
+
+`UNDO` puts the job `ON_HOLD`, retaining its current section occurrence and rule cursor. Clear the current rule's
+active outcome, if present, and discard the current section's score. Retain earlier outcomes and scores, immutable
+history and uploaded evidence. Record the decision, actor, invalidation and status transition atomically. An operator
+must then resume the job, becoming its assigned operator; the phase-specific rules under `HOLD` apply, including
+restarting a `SAFETY_CHECK` section. The current rule must be answered again, and the section is reevaluated normally.
+
+Show `UNDO` only to authorized users for eligible statuses. Display the applicable `ON_HOLD` instructions after the
+transition. A stale request is rejected under the concurrency rules below.
+
+## Device under repair
+In case of a job status `IN_REPAIR`, a Technician can decide the following. Each decision requires a written
+justification, recorded in the immutable job history.
+
+| Decision | Description |
+|---|---|
+| `REPAIR_DONE` | Repair succeeded; the cursor is reset to the first executable rule. |
+| `RESUME` | Cancel the repair decision and put the job on hold for an operator to resume. |
+| `SCRAP_DEVICE` | Repair was unsuccessful; the device is designated for scrapping.  |
+
+### REPAIR_DONE
+When the technician marks the repair complete, the same job enters `REPAIRED` using its existing immutable configuration.
+Reset the cursor to the first executable rule, as defined in the workflow runtime model.
+
+Clear all active rule outcomes and discard calculated section scores. Keep previous answers, repair decisions and other
+events in the immutable job history; do not automatically delete uploaded evidence.
+
+On `RESUME`, the operator answers every rule again. Apply the normal safety enforcement and section evaluation rules;
+do not reuse previous outcomes.
+
+### Cancelling repair
+A `RESUME` decision cancels the repair decision and puts the job `ON_HOLD`. It applies the same outcome, score, history
+and evidence handling as `RESUME` under Technician decisions on escalations, leaving the cursor on the current rule.
+An operator must then resume the job, becoming its assigned operator, under the phase-specific rules in `HOLD`.
+
+### SCRAP_DEVICE
+The technician decides to scrap the device. The application records the `SCRAP_DEVICE` decision and transitions the job 
+to `SCRAPPED`. Physical disposal is outside the application and is not tracked or confirmed.
+
+## Technical model
+
+### Concurrency and atomicity
+
+Process each answer or command atomically against the current job state. Any committed modification to a job makes
+requests based on an earlier state stale, even if its status and cursor are unchanged. Read-only access does not.
+An answer identifies the job, section occurrence, rule and observed job state; a command identifies the job and
+observed job state. Reject a stale request without applying its changes; the user must review the current job state
+before deciding what to do next. The mechanism for identifying the observed state belongs in the API or technical design.
+
+A concurrency conflict is not an application failure. Failure recording must also check and update the current job
+state atomically.
+
+### Persistence model
+
+The backend maintains a Job table representing the current state of each job. It contains the job’s status, cursor,
+assigned operator, timestamps and owning organization. The Job table is updated atomically.
+
+The JobOutcome and JobAudit tables together form the job's immutable history. JobOutcome is append-only and records
+rule answers, commands and decisions, including the actor, timestamps and justifications. It also records, in order,
+which outcomes are invalidated by a reset. JobAudit records state transitions, including the actor, timestamps, event,
+current and next state, and escalation priority when applicable. Historical rows are not updated or deleted.
+
+Active outcomes are derived by processing answers and invalidations in order, identified by section occurrence and
+rule. An invalidated outcome is not reused; a new answer becomes active only when it is submitted. Each operation's
+history and current-state changes are recorded atomically.
+
+The detailed contents of the tables are to be specified later on implementation. The goal is to track the
+complete life-cycle of each Job.
+
+### Workflow events
+
+Evaluation of JobStatus and condition will create an event. The event steers the job to the next transition.
+
+| JobStatus | Condition | Event |
+|---|---|---|
+| IN_PROGRESS | Non-safety rule fail and more rules to execute in same section| EV_PASS |
+| IN_PROGRESS | Non-safety rule pass and more rules to execute in same section| EV_PASS |
+| IN_PROGRESS | Safety rule pass and more rules to execute in same section| EV_PASS |
+| IN_PROGRESS | Urgent safety issue | EV_ESCALATE(URGENT) |
+| IN_PROGRESS | Normal safety issue | EV_ESCALATE(NORMAL) |
+| IN_PROGRESS | All scored rules failed or section score below scrap cutoff | EV_SCRAP |
+| IN_PROGRESS | Section score below escalation cutoff and scrap condition does not apply | EV_ESCALATE(NORMAL) |
+| IN_PROGRESS | Section pass and more rules to execute| EV_PASS |
+| IN_PROGRESS | Section pass and no more rules to execute   | EV_COMPLETED |
+| IN_PROGRESS | GO_BACK command issued | EV_GO_BACK |
+| IN_PROGRESS | HELP command issued | EV_ESCALATE(URGENT) |
+| IN_PROGRESS | TECH_REVIEW command issued | EV_ESCALATE(NORMAL) |
+| IN_PROGRESS | HOLD command issued in any phase | EV_HOLD |
+| ESCALATED | REPAIR command issued  | EV_REPAIR |
+| ESCALATED | RESUME command issued  | EV_RESUME |
+| ESCALATED | SCRAP_DEVICE command issued  | EV_SCRAP |
+| ON_HOLD | RESUME command issued  | EV_RESUME |
+| IN_REPAIR | REPAIR_DONE command issued  | EV_REPAIRED |
+| IN_REPAIR | SCRAP_DEVICE command issued  | EV_SCRAP |
+| IN_REPAIR | RESUME command issued  | EV_RESUME |
+| REPAIRED | RESUME command issued | EV_RESUME |
+| COMPLETED | UNDO command issued | EV_UNDO |
+| SCRAPPED | UNDO command issued | EV_UNDO |
+| non-terminal | Application failure | EV_FAILURE |
+| non-terminal | TERMINATE command issued  | EV_ABORT |
+
+### State transition table
+The state transition table defines the navigation flow from one state to the next and the events that trigger the 
+transition. The job maintains a cursor to the active rule being processed. Some events move the cursor forward,
+`GO_BACK` moves it backward (if possible), and some events do not move it. When the Rule Cursor cell is empty in the
+table below, the event does not affect the cursor.
+
+| Event | Current JobStatus | Next JobStatus| Rule Cursor | Description |
+|---|---|---|---|---| 
+| EV_ABORT | non-terminal state | TERMINATED | | Abort job |
+| EV_COMPLETED | IN_PROGRESS | COMPLETED | | Successful job completion |
+| EV_ESCALATE(priority) | IN_PROGRESS | ESCALATED | | Review required; set the active escalation priority to `NORMAL` or `URGENT` |
+| EV_FAILURE | non-terminal state | FAILED | | Application failure |
+| EV_GO_BACK | IN_PROGRESS | IN_PROGRESS | Reverse| Go back to previous rule |
+| EV_HOLD | IN_PROGRESS | ON_HOLD | | Job is put on pause |
+| EV_PASS | IN_PROGRESS | IN_PROGRESS | Advance| Successful processing, go to next rule|
+| EV_RESUME | ESCALATED | ON_HOLD | | Resolve escalation and pause for operator resumption |
+| EV_RESUME | ON_HOLD | IN_PROGRESS | Conditional reset | Resume the workflow; restart the current `SAFETY_CHECK` section as described under `HOLD` |
+| EV_REPAIR | ESCALATED | IN_REPAIR | | Device will be repaired |
+| EV_REPAIRED | IN_REPAIR | REPAIRED | Reset| Mark device as repaired; reset the job cursor to the first executable rule.|
+| EV_RESUME| IN_REPAIR | ON_HOLD | | Cancel repair and pause for operator resumption | 
+| EV_RESUME| REPAIRED | IN_PROGRESS | | Resume the workflow | 
+| EV_SCRAP | ESCALATED | SCRAPPED | | Device will be scrapped |
+| EV_SCRAP | IN_REPAIR | SCRAPPED | | Device will be scrapped |
+| EV_SCRAP | IN_PROGRESS | SCRAPPED | | Bad score, scrap device   |
+| EV_UNDO | COMPLETED | ON_HOLD | | Reopen the job; invalidate the current outcome and section score |
+| EV_UNDO | SCRAPPED | ON_HOLD | | Reopen the job; invalidate the current outcome and section score |
+
+### Failure Handling
+An event without a matching transition for the current job status throws `UnmatchedEvent`. For this and other
+unexpected errors while processing an existing job, roll back the triggering operation, including any answer,
+outcome or cursor changes, and use the failure-recording process below.
+
+Expected rejections, including invalid commands and concurrency conflicts, are not application failures and do not
+mark the job `FAILED`. If job creation fails and is rolled back, there may be no job to mark `FAILED`.
+
+In a separate transaction, record the error and atomically check the current job state. If the job is non-terminal 
+and has not changed since the failed operation, apply EV_FAILURE to mark it FAILED.
+
+If the job is terminal, preserve its status. If it has changed since the failed operation, preserve its current state 
+and alert for operational review. In both cases, record the original error without changing the job. A change includes 
+any committed job modification, not only a status or cursor change.
+
+If failure recording cannot be persisted, log and alert the failure for operational recovery. Do not report the job 
+as FAILED unless that status was persisted. Retry or recovery must atomically recheck whether the job is terminal or 
+has changed before applying EV_FAILURE.
+
+
