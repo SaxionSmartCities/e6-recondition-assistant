@@ -28,7 +28,7 @@ class DomainWorkflowConfigMapperTest {
     link.setRule(rule);
     ConfigSectionDefinition definition = new ConfigSectionDefinition();
     definition.setSectionKey("inspection");
-    definition.setRuleType(RuleType.INSPECTION_POINT);
+    definition.setPhaseType(nl.saxion.e6.recondition.domain.WorkflowPhaseType.INSPECTION);
     ConfigurationSection section = new ConfigurationSection();
     section.setSectionDefinition(definition);
     section.setRequired(false);
@@ -53,6 +53,25 @@ class DomainWorkflowConfigMapperTest {
     assertEquals(PhotoRequiredType.ON_UNACCEPTABLE_OUTCOME, rule.photoRequired());
     version.getConfigurationSections().get(0).setRequired(true);
     assertEquals(result.sections(), mapper.toWorkflowConfig(version).sections());
+  }
+
+  @Test
+  void pinsRuleSettingsIndependentlyOfLaterRuleChanges() throws Exception {
+    var version = version();
+    var source = version.getConfigurationSections().get(0).getRules().get(0).getRule();
+    source.setFixable(true);
+    source.setLockedOutcomeMessage("Original instructions");
+    var pinned = mapper.toWorkflowConfig(version);
+    var json = new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(pinned);
+    source.setRuleType(RuleType.SAFETY_GATE);
+    source.setLockedOutcomeMessage("Changed instructions");
+    var restored = new com.fasterxml.jackson.databind.ObjectMapper().readValue(json, WorkflowConfig.class);
+    assertEquals(true, restored.sections().get(0).rules().get(0).fixable());
+    assertEquals("INSPECTION_POINT", restored.sections().get(0).rules().get(0).ruleType());
+    assertEquals("Original instructions", restored.sections().get(0).rules().get(0).lockedOutcomeMessage());
+    assertEquals("Changed instructions", mapper.toWorkflowConfig(version).sections().get(0).rules().get(0).lockedOutcomeMessage());
+    assertEquals("INSPECTION_POINT", pinned.sections().get(0).rules().get(0).ruleType());
+    assertEquals("SAFETY_GATE", mapper.toWorkflowConfig(version).sections().get(0).rules().get(0).ruleType());
   }
 
   @Test
@@ -101,7 +120,7 @@ class DomainWorkflowConfigMapperTest {
     safetyLink.setRule(safetyRule);
     var safetyDefinition = new ConfigSectionDefinition();
     safetyDefinition.setSectionKey("safety");
-    safetyDefinition.setRuleType(RuleType.SAFETY_GATE);
+    safetyDefinition.setPhaseType(nl.saxion.e6.recondition.domain.WorkflowPhaseType.SAFETY_CHECK);
     var safety = new ConfigurationSection();
     safety.setSectionDefinition(safetyDefinition);
     safety.setSortOrder(1);

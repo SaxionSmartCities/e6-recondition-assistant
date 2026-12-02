@@ -17,7 +17,7 @@ import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 
 /**
- * Defines a configuration section's type and its default mapping to a rule type. The name serves as
+ * Defines a configuration section's workflow phase. The name serves as
  * the primary identifier.
  */
 @Entity
@@ -35,10 +35,10 @@ public class ConfigSectionDefinition extends AbstractIdentifiable<String> implem
   @Column(name = "record_version", nullable = false)
   private int version;
 
-  /** The type of rule that this section is designed to hold. */
+  /** The workflow phase represented by this section. */
   @Enumerated(EnumType.STRING)
-  @Column(name = "rule_type", nullable = false)
-  private RuleType ruleType;
+  @Column(name = "phase_type", nullable = false)
+  private WorkflowPhaseType phaseType;
 
   /** The unique name of the section (e.g., 'safety-gate', 'visual-inspection'). */
   @Column(name = "display_name", nullable = false)
@@ -75,12 +75,12 @@ public class ConfigSectionDefinition extends AbstractIdentifiable<String> implem
     this.sectionKey = key;
   }
 
-  public RuleType getRuleType() {
-    return ruleType;
+  public WorkflowPhaseType getPhaseType() {
+    return phaseType;
   }
 
-  public void setRuleType(RuleType ruleType) {
-    this.ruleType = ruleType;
+  public void setPhaseType(WorkflowPhaseType phaseType) {
+    this.phaseType = phaseType;
   }
 
   @Override

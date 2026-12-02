@@ -70,6 +70,7 @@ export const JobQueueSection: React.FC<JobQueueSectionProps> = ({
         j.deviceId?.toLowerCase().includes(q) ||
         j.deviceTypeName?.toLowerCase().includes(q) ||
         j.unuCategoryName?.toLowerCase().includes(q) ||
+        j.currentSectionKey?.toLowerCase().includes(q) ||
         j.currentSection?.toLowerCase().includes(q) ||
         j.assignedOperator?.toLowerCase().includes(q),
     );

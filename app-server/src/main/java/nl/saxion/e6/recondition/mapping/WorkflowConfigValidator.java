@@ -45,8 +45,8 @@ public final class WorkflowConfigValidator {
       key(definition.getSectionKey());
       if (!keys.add(definition.getSectionKey())) throw new IllegalArgumentException("Duplicate section key");
       order(section.getSortOrder(), sections.size(), orders);
-      if (definition.getRuleType() == null) throw new IllegalArgumentException("Missing section type");
-      String type = definition.getRuleType().name();
+      if (definition.getPhaseType() == null) throw new IllegalArgumentException("Missing section type");
+      String type = definition.getPhaseType().getRuleType().name();
       List<ConfigSectionRule> links = section.getRules();
       if (links == null || links.isEmpty()) throw new IllegalArgumentException("Section has no rules");
       Set<String> ruleKeys = new HashSet<>();

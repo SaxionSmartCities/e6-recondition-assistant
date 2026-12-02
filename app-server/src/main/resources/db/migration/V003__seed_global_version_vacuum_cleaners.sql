@@ -80,17 +80,17 @@ VALUES  (power_cable_id, 1, now(), user_id, now(), user_id,
          'clean_brush', 'APPROVED_ACTION', 'Remove wrapped debris from brush roll (manual)',
          'Details on brush cleaning', TRUE, NULL, vacuum_family_id, NULL);
 
-INSERT INTO public.config_section_definition (section_key, display_name, record_version, rule_type, created_at, created_by, modified_at, modified_by, organization_id)
-VALUES ('initial-evidence', 'Initial Evidence', 1, 'INSPECTION_POINT', now(), user_id, now(), user_id, NULL),
-       ('identification', 'Identification', 1, 'INSPECTION_POINT', now(), user_id, now(), user_id, NULL),
-       ('risk-profiling', 'Risk Profiling', 1, 'SAFETY_GATE', now(), user_id, now(), user_id, NULL),
-       ('safety-gate', 'Safety Gate', 1, 'SAFETY_GATE', now(), user_id, now(), user_id, NULL),
-       ('visual-inspection', 'Visual Inspection', 1, 'INSPECTION_POINT', now(), user_id, now(), user_id, NULL),
-       ('functional-test', 'Functional Test', 1, 'INSPECTION_POINT', now(), user_id, now(), user_id, NULL),
-       ('performance-validation', 'Performance Validation', 1, 'INSPECTION_POINT', now(), user_id, now(), user_id, NULL),
-       ('corrective-actions', 'Corrective Actions', 1, 'APPROVED_ACTION', now(), user_id, now(), user_id, NULL),
-       ('reassembly', 'Reassembly', 1, 'INSPECTION_POINT', now(), user_id, now(), user_id, NULL),
-       ('final-quality-gate', 'Final Quality Gate', 1, 'INSPECTION_POINT', now(), user_id, now(), user_id, NULL);
+INSERT INTO public.config_section_definition (section_key, display_name, record_version, phase_type, created_at, created_by, modified_at, modified_by, organization_id)
+VALUES ('initial-evidence', 'Initial Evidence', 1, 'INSPECTION', now(), user_id, now(), user_id, NULL),
+       ('identification', 'Identification', 1, 'INSPECTION', now(), user_id, now(), user_id, NULL),
+       ('risk-profiling', 'Risk Profiling', 1, 'SAFETY_CHECK', now(), user_id, now(), user_id, NULL),
+       ('safety-gate', 'Safety Gate', 1, 'SAFETY_CHECK', now(), user_id, now(), user_id, NULL),
+       ('visual-inspection', 'Visual Inspection', 1, 'INSPECTION', now(), user_id, now(), user_id, NULL),
+       ('functional-test', 'Functional Test', 1, 'INSPECTION', now(), user_id, now(), user_id, NULL),
+       ('performance-validation', 'Performance Validation', 1, 'INSPECTION', now(), user_id, now(), user_id, NULL),
+       ('corrective-actions', 'Corrective Actions', 1, 'ACTION', now(), user_id, now(), user_id, NULL),
+       ('reassembly', 'Reassembly', 1, 'INSPECTION', now(), user_id, now(), user_id, NULL),
+       ('final-quality-gate', 'Final Quality Gate', 1, 'INSPECTION', now(), user_id, now(), user_id, NULL);
 
 INSERT INTO public.configuration_set (id, created_at, created_by, modified_at, modified_by,
                                       display_name, scope_type, organization_id, device_family_id)
@@ -153,7 +153,7 @@ VALUES (organization_visual_section_id, serial_number_id, 5),
        (organization_corrective_section_id, replace_filter_id, 30),
        (organization_corrective_section_id, clean_brush_id, 40);
 
-UPDATE public.rule SET lock_job_on_unacceptable_outcome = true
+UPDATE public.rule SET lock_job_on_unacceptable_outcome = true, safety_related = true
 WHERE id IN (power_cable_id, burnt_smell_id, leaking_battery_id, liquid_inside_id);
 UPDATE public.configuration_version SET schema_version = '1.0.0'
 WHERE id IN (global_version_id, organization_version_id);

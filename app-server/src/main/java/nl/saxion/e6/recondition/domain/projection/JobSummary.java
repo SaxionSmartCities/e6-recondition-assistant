@@ -72,6 +72,14 @@ public class JobSummary implements Serializable {
      */
     protected Long organizationId;
 
+    protected String currentSectionKey;
+    protected String currentSection;
+
+    public String getCurrentSectionKey() { return currentSectionKey; }
+    public void setCurrentSectionKey(String currentSectionKey) { this.currentSectionKey = currentSectionKey; }
+    public String getCurrentSection() { return currentSection; }
+    public void setCurrentSection(String currentSection) { this.currentSection = currentSection; }
+
     /**
      * Default constructor.
      */

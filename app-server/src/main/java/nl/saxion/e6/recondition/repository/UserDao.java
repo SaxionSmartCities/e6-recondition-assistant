@@ -42,6 +42,15 @@ public class UserDao extends AbstractDao<User, Long> {
     return Optional.ofNullable(results.isEmpty() ? null : results.getFirst());
   }
 
+  public java.util.List<User> findActiveTechnicians(long organizationId) {
+    return em.createQuery("select distinct u from User u join u.roles r where u.organization.id = :organizationId "
+            + "and u.status = :status and lower(r) = :role order by u.displayName, u.id", User.class)
+        .setParameter("organizationId", organizationId)
+        .setParameter("status", nl.saxion.e6.recondition.domain.UserStatusType.ACTIVE)
+        .setParameter("role", "technician")
+        .getResultList();
+  }
+
   /**
    * Lists device categories according specific criteria and count the total numbe rof matches as
    * well.

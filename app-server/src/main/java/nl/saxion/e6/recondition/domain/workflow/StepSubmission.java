@@ -19,7 +19,13 @@ public record StepSubmission(
     Map<String, Object> answers,
     List<String> assetReferences,
     String operatorNotes,
-    Long actionRevision) {
+    Long actionRevision,
+    Boolean hazardReported,
+    String unacceptableResponse) {
+  public StepSubmission(String stepKey, Long operatorId, Map<String, Object> answers,
+      List<String> assetReferences, String operatorNotes, Long actionRevision) {
+    this(stepKey, operatorId, answers, assetReferences, operatorNotes, actionRevision, false, null);
+  }
   public StepSubmission(
       String stepKey, Long operatorId, Map<String, Object> answers,
       List<String> assetReferences, String operatorNotes) {

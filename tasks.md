@@ -12,6 +12,9 @@ This document outlines the technical tasks required to implement the Guided Reco
 *Focus: Establishing the foundation and the first end-to-end trace.*
 
 ### 1.1 Foundation
+- [x] **Task 1.1.1e: Classify configuration sections by workflow phase**
+    - Replace section definition rule types with workflow phase types while retaining rule compatibility checks.
+    - *Link: [DP 1.1], [US-11.1]*
 - [x] **Task 1.1.1: Database Domain Model Implementation**
     - Generate JPA domain classes based on the `domain-model.puml`.
     - Ensure use of surrogate primary keys and appropriate sequences.
@@ -148,6 +151,15 @@ This document outlines the technical tasks required to implement the Guided Reco
     - Verify real end-to-end completion, defect/retest and safety escalation journeys across roles and tenants; complete durable evidence, human attribution and supervisor notification.
     - Rule-level photo evidence remains blocked until durable evidence storage is available.
     - *Link: [DP 1.3], [US-2.1], [US-3.1]*
+- [x] **Task 1.2.4f: Align job lifecycle and section progress**
+    - Expose pinned section progress independently of lifecycle status and remove unsupported technician routing; retain the existing lock pending review policy.
+    - *Link: [DP 1.3], [DP 1.5], [US-2.1], [US-3.1]*
+- [x] **Task 1.2.4g: Safety-stop and review handoff**
+    - Classify rule and operator-reported hazards, support authorized escalation review and show organization-scoped technician names and review instructions.
+    - *Link: [DP 1.3], [DP 1.5], [US-2.1], [US-3.1]*
+- [ ] **Task 1.2.4h: Verify review handoff end to end**
+    - Verify authorization and transactional concurrency against PostgreSQL and exercise the complete multi-role handoff with durable evidence.
+    - *Link: [DP 1.3], [DP 1.5], [US-2.1], [US-3.1]*
 - [ ] **Task 1.2.4b: Job authorization**
     - Define and enforce job access policies for each role and operation, including organization-scoped lists and direct job IDs.
     - Address trusted ownership, error handling, and authorization tests as described in [JobService authorization analysis](docs/analysis/JobService-authorization.md).
@@ -240,12 +252,15 @@ This document outlines the technical tasks required to implement the Guided Reco
 - [x] **Task 2.1.1k: Model configuration set applicability**
     - Add family or type targets and family applicability mode and device type associations.
     - *Link: [DP 2.1], [US-11.2]*
-- [x] **Task 2.1.1l: Configure allowed unacceptable responses**
-    - Persist per-rule response overrides, defaulting to rule-type candidates and preserving existing safety workflow behavior.
+- [x] **Task 2.1.1l: Simplify unacceptable responses**
+    - Use common responses and the pinned inspection fixable flag, preserving safety workflow behavior.
     - *Link: [DP 2.1], [US-11.2]*
 - [x] **Task 2.1.1m: Configure unacceptable-outcome locking**
     - Replace risk action with a per-rule supervisor-lock setting, defaulting to false.
     - *Link: [DP 2.1], [US-11.2]*
+- [x] **Task 2.1.1n: Pin lock messages and safety response defaults**
+    - Include rejection in safety-rule candidates and propagate optional rule lock messages through configuration and workflow snapshots.
+    - *Link: [DP 2.1], [DP 2.2], [US-11.2]*
 - [ ] **Task 2.1.2: JSONB Mapping for ConfigurationPayload**
     - Implement the Jackson mapping and Hibernate JSONB type for the flexible `ConfigurationPayload`.
     - *Link: [DP 2.1], [US-11.2]*
@@ -283,6 +298,9 @@ This document outlines the technical tasks required to implement the Guided Reco
     - Preview resolved device configurations with authorized organization selection and URL-backed context.
     - Resolve worker configuration via the device-types endpoint using the audience-restricted `service-worker` container role; verify deployed role mapping and HTTP behavior.
     - *Link: [DP 5.1], [DP 5.4], [US-11.3], [US-11.4], [configuration views plan, step 6](.junie/plans/configuration-views-navigation.md)*
+- [x] **Task 2.2.1g: Expose correction eligibility**
+    - Provide the pinned fixable flag to workflow clients without exposing response lists.
+    - *Link: [DP 2.3], [US-11.2]*
 - [ ] **Task 2.2.2: Angular Operator Shell & Dynamic Bridge**
     - Implement the navigation guard, sidebar, and breadcrumb components.
     - Demonstrate dynamic step rendering by loading a config-defined "Static Content" step.
@@ -315,6 +333,15 @@ This document outlines the technical tasks required to implement the Guided Reco
 - [x] **Task 3.1.7: Validate effective configuration before pinning**
     - Validate merged executable configurations before storing or reusing snapshots, and reject malformed snapshots on load.
     - *Link: [DP 3.4], [DP 5.1], [US-4.1], [US-11.3]*
+- [x] **Task 3.1.7a: Expose rule outcome candidates in job actions**
+    - Pin effective rule responses and return them with the current rule prompt without enabling unsupported actions.
+    - *Link: [DP 3.4], [DP 3.5], [US-4.1], [US-5.1]*
+- [x] **Task 3.1.7b: Explicit holds and terminal responses**
+    - Support authorized pause and resume, and hold, reject and scrap responses while preserving safety-stop precedence.
+    - *Link: [DP 3.4], [DP 3.5], [US-4.1], [US-5.1], [workflow model plan, step 4](.junie/plans/phase-workflow-model-implementation.md)*
+- [x] **Task 3.1.7c: Controlled correction and retest**
+    - Enforce pinned fixable inspection eligibility, permit optional instructions and allow unlimited retries.
+    - *Link: [DP 3.5], [DP 4.2], [US-5.1], [US-7.1], [workflow model plan, step 5](.junie/plans/phase-workflow-model-implementation.md)*
 - [ ] **Task 3.1.8: Support optional workflow sections**
     - Define and implement optional-section behavior; the stored required flag is currently ignored during execution.
     - *Link: [DP 3.4], [DP 3.5], [US-4.1], [US-5.1]*

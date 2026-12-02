@@ -41,6 +41,7 @@ describe('EscalationQuickActionModal', () => {
     expect(screen.getByText('JOB-2026-0884')).toBeInTheDocument();
     expect(screen.getByText(/Insulation resistance below 2 MΩ threshold/i)).toBeInTheDocument();
     expect(screen.getByText(/Unlock & Resume Workflow/i)).toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: /Route to Technical Repair Workbench/i })).not.toBeInTheDocument();
   });
 
   it('does not invent severity or reason when the server omits them', () => {

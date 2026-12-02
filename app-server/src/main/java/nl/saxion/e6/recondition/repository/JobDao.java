@@ -37,7 +37,7 @@ public class JobDao {
         .setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultStream().findFirst();
   }
 
-  private static final List<String> CLOSED = List.of("COMPLETED", "SCRAPPED", "FAILED");
+  private static final List<String> CLOSED = List.of("COMPLETED", "SCRAPPED", "REJECTED", "FAILED");
 
   public long countQueue(JobFilter filter, boolean escalations) {
     var query = em.createQuery("select count(" + (escalations ? "e" : "j") + ")" + fromWhere(filter, escalations), Long.class);

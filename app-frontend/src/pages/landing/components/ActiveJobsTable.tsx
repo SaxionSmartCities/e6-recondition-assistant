@@ -3,6 +3,7 @@ import { Table, Badge, Button, Group, Text, Paper, Tooltip } from '@mantine/core
 import { PlayIcon, ArrowTopRightOnSquareIcon, ClockIcon } from '@heroicons/react/24/outline';
 import { useTranslation } from 'react-i18next';
 import { JobQueueItem, JobStatus } from '@api/model';
+import { sectionLabel, statusLabel } from '../../../models/job-display';
 
 export interface ActiveJobsTableProps {
   jobs: JobQueueItem[];
@@ -20,15 +21,14 @@ export const ActiveJobsTable: React.FC<ActiveJobsTableProps> = ({
   const { t } = useTranslation();
 
   const statusColorMap: Record<JobStatus, string> = {
-    INTAKE: 'cyan',
     IN_PROGRESS: 'brand',
-    SAFETY_GATE: 'warning',
+    SAFETY_STOP: 'warning',
+    ON_HOLD: 'secondary',
     ESCALATED: 'danger',
-    TECH_REVIEW: 'secondary',
     COMPLETED: 'teal',
     SCRAPPED: 'gray',
+    REJECTED: 'gray',
     FAILED: 'danger',
-    INITIALIZING : 'cyan',
     AWAITING_SUPERVISOR: 'secondary'
   };
 
@@ -83,12 +83,12 @@ export const ActiveJobsTable: React.FC<ActiveJobsTableProps> = ({
                 </Table.Td>
                 <Table.Td>
                   <Text size="xs" c="dimmed" className="font-mono bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded inline-block">
-                    {job.currentSection}
+                    {sectionLabel(job)}
                   </Text>
                 </Table.Td>
                 <Table.Td>
                   <Badge color={statusColorMap[job.status] || 'gray'} variant="light" size="sm">
-                    {job.status?.replaceAll('_', ' ') || '—'}
+                    {statusLabel(job.status)}
                   </Badge>
                 </Table.Td>
                 <Table.Td>
@@ -106,7 +106,7 @@ export const ActiveJobsTable: React.FC<ActiveJobsTableProps> = ({
                 </Table.Td>
                 <Table.Td style={{ textAlign: 'right' }}>
                   <Group justify="flex-end" gap="xs">
-                    {job.status === 'COMPLETED' || job.status === 'SCRAPPED' ? (
+                    {job.status === 'COMPLETED' || job.status === 'SCRAPPED' || job.status === 'REJECTED' ? (
                       <Button
                         variant="subtle"
                         size="xs"
@@ -120,13 +120,11 @@ export const ActiveJobsTable: React.FC<ActiveJobsTableProps> = ({
                       <Button
                         variant="filled"
                         size="xs"
-                        color={job.status === 'TECH_REVIEW' ? 'secondary' : 'brand'}
+                        color="brand"
                         leftSection={<PlayIcon className="w-3.5 h-3.5" />}
                         onClick={() => onResume(job)}
                       >
-                        {job.status === 'TECH_REVIEW'
-                          ? t('landing.queues.actionDiagnose', 'Diagnose')
-                          : t('landing.queues.actionResume', 'Resume')}
+                        {t('landing.queues.actionResume', 'Resume')}
                       </Button>
                     )}
                   </Group>

@@ -42,6 +42,8 @@ public class EscalationSummary extends JobSummary {
       this.deviceFamily = job.deviceFamily;
       this.assignedOperatorId = job.assignedOperatorId;
       this.organizationId = job.organizationId;
+      this.currentSectionKey = job.currentSectionKey;
+      this.currentSection = job.currentSection;
     }
   }
 

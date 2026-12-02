@@ -60,6 +60,23 @@ class ConfigurationRulesResourceTest {
         verify(service).updateRule(1L, 7L, expected, settings());
     }
 
+    @Test
+    void passesMessageAndResetToService() {
+        var create = createRequest();
+        create.setLockedOutcomeMessage("Contact support");
+        var createSettings = new RuleExecutionSettings(true, null, null, PhotoRequiredType.ON_UNACCEPTABLE_OUTCOME,
+                "Contact support", false);
+        when(service.createRule(1L, expected("cable", null), createSettings)).thenReturn(new RuleWriteResult(7L, 0));
+        assertEquals(201, resource.createRule(1L, create).getStatus());
+
+        var update = updateRequest(2);
+        update.setResetLockedOutcomeMessage(true);
+        var resetSettings = new RuleExecutionSettings(true, null, null, PhotoRequiredType.ON_UNACCEPTABLE_OUTCOME,
+                null, true);
+        when(service.updateRule(1L, 7L, expected(null, 2), resetSettings)).thenReturn(new RuleWriteResult(8L, 0));
+        assertEquals(200, resource.updateRule(1L, 7L, update).getStatus());
+    }
+
     @ParameterizedTest
     @MethodSource("invalidCreates")
     void invalidCreateIsRejected(Long versionId, CreateRuleRequest request) {

@@ -20,7 +20,6 @@ import nl.saxion.e6.recondition.domain.entity.DeviceType;
 import nl.saxion.e6.recondition.domain.entity.DeviceFamily;
 import nl.saxion.e6.recondition.domain.entity.Organization;
 import nl.saxion.e6.recondition.domain.PhotoRequiredType;
-import nl.saxion.e6.recondition.domain.UnacceptableOutcomeType;
 import nl.saxion.e6.recondition.domain.entity.Rule;
 import nl.saxion.e6.recondition.service.dto.ConfigurationSetWriteResult;
 import nl.saxion.e6.recondition.service.dto.DraftVersionWriteResult;
@@ -43,17 +42,19 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
-import java.util.Arrays;
 
 @ApplicationScoped
 @Transactional
 public class ConfigurationWriteService {
     public record RuleExecutionSettings(
             Boolean lockJobOnUnacceptableOutcome, Boolean fixable, String correctiveAction, PhotoRequiredType photoRequired,
-            List<UnacceptableOutcomeType> unacceptableResponseOverride, boolean resetUnacceptableResponseOverride) {
+            String lockedOutcomeMessage, boolean resetLockedOutcomeMessage, Boolean safetyRelated) {
+        public RuleExecutionSettings(Boolean lockJobOnUnacceptableOutcome, Boolean fixable, String correctiveAction,
+                PhotoRequiredType photoRequired, String lockedOutcomeMessage, boolean resetLockedOutcomeMessage) {
+            this(lockJobOnUnacceptableOutcome, fixable, correctiveAction, photoRequired, lockedOutcomeMessage, resetLockedOutcomeMessage, null);
+        }
         public RuleExecutionSettings(Boolean lockJobOnUnacceptableOutcome, Boolean fixable, String correctiveAction, PhotoRequiredType photoRequired) {
-            this(lockJobOnUnacceptableOutcome, fixable, correctiveAction, photoRequired, null, false);
+            this(lockJobOnUnacceptableOutcome, fixable, correctiveAction, photoRequired, null, false, null);
         }
     }
     @Inject
@@ -268,19 +269,17 @@ public class ConfigurationWriteService {
         Rule copy = new Rule();
         copy.setRuleKey(original.getRuleKey());
         copy.setLockJobOnUnacceptableOutcome(original.isLockJobOnUnacceptableOutcome());
+        copy.setSafetyRelated(original.isSafetyRelated());
         copy.setFixable(original.getFixable());
         copy.setCorrectiveAction(original.getCorrectiveAction());
+        copy.setLockedOutcomeMessage(original.getLockedOutcomeMessage());
         copy.setPhotoRequired(original.getPhotoRequired());
         applyRule(copy, version.getConfigurationSet(), request);
-        if (original.getUnacceptableResponseOverride() != null
-                && (settings == null || (!settings.resetUnacceptableResponseOverride()
-                && settings.unacceptableResponseOverride() == null))) {
-            setOverride(copy, original.getUnacceptableResponseOverride());
-        }
         applyExecutionSettings(copy, settings);
         for (ConfigSectionRule link : existing) {
             checkOrganization(version.getConfigurationSet(), link.getConfigurationSection().getSectionDefinition().getOrganization());
-            if (link.getConfigurationSection().getSectionDefinition().getRuleType() != copy.getRuleType()) {
+            if (link.getConfigurationSection().getSectionDefinition().getPhaseType() == null
+                    || link.getConfigurationSection().getSectionDefinition().getPhaseType().getRuleType() != copy.getRuleType()) {
                 throw new BadRequestException("Rule is not applicable to this section");
             }
         }
@@ -312,29 +311,15 @@ public class ConfigurationWriteService {
             return;
         }
         if (settings.lockJobOnUnacceptableOutcome() != null) rule.setLockJobOnUnacceptableOutcome(settings.lockJobOnUnacceptableOutcome());
+        if (settings.safetyRelated() != null) rule.setSafetyRelated(settings.safetyRelated());
         if (settings.fixable() != null) rule.setFixable(settings.fixable());
         if (settings.correctiveAction() != null) rule.setCorrectiveAction(settings.correctiveAction());
+        if (settings.resetLockedOutcomeMessage() && settings.lockedOutcomeMessage() != null) {
+            throw new BadRequestException("Cannot reset and set the locked outcome message together");
+        }
+        if (settings.resetLockedOutcomeMessage()) rule.setLockedOutcomeMessage(null);
+        else if (settings.lockedOutcomeMessage() != null) rule.setLockedOutcomeMessage(settings.lockedOutcomeMessage());
         if (settings.photoRequired() != null) rule.setPhotoRequired(settings.photoRequired());
-        if (settings.resetUnacceptableResponseOverride() && settings.unacceptableResponseOverride() != null) {
-            throw new BadRequestException("Cannot reset and set the override together");
-        }
-        if (settings.resetUnacceptableResponseOverride()) {
-            rule.setAllowedUnacceptableResponses(null);
-        } else if (settings.unacceptableResponseOverride() != null) {
-            var responses = settings.unacceptableResponseOverride();
-            if (responses.isEmpty() || responses.stream().anyMatch(Objects::isNull)
-                    || new HashSet<>(responses).size() != responses.size()) {
-                throw new BadRequestException("Invalid unacceptable response override");
-            }
-            setOverride(rule, new HashSet<>(responses));
-        }
-    }
-
-    private void setOverride(Rule rule, Set<UnacceptableOutcomeType> responses) {
-        if (responses.isEmpty() || !Arrays.asList(rule.getUnacceptableOutcomeOptions()).containsAll(responses)) {
-            throw new BadRequestException("Override contains responses not allowed for this rule type");
-        }
-        rule.setAllowedUnacceptableResponses(responses);
     }
 
     private void validateRuleRequest(Long versionId, Long ruleId, RuleWriteRequest request, boolean update) {
@@ -407,7 +392,7 @@ public class ConfigurationWriteService {
         for (Long id : ids) {
             Rule rule = ruleDao.find(id).orElseThrow(() -> new NotFoundException("Rule not found"));
             checkOrganization(set, rule.getOrganization());
-            if (rule.getRuleType() != definition.getRuleType()
+            if (definition.getPhaseType() == null || rule.getRuleType() != definition.getPhaseType().getRuleType()
                     || (!rule.isGlobal() && (rule.getDeviceFamily() == null
                     || set.getDeviceType().getDeviceFamily() == null
                     || !Objects.equals(rule.getDeviceFamily().getId(), set.getDeviceType().getDeviceFamily().getId())))) {

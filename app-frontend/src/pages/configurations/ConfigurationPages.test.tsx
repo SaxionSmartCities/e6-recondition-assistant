@@ -15,8 +15,8 @@ vi.mock('../../services/configurations.service', () => ({
   configurationVersions: { getConfigurationVersion: vi.fn() },
   configurationSections: { updateSection: vi.fn(), createSection: vi.fn() },
   configurationRules: { createRule: vi.fn(), updateRule: vi.fn() },
-  rulesCatalog: { listRules: vi.fn().mockResolvedValue({ data: [{ id: 8, ruleKey: 'check', displayName: 'Existing check', ruleType: 'SAFETY_GATE', global: true }, { id: 9, ruleKey: 'inspect', displayName: 'Inspection rule', ruleType: 'INSPECTION_POINT', global: true }] }) },
-  sectionDefinitions: vi.fn().mockResolvedValue([{ key: 'inspection', displayName: 'Inspection', ruleType: 'INSPECTION_POINT', organizationId: null }, { key: 'safety', displayName: 'Safety', ruleType: 'SAFETY_GATE', organizationId: null }]),
+  rulesCatalog: { listRules: vi.fn().mockResolvedValue({ data: [{ id: 8, ruleKey: 'check', displayName: 'Existing check', ruleType: 'SAFETY_GATE', global: true }, { id: 9, ruleKey: 'inspect', displayName: 'Inspection rule', ruleType: 'INSPECTION_POINT', global: true }, { id: 10, ruleKey: 'act', displayName: 'Action rule', ruleType: 'APPROVED_ACTION', global: true }] }) },
+  sectionDefinitions: vi.fn().mockResolvedValue([{ key: 'inspection', displayName: 'Inspection', phaseType: 'INSPECTION', organizationId: null }, { key: 'safety', displayName: 'Safety', phaseType: 'SAFETY_CHECK', organizationId: null }, { key: 'action', displayName: 'Action', phaseType: 'ACTION', organizationId: null }]),
 }));
 vi.mock('../../services/device-types.service', () => ({ deviceTypesService: { searchDeviceTypes: vi.fn(), getDeviceType: vi.fn().mockResolvedValue({ deviceFamily: { id: 7 } }) } }));
 vi.mock('../../services/device-families.service', () => ({ deviceFamiliesService: { searchDeviceFamilies: vi.fn() } }));
@@ -182,11 +182,12 @@ describe('version workspace', () => {
     expect(screen.queryByLabelText('Schema version')).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Rule key'), { target: { value: 'r1' } });
     fireEvent.change(screen.getByLabelText('Rule name'), { target: { value: 'Check' } });
+    fireEvent.click(screen.getByLabelText('Safety-related'));
     fireEvent.click(screen.getByRole('button', { name: 'Save rule' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Retry linking' }));
     await waitFor(() => expect(configurationSections.updateSection).toHaveBeenCalledTimes(2));
     expect(configurationRules.createRule).toHaveBeenCalledTimes(1);
-    expect(configurationRules.createRule).toHaveBeenCalledWith(2, { ruleKey: 'r1', ruleType: 'SAFETY_GATE', displayName: 'Check', description: '', global: true, deviceFamilyId: undefined });
+    expect(configurationRules.createRule).toHaveBeenCalledWith(2, { ruleKey: 'r1', ruleType: 'SAFETY_GATE', displayName: 'Check', description: '', global: true, deviceFamilyId: undefined, safetyRelated: true });
     expect(configurationSections.updateSection).toHaveBeenLastCalledWith(2, 3, expect.objectContaining({ ruleIds: [44], recordVersion: 1 }));
   });
 
@@ -199,6 +200,20 @@ describe('version workspace', () => {
     expect(screen.queryByText('Existing check (check)')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Add rule' }));
     expect(screen.getByRole('textbox', { name: 'Rule type' })).toHaveValue('INSPECTION_POINT');
+  });
+
+  it.each([
+    ['safety', 'Existing check (check)', 'SAFETY_GATE'],
+    ['action', 'Action rule (act)', 'APPROVED_ACTION'],
+  ])('maps the %s phase to its rule type', async (section, label, type) => {
+    role.administrator = true;
+    show('DRAFT', section);
+    fireEvent.click(await screen.findByRole('button', { name: `1. ${section}` }));
+    fireEvent.click(screen.getByRole('textbox', { name: 'Existing rule' }));
+    expect(await screen.findByText(label)).toBeInTheDocument();
+    expect(screen.queryByText('Inspection rule (inspect)')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Add rule' }));
+    expect(screen.getByRole('textbox', { name: 'Rule type' })).toHaveValue(type);
   });
 
   it('updates a linked rule without removed fields', async () => {
@@ -214,7 +229,7 @@ describe('version workspace', () => {
     expect(screen.queryByLabelText('Schema version')).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Rule name'), { target: { value: 'Updated' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save rule' }));
-    await waitFor(() => expect(configurationRules.updateRule).toHaveBeenCalledWith(2, 8, { ruleType: 'SAFETY_GATE', displayName: 'Updated', description: '', global: true, deviceFamilyId: undefined, recordVersion: 4 }));
+    await waitFor(() => expect(configurationRules.updateRule).toHaveBeenCalledWith(2, 8, { ruleType: 'SAFETY_GATE', displayName: 'Updated', description: '', global: true, deviceFamilyId: undefined, safetyRelated: false, recordVersion: 4 }));
   });
 
   it('links and removes catalog rules before saving the section', async () => {

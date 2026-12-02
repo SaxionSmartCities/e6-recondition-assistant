@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { jobsService, MOCK_ESCALATIONS } from './jobs.service';
 import { appServerApi, AuthenticationError } from './api';
 import { AxiosError } from 'axios';
+import { JobsApiAxiosParamCreator } from '@api/api/jobs-api';
 
 describe('JobsService', () => {
   beforeEach(() => {
@@ -13,6 +14,27 @@ describe('JobsService', () => {
     vi.spyOn(appServerApi, 'startJob').mockRejectedValue(new Error('offline'));
     vi.spyOn(appServerApi, 'resolveEscalation').mockRejectedValue(new Error('offline'));
     jobsService.resetMockData();
+  });
+
+  it('uses the hold contract and propagates errors without a fallback', async () => {
+    const command = { operation: 'PAUSE' as const, actionRevision: 7, reason: 'break' };
+    const request = await JobsApiAxiosParamCreator().changeJobHold('job/1', 'key-1', command);
+    expect(request.url).toBe('/jobs/job%2F1/hold');
+    expect(request.options.method).toBe('POST');
+    expect(request.options.headers).toMatchObject({ idempotencyKey: 'key-1' });
+    expect(JSON.parse(request.options.data as string)).toEqual(command);
+    const action = { jobId: 'job/1', stepKey: 'inspect', status: 'ON_HOLD', actionRevision: 8 };
+    const hold = vi.spyOn(appServerApi, 'changeJobHold').mockResolvedValueOnce({ data: action } as never).mockRejectedValueOnce(new Error('offline'));
+    expect(await jobsService.changeJobHold('job/1', 'key-1', command)).toEqual(action);
+    expect(hold).toHaveBeenCalledWith('job/1', 'key-1', command);
+    await expect(jobsService.changeJobHold('job/1', 'key-1', command)).rejects.toThrow('offline');
+  });
+
+  it('loads job technicians through the generated API and propagates errors', async () => {
+    const lookup = vi.spyOn(appServerApi, 'listJobTechnicians').mockResolvedValueOnce({ data: [{ id: 1, displayName: 'Alex' }] } as never).mockRejectedValueOnce(new Error('denied'));
+    expect(await jobsService.getTechnicians('job-1')).toEqual([{ id: 1, displayName: 'Alex' }]);
+    expect(lookup).toHaveBeenCalledWith('job-1');
+    await expect(jobsService.getTechnicians('job-1')).rejects.toThrow('denied');
   });
 
   it('shares per-ID lookups across all queues and refreshes them for a new session', async () => {
@@ -279,12 +301,12 @@ describe('JobsService', () => {
     expect(appServerApi.resolveEscalation).toHaveBeenCalledWith('job-1', { decision: 'SCRAP_DEVICE', justificationText: 'unsafe', supervisorId: 12 });
   });
 
-  it('submits technician resolutions and propagates unknown job errors', async () => {
+  it('submits retry resolutions and propagates unknown job errors', async () => {
     const target = (await jobsService.getEscalations())[0];
-    vi.mocked(appServerApi.resolveEscalation).mockResolvedValueOnce({ data: { status: 'TECH_REVIEW' } } as never);
-    const result = await jobsService.resolveEscalation({ jobId: target.jobId, decision: 'ROUTE_TECHNICIAN', justificationText: 'Needs repair' });
-    expect(result.status).toBe('TECH_REVIEW');
-    expect(appServerApi.resolveEscalation).toHaveBeenCalledWith(target.jobId, expect.objectContaining({ decision: 'ROUTE_TECHNICIAN' }));
+    vi.mocked(appServerApi.resolveEscalation).mockResolvedValueOnce({ data: { status: 'IN_PROGRESS' } } as never);
+    const result = await jobsService.resolveEscalation({ jobId: target.jobId, decision: 'RETRY_STEP', justificationText: 'Needs repair' });
+    expect(result.status).toBe('IN_PROGRESS');
+    expect(appServerApi.resolveEscalation).toHaveBeenCalledWith(target.jobId, expect.objectContaining({ decision: 'RETRY_STEP' }));
     await expect(jobsService.resolveEscalation({ jobId: 'missing', decision: 'SCRAP_DEVICE', justificationText: 'unsafe' })).rejects.toThrow('offline');
   });
 });

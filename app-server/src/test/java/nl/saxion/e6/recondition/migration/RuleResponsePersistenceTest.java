@@ -7,15 +7,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import jakarta.persistence.Persistence;
 import java.util.Map;
-import java.util.Set;
 import nl.saxion.e6.recondition.domain.RuleType;
-import nl.saxion.e6.recondition.domain.UnacceptableOutcomeType;
 import nl.saxion.e6.recondition.domain.entity.Rule;
 import org.junit.jupiter.api.Test;
 
 class RuleResponsePersistenceTest {
   @Test
-  void roundTripsNullAndExplicitOverrides() {
+  void roundTripsRuleTypeAndExecutionSettings() {
     try (var factory = Persistence.createEntityManagerFactory("migration-metadata", Map.of(
         "jakarta.persistence.jdbc.url", "jdbc:h2:mem:rule_response;DB_CLOSE_DELAY=-1",
         "jakarta.persistence.jdbc.driver", "org.h2.Driver",
@@ -33,21 +31,25 @@ class RuleResponsePersistenceTest {
         Long id = rule.getId();
         em.clear();
         rule = em.find(Rule.class, id);
-        assertNull(rule.getUnacceptableResponseOverride());
+        assertEquals(RuleType.INSPECTION_POINT, rule.getRuleType());
+        assertNull(rule.getLockedOutcomeMessage());
         assertFalse(rule.isLockJobOnUnacceptableOutcome());
         em.getTransaction().begin();
         rule.setLockJobOnUnacceptableOutcome(true);
-        rule.setAllowedUnacceptableResponses(Set.of(UnacceptableOutcomeType.HOLD, UnacceptableOutcomeType.REJECT));
+        rule.setLockedOutcomeMessage("Contact a technician");
+        rule.setRuleType(RuleType.SAFETY_GATE);
         em.getTransaction().commit();
         em.clear();
         rule = em.find(Rule.class, id);
         assertTrue(rule.isLockJobOnUnacceptableOutcome());
-        assertEquals(Set.of(UnacceptableOutcomeType.HOLD, UnacceptableOutcomeType.REJECT), rule.getAllowedUnacceptableResponses());
+        assertEquals("Contact a technician", rule.getLockedOutcomeMessage());
+        assertEquals(RuleType.SAFETY_GATE, rule.getRuleType());
         em.getTransaction().begin();
-        rule.setAllowedUnacceptableResponses(null);
+        rule.setLockedOutcomeMessage(null);
         em.getTransaction().commit();
         em.clear();
-        assertNull(em.find(Rule.class, id).getUnacceptableResponseOverride());
+        assertEquals(RuleType.SAFETY_GATE, em.find(Rule.class, id).getRuleType());
+        assertNull(em.find(Rule.class, id).getLockedOutcomeMessage());
       } finally {
         if (em.getTransaction().isActive()) em.getTransaction().rollback();
         em.close();

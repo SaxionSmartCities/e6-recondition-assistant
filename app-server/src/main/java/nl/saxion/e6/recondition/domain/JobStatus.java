@@ -6,14 +6,13 @@ import java.util.Arrays;
  * Lifecycle status of a reconditioning job.
  */
 public enum JobStatus {
-    INTAKE(false),
     IN_PROGRESS(false),
-    SAFETY_GATE(true),
     ESCALATED(true),
-    TECH_REVIEW(true),
+    SAFETY_STOP(true),
+    ON_HOLD(false),
     COMPLETED(false),
     SCRAPPED(false),
-    INITIALIZING(false),
+    REJECTED(false),
     AWAITING_SUPERVISOR(true),
     FAILED(false);
 

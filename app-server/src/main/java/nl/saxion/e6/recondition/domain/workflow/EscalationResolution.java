@@ -10,4 +10,9 @@ package nl.saxion.e6.recondition.domain.workflow;
 public record EscalationResolution(
     Long supervisorId,
     String decision,
-    String justificationText) {}
+    String justificationText,
+    String operatorInstructions) {
+  public EscalationResolution(Long supervisorId, String decision, String justificationText) {
+    this(supervisorId, decision, justificationText, null);
+  }
+}

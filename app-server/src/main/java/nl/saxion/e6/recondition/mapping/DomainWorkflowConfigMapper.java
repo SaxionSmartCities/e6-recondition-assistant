@@ -27,7 +27,7 @@ public interface DomainWorkflowConfigMapper {
 
   @Mapping(target = "sectionKey", source = "sectionDefinition.sectionKey")
   @Mapping(target = "displayName", expression = "java(sectionName(source))")
-  @Mapping(target = "ruleType", source = "sectionDefinition.ruleType")
+  @Mapping(target = "ruleType", expression = "java(source.getSectionDefinition().getPhaseType().getRuleType().name())")
   @Mapping(target = "rules", expression = "java(mapRules(source))")
   WorkflowSectionConfig mapSection(ConfigurationSection source);
 
@@ -37,7 +37,7 @@ public interface DomainWorkflowConfigMapper {
   }
 
   default List<WorkflowRuleConfig> mapRules(ConfigurationSection section) {
-    String type = section.getSectionDefinition().getRuleType().name();
+    String type = section.getSectionDefinition().getPhaseType().getRuleType().name();
     return section.getRules().stream()
         .sorted(Comparator.comparingInt(link -> link.getSortOrder() == null ? 0 : link.getSortOrder()))
         .map(link -> mapRule(link, type)).toList();
@@ -48,6 +48,8 @@ public interface DomainWorkflowConfigMapper {
     return new WorkflowRuleConfig(rule.getRuleKey(), rule.getRuleType() == null ? type : rule.getRuleType().name(),
         rule.getDisplayName() == null ? rule.getRuleKey() : rule.getDisplayName(),
         rule.getDescription() == null ? "" : rule.getDescription(), rule.isLockJobOnUnacceptableOutcome(),
-        rule.getFixable(), rule.getCorrectiveAction(), rule.getPhotoRequired());
+        rule.getFixable(), rule.getCorrectiveAction(), rule.getPhotoRequired(),
+        rule.getLockedOutcomeMessage(),
+        rule.isSafetyRelated());
   }
 }

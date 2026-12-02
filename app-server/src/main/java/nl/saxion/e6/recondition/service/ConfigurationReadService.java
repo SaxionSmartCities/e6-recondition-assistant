@@ -20,8 +20,6 @@ import nl.saxion.e6.recondition.api.v1.model.ConfigurationSectionRuleRead;
 import nl.saxion.e6.recondition.api.v1.model.ConfigurationSetRead;
 import nl.saxion.e6.recondition.api.v1.model.ConfigurationVersionRead;
 import nl.saxion.e6.recondition.api.v1.model.OverrideMode;
-import nl.saxion.e6.recondition.api.v1.model.UnacceptableResponse;
-import nl.saxion.e6.recondition.domain.UnacceptableOutcomeType;
 import nl.saxion.e6.recondition.domain.entity.ConfigurationSection;
 import nl.saxion.e6.recondition.domain.entity.ConfigurationSet;
 import nl.saxion.e6.recondition.domain.entity.ConfigurationVersion;
@@ -71,7 +69,7 @@ public class ConfigurationReadService {
     return sectionDefinitionDao.listApplicable(owner == null ? null : owner.getId()).stream()
         .map(definition -> new ConfigurationSectionDefinitionRead()
             .key(definition.getSectionKey()).displayName(definition.getDisplayName())
-            .ruleType(nl.saxion.e6.recondition.api.v1.model.RuleType.valueOf(definition.getRuleType().name()))
+            .phaseType(nl.saxion.e6.recondition.api.v1.model.WorkflowPhaseType.valueOf(definition.getPhaseType().name()))
             .organizationId(definition.getOrganization() == null ? null : definition.getOrganization().getId()))
         .toList();
   }
@@ -104,16 +102,11 @@ public class ConfigurationReadService {
         .displayName(rule.getDisplayName())
         .description(rule.getDescription()).global(rule.isGlobal())
         .lockJobOnUnacceptableOutcome(rule.isLockJobOnUnacceptableOutcome()).fixable(rule.getFixable()).correctiveAction(rule.getCorrectiveAction())
-        .allowedUnacceptableResponses(mapResponses(rule.getAllowedUnacceptableResponses()))
-        .unacceptableResponseOverride(mapResponses(rule.getUnacceptableResponseOverride()))
+        .safetyRelated(rule.isSafetyRelated())
+        .lockedOutcomeMessage(rule.getLockedOutcomeMessage())
         .photoRequired(rule.getPhotoRequired() == null ? null : ConfigurationRuleRead.PhotoRequiredEnum.valueOf(rule.getPhotoRequired().name()))
         .organizationId(rule.getOrganization() == null ? null : rule.getOrganization().getId())
         .deviceFamilyId(rule.getDeviceFamily() == null ? null : rule.getDeviceFamily().getId());
-  }
-
-  private List<UnacceptableResponse> mapResponses(Set<UnacceptableOutcomeType> responses) {
-    return responses == null ? null : responses.stream().sorted()
-        .map(response -> UnacceptableResponse.valueOf(response.name())).toList();
   }
 
   private ConfigurationVersionRead mapVersion(ConfigurationVersion version, Access access) {

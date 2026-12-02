@@ -19,7 +19,8 @@ export const MOCK_ACTIVE_JOBS: JobQueueItem[] = [
     deviceId: 'DEV-VAC-9021',
     unuCategory: '0204',
     unuCategoryName: 'Vacuum Cleaners',
-    currentSection: 'functional-test',
+    currentSection: 'Functional test',
+    currentSectionKey: 'functional-test',
     status: 'IN_PROGRESS',
     assignedOperator: 'op_alex',
     startedAt: '2026-11-11T14:20:00Z',
@@ -31,8 +32,9 @@ export const MOCK_ACTIVE_JOBS: JobQueueItem[] = [
     deviceId: 'DEV-COF-4412',
     unuCategory: '0202',
     unuCategoryName: 'Coffee Machines & Kettles',
-    currentSection: 'safety-inspection',
-    status: 'SAFETY_GATE',
+    currentSection: 'Safety inspection',
+    currentSectionKey: 'safety-inspection',
+    status: 'SAFETY_STOP',
     assignedOperator: 'op_alex',
     startedAt: '2026-11-11T15:05:00Z',
     lastUpdated: '2026-11-11T16:50:00Z',
@@ -43,8 +45,9 @@ export const MOCK_ACTIVE_JOBS: JobQueueItem[] = [
     deviceId: 'DEV-IRN-1088',
     unuCategory: '0203',
     unuCategoryName: 'Irons & Garment Steamers',
-    currentSection: 'visual-inspection',
-    status: 'INTAKE',
+    currentSection: 'Visual inspection',
+    currentSectionKey: 'visual-inspection',
+    status: 'IN_PROGRESS',
     assignedOperator: 'op_maria',
     startedAt: '2026-11-11T16:10:00Z',
     lastUpdated: '2026-11-11T16:55:00Z',
@@ -107,7 +110,7 @@ export const MOCK_ESCALATIONS: EscalationQueueItem[] = [
     unuCategory: '0201',
     unuCategoryName: 'Toasters & Grills',
     currentSection: 'repair-diagnostics',
-    status: 'TECH_REVIEW',
+    status: 'ON_HOLD',
     assignedOperator: 'tech_johan',
     startedAt: '2026-11-11T13:40:00Z',
     lastUpdated: '2026-11-11T16:30:00Z',
@@ -212,16 +215,10 @@ export class JobsFallback {
       const [resolvedItem] = this.mockEscalations.splice(index, 1);
       this.mockKpi.escalationsPendingCount = Math.max(0, this.mockKpi.escalationsPendingCount - 1);
 
-      if (request.decision === 'UNLOCK_AND_PROCEED') {
+      if (request.decision === 'UNLOCK_AND_PROCEED' || request.decision === 'RETRY_STEP') {
         this.mockActiveJobs.unshift({
           ...resolvedItem,
           status: 'IN_PROGRESS',
-          lastUpdated: new Date().toISOString(),
-        });
-      } else if (request.decision === 'ROUTE_TECHNICIAN') {
-        this.mockActiveJobs.unshift({
-          ...resolvedItem,
-          status: 'TECH_REVIEW',
           lastUpdated: new Date().toISOString(),
         });
       } else if (request.decision === 'SCRAP_DEVICE') {
@@ -234,7 +231,7 @@ export class JobsFallback {
       return {
         jobId: request.jobId,
         stepKey: resolvedItem.currentSection || '',
-        status: request.decision === 'SCRAP_DEVICE' ? 'SCRAPPED' : request.decision === 'ROUTE_TECHNICIAN' ? 'TECH_REVIEW' : 'IN_PROGRESS',
+        status: request.decision === 'SCRAP_DEVICE' ? 'SCRAPPED' : 'IN_PROGRESS',
         completionMessage: 'Offline mock escalation resolved',
       };
     }

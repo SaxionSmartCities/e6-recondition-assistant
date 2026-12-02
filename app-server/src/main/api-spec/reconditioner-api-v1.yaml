@@ -1134,6 +1134,45 @@ paths:
           description: Insufficient permissions, organization mismatch, or job ownership unavailable.
         '404':
           description: Job or evidence not found, or evidence belongs to another job or organization.
+  '/jobs/{jobId}/hold':
+    post:
+      tags: [Jobs]
+      summary: Pause or resume a job
+      operationId: changeJobHold
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: idempotencyKey
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JobHoldCommand'
+      responses:
+        '200':
+          description: Current action after the transition, or the original response on retry.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StepAction'
+        '400':
+          description: Invalid command.
+        '403':
+          description: Access denied.
+        '404':
+          description: Job not found.
+        '409':
+          description: Stale revision, invalid state, or conflicting idempotency key.
   '/jobs/{jobId}/actions':
     post:
       tags: [Jobs]
@@ -1196,6 +1235,27 @@ paths:
                 $ref: '#/components/schemas/StepAction'
         '404':
           description: Job not found.
+  '/jobs/{jobId}/technicians':
+    get:
+      tags: [Jobs]
+      summary: List active technicians in the job organization
+      description: Requires access to the job; this lookup does not send notifications.
+      operationId: listJobTechnicians
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        '200':
+          description: Active technicians in the job organization.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/JobTechnician'}
+        '403': {description: Job access denied.}
+        '404': {description: Job not found.}
   '/jobs/{jobId}/status':
     get:
       tags: [Jobs]
@@ -1460,6 +1520,9 @@ components:
         - MERGE
         - APPEND
         - LOCKED
+    WorkflowPhaseType:
+      type: string
+      enum: [SAFETY_CHECK, INSPECTION, ACTION]
     RuleType:
       title: Type of rule that a section is designed to hold
       type: string
@@ -1629,15 +1692,11 @@ components:
         global: {type: boolean}
         deviceFamilyId: {type: integer, format: int64, minimum: 1}
         lockJobOnUnacceptableOutcome: {type: boolean, description: Defaults to false when omitted.}
+        safetyRelated: {type: boolean, description: Defaults to false when omitted.}
         fixable: {type: boolean}
         correctiveAction: {type: string}
+        lockedOutcomeMessage: {type: string, nullable: true, description: Optional message for a locked unacceptable outcome.}
         photoRequired: {type: string, enum: ['YES', 'NO', ON_UNACCEPTABLE_OUTCOME]}
-        unacceptableResponseOverride:
-          type: array
-          nullable: true
-          description: Optional non-empty subset of responses permitted for the rule type.
-          minItems: 1
-          items: {$ref: '#/components/schemas/UnacceptableResponse'}
     UpdateRuleRequest:
       type: object
       description: Omitted execution settings retain their existing values.
@@ -1652,18 +1711,12 @@ components:
         deviceFamilyId: {type: integer, format: int64, minimum: 1}
         recordVersion: {type: integer, format: int32, minimum: 0}
         lockJobOnUnacceptableOutcome: {type: boolean}
+        safetyRelated: {type: boolean}
         fixable: {type: boolean}
         correctiveAction: {type: string}
+        lockedOutcomeMessage: {type: string, nullable: true, description: Omit or send null to retain the current message.}
+        resetLockedOutcomeMessage: {type: boolean, description: Clear the message; cannot be combined with a message.}
         photoRequired: {type: string, enum: ['YES', 'NO', ON_UNACCEPTABLE_OUTCOME]}
-        unacceptableResponseOverride:
-          type: array
-          nullable: true
-          description: Optional non-empty subset; omit to retain the existing override.
-          minItems: 1
-          items: {$ref: '#/components/schemas/UnacceptableResponse'}
-        resetUnacceptableResponseOverride:
-          type: boolean
-          description: Restore rule-type defaults; cannot be combined with an override.
     UnacceptableResponse:
       type: string
       enum: [ESCALATE, SCRAP, CORRECT_AND_RETEST, HOLD, REJECT]
@@ -1747,7 +1800,7 @@ components:
       properties:
         key: {type: string}
         displayName: {type: string}
-        ruleType: {$ref: '#/components/schemas/RuleType'}
+        phaseType: {$ref: '#/components/schemas/WorkflowPhaseType'}
         organizationId: {type: integer, format: int64, nullable: true}
     ConfigurationRuleRead:
       type: object
@@ -1763,18 +1816,11 @@ components:
         organizationId: {type: integer, format: int64}
         deviceFamilyId: {type: integer, format: int64}
         lockJobOnUnacceptableOutcome: {type: boolean}
+        safetyRelated: {type: boolean}
         fixable: {type: boolean}
         correctiveAction: {type: string}
+        lockedOutcomeMessage: {type: string, nullable: true}
         photoRequired: {type: string, enum: ['YES', 'NO', ON_UNACCEPTABLE_OUTCOME]}
-        allowedUnacceptableResponses:
-          type: array
-          description: Effective allowed responses, including rule-type defaults.
-          items: {$ref: '#/components/schemas/UnacceptableResponse'}
-        unacceptableResponseOverride:
-          type: array
-          nullable: true
-          description: Explicit override, or null when rule-type defaults apply.
-          items: {$ref: '#/components/schemas/UnacceptableResponse'}
     ConfigurationSectionRuleRead:
       type: object
       required: [sortOrder, rule]
@@ -1840,8 +1886,8 @@ components:
           type: string
         displayName:
           type: string
-        ruleType:
-          $ref: '#/components/schemas/RuleType'
+        phaseType:
+          $ref: '#/components/schemas/WorkflowPhaseType'
         organization:
           $ref: '#/components/schemas/Organization'
     ConfigurationSection:
@@ -1954,9 +2000,11 @@ components:
         ruleType: {type: string}
         displayName: {type: string}
         description: {type: string}
+        safetyRelated: {type: boolean, default: false, description: Safety flag from the pinned rule configuration.}
         lockJobOnUnacceptableOutcome: {type: boolean, default: false}
         fixable: {type: boolean, nullable: true}
         correctiveAction: {type: string, nullable: true}
+        lockedOutcomeMessage: {type: string, nullable: true}
         photoRequired: {type: string, nullable: true}
     RiskLevel:
       title: Risk severity level
@@ -1971,7 +2019,6 @@ components:
       type: string
       enum:
         - UNLOCK_AND_PROCEED
-        - ROUTE_TECHNICIAN
         - RETRY_STEP
         - SCRAP_DEVICE
     JobQueueItem:
@@ -2003,6 +2050,12 @@ components:
           description: Not supplied by queue endpoints; clients resolve the name using unuCategory.
         currentSection:
           type: string
+          nullable: true
+          description: Display name of the current pinned section, or null when no section remains.
+        currentSectionKey:
+          type: string
+          nullable: true
+          description: Key of the current pinned section, or null when no section remains.
         status:
           $ref: '#/components/schemas/JobStatus'
         assignedOperator:
@@ -2087,7 +2140,7 @@ components:
       title: Domain state of a job, used for querying
       description: |
         * `OPEN` — jobs in nonterminal business statuses, including those awaiting review.
-        * `CLOSED` — jobs with status `COMPLETED`, `SCRAPPED`, or `FAILED`.
+        * `CLOSED` — jobs with status `COMPLETED`, `SCRAPPED`, `REJECTED`, or `FAILED`.
         * `ALL` — both open and closed jobs.
       type: string
       enum:
@@ -2098,14 +2151,13 @@ components:
       title: Lifecycle status of a reconditioning job
       type: string
       enum:
-        - INTAKE
         - IN_PROGRESS
-        - SAFETY_GATE
         - ESCALATED
-        - TECH_REVIEW
+        - SAFETY_STOP
+        - ON_HOLD
         - COMPLETED
         - SCRAPPED
-        - INITIALIZING
+        - REJECTED
         - AWAITING_SUPERVISOR
         - FAILED
     StepRulePrompt:
@@ -2123,10 +2175,18 @@ components:
           type: string
         description:
           type: string
+        safetyRelated: {type: boolean, default: false, description: Safety flag from the pinned rule configuration.}
         lockJobOnUnacceptableOutcome: {type: boolean, default: false}
         fixable: {type: boolean, nullable: true}
         correctiveAction: {type: string, nullable: true}
+        lockedOutcomeMessage: {type: string, nullable: true}
         photoRequired: {type: string, nullable: true}
+    JobTechnician:
+      type: object
+      required: [id, displayName]
+      properties:
+        id: {type: integer, format: int64}
+        displayName: {type: string, nullable: true}
     StepAction:
       title: Action for the frontend operator to execute
       type: object
@@ -2140,6 +2200,14 @@ components:
           type: string
         stepKey:
           type: string
+        currentSectionKey:
+          type: string
+          nullable: true
+          description: Key of the pinned section at the cursor, or null when no section remains.
+        currentSection:
+          type: string
+          nullable: true
+          description: Display name of the pinned section at the cursor, or null when no section remains.
         displayName:
           type: string
         instructionText:
@@ -2152,7 +2220,7 @@ components:
           type: boolean
         rules:
           type: array
-          description: The current rule prompt, or an empty list for a section-only action.
+          description: The current rule prompt, including the failed rule while awaiting supervisor review; empty for section-only and terminal actions.
           maxItems: 1
           items:
             $ref: '#/components/schemas/StepRulePrompt'
@@ -2163,6 +2231,21 @@ components:
         actionRevision:
           type: integer
           format: int64
+        reviewHandoff:
+          $ref: '#/components/schemas/EscalationResolution'
+    JobHoldCommand:
+      type: object
+      required: [operation, actionRevision]
+      properties:
+        operation:
+          type: string
+          enum: [PAUSE, RESUME]
+        actionRevision:
+          type: integer
+          format: int64
+        reason:
+          type: string
+          nullable: true
     StepSubmission:
       title: Operator submission for completing a step
       type: object
@@ -2187,6 +2270,11 @@ components:
             type: string
         operatorNotes:
           type: string
+        hazardReported:
+          type: boolean
+          description: Report an observed hazard and stop the job for review.
+        unacceptableResponse:
+          $ref: '#/components/schemas/UnacceptableResponse'
     EscalationResolution:
       title: Supervisor decision to resolve a locked or escalated job
       type: object
@@ -2201,6 +2289,9 @@ components:
           $ref: '#/components/schemas/EscalationDecision'
         justificationText:
           type: string
+        operatorInstructions:
+          type: string
+          nullable: true
     JobAuditEvent:
       type: object
       required: [jobId, eventId, organizationId, eventType, detail, actorIssuer, actorSubject, recordedAt]
@@ -2260,6 +2351,14 @@ components:
           type: string
           nullable: true
           description: Current active step key, or null when no step is active.
+        currentSectionKey:
+          type: string
+          nullable: true
+          description: Key of the pinned section at the cursor, or null when no section remains.
+        currentSection:
+          type: string
+          nullable: true
+          description: Display name of the pinned section at the cursor, or null when no section remains.
         totalStepsCompleted:
           format: int32
           type: integer

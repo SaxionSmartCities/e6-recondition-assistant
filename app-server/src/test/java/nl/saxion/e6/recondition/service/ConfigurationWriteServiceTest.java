@@ -274,6 +274,7 @@ class ConfigurationWriteServiceTest {
         section.setSortOrder(8);
         Rule rule = new Rule();
         rule.setId(11L);
+        rule.setLockedOutcomeMessage("Copied guidance");
         ConfigSectionRule original = new ConfigSectionRule();
         original.setRule(rule);
         original.setSortOrder(4);
@@ -308,6 +309,7 @@ class ConfigurationWriteServiceTest {
         assertEquals(8, copy.getSortOrder());
         assertEquals(true, copy.getRequired());
         assertSame(rule, link.getRule());
+        assertEquals("Copied guidance", link.getRule().getLockedOutcomeMessage());
         assertSame(copy, link.getConfigurationSection());
         assertEquals(4, link.getSortOrder());
         assertEquals(10L, link.getId().configurationSectionId());
@@ -345,7 +347,7 @@ class ConfigurationWriteServiceTest {
         user.setOrganization(draft.getConfigurationSet().getOrganization());
         ConfigSectionDefinition definition = new ConfigSectionDefinition();
         definition.setSectionKey("a");
-        definition.setRuleType(RuleType.SAFETY_GATE);
+        definition.setPhaseType(nl.saxion.e6.recondition.domain.WorkflowPhaseType.SAFETY_CHECK);
         when(definitions.find("a")).thenReturn(Optional.of(definition));
         Rule rule = new Rule();
         rule.setId(1L);
@@ -371,7 +373,7 @@ class ConfigurationWriteServiceTest {
         original.setGlobal(true);
         original.setOrganization(draft.getConfigurationSet().getOrganization());
         ConfigSectionDefinition definition = new ConfigSectionDefinition();
-        definition.setRuleType(RuleType.SAFETY_GATE);
+        definition.setPhaseType(nl.saxion.e6.recondition.domain.WorkflowPhaseType.SAFETY_CHECK);
         ConfigurationSection section = new ConfigurationSection();
         section.setId(3L);
         section.setSectionDefinition(definition);
@@ -407,33 +409,15 @@ class ConfigurationWriteServiceTest {
         admin();
         sectionDraft();
         var settings = new ConfigurationWriteService.RuleExecutionSettings(
-                true, false, "repair", PhotoRequiredType.NO);
+                true, false, "repair", PhotoRequiredType.NO, "Call support", false);
         service.createRule(7L, ruleRequest(RuleType.SAFETY_GATE, null), settings);
         ArgumentCaptor<Rule> saved = ArgumentCaptor.forClass(Rule.class);
         verify(ruleDao).save(saved.capture());
         assertTrue(saved.getValue().isLockJobOnUnacceptableOutcome());
         assertEquals(false, saved.getValue().getFixable());
         assertEquals("repair", saved.getValue().getCorrectiveAction());
+        assertEquals("Call support", saved.getValue().getLockedOutcomeMessage());
         assertEquals(PhotoRequiredType.NO, saved.getValue().getPhotoRequired());
-    }
-
-    @Test
-    void ruleCreateValidatesUnacceptableResponseOverride() {
-        admin();
-        sectionDraft();
-        var allowed = nl.saxion.e6.recondition.domain.UnacceptableOutcomeType.HOLD;
-        var invalid = nl.saxion.e6.recondition.domain.UnacceptableOutcomeType.CORRECT_AND_RETEST;
-        var settings = new ConfigurationWriteService.RuleExecutionSettings(null, null, null, null, List.of(allowed), false);
-        service.createRule(7L, ruleRequest(RuleType.SAFETY_GATE, null), settings);
-        ArgumentCaptor<Rule> saved = ArgumentCaptor.forClass(Rule.class);
-        verify(ruleDao).save(saved.capture());
-        assertEquals(java.util.Set.of(allowed), saved.getValue().getUnacceptableResponseOverride());
-        assertThrows(BadRequestException.class, () -> service.createRule(7L, ruleRequest(RuleType.SAFETY_GATE, null),
-                new ConfigurationWriteService.RuleExecutionSettings(null, null, null, null, List.of(invalid), false)));
-        assertThrows(BadRequestException.class, () -> service.createRule(7L, ruleRequest(RuleType.SAFETY_GATE, null),
-                new ConfigurationWriteService.RuleExecutionSettings(null, null, null, null, List.of(), false)));
-        assertThrows(BadRequestException.class, () -> service.createRule(7L, ruleRequest(RuleType.SAFETY_GATE, null),
-                new ConfigurationWriteService.RuleExecutionSettings(null, null, null, null, List.of(allowed, allowed), false)));
     }
 
     @Test
@@ -446,12 +430,12 @@ class ConfigurationWriteServiceTest {
         original.setGlobal(true);
         original.setLockJobOnUnacceptableOutcome(true);
         original.setRuleType(RuleType.SAFETY_GATE);
-        original.setAllowedUnacceptableResponses(java.util.Set.of(nl.saxion.e6.recondition.domain.UnacceptableOutcomeType.HOLD));
         original.setFixable(false);
         original.setCorrectiveAction("repair");
+        original.setLockedOutcomeMessage("Original message");
         original.setPhotoRequired(PhotoRequiredType.YES);
         ConfigSectionDefinition definition = new ConfigSectionDefinition();
-        definition.setRuleType(RuleType.SAFETY_GATE);
+        definition.setPhaseType(nl.saxion.e6.recondition.domain.WorkflowPhaseType.SAFETY_CHECK);
         ConfigurationSection section = new ConfigurationSection();
         section.setId(3L);
         section.setSectionDefinition(definition);
@@ -473,12 +457,39 @@ class ConfigurationWriteServiceTest {
         assertEquals(7, replacement.getValue().getSortOrder());
         assertEquals(2L, replacement.getValue().getRule().getId());
         assertTrue(replacement.getValue().getRule().isLockJobOnUnacceptableOutcome());
-        assertEquals(original.getUnacceptableResponseOverride(), replacement.getValue().getRule().getUnacceptableResponseOverride());
+        assertEquals(RuleType.SAFETY_GATE, replacement.getValue().getRule().getRuleType());
         assertEquals(false, replacement.getValue().getRule().getFixable());
         assertEquals("repair", replacement.getValue().getRule().getCorrectiveAction());
+        assertEquals("Original message", replacement.getValue().getRule().getLockedOutcomeMessage());
         assertEquals(PhotoRequiredType.YES, replacement.getValue().getRule().getPhotoRequired());
         assertEquals("key", original.getRuleKey());
         verify(sections).incrementVersion(section, 0);
+    }
+
+    @Test
+    void ruleUpdateUsesNewTypeDefaultsWhenSectionAllowsTypeChange() {
+        admin();
+        sectionDraft();
+        Rule original = new Rule();
+        original.setRuleKey("key");
+        original.setGlobal(true);
+        original.setRuleType(RuleType.INSPECTION_POINT);
+        ConfigSectionDefinition definition = new ConfigSectionDefinition();
+        definition.setPhaseType(nl.saxion.e6.recondition.domain.WorkflowPhaseType.SAFETY_CHECK);
+        ConfigurationSection section = new ConfigurationSection();
+        section.setId(3L);
+        section.setSectionDefinition(definition);
+        ConfigSectionRule link = new ConfigSectionRule();
+        link.setRule(original);
+        link.setConfigurationSection(section);
+        when(ruleDao.find(1L)).thenReturn(Optional.of(original));
+        when(ruleDao.findLinksInVersion(7L, 1L)).thenReturn(List.of(link));
+        when(sections.incrementVersion(section, 0)).thenReturn(true);
+        service.updateRule(7L, 1L, ruleRequest(RuleType.SAFETY_GATE, 0));
+        ArgumentCaptor<Rule> saved = ArgumentCaptor.forClass(Rule.class);
+        verify(ruleDao).save(saved.capture());
+        assertEquals(RuleType.SAFETY_GATE, saved.getValue().getRuleType());
+        assertEquals(RuleType.INSPECTION_POINT, original.getRuleType());
     }
 
     @Test
@@ -493,7 +504,7 @@ class ConfigurationWriteServiceTest {
         original.setCorrectiveAction("repair");
         original.setPhotoRequired(PhotoRequiredType.YES);
         ConfigSectionDefinition definition = new ConfigSectionDefinition();
-        definition.setRuleType(RuleType.SAFETY_GATE);
+        definition.setPhaseType(nl.saxion.e6.recondition.domain.WorkflowPhaseType.SAFETY_CHECK);
         ConfigurationSection section = new ConfigurationSection();
         section.setId(3L);
         section.setSectionDefinition(definition);
@@ -516,7 +527,7 @@ class ConfigurationWriteServiceTest {
     }
 
     @Test
-    void ruleUpdateCanResetOverride() {
+    void ruleUpdateCanResetLockedOutcomeMessage() {
         admin();
         sectionDraft();
         Rule original = new Rule();
@@ -524,9 +535,9 @@ class ConfigurationWriteServiceTest {
         original.setGlobal(true);
         original.setRuleType(RuleType.SAFETY_GATE);
         original.setLockJobOnUnacceptableOutcome(true);
-        original.setAllowedUnacceptableResponses(java.util.Set.of(nl.saxion.e6.recondition.domain.UnacceptableOutcomeType.HOLD));
+        original.setLockedOutcomeMessage("Original message");
         ConfigSectionDefinition definition = new ConfigSectionDefinition();
-        definition.setRuleType(RuleType.SAFETY_GATE);
+        definition.setPhaseType(nl.saxion.e6.recondition.domain.WorkflowPhaseType.SAFETY_CHECK);
         ConfigurationSection section = new ConfigurationSection();
         section.setId(3L);
         section.setSectionDefinition(definition);
@@ -540,12 +551,12 @@ class ConfigurationWriteServiceTest {
         service.updateRule(7L, 1L, ruleRequest(RuleType.SAFETY_GATE, 0), reset);
         ArgumentCaptor<Rule> saved = ArgumentCaptor.forClass(Rule.class);
         verify(ruleDao).save(saved.capture());
-        assertNull(saved.getValue().getUnacceptableResponseOverride());
+        assertNull(saved.getValue().getLockedOutcomeMessage());
+        assertEquals("Original message", original.getLockedOutcomeMessage());
         assertFalse(saved.getValue().isLockJobOnUnacceptableOutcome());
         assertTrue(original.isLockJobOnUnacceptableOutcome());
         assertThrows(BadRequestException.class, () -> service.updateRule(7L, 1L, ruleRequest(RuleType.SAFETY_GATE, 0),
-                new ConfigurationWriteService.RuleExecutionSettings(null, null, null, null,
-                        List.of(nl.saxion.e6.recondition.domain.UnacceptableOutcomeType.HOLD), true)));
+                new ConfigurationWriteService.RuleExecutionSettings(null, null, null, null, "new", true)));
     }
 
     private ConfigurationVersion sectionDraft() {
@@ -588,7 +599,7 @@ class ConfigurationWriteServiceTest {
         sectionDraft();
         ConfigSectionDefinition definition = new ConfigSectionDefinition();
         definition.setSectionKey("a");
-        definition.setRuleType(RuleType.SAFETY_GATE);
+        definition.setPhaseType(nl.saxion.e6.recondition.domain.WorkflowPhaseType.SAFETY_CHECK);
         definition.setOrganization(organization(3, "other"));
         when(definitions.find("a")).thenReturn(Optional.of(definition));
         assertThrows(BadRequestException.class, () -> service.createSection(7L, sectionRequest(List.of(), null)));
@@ -608,7 +619,7 @@ class ConfigurationWriteServiceTest {
         assertThrows(NotFoundException.class, () -> service.createSection(7L, sectionRequest(List.of(), null)));
         ConfigSectionDefinition definition = new ConfigSectionDefinition();
         definition.setSectionKey("a");
-        definition.setRuleType(RuleType.SAFETY_GATE);
+        definition.setPhaseType(nl.saxion.e6.recondition.domain.WorkflowPhaseType.SAFETY_CHECK);
         when(definitions.find("a")).thenReturn(Optional.of(definition));
         when(sections.definitionExists(7L, "a", null)).thenReturn(true, false);
         assertEquals(409, assertThrows(ClientErrorException.class, () -> service.createSection(7L, sectionRequest(List.of(), null))).getResponse().getStatus());

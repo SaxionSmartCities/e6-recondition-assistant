@@ -136,12 +136,12 @@ CREATE TABLE public.config_section_definition (
                                                   created_at timestamp(6) with time zone NOT NULL,
                                                   modified_at timestamp(6) with time zone,
                                                   display_name character varying(255) NOT NULL,
-                                                  rule_type character varying(255) NOT NULL,
+                                                  phase_type character varying(255) NOT NULL,
                                                   record_version integer NOT NULL,
                                                   created_by bigint NOT NULL,
                                                   modified_by bigint,
                                                   organization_id bigint,
-                                                  CONSTRAINT config_section_definition_rule_type_check CHECK (((rule_type)::text = ANY ((ARRAY['SAFETY_GATE'::character varying, 'INSPECTION_POINT'::character varying, 'APPROVED_ACTION'::character varying])::text[])))
+                                                  CONSTRAINT config_section_definition_phase_type_check CHECK (((phase_type)::text = ANY ((ARRAY['SAFETY_CHECK'::character varying, 'INSPECTION'::character varying, 'ACTION'::character varying])::text[])))
 );
 
 
@@ -623,9 +623,10 @@ CREATE TABLE public.rule (
                              photo_required character varying(255) DEFAULT 'ON_UNACCEPTABLE_OUTCOME'::character varying NOT NULL,
                              risk_characteristic_id bigint,
                              lock_job_on_unacceptable_outcome boolean DEFAULT false NOT NULL,
+                             safety_related boolean DEFAULT false NOT NULL,
                              fixable boolean,
                              corrective_action text,
-                             unacceptable_response_override character varying(255),
+                             locked_outcome_message text,
                              CONSTRAINT rule_rule_type_check CHECK (((rule_type)::text = ANY ((ARRAY['SAFETY_GATE'::character varying, 'INSPECTION_POINT'::character varying, 'APPROVED_ACTION'::character varying])::text[])))
 );
 
@@ -1550,5 +1551,4 @@ CREATE TRIGGER job_idempotency_result_immutable BEFORE UPDATE OR DELETE ON publi
 --
 -- PostgreSQL database dump complete
 --
-
 

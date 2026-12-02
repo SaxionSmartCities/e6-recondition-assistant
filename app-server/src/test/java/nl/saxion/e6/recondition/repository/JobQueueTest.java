@@ -35,8 +35,9 @@ class JobQueueTest {
       em.persist(otherDevice);
       var open = new Job(UUID.randomUUID(), 1, device.getId(), 3, 5, "AWAITING_SUPERVISOR", now);
       var closed = new Job(UUID.randomUUID(), 1, device.getId(), 3, 5, "COMPLETED", now);
+      var rejected = new Job(UUID.randomUUID(), 1, device.getId(), 3, 5, "REJECTED", now);
       var other = new Job(UUID.randomUUID(), 2, otherDevice.getId(), 3, 5, "IN_PROGRESS", now);
-      em.persist(open); em.persist(closed); em.persist(other);
+      em.persist(open); em.persist(closed); em.persist(rejected); em.persist(other);
       em.persist(new JobEscalationHistory(open.getId(), "ESCALATED", "{}", 3, now.minusMinutes(3)));
       em.persist(new JobEscalationHistory(open.getId(), "RESOLVED", "{}", 3, now.minusMinutes(2)));
       em.persist(new JobEscalationHistory(open.getId(), "ESCALATED", "{}", 3, now.minusMinutes(1)));
@@ -52,12 +53,13 @@ class JobQueueTest {
       filter.setStatus(List.of(JobStatus.COMPLETED));
       assertEquals(1, dao.countQueue(filter, false));
       filter.setStatus(null);
-      filter.setExecutionState(JobExecutionState.ALL);
       assertEquals(2, dao.countQueue(filter, false));
+      filter.setExecutionState(JobExecutionState.ALL);
+      assertEquals(3, dao.countQueue(filter, false));
       filter.setOperatorId(99L);
       assertEquals(0, dao.countQueue(filter, false));
       filter.setOperatorId(3L);
-      assertEquals(2, dao.countQueue(filter, false));
+      assertEquals(3, dao.countQueue(filter, false));
       var first = dao.queue(filter, new Cursor(1, 0), false);
       var second = dao.queue(filter, new Cursor(1, 1), false);
       assertEquals(1, first.size());

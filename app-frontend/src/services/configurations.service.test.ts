@@ -40,7 +40,7 @@ describe('configuration clients', () => {
   });
 
   it('returns the server catalog response without changing its contract', async () => {
-    const data = [{ key: 'inspection', displayName: 'Inspection', ruleType: 'INSPECTION_POINT', organizationId: null }];
+    const data = [{ key: 'inspection', displayName: 'Inspection', phaseType: 'INSPECTION', organizationId: null }];
     adapter.mockImplementationOnce(async (config) => ({ data, status: 200, statusText: 'OK', headers: {}, config }));
     await expect(sectionDefinitions(42)).resolves.toEqual(data);
   });

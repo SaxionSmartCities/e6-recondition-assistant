@@ -67,7 +67,7 @@ class DraftCopyPostgresTest {
         sql("INSERT INTO app_user(id, organization_id, email, issuer, subject, status) VALUES (1, 1, 'a@b', 'i', 's', 'ACTIVE')");
         sql("INSERT INTO configuration_set(id, device_type_id, scope_type, display_name, created_at, created_by) VALUES (1, 1, 'GLOBAL', 'one', now(), 1), (2, 2, 'GLOBAL', 'two', now(), 1)");
         sql("INSERT INTO configuration_version(id, configuration_set_id, version_number, status, record_version, created_at, created_by) VALUES (100, 1, 4, 'PUBLISHED', 0, now(), 1), (200, 2, 9, 'DRAFT', 0, now(), 1)");
-        sql("INSERT INTO config_section_definition(section_key, display_name, rule_type, record_version, created_at, created_by) VALUES ('a', 'A', 'SAFETY_GATE', 0, now(), 1), ('b', 'B', 'SAFETY_GATE', 0, now(), 1)");
+        sql("INSERT INTO config_section_definition(section_key, display_name, phase_type, record_version, created_at, created_by) VALUES ('a', 'A', 'SAFETY_CHECK', 0, now(), 1), ('b', 'B', 'SAFETY_CHECK', 0, now(), 1)");
         sql("INSERT INTO rule(id, display_name, rule_key, rule_type, record_version, created_at, created_by) VALUES (10, 'R1', 'r1', 'SAFETY_GATE', 0, now(), 1), (11, 'R2', 'r2', 'SAFETY_GATE', 0, now(), 1)");
         sql("UPDATE rule SET global = false");
         sql("INSERT INTO configuration_section(id, configuration_version_id, section_definition, override_mode, required, sort_order, record_version, created_at, created_by) VALUES (100, 100, 'a', 'MERGE', true, 8, 0, now(), 1), (101, 100, 'b', 'REPLACE', false, 2, 0, now(), 1), (200, 200, 'a', 'LOCKED', true, 99, 0, now(), 1)");

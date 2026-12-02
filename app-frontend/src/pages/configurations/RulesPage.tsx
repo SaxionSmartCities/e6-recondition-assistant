@@ -75,6 +75,7 @@ export default function RulesPage() {
           <Title order={2}>{detail.displayName}</Title>
           <Text>{t('configuration.ruleKey')}: {detail.ruleKey}</Text>
           <Text>{t('configuration.ruleType')}: {detail.ruleType}</Text>
+          <Text>{t('configuration.safetyRelated', 'Safety-related')}: {t(detail.safetyRelated ? 'configuration.yes' : 'configuration.no')}</Text>
           <Text>{t('ruleCatalog.ownership')}: {detail.organizationId != null ? t('ruleCatalog.organizationOwned') : t('ruleCatalog.globalOwned')}</Text>
           <Text>{t('configuration.organization')}: {detail.organizationId ?? '—'}</Text>
           <Text>{t('ruleCatalog.globalApplicability')}: {t(detail.global ? 'configuration.yes' : 'configuration.no')}</Text>

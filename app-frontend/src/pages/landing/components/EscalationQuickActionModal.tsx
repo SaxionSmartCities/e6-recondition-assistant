@@ -43,12 +43,14 @@ export const EscalationQuickActionModal: React.FC<EscalationQuickActionModalProp
 
   const [decision, setDecision] = useState<EscalationDecision>('UNLOCK_AND_PROCEED');
   const [justification, setJustification] = useState('');
+  const [operatorInstructions, setOperatorInstructions] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const resetState = () => {
     setDecision('UNLOCK_AND_PROCEED');
     setJustification('');
+    setOperatorInstructions('');
     setError(null);
     setSubmitting(false);
   };
@@ -82,6 +84,7 @@ export const EscalationQuickActionModal: React.FC<EscalationQuickActionModalProp
         jobId: item.jobId,
         decision,
         justificationText: justification.trim(),
+        ...(operatorInstructions.trim() ? { operatorInstructions: operatorInstructions.trim() } : {}),
         supervisorId,
       });
       resetState();
@@ -194,14 +197,6 @@ export const EscalationQuickActionModal: React.FC<EscalationQuickActionModalProp
                 color="brand"
               />
               <Radio
-                value="ROUTE_TECHNICIAN"
-                label={t(
-                  'landing.escalationModal.routeTech',
-                  'Route to Technical Repair Workbench',
-                )}
-                color="secondary"
-              />
-              <Radio
                 value="SCRAP_DEVICE"
                 label={t('landing.escalationModal.scrap', 'Scrap & Route to Material Recycling')}
                 color="danger"
@@ -226,6 +221,14 @@ export const EscalationQuickActionModal: React.FC<EscalationQuickActionModalProp
             value={justification}
             onChange={(e) => setJustification(e.currentTarget.value)}
             required
+            rows={3}
+            radius="md"
+          />
+
+          <Textarea
+            label="Instructions for operator (optional)"
+            value={operatorInstructions}
+            onChange={(e) => setOperatorInstructions(e.currentTarget.value)}
             rows={3}
             radius="md"
           />

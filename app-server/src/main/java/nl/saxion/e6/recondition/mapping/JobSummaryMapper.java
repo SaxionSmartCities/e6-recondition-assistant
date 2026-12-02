@@ -23,7 +23,6 @@ public interface JobSummaryMapper {
     @Mapping(target = "deviceTypeName", ignore = true)
     @Mapping(target = "unuCategory", source = "deviceFamily")
     @Mapping(target = "unuCategoryName", ignore = true)
-    @Mapping(target = "currentSection", ignore = true)
     @Mapping(target = "thumbnailUrl", ignore = true)
     @Mapping(target = "elapsedMinutes", ignore = true)
     nl.saxion.e6.recondition.api.v1.model.JobQueueItem map(JobSummary source);

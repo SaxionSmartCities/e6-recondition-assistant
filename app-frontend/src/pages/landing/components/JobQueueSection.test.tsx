@@ -98,4 +98,22 @@ describe('JobQueueSection', () => {
     expect(screen.queryByText('JOB-2026-0001')).not.toBeInTheDocument();
     expect(screen.getByText(/No active jobs/i)).toBeInTheDocument();
   });
+
+  it('shows and searches the current section separately from the status', () => {
+    const jobs = [{ ...mockActiveJobs[0], status: 'AWAITING_SUPERVISOR' as const, currentSectionKey: 'electrical', currentSection: 'Electrical checks' }];
+    renderWithTheme(<JobQueueSection activeJobs={jobs} escalations={[]} completedJobs={[]} currentPerspective="OPERATOR" onResumeJob={vi.fn()} onReviewEscalation={vi.fn()} />);
+    expect(screen.getByText('Electrical checks')).toBeInTheDocument();
+    expect(screen.getByText('AWAITING SUPERVISOR')).toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText(/Search by Job ID, Device Barcode/i), { target: { value: 'checks' } });
+    expect(screen.getByText('JOB-2026-0001')).toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText(/Search by Job ID, Device Barcode/i), { target: { value: 'electrical' } });
+    expect(screen.getByText('JOB-2026-0001')).toBeInTheDocument();
+  });
+
+  it('uses the section key or an unavailable marker when the name is absent', () => {
+    const jobs = [{ ...mockActiveJobs[0], currentSection: null, currentSectionKey: 'inspection' }, { ...mockActiveJobs[0], jobId: 'JOB-2', currentSection: null, currentSectionKey: null }];
+    renderWithTheme(<JobQueueSection activeJobs={jobs} escalations={[]} completedJobs={[]} currentPerspective="OPERATOR" onResumeJob={vi.fn()} onReviewEscalation={vi.fn()} />);
+    expect(screen.getByText('inspection')).toBeInTheDocument();
+    expect(screen.getByText('—')).toBeInTheDocument();
+  });
 });

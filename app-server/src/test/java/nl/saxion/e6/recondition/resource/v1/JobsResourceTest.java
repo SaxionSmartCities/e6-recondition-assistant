@@ -374,7 +374,7 @@ class JobsResourceTest {
     String jobId = "job-123";
     JobStatusInfo info =
         new JobStatusInfo(
-            jobId, JobStatus.IN_PROGRESS, "safety-gate", 3, null);
+            jobId, JobStatus.IN_PROGRESS, "safety-gate", 3, null, "safety", "Safety");
 
     when(jobService.getJobStatusInfo(jobId)).thenReturn(info);
 
@@ -386,6 +386,8 @@ class JobsResourceTest {
     assertEquals(jobId, body.getJobId());
     assertEquals(nl.saxion.e6.recondition.api.v1.model.JobStatus.IN_PROGRESS, body.getStatus());
     assertEquals("safety-gate", body.getCurrentStepKey());
+    assertEquals("safety", body.getCurrentSectionKey());
+    assertEquals("Safety", body.getCurrentSection());
     assertEquals(3, body.getTotalStepsCompleted());
     assertNull(body.getFinalGrade());
   }
@@ -556,7 +558,7 @@ class JobsResourceTest {
     when(pageMapper.mapJobSummaryPage(pagedResult)).thenReturn(apiResponse);
 
     try (Response response = jobsResource.listJobs(
-        List.of(nl.saxion.e6.recondition.api.v1.model.JobStatus.INTAKE,
+        List.of(nl.saxion.e6.recondition.api.v1.model.JobStatus.ON_HOLD,
             nl.saxion.e6.recondition.api.v1.model.JobStatus.IN_PROGRESS),
         JobExecutionState.CLOSED, 1L, 2L, 0, 10)) {
       assertEquals(Response.Status.OK.getStatusCode(), response.getStatus());
@@ -567,7 +569,7 @@ class JobsResourceTest {
     ArgumentCaptor<JobFilter> filter = ArgumentCaptor.forClass(JobFilter.class);
     verify(jobService).listJobs(filter.capture(), any(Cursor.class));
     assertEquals(nl.saxion.e6.recondition.domain.JobExecutionState.CLOSED, filter.getValue().getExecutionState());
-    assertEquals(List.of(JobStatus.INTAKE, JobStatus.IN_PROGRESS), filter.getValue().getStatus());
+    assertEquals(List.of(JobStatus.ON_HOLD, JobStatus.IN_PROGRESS), filter.getValue().getStatus());
     assertEquals(1L, filter.getValue().getOperatorId());
     assertEquals(2L, filter.getValue().getOrganizationId());
   }

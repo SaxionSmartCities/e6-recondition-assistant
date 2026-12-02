@@ -34,6 +34,7 @@ public class JobService {
     @Inject private nl.saxion.e6.recondition.repository.JobDao jobs;
     @Inject private nl.saxion.e6.recondition.repository.DeviceDao devices;
     @Inject private nl.saxion.e6.recondition.repository.JobHistoryDao history;
+    @Inject private nl.saxion.e6.recondition.repository.UserDao users;
     @Inject private JobAuditService audit;
     private final com.fasterxml.jackson.databind.ObjectMapper json = new com.fasterxml.jackson.databind.ObjectMapper();
     @Inject
@@ -85,6 +86,36 @@ public class JobService {
         return resolve(resolution, caller, job, config);
     }
 
+    @jakarta.transaction.Transactional(rollbackOn = Exception.class)
+    public StepAction changeHold(String jobId, String key, Long revision, String reason, boolean resume) {
+        var caller = authorization.access(false);
+        var job = authorization.job(jobId, true);
+        authorization.authorizeOwner(caller, job);
+        if (key == null || key.isBlank() || key.length() > 255 || revision == null)
+            throw new jakarta.ws.rs.BadRequestException("Idempotency key and action revision required");
+        var command = new HoldCommand(resume ? "RESUME" : "PAUSE", revision, reason, caller.getId());
+        String hash = fingerprint(command);
+        var existing = history.result(job.getId(), key);
+        if (existing.isPresent()) {
+            if (!existing.get().getRequestFingerprint().equals(hash))
+                throw new jakarta.ws.rs.ClientErrorException("Idempotency key already used", 409);
+            return read(existing.get().getResponse(), StepAction.class);
+        }
+        ReconditionerTransitions.State next;
+        try {
+            var previous = state(job);
+            next = resume ? ReconditionerTransitions.resume(previous, revision) : ReconditionerTransitions.pause(previous, revision);
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            throw new jakarta.ws.rs.ClientErrorException(e.getMessage(), 409);
+        }
+        store(job, next);
+        history.saveResult(new nl.saxion.e6.recondition.domain.entity.JobIdempotencyResult(job.getId(), key, hash, write(next.action())));
+        audit.appendHuman(job, caller, resume ? "JOB_RESUMED" : "JOB_PAUSED", write(command));
+        return next.action();
+    }
+
+    private record HoldCommand(String operation, Long actionRevision, String reason, Long actorId) {}
+
     private WorkflowConfig loadSnapshot(long id) throws NotFoundException {
         return decodeSnapshot(configurationService.getConfigurationPayloadById(id).getPayload());
     }
@@ -127,6 +158,14 @@ public class JobService {
         return state(authorization.job(jobId, false)).action();
     }
 
+    @jakarta.transaction.Transactional
+    public java.util.List<User> getJobTechnicians(String jobId) {
+        var caller = authorization.access(false);
+        var job = authorization.job(jobId, false);
+        authorization.authorizeOwner(caller, job);
+        return users.findActiveTechnicians(job.getOrganizationId());
+    }
+
 
     private StepAction submit(String jobId, String idempotencyKey, StepSubmission submission, User caller,
                               nl.saxion.e6.recondition.domain.entity.Job job, WorkflowConfig config) {
@@ -142,13 +181,22 @@ public class JobService {
         } catch (IllegalStateException e) {
             throw new jakarta.ws.rs.ClientErrorException(e.getMessage(), 409);
         }
+        if (previous.action().reviewHandoff() != null) {
+            var action = next.action();
+            action = new StepAction(action.jobId(), action.stepKey(), action.displayName(), action.instructionText(),
+                    action.stepType(), action.required(), action.photoRequired(), action.rules(), action.status(),
+                    action.completionMessage(), action.actionRevision(), action.currentSectionKey(), action.currentSection(),
+                    previous.action().reviewHandoff());
+            next = new ReconditionerTransitions.State(next.jobId(), next.section(), next.rule(), next.corrective(),
+                    next.retest(), next.completed(), next.status(), action, next.sectionCompleted());
+        }
         var steps = history.steps(job.getId());
         var step = new nl.saxion.e6.recondition.domain.entity.JobStep(job.getId(), previous.action().stepKey(), steps.size(), write(previous.action()));
         history.saveStep(step);
         history.appendAttempt(new nl.saxion.e6.recondition.domain.entity.JobAttempt(step.getId(), previous.action().actionRevision(),
                 write(submission.answers()), submission.operatorNotes(), write(submission.assetReferences()), write(next.action()),
                 caller.getId(), java.time.OffsetDateTime.now()));
-        if (next.status() == JobStatus.AWAITING_SUPERVISOR)
+        if (java.util.List.of(JobStatus.AWAITING_SUPERVISOR, JobStatus.SAFETY_STOP, JobStatus.ESCALATED).contains(next.status()))
             history.appendEscalation(new nl.saxion.e6.recondition.domain.entity.JobEscalationHistory(job.getId(), "ESCALATED", write(next.action()), caller.getId(), java.time.OffsetDateTime.now()));
         store(job, next);
         history.saveResult(new nl.saxion.e6.recondition.domain.entity.JobIdempotencyResult(job.getId(), idempotencyKey, fingerprint, write(next.action())));
@@ -163,7 +211,8 @@ public class JobService {
     public JobStatusInfo getJobStatusInfo (@NotBlank String jobId){
         authorization.authorizeJob(jobId, false);
         var state = state(authorization.job(jobId, false));
-        return new JobStatusInfo(jobId, state.status(), state.action().stepKey(), state.completed(), null);
+        return new JobStatusInfo(jobId, state.status(), state.action().stepKey(), state.completed(), null,
+                state.action().currentSectionKey(), state.action().currentSection());
     }
 
     private JobSummary mapJobSummary(Object[] row) {
@@ -174,7 +223,7 @@ public class JobService {
         summary.setJobId(job.getId().toString());
         summary.setJobStatus(status);
         summary.setExecutionStatus(switch (status) {
-            case COMPLETED, SCRAPPED -> JobExecutionStatus.COMPLETED;
+            case COMPLETED, SCRAPPED, REJECTED -> JobExecutionStatus.COMPLETED;
             case FAILED -> JobExecutionStatus.FAILED;
             default -> JobExecutionStatus.RUNNING;
         });
@@ -183,6 +232,13 @@ public class JobService {
         summary.setDeviceTypeId(device.getDeviceTypeId());
         summary.setAssignedOperatorId(job.getOperatorId());
         summary.setOrganizationId(job.getOrganizationId());
+        if (job.getCursor() != null) {
+            var action = state(job).action();
+            if (action != null) {
+                summary.setCurrentSectionKey(action.currentSectionKey());
+                summary.setCurrentSection(action.currentSection());
+            }
+        }
         return summary;
     }
 
@@ -210,12 +266,18 @@ public class JobService {
     private StepAction resolve(EscalationResolution resolution, User caller,
                                nl.saxion.e6.recondition.domain.entity.Job job, WorkflowConfig config) {
         if (resolution == null) throw new jakarta.ws.rs.BadRequestException("Resolution required");
-        resolution = new EscalationResolution(caller.getId(), resolution.decision(), resolution.justificationText());
+        resolution = new EscalationResolution(caller.getId(), resolution.decision(), resolution.justificationText(), resolution.operatorInstructions());
         var previous = state(job);
-        if (previous.status() != JobStatus.AWAITING_SUPERVISOR)
+        if (!java.util.List.of(JobStatus.AWAITING_SUPERVISOR, JobStatus.SAFETY_STOP, JobStatus.ESCALATED).contains(previous.status()))
             throw new jakarta.ws.rs.ClientErrorException("Job is not awaiting supervisor", 409);
         var next = ReconditionerTransitions.resolve(requireConfig(config), previous, resolution);
         if (next.equals(previous)) throw new jakarta.ws.rs.BadRequestException("Invalid resolution");
+        var action = next.action();
+        action = new StepAction(action.jobId(), action.stepKey(), action.displayName(), action.instructionText(),
+                action.stepType(), action.required(), action.photoRequired(), action.rules(), action.status(),
+                action.completionMessage(), action.actionRevision(), action.currentSectionKey(), action.currentSection(), resolution);
+        next = new ReconditionerTransitions.State(next.jobId(), next.section(), next.rule(), next.corrective(),
+                next.retest(), next.completed(), next.status(), action, next.sectionCompleted());
         history.appendEscalation(new nl.saxion.e6.recondition.domain.entity.JobEscalationHistory(job.getId(), "RESOLVED", write(resolution), caller.getId(), java.time.OffsetDateTime.now()));
         store(job, next);
         audit.appendHuman(job, caller, "ESCALATION_RESOLVED", write(resolution));
@@ -227,7 +289,7 @@ public class JobService {
         job.setStatus(state.status().name());
         job.setCurrentAction(write(state.action()));
         job.setActionRevision(state.action().actionRevision());
-        job.setEscalationContext(state.status() == JobStatus.AWAITING_SUPERVISOR ? write(state.action()) : null);
+        job.setEscalationContext(java.util.List.of(JobStatus.AWAITING_SUPERVISOR, JobStatus.SAFETY_STOP, JobStatus.ESCALATED).contains(state.status()) ? write(state.action()) : null);
     }
 
     private ReconditionerTransitions.State state(nl.saxion.e6.recondition.domain.entity.Job job) {
@@ -243,7 +305,8 @@ public class JobService {
         if (key == null || key.isBlank() || key.length() > 255 || submission == null)
             throw new jakarta.ws.rs.BadRequestException("Invalid submission or idempotency key");
         return new StepSubmission(submission.stepKey(), caller.getId(), submission.answers(),
-                submission.assetReferences(), submission.operatorNotes(), submission.actionRevision());
+                submission.assetReferences(), submission.operatorNotes(), submission.actionRevision(),
+                submission.hazardReported(), submission.unacceptableResponse());
     }
 
     private Optional<StepAction> replay(nl.saxion.e6.recondition.domain.entity.Job job, String key, StepSubmission submission) {
@@ -265,7 +328,7 @@ public class JobService {
         catch (com.fasterxml.jackson.core.JsonProcessingException e) { throw new IllegalStateException("Cannot read job state", e); }
     }
 
-    private String fingerprint(StepSubmission submission) {
+    private String fingerprint(Object submission) {
         try {
             var canonical = json.copy().configure(com.fasterxml.jackson.databind.SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS, true);
             byte[] data = canonical.writeValueAsBytes(submission);

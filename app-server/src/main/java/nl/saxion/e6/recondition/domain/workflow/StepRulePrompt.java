@@ -13,6 +13,7 @@ import nl.saxion.e6.recondition.domain.PhotoRequiredType;
  * @param fixable Whether the rule is fixable
  * @param correctiveAction Corrective instruction, if applicable
  * @param photoRequired Photo policy, or null for no photo requirement
+ * @param lockedOutcomeMessage Optional guidance for a locked unacceptable outcome
  */
 public record StepRulePrompt(
     String ruleKey,
@@ -22,4 +23,25 @@ public record StepRulePrompt(
     Boolean lockJobOnUnacceptableOutcome,
     Boolean fixable,
     String correctiveAction,
-    PhotoRequiredType photoRequired) {}
+    PhotoRequiredType photoRequired,
+    String lockedOutcomeMessage,
+    Boolean safetyRelated) {
+  public StepRulePrompt {
+    if (safetyRelated == null) safetyRelated = false;
+  }
+
+  public StepRulePrompt(String ruleKey, String ruleType, String promptText, String description,
+      Boolean lockJobOnUnacceptableOutcome, Boolean fixable, String correctiveAction,
+      PhotoRequiredType photoRequired,
+      String lockedOutcomeMessage) {
+    this(ruleKey, ruleType, promptText, description, lockJobOnUnacceptableOutcome, fixable,
+        correctiveAction, photoRequired, lockedOutcomeMessage, false);
+  }
+
+  public StepRulePrompt(String ruleKey, String ruleType, String promptText, String description,
+      Boolean lockJobOnUnacceptableOutcome, Boolean fixable, String correctiveAction,
+      PhotoRequiredType photoRequired) {
+    this(ruleKey, ruleType, promptText, description, lockJobOnUnacceptableOutcome, fixable,
+        correctiveAction, photoRequired, null);
+  }
+}

@@ -735,7 +735,7 @@ class ConfigurationServiceTest {
         version.setSchemaVersion("1.0.0");
         ConfigSectionDefinition definition = new ConfigSectionDefinition();
         definition.setSectionKey("inspect");
-        definition.setRuleType(RuleType.INSPECTION_POINT);
+        definition.setPhaseType(nl.saxion.e6.recondition.domain.WorkflowPhaseType.INSPECTION);
         Rule rule = new Rule();
         rule.setRuleKey("check");
         ConfigSectionRule link = new ConfigSectionRule();

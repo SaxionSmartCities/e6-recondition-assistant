@@ -30,7 +30,24 @@ public record StepAction(
     List<StepRulePrompt> rules,
     JobStatus status,
     String completionMessage,
-    long actionRevision) {
+    long actionRevision,
+    String currentSectionKey,
+    String currentSection,
+    EscalationResolution reviewHandoff) {
+  public StepAction(
+      String jobId, String stepKey, String displayName, String instructionText, String stepType,
+      boolean required, boolean photoRequired, List<StepRulePrompt> rules, JobStatus status,
+      String completionMessage, long actionRevision, String currentSectionKey, String currentSection) {
+    this(jobId, stepKey, displayName, instructionText, stepType, required, photoRequired, rules,
+        status, completionMessage, actionRevision, currentSectionKey, currentSection, null);
+  }
+  public StepAction(
+      String jobId, String stepKey, String displayName, String instructionText, String stepType,
+      boolean required, boolean photoRequired, List<StepRulePrompt> rules, JobStatus status,
+      String completionMessage, long actionRevision) {
+    this(jobId, stepKey, displayName, instructionText, stepType, required, photoRequired, rules,
+        status, completionMessage, actionRevision, null, null);
+  }
   public StepAction(
       String jobId, String stepKey, String displayName, String instructionText, String stepType,
       boolean required, boolean photoRequired, List<StepRulePrompt> rules, JobStatus status,

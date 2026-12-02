@@ -16,4 +16,11 @@ public record JobStatusInfo(
     JobStatus status,
     String currentStepKey,
     int totalStepsCompleted,
-    String finalGrade) {}
+    String finalGrade,
+    String currentSectionKey,
+    String currentSection) {
+  public JobStatusInfo(String jobId, JobStatus status, String currentStepKey,
+      int totalStepsCompleted, String finalGrade) {
+    this(jobId, status, currentStepKey, totalStepsCompleted, finalGrade, null, null);
+  }
+}

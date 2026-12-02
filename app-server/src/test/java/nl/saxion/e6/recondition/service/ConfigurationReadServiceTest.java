@@ -148,11 +148,11 @@ class ConfigurationReadServiceTest {
     ConfigSectionDefinition global = new ConfigSectionDefinition();
     global.setSectionKey("global");
     global.setDisplayName("Global");
-    global.setRuleType(RuleType.SAFETY_GATE);
+    global.setPhaseType(nl.saxion.e6.recondition.domain.WorkflowPhaseType.SAFETY_CHECK);
     ConfigSectionDefinition local = new ConfigSectionDefinition();
     local.setSectionKey("local");
     local.setDisplayName("Local");
-    local.setRuleType(RuleType.APPROVED_ACTION);
+    local.setPhaseType(nl.saxion.e6.recondition.domain.WorkflowPhaseType.ACTION);
     local.setOrganization(owner);
     when(definitions.getResultList()).thenReturn(List.of(global, local));
     var result = service.listSectionDefinitions(2L);
@@ -160,7 +160,7 @@ class ConfigurationReadServiceTest {
     assertEquals("Global", result.getFirst().getDisplayName());
     assertNull(result.getFirst().getOrganizationId());
     assertEquals(2L, result.getLast().getOrganizationId());
-    assertEquals("APPROVED_ACTION", result.getLast().getRuleType().name());
+    assertEquals("ACTION", result.getLast().getPhaseType().name());
     verify(em).createQuery(argThat(q -> q.contains("d.organization is null or d.organization.id = :organizationId")
         && q.contains("order by d.sectionKey")), eq(ConfigSectionDefinition.class));
     verify(definitions).setParameter("organizationId", 2L);
@@ -295,22 +295,23 @@ class ConfigurationReadServiceTest {
   }
 
   @Test
-  void readsEffectiveResponsesAndExplicitOverrideSeparately() {
+  void readsRuleTypeDefaultResponses() {
     Organization own = org(1, "own");
     user(own);
     Rule defaults = rule(1, own);
     Rule overridden = rule(2, own);
+    overridden.setLockedOutcomeMessage("Contact support");
     overridden.setLockJobOnUnacceptableOutcome(true);
-    overridden.setAllowedUnacceptableResponses(java.util.Set.of(UnacceptableOutcomeType.HOLD));
+    overridden.setRuleType(RuleType.INSPECTION_POINT);
     when(em.createQuery(anyString(), eq(Rule.class))).thenReturn(rules);
     when(rules.getResultList()).thenReturn(List.of(defaults, overridden));
     var result = service.listRules(null, null, null, null);
     assertFalse(result.getFirst().getLockJobOnUnacceptableOutcome());
     assertTrue(result.getLast().getLockJobOnUnacceptableOutcome());
-    assertNull(result.getFirst().getUnacceptableResponseOverride());
-    assertEquals(defaults.getAllowedUnacceptableResponses().size(), result.getFirst().getAllowedUnacceptableResponses().size());
-    assertEquals(List.of(nl.saxion.e6.recondition.api.v1.model.UnacceptableResponse.HOLD), result.getLast().getUnacceptableResponseOverride());
-    assertEquals(result.getLast().getUnacceptableResponseOverride(), result.getLast().getAllowedUnacceptableResponses());
+    assertEquals("Contact support", result.getLast().getLockedOutcomeMessage());
+    assertNull(result.getFirst().getLockedOutcomeMessage());
+    assertEquals(defaults.getRuleKey(), result.getFirst().getRuleKey());
+    assertEquals(overridden.getRuleKey(), result.getLast().getRuleKey());
   }
 
   @Test

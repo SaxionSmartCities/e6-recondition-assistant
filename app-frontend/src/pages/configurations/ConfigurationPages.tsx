@@ -228,6 +228,15 @@ export function VersionPage() {
   </Stack></Gate></Container>;
 }
 
+function ruleTypeForPhase(phaseType: string | undefined): RuleType | undefined {
+  switch (phaseType) {
+    case 'SAFETY_CHECK': return 'SAFETY_GATE';
+    case 'INSPECTION': return 'INSPECTION_POINT';
+    case 'ACTION': return 'APPROVED_ACTION';
+    default: return undefined;
+  }
+}
+
 export function DraftEditor() {
   const { user } = useAuth();
   const capabilities = useCapabilities();
@@ -260,6 +269,7 @@ export function DraftEditor() {
   const [description, setDescription] = useState('');
   const [family, setFamily] = useState('');
   const [ruleType, setRuleType] = useState<RuleType>('SAFETY_GATE');
+  const [safetyRelated, setSafetyRelated] = useState(false);
   const [createdRuleId, setCreatedRuleId] = useState<number | null>(null);
   const [selectedRule, setSelectedRule] = useState<string | null>(null);
   const [conflicted, setConflicted] = useState(false);
@@ -281,15 +291,16 @@ export function DraftEditor() {
     setRule(selected); setCreatedRuleId(null);
     setRuleKey(selected === 'new' ? '' : selected.ruleKey); setRuleName(selected === 'new' ? '' : selected.displayName);
     setDescription(selected === 'new' ? '' : selected.description ?? ''); setFamily(selected === 'new' ? '' : String(selected.deviceFamilyId ?? ''));
+    setSafetyRelated(selected === 'new' ? false : !!selected.safetyRelated);
     const section = result.data?.version.sections.find((s) => s.id === editing);
-    setRuleType(selected === 'new' ? definitions.data?.find((d) => d.key === section?.sectionDefinitionKey)?.ruleType ?? 'SAFETY_GATE' : selected.ruleType);
+    setRuleType(selected === 'new' ? ruleTypeForPhase(definitions.data?.find((d) => d.key === section?.sectionDefinitionKey)?.phaseType) ?? 'SAFETY_GATE' : selected.ruleType);
     setDirty(false);
   }
   async function saveRule() {
     const section = result.data?.version.sections.find((s) => s.id === editing);
     if (!writable || !section || !rule || (rule !== 'new' && !capabilities.canWriteRule(rule.organizationId)) || !ruleName.trim() || (rule === 'new' && !ruleKey.trim())) return;
     if (family && (!Number.isInteger(Number(family)) || Number(family) <= 0)) { result.setError({ response: { status: 400 }, isAxiosError: true }); return; }
-    const fields = { ruleType, displayName: ruleName.trim(), description, global: rule === 'new' ? !family : rule.global, deviceFamilyId: family ? Number(family) : undefined };
+    const fields = { ruleType, displayName: ruleName.trim(), description, global: rule === 'new' ? !family : rule.global, deviceFamilyId: family ? Number(family) : undefined, safetyRelated };
     setSaving(true);
     try {
       if (rule === 'new') {
@@ -332,7 +343,7 @@ export function DraftEditor() {
         {section.rules.map(({ rule: item }) => <Group key={item.id}><Text>• {item.displayName} ({item.ruleKey}, {item.ruleType})</Text>{writable && capabilities.canWriteRule(item.organizationId) && <Button size="xs" onClick={() => chooseRule(item)}>{t('configuration.editRule')}</Button>}</Group>)}
         {editing === section.id && !rule && <Stack><TextInput type="number" label={t('configuration.order')} value={order} onChange={(e) => { setOrder(e.currentTarget.value); setDirty(true); }} /><Checkbox label={t('configuration.required')} checked={required} onChange={(e) => { setRequired(e.currentTarget.checked); setDirty(true); }} /><Select label={t('configuration.mode')} value={mode} data={['INHERIT', 'REPLACE', 'MERGE', 'APPEND', 'LOCKED']} onChange={(v) => { if (v) { setMode(v as OverrideMode); setDirty(true); } }} />
           {ruleIds.map((id, index) => <Group key={id}><Text>{section.rules.find((r) => r.rule.id === id)?.rule.displayName ?? catalog.data?.find((r) => r.id === id)?.displayName ?? id}</Text><Button size="xs" disabled={index === 0} onClick={() => move(index, -1)}>{t('configuration.up')}</Button><Button size="xs" disabled={index === ruleIds.length - 1} onClick={() => move(index, 1)}>{t('configuration.down')}</Button><Button size="xs" onClick={() => { setRuleIds(ruleIds.filter((item) => item !== id)); setDirty(true); }}>{t('configuration.removeRule')}</Button></Group>)}
-          <Group align="end"><Select label={t('configuration.existingRule')} value={selectedRule} onChange={setSelectedRule} data={(catalog.data ?? []).filter((item) => (item.global || (device.data?.deviceFamily?.id != null && item.deviceFamilyId === device.data.deviceFamily.id)) && (item.organizationId == null || (result.data!.set?.scopeType === 'ORGANIZATION' && item.organizationId === result.data!.set.organizationId)) && item.ruleType === definitions.data?.find((d) => d.key === section.sectionDefinitionKey)?.ruleType && !ruleIds.includes(item.id)).map((item) => ({ value: String(item.id), label: `${item.displayName} (${item.ruleKey})` }))} /><Button disabled={!selectedRule} onClick={() => { if (selectedRule && !ruleIds.includes(Number(selectedRule))) { setRuleIds([...ruleIds, Number(selectedRule)]); setDirty(true); } setSelectedRule(null); }}>{t('configuration.linkRule')}</Button></Group><Message error={catalog.error} retry={() => void catalog.reload()} /><Message error={device.error} retry={() => void device.reload()} />
+          <Group align="end"><Select label={t('configuration.existingRule')} value={selectedRule} onChange={setSelectedRule} data={(catalog.data ?? []).filter((item) => (item.global || (device.data?.deviceFamily?.id != null && item.deviceFamilyId === device.data.deviceFamily.id)) && (item.organizationId == null || (result.data!.set?.scopeType === 'ORGANIZATION' && item.organizationId === result.data!.set.organizationId)) && item.ruleType === ruleTypeForPhase(definitions.data?.find((d) => d.key === section.sectionDefinitionKey)?.phaseType) && !ruleIds.includes(item.id)).map((item) => ({ value: String(item.id), label: `${item.displayName} (${item.ruleKey})` }))} /><Button disabled={!selectedRule} onClick={() => { if (selectedRule && !ruleIds.includes(Number(selectedRule))) { setRuleIds([...ruleIds, Number(selectedRule)]); setDirty(true); } setSelectedRule(null); }}>{t('configuration.linkRule')}</Button></Group><Message error={catalog.error} retry={() => void catalog.reload()} /><Message error={device.error} retry={() => void device.reload()} />
           <Button disabled={conflicted || !dirty || !order.trim() || !Number.isInteger(Number(order))} loading={saving} onClick={() => void save()}>{t('configuration.save')}</Button></Stack>}
         {editing === section.id && <><Button size="xs" onClick={() => chooseRule('new')}>{t('configuration.addRule')}</Button>{rule && <Stack>
           {createdRuleId && <Alert color="yellow">{t('configuration.linkPending', { id: createdRuleId })}</Alert>}
@@ -341,6 +352,7 @@ export function DraftEditor() {
           <Select label={t('configuration.ruleType')} disabled={!!createdRuleId} value={ruleType} data={['SAFETY_GATE', 'INSPECTION_POINT', 'APPROVED_ACTION']} onChange={(v) => { if (v) { setRuleType(v as RuleType); setDirty(true); } }} />
           <TextInput label={t('configuration.description')} disabled={!!createdRuleId} value={description} onChange={(e) => { setDescription(e.currentTarget.value); setDirty(true); }} />
           <TextInput label={t('configuration.family')} disabled={!!createdRuleId} value={family} onChange={(e) => { setFamily(e.currentTarget.value); setDirty(true); }} />
+          <Checkbox label={t('configuration.safetyRelated', 'Safety-related')} disabled={!!createdRuleId} checked={safetyRelated} onChange={(e) => { setSafetyRelated(e.currentTarget.checked); setDirty(true); }} />
           <Button loading={saving} disabled={conflicted || !ruleName.trim() || (rule === 'new' && !ruleKey.trim())} onClick={() => void saveRule()}>{createdRuleId ? t('configuration.retryLink') : t('configuration.saveRule')}</Button>
         </Stack>}</>}
         <Button variant="default" disabled={saving} onClick={() => { if ((dirty || createdRuleId) && !window.confirm(t('configuration.discard'))) return; setEditing(null); setRule(null); setDirty(false); setCreatedRuleId(null); setConflicted(false); }}>{t('cancel')}</Button>

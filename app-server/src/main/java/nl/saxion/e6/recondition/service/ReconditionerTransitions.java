@@ -3,6 +3,7 @@ package nl.saxion.e6.recondition.service;
 import java.util.List;
 import java.util.Map;
 import nl.saxion.e6.recondition.domain.PhotoRequiredType;
+import nl.saxion.e6.recondition.domain.UnacceptableOutcomeType;
 import nl.saxion.e6.recondition.domain.workflow.EscalationResolution;
 import nl.saxion.e6.recondition.domain.JobStatus;
 import nl.saxion.e6.recondition.domain.workflow.StepAction;
@@ -18,7 +19,12 @@ public final class ReconditionerTransitions {
 
   /** All fields must be persisted together with the pinned configuration. */
   public record State(String jobId, int section, int rule, boolean corrective, boolean retest,
-      int completed, JobStatus status, StepAction action) {}
+      int completed, JobStatus status, StepAction action, int sectionCompleted) {
+    public State(String jobId, int section, int rule, boolean corrective, boolean retest,
+        int completed, JobStatus status, StepAction action) {
+      this(jobId, section, rule, corrective, retest, completed, status, action, 0);
+    }
+  }
 
 
   public static State start(String jobId, WorkflowConfig config) {
@@ -61,16 +67,67 @@ public final class ReconditionerTransitions {
         if (!"SAFETY_GATE".equalsIgnoreCase(type) && !"INSPECTION_POINT".equalsIgnoreCase(type)
             && !"APPROVED_ACTION".equalsIgnoreCase(type)) throw new IllegalStateException("Unsupported rule type: " + type);
         if (!yes(answer) && !no(answer)) throw new IllegalArgumentException("Unsupported answer");
-        if ("APPROVED_ACTION".equalsIgnoreCase(type) && !yes(answer)) throw new IllegalArgumentException("Approved action must be confirmed");
       }
     } else if (answers != null && !answers.isEmpty()) throw new IllegalArgumentException("Section-only actions do not accept answers");
+    boolean unacceptable = rule != null && (("SAFETY_GATE".equalsIgnoreCase(rule.ruleType()) && yes(answer))
+        || (("INSPECTION_POINT".equalsIgnoreCase(rule.ruleType()) || "APPROVED_ACTION".equalsIgnoreCase(rule.ruleType())) && no(answer)));
     boolean conditionalPhoto = rule != null && rule.photoRequired() == PhotoRequiredType.ON_UNACCEPTABLE_OUTCOME
-        && (("SAFETY_GATE".equalsIgnoreCase(rule.ruleType()) && yes(answer))
-            || ("INSPECTION_POINT".equalsIgnoreCase(rule.ruleType()) && no(answer)));
+        && unacceptable;
     if ((current.photoRequired() || conditionalPhoto) && (submission.assetReferences() == null || submission.assetReferences().isEmpty()))
       throw new IllegalArgumentException("Photo evidence is mandatory");
-    if (state.corrective()) return action(new State(state.jobId(), state.section(), state.rule(), false, true,
-        state.completed(), state.status(), current), config, true);
+    if (Boolean.TRUE.equals(submission.hazardReported())) {
+      if (!unacceptable) throw new IllegalArgumentException("Hazard requires an unacceptable outcome");
+      return stop(state, JobStatus.SAFETY_STOP, "safety-stop", "Safety Stop",
+          "A technician or supervisor must attend: operator reported a hazard.");
+    }
+    if (state.corrective()) {
+      if (submission.unacceptableResponse() != null)
+        throw new IllegalArgumentException("Response requires an unacceptable outcome");
+      return action(new State(state.jobId(), state.section(), state.rule(), false, true,
+          state.completed(), state.status(), current, state.sectionCompleted()), config, true);
+    }
+    if (unacceptable && Boolean.TRUE.equals(rule.safetyRelated())) {
+      return stop(state, JobStatus.SAFETY_STOP, "safety-stop", "Safety Stop",
+          "A technician or supervisor must attend: " + rule.displayName());
+    }
+    if (submission.unacceptableResponse() != null) {
+      if (!unacceptable) throw new IllegalArgumentException("Response requires an unacceptable outcome");
+      UnacceptableOutcomeType response;
+      try { response = UnacceptableOutcomeType.valueOf(submission.unacceptableResponse()); }
+      catch (IllegalArgumentException e) { throw new IllegalArgumentException("Unsupported or disallowed unacceptable response"); }
+      if (!rule.lockJobOnUnacceptableOutcome()) {
+        switch (response) {
+          case CORRECT_AND_RETEST:
+            if (!"INSPECTION_POINT".equalsIgnoreCase(rule.ruleType()) || !Boolean.TRUE.equals(rule.fixable()))
+              throw new IllegalArgumentException("Correction is not permitted for this rule");
+            StepRulePrompt prompt = new StepRulePrompt("corrective-fix-confirm", "APPROVED_ACTION",
+                "Confirm Corrective Action Applied", rule.correctiveAction(), false, null, null, null);
+            StepAction next = new StepAction(state.jobId(), "corrective-actions", "Corrective Action: " + section.displayName(),
+                "Apply recommended repair before retesting.", "ACTION_CONFIRM", true, false,
+                List.of(prompt), state.status(), null, current.actionRevision() + 1, section.sectionKey(), section.displayName());
+            return new State(state.jobId(), state.section(), state.rule(), true, false, state.completed(), state.status(), next,
+                state.sectionCompleted());
+          case ESCALATE: return stop(state, JobStatus.ESCALATED, "escalation-review", "Escalated",
+              "A technician or supervisor must review: " + rule.displayName());
+          case HOLD:
+            if ("SAFETY_GATE".equalsIgnoreCase(rule.ruleType())) {
+              state = action(new State(state.jobId(), state.section(), 0, false, false,
+                  state.completed() - state.sectionCompleted(), state.status(), state.action(), 0), config, false);
+            }
+            return pause(state, state.action().actionRevision());
+          case SCRAP: return terminal(state, JobStatus.SCRAPPED, "device-scrapped", "Device Scrapped",
+              "Device marked as scrapped.", "TERMINATED", "Device scrapped.");
+          case REJECT: return terminal(state, JobStatus.REJECTED, "device-rejected", "Device Rejected",
+              "Device rejected.", "TERMINATED", "Device rejected.");
+          default: throw new IllegalArgumentException("Unsupported or disallowed unacceptable response");
+        }
+      }
+    }
+    if (rule != null && "APPROVED_ACTION".equalsIgnoreCase(rule.ruleType()) && no(answer)) {
+      if (rule.lockJobOnUnacceptableOutcome()) return escalation(state, "action-escalation-review", "Approved Action Lock",
+          "Approved action not confirmed: " + rule.displayName() + ". Awaiting supervisor resolution.");
+      throw new IllegalArgumentException("Approved action must be confirmed or an allowed response selected");
+    }
     if (rule != null && "SAFETY_GATE".equalsIgnoreCase(rule.ruleType()) && yes(answer)) {
       if (!rule.lockJobOnUnacceptableOutcome()) throw new IllegalStateException("Unacceptable safety outcome handling is not supported");
       return escalation(state, "safety-escalation-review", "Safety Gate Lock",
@@ -82,27 +139,41 @@ public final class ReconditionerTransitions {
         return escalation(state, "escalation-review", "Defect Escalation",
             "Unresolved defect detected: " + reason + ". Awaiting supervisor review.");
       }
-      String text = rule.correctiveAction();
-      if (!state.retest() && Boolean.TRUE.equals(rule.fixable()) && text != null && !text.isBlank()) {
-        StepRulePrompt prompt = new StepRulePrompt("corrective-fix-confirm", "APPROVED_ACTION",
-            "Confirm Corrective Action Applied", text, false, null, null, null);
-        StepAction next = new StepAction(state.jobId(), "corrective-actions", "Corrective Action: " + section.displayName(),
-            "Apply recommended repair for " + reason + " before retesting.", "ACTION_CONFIRM", true, false,
-            List.of(prompt), state.status(), null, current.actionRevision() + 1);
-        return new State(state.jobId(), state.section(), state.rule(), true, true, state.completed(), state.status(), next);
-      }
       throw new IllegalStateException("Unacceptable inspection outcome handling is not supported");
     }
     return advance(config, state, state.completed() + 1);
   }
 
+  public static State pause(State state, long revision) {
+    if (state.status() != JobStatus.IN_PROGRESS || state.action() == null)
+      throw new IllegalStateException("Job is not in progress");
+    if (state.action().actionRevision() != revision) throw new IllegalArgumentException("Stale action");
+    return changeStatus(state, JobStatus.ON_HOLD);
+  }
+
+  public static State resume(State state, long revision) {
+    if (state.status() != JobStatus.ON_HOLD || state.action() == null)
+      throw new IllegalStateException("Job is not on hold");
+    if (state.action().actionRevision() != revision) throw new IllegalArgumentException("Stale action");
+    return changeStatus(state, JobStatus.IN_PROGRESS);
+  }
+
+  private static State changeStatus(State state, JobStatus status) {
+    var a = state.action();
+    var next = new StepAction(a.jobId(), a.stepKey(), a.displayName(), a.instructionText(),
+        a.stepType(), a.required(), a.photoRequired(), a.rules(), status, a.completionMessage(),
+        revision(state), a.currentSectionKey(), a.currentSection(), a.reviewHandoff());
+    return new State(state.jobId(), state.section(), state.rule(), state.corrective(), state.retest(),
+        state.completed(), status, next, state.sectionCompleted());
+  }
+
   public static State resolve(WorkflowConfig config, State state, EscalationResolution resolution) {
-    if (state.status() != JobStatus.AWAITING_SUPERVISOR || resolution == null
+    if (!List.of(JobStatus.AWAITING_SUPERVISOR, JobStatus.SAFETY_STOP, JobStatus.ESCALATED).contains(state.status()) || resolution == null
         || resolution.supervisorId() == null || resolution.supervisorId() <= 0
         || resolution.justificationText() == null || resolution.justificationText().isBlank()
         || resolution.decision() == null || !List.of("UNLOCK_AND_PROCEED", "RETRY_STEP", "SCRAP_DEVICE").contains(resolution.decision())) return state;
     State resumed = new State(state.jobId(), state.section(), state.rule(), false, false,
-        state.completed(), JobStatus.IN_PROGRESS, state.action());
+        state.completed(), JobStatus.IN_PROGRESS, state.action(), state.sectionCompleted());
     return switch (resolution.decision()) {
       case "UNLOCK_AND_PROCEED" -> advance(config, resumed, state.completed());
       case "RETRY_STEP" -> action(resumed, config, false);
@@ -116,7 +187,9 @@ public final class ReconditionerTransitions {
     int rule = state.rule() + 1;
     List<WorkflowRuleConfig> rules = config.sections().get(section).rules();
     if (rules == null || rule >= rules.size()) { section++; rule = 0; }
-    State next = new State(state.jobId(), section, rule, false, false, completed, state.status(), state.action());
+    int sectionCompleted = section == state.section()
+        ? state.sectionCompleted() + completed - state.completed() : 0;
+    State next = new State(state.jobId(), section, rule, false, false, completed, state.status(), state.action(), sectionCompleted);
     if (section == config.sections().size()) return terminal(next, JobStatus.COMPLETED, "job-completed",
         "Reconditioning Completed", "All reconditioning and inspection steps successfully completed.",
         "COMPLETED", "Device successfully reconditioned; grade not assessed.");
@@ -130,7 +203,8 @@ public final class ReconditionerTransitions {
     if (section.rules() != null && !section.rules().isEmpty()) {
       WorkflowRuleConfig rule = section.rules().get(state.rule());
       prompts = List.of(new StepRulePrompt(rule.ruleKey(), rule.ruleType(), rule.displayName(), rule.description(),
-          rule.lockJobOnUnacceptableOutcome(), rule.fixable(), rule.correctiveAction(), rule.photoRequired()));
+          rule.lockJobOnUnacceptableOutcome(), rule.fixable(), rule.correctiveAction(), rule.photoRequired(),
+          rule.lockedOutcomeMessage(), rule.safetyRelated()));
       photo = rule.photoRequired() == PhotoRequiredType.YES;
     }
     String type = section.ruleType();
@@ -145,18 +219,28 @@ public final class ReconditionerTransitions {
         retest ? "Repeat verification after corrective action."
             : "APPROVED_ACTION".equalsIgnoreCase(type) && !prompts.isEmpty()
                 ? prompts.get(0).description() : section.displayName() + " - Please follow instructions and record observations.",
-        stepType, true, photo, prompts, state.status(), null, revision(state));
-    return new State(state.jobId(), state.section(), state.rule(), state.corrective(), state.retest(), state.completed(), state.status(), next);
+        stepType, true, photo, prompts, state.status(), null, revision(state), section.sectionKey(), section.displayName());
+    return new State(state.jobId(), state.section(), state.rule(), state.corrective(), state.retest(), state.completed(), state.status(), next, state.sectionCompleted());
   }
 
   private static State escalation(State state, String key, String title, String instruction) {
-    return terminal(state, JobStatus.AWAITING_SUPERVISOR, key, title, instruction, "ACTION_CONFIRM", null);
+    return stop(state, JobStatus.AWAITING_SUPERVISOR, key, title, instruction);
+  }
+
+  private static State stop(State state, JobStatus status, String key, String title, String instruction) {
+    StepAction next = new StepAction(state.jobId(), key, title, instruction, "ACTION_CONFIRM",
+        true, false, state.action().rules(), status, null, revision(state),
+        state.action().currentSectionKey(), state.action().currentSection());
+    return new State(state.jobId(), state.section(), state.rule(), state.corrective(), state.retest(),
+        state.completed(), status, next, state.sectionCompleted());
   }
 
   private static State terminal(State state, JobStatus status, String key, String title, String instruction, String type, String message) {
     StepAction next = new StepAction(state.jobId(), key, title, instruction, type,
-        status == JobStatus.AWAITING_SUPERVISOR, false, List.of(), status, message, revision(state));
-    return new State(state.jobId(), state.section(), state.rule(), state.corrective(), state.retest(), state.completed(), status, next);
+        status == JobStatus.AWAITING_SUPERVISOR, false, List.of(), status, message, revision(state),
+        status == JobStatus.COMPLETED ? null : state.action().currentSectionKey(),
+        status == JobStatus.COMPLETED ? null : state.action().currentSection());
+    return new State(state.jobId(), state.section(), state.rule(), state.corrective(), state.retest(), state.completed(), status, next, state.sectionCompleted());
   }
 
   private static long revision(State state) { return state.action() == null ? 1 : state.action().actionRevision() + 1; }

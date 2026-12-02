@@ -189,8 +189,10 @@ describe('LandingPage Integration', () => {
         expect(resolve).not.toHaveBeenCalled();
       } else {
         fireEvent.change(screen.getByPlaceholderText(/Document technical reasoning/i), { target: { value: 'Verified repair' } });
+        fireEvent.change(screen.getByLabelText('Instructions for operator (optional)'), { target: { value: '  Check the cable  ' } });
         fireEvent.click(screen.getByRole('button', { name: /Confirm & Apply/i }));
         await waitFor(() => expect(resolve).toHaveBeenCalledOnce());
+        expect(resolve).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ operatorInstructions: 'Check the cable' }));
         expect(await screen.findByText(/Check your role and organization/i)).toBeInTheDocument();
       }
     },

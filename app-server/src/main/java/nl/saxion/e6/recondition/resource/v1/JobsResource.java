@@ -79,6 +79,16 @@ public class JobsResource implements JobsApi {
     }
 
     @Override
+    public Response changeJobHold(String jobId, String idempotencyKey,
+                                  nl.saxion.e6.recondition.api.v1.model.JobHoldCommand command) {
+        if (command == null || command.getOperation() == null || command.getActionRevision() == null)
+            throw new jakarta.ws.rs.BadRequestException("Operation and action revision required");
+        var action = jobService.changeHold(jobId, idempotencyKey, command.getActionRevision(),
+                command.getReason(), command.getOperation() == nl.saxion.e6.recondition.api.v1.model.JobHoldCommand.OperationEnum.RESUME);
+        return Response.ok(stepActionMapper.map(action)).build();
+    }
+
+    @Override
     public Response submitStepAction(
             String jobId, String idempotencyKey, StepSubmission stepSubmission) {
         if (jobId == null || jobId.isBlank() || idempotencyKey == null || idempotencyKey.isBlank()
@@ -96,7 +106,9 @@ public class JobsResource implements JobsApi {
                             stepSubmission.getAnswers(),
                             stepSubmission.getAssetReferences(),
                             stepSubmission.getOperatorNotes(),
-                            stepSubmission.getActionRevision());
+                            stepSubmission.getActionRevision(),
+                            stepSubmission.getHazardReported(),
+                            stepSubmission.getUnacceptableResponse() == null ? null : stepSubmission.getUnacceptableResponse().name());
             var nextAction = jobService.submitStepAction(jobId, idempotencyKey, domainSubmission);
             return Response.ok(stepActionMapper.map(nextAction)).build();
         } catch (nl.saxion.e6.recondition.exceptions.NotFoundException e) {
@@ -139,6 +151,8 @@ public class JobsResource implements JobsApi {
             result.setJobId(info.jobId());
             result.setStatus(JobStatus.valueOf(info.status().name()));
             result.setCurrentStepKey(info.currentStepKey());
+            result.setCurrentSectionKey(info.currentSectionKey());
+            result.setCurrentSection(info.currentSection());
             result.setTotalStepsCompleted(info.totalStepsCompleted());
             result.setFinalGrade(info.finalGrade());
             return Response.ok(result).build();
@@ -192,6 +206,14 @@ public class JobsResource implements JobsApi {
         } catch (Exception e) {
             throw new ServerErrorException("Error retrieving job list", Status.INTERNAL_SERVER_ERROR, e);
         }
+    }
+
+    @Override
+    public Response listJobTechnicians(String jobId) {
+        var technicians = jobService.getJobTechnicians(jobId).stream().map(user ->
+                new nl.saxion.e6.recondition.api.v1.model.JobTechnician()
+                        .id(user.getId()).displayName(user.getDisplayName())).toList();
+        return Response.ok(technicians).build();
     }
 
     @Override
