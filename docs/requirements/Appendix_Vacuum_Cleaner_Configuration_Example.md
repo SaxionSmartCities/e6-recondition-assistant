@@ -87,7 +87,7 @@ For example, three of four equal-weight inspection rules passing gives a score o
 
 Illustrative finishing checks, in order: reinstall the dust container and any removed filter; secure the hose and applicable attachments; clean the exterior; prepare accessories; and check that the housing is closed. Any replacement consumable and its compatibility require review.
 
-For this example, the initial as-received photo setting is `false`, and section-level photo evidence is `true` for each section in B8, including a final ready-for-next-stage photo for finishing. These are configuration choices, not general mandates; rule-specific defect photos in B4 are independent. See [workflow sections and evidence](Functional_Requirements.md#175-workflow-sections--evidence).
+For this example, the initial as-received photo setting is `false` and the final ready-for-next-stage photo setting is `true`. These are configuration choices, not general mandates; rule-specific defect photos in B4 are independent. See [workflow sections and evidence](Functional_Requirements.md#175-workflow-sections--evidence).
 
 ## B10. Final Quality and Traceability
 

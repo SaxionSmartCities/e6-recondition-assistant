@@ -37,8 +37,8 @@ Notation:
 - Operator: Can execute workflows
 - Technician: Inherits Operator capabilities and can review, unlock, or redirect escalated jobs in their own organization with justification
 - Supervisor: Inherits Technician capabilities and manages configurations, reference media, users, and permissions in their own organization
-- Administrator: System-wide superuser who can manage users, system settings, and global configurations. Inherits 
-  Supervisor capabilities for his own organization. Has read-only access to all job-related data in the system.
+- All roles can read all job data, including evidence and history, in their own organization, independently of assignment.
+- Administrator: System-wide superuser who can manage users, system settings, and global configurations. Has Supervisor job capabilities in their own organization and read-only job access in other organizations.
 
 ---
 
@@ -56,8 +56,8 @@ Notation:
 **As an operator**, I want to take an initial photo of the device, **so that** its incoming condition is documented.
 
 **Acceptance criteria**
-- Photo is mandatory
-- Photo is stored with job record
+- Photo is mandatory if configured so in workflow configuration, subject to the safety waiver in functional requirements §12.2.
+- Photo or waiver is associated with the job and intake event and retained indefinitely.
 
 #### US‑2.3 Enforce eligibility decision tree [C]
 **As the system**, I want to automatically determine whether a device is eligible for non‑technical handling, **so that** unsafe or complex devices never enter guided workflows.
@@ -138,7 +138,8 @@ cannot be processed further.
 
 **Acceptance criteria**
 - Camera interface triggered automatically upon defect selection
-- Photo linked to the specific inspection point
+- Photo or waiver linked to the job and specific defect report or inspection point and retained indefinitely
+- Immediate safety escalation takes precedence; an outstanding photo may be waived as described in functional requirements §12.2.
 
 ---
 
@@ -241,11 +242,13 @@ organization, **so that** there is accountability for exceptions and for auditab
 - Cannot skip items
 
 #### US‑9.2 Final evidence capture [S]
-**As an operator**, I want to take a "ready for next stage" photo of the finished device, **so that** its final outward condition is documented.
+**As an operator**, I want to capture the device's condition at its final disposition, **so that** it is documented whether the job is completed or scrapped.
 
 **Acceptance criteria**
-- Photo mandatory before job closure
-- Photo stored with the final classification
+- Photo mandatory before completion or scrapping if configured, subject to the safety waiver in functional requirements §12.2; escalation is never delayed for a photo.
+- Photo or waiver associated with the job and the specific completion or scrap disposition and retained indefinitely, even without classification; classification is a planned job variable.
+- The assigned operator and the job organization's technicians and supervisors may attach or correct evidence in non-terminal statuses, subject to workflow and safety rules; administrators have those permissions in their own organization.
+- Corrections may change which photo satisfies a requirement, recording actor and reason without overwriting or deleting evidence or audit history. Only authorized technicians and supervisors may waive required photos. Closed jobs remain locked until an authorized `UNDO` reopens an eligible job.
 
 ---
 
@@ -257,13 +260,14 @@ organization, **so that** there is accountability for exceptions and for auditab
 **Acceptance criteria**
 - Operator cannot edit grades
 - Rules are configuration‑driven
+- Classification is stored as a job variable; final evidence belongs to the corresponding disposition.
 
 #### US‑10.2 Job Closure [M]
 **As the system**, I want to finalize and lock the job record, **so that** it becomes an immutable audit 
 trail.
 
 **Acceptance criteria**
-- The job automatically becomes `COMPLETED` and is locked when the final section passes and no rules remain.
+- The job automatically becomes `COMPLETED` and is locked when the final section passes, no rules remain and required final and outstanding defect evidence has been attached or waived.
 - No further edits possible by operator until an authorized UNDO; audit history is immutable.
 
 #### US‑10.3 Job Reopening [M]

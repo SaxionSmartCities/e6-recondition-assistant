@@ -105,3 +105,8 @@ See [DEVELOPERS.md](DEVELOPERS.md) for targeted tests and tooling, and [README.m
 - Maintain the root `tasks.md` checklist: mark completed tasks `[x]`.
 - Keep phases intact and add tasks when needed.
 - Link every new or modified task to a user story and plan item, using the existing formatting.
+- 
+## Addressing Safety
+
+- Safety and domain experts validate hazards, handling instructions and acceptance criteria. These experts will assist 
+  the supervisor in production environment. There are no safety concerns to address during MVP development. 

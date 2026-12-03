@@ -73,7 +73,7 @@ Use the [workflow model's section evaluation](../design/workflow-model.md#sectio
 
 Identify the parts to reinstall, consumables to replace, surfaces to clean, accessories to prepare and any device-specific checks, such as a fully closed housing. See [reassembly and finishing](Functional_Requirements.md#12-reassembly--finishing).
 
-Specify the section-level photo requirement for each configured section and the initial as-received photo setting. See [workflow sections and evidence](Functional_Requirements.md#175-workflow-sections--evidence) and [evidence capture](Functional_Requirements.md#72-evidence-capture) for defaults and their relationship to rule-specific evidence.
+Specify the initial as-received and final photo settings. Defect photo requirements are specified per inspection rule in A4. See [workflow sections and evidence](Functional_Requirements.md#175-workflow-sections--evidence) for their independent defaults.
 
 ### A10. Final Quality and Traceability
 

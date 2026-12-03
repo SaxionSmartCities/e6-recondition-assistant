@@ -55,6 +55,8 @@ An ADMINISTRATOR has all non-job permissions and read-only access to jobs across
 organization, an administrator also has SUPERVISOR permissions, including job permissions, subject to the same 
 workflow and assignment rules. In other organizations, their job access is read-only.
 
+Non-administrators may read all jobs in their own organization, including evidence and history, whether or not they are assigned. Read access does not confer permission to modify a job.
+
 ## Workflow configuration
 
 A workflow is defined by an immutable configuration version, derived from a ConfigurationSet. This mechanism is already
@@ -132,13 +134,14 @@ prevent the operator from continuing with a different job.
 | `ON_HOLD` | The job is explicitly paused. The operator can leave the job screen and start another job. | No |
 | `IN_REPAIR` | The technician has decided to let the device be repaired. | No |
 | `REPAIRED` | Repair is reported complete; the workflow will restart at the beginning when an operator resumes it. | No |
+| `PENDING_EVIDENCE` | A completion or scrap disposition has been decided but required evidence remains outstanding. | No |
 | `COMPLETED` | Terminal: the configured workflow has advanced past its last step. | Yes |
 | `SCRAPPED` | Terminal: the job is marked scrapped; physical disposal is outside the application. | Yes |
 | `TERMINATED` | A person ends the job because the device cannot continue through this workflow.| Yes |
 | `FAILED` | Terminal failure due to some application error. The error will be recorded. | Yes |
 
 `OPEN`, `CLOSED`, and `ALL` are query filters (`JobExecutionState`), not job statuses. The API defines `COMPLETED`, 
-`SCRAPPED`, `TERMINATED`, and `FAILED` as closed. Open covers the other statuses.
+`SCRAPPED`, `TERMINATED`, and `FAILED` as closed. Open covers the other statuses, including `PENDING_EVIDENCE`.
 `COMPLETED` and `SCRAPPED` are closed but can be reopened by `UNDO`; after the transition to `ON_HOLD`, the job is open.
 `TERMINATED` and `FAILED` cannot be undone.
 
@@ -215,6 +218,22 @@ The evaluation proceeds as follows:
    rules remain.
 
 The cursor moves only when the selected event is applied by the state transition table.
+
+## Photo evidence and final disposition
+
+Intake, defect and final photo requirements are independent and default to `false`; there is no section photo requirement. An intake photo, when required, gates progress from initialization until attached or waived. A required defect photo accompanies its defect report unless safety escalation must happen immediately. A final photo documents the device's condition at the final disposition, not necessarily a device ready for reuse.
+
+Never delay safety escalation or handling instructions for a photo. Record any required defect photo that could not be captured as outstanding. Escalation is not a final disposition; if review resumes the job, final evidence is due at the eventual completion or scrap decision.
+
+When completion or scrapping is decided, including automatic scoring and reviewer decisions from `ESCALATED` or `IN_REPAIR`, enter `PENDING_EVIDENCE` if a required final photo or an outstanding required defect photo has not been attached or waived. Record the intended disposition and the originating decision, retain the cursor and close any active escalation when leaving `ESCALATED`. If no evidence is outstanding, transition directly to the intended terminal status. Once all outstanding evidence is satisfied, transition automatically to that recorded status. The pending status is not a completed or scrapped job and cannot be undone as one.
+
+An authorized technician or supervisor in the job's organization may waive an outstanding required photo if taking it is unsafe or impossible; record the reason and actor. Administrators have this authority only within their own organization. Never require someone to approach or handle an unsafe device for evidence. Authorized users may attach outstanding photos; access is subject to job organization and assignment permissions. Safety stakeholders must review the handling and waiver rules.
+
+Associate intake photos and waivers with the job and intake event, defect photos and waivers with the job and specific defect report or inspection point, and final photos and waivers with the job and specific completion or scrap disposition. Classification is a planned job variable, not a separate evidence owner; final evidence belongs to the disposition and is retained even without a classification. Retain photos, waivers and their immutable history indefinitely in both the MVP and production.
+
+The assigned operator and technicians and supervisors in the job's organization may attach evidence and add evidence corrections in any non-terminal status, including `ESCALATED` and `PENDING_EVIDENCE`, subject to workflow and safety rules. Administrators have these permissions only in their own organization. A correction may designate a different photo as satisfying a requirement; record the actor and reason and preserve the original photo and its history. Evidence and audit history cannot be overwritten or deleted. A correction cannot waive a required photo; waiver authority remains as stated above. Corrections must not delay escalation or require unsafe handling. Once all outstanding evidence is satisfied, the pending disposition transitions automatically. Closed jobs remain locked; corrections are permitted only after an authorized `UNDO` reopens an eligible job.
+
+Evidence, correction and waiver actions, pending disposition and terminal transition are subject to job-wide stale-request rejection and atomic history/state updates. Preserve earlier evidence on `UNDO`, but a new final disposition requires its own final photo or waiver if configured; old evidence remains historical. Termination and application failure retain their existing non-terminal behavior while evidence is pending.
 
 ## Section evaluation
 
@@ -343,7 +362,7 @@ the hazard is resolved.
 | Decision | Description|
 |---|---|
 | `RESUME` | Resolve the escalation and put the job on hold for an operator to resume. | 
-| `SCRAP_DEVICE` | End the job as `SCRAPPED`; physical disposal remains outside the application. |
+| `SCRAP_DEVICE` | Decide on `SCRAPPED`, subject to the evidence gate; physical disposal remains outside the application. |
 | `REPAIR` | Schedule the device for repair. The repair procedure is out of scope for the app.|
 | `TERMINATE` | Abort the Job. | 
 
@@ -416,8 +435,7 @@ and evidence handling as `RESUME` under Technician decisions on escalations, lea
 An operator must then resume the job, becoming its assigned operator, under the phase-specific rules in `HOLD`.
 
 ### SCRAP_DEVICE
-The technician decides to scrap the device. The application records the `SCRAP_DEVICE` decision and transitions the job 
-to `SCRAPPED`. Physical disposal is outside the application and is not tracked or confirmed.
+The technician decides to scrap the device. The application records the `SCRAP_DEVICE` decision and applies the evidence gate before `SCRAPPED`. Physical disposal is outside the application and is not tracked or confirmed.
 
 ## Technical model
 
@@ -475,6 +493,7 @@ Evaluation of JobStatus and condition will create an event. The event steers the
 | IN_REPAIR | REPAIR_DONE command issued  | EV_REPAIRED |
 | IN_REPAIR | SCRAP_DEVICE command issued  | EV_SCRAP |
 | IN_REPAIR | RESUME command issued  | EV_RESUME |
+| PENDING_EVIDENCE | All required evidence attached or waived | EV_EVIDENCE_SATISFIED |
 | REPAIRED | RESUME command issued | EV_RESUME |
 | COMPLETED | UNDO command issued | EV_UNDO |
 | SCRAPPED | UNDO command issued | EV_UNDO |
@@ -486,6 +505,8 @@ The state transition table defines the navigation flow from one state to the nex
 transition. The job maintains a cursor to the active rule being processed. Some events move the cursor forward,
 `GO_BACK` moves it backward (if possible), and some events do not move it. When the Rule Cursor cell is empty in the
 table below, the event does not affect the cursor.
+
+For `EV_COMPLETED` and `EV_SCRAP`, the listed terminal transition is conditional: if required evidence is outstanding, enter `PENDING_EVIDENCE` instead and retain the intended terminal status. Evidence satisfaction then applies the recorded disposition.
 
 | Event | Current JobStatus | Next JobStatus| Rule Cursor | Description |
 |---|---|---|---|---| 
@@ -505,6 +526,7 @@ table below, the event does not affect the cursor.
 | EV_SCRAP | ESCALATED | SCRAPPED | | Device will be scrapped |
 | EV_SCRAP | IN_REPAIR | SCRAPPED | | Device will be scrapped |
 | EV_SCRAP | IN_PROGRESS | SCRAPPED | | Bad score, scrap device   |
+| EV_EVIDENCE_SATISFIED | PENDING_EVIDENCE | COMPLETED or SCRAPPED | | Apply the recorded disposition |
 | EV_UNDO | COMPLETED | ON_HOLD | | Reopen the job; invalidate the current outcome and section score |
 | EV_UNDO | SCRAPPED | ON_HOLD | | Reopen the job; invalidate the current outcome and section score |
 

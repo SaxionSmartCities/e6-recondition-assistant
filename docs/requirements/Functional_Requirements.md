@@ -91,8 +91,8 @@ The application shall:
 ### 4.1 Job Initialization
 The system shall:
 - Create a new job when a device ID is scanned or entered
-- allow the effective configuration to specify whether an initial “as received” photo is required. When required, the 
-  job shall not proceed until the photo is attached. When not required, the absence of a photo shall not prevent the 
+- allow the effective configuration to specify whether an initial “as received” photo is required. When required, the
+  job shall not proceed until the photo is attached or waived under section 12.2. When not required, the absence of a photo shall not prevent the
   job from proceeding. Default: false.
 - Assign a unique job identifier
 
@@ -173,8 +173,8 @@ The application shall guide inspection of:
 Inspection points per device category.
 
 ### 7.2 Evidence Capture
-- The system shall allow each inspection rule to specify whether photo evidence is required when a defect is reported. The default shall be `true`.
-- When photo evidence is required for the rule, the operator shall attach a photo when reporting a defect.
+- The system shall allow each inspection rule to specify whether photo evidence is required when a defect is reported. The default shall be `false`.
+- When photo evidence is required for the rule, the operator shall attach a photo when reporting a defect, subject to the safety and waiver rules in sections 11.2 and 12.2.
 - All photos are attached to the job record
 
 ---
@@ -244,7 +244,7 @@ Escalation rules per category.
 
 ### 11.2 Escalation Handling
 - The job is blocked pending review
-- Final evidence is captured
+- Safety escalation and handling instructions shall never be delayed for a photo. If a required defect photo cannot be captured before escalation, record it as outstanding. Escalation is not a final disposition, so a final photo is not yet due.
 - Review by a Technician or Supervisor in the job's organization is initiated
 - A review decision requires justification and an audit record; safety restrictions still apply
 
@@ -262,7 +262,19 @@ When the finishing section is included in the effective configuration, the appli
 🔧 **[DEVICE-SPECIFIC CONFIGURATION REQUIRED]**
 
 ### 12.2 Final Evidence
-When the finishing section requires photo evidence, the operator shall attach a final "ready for next stage" photo.
+The effective configuration shall specify whether a final photo is required. The default shall be `false`. The photo documents the device's condition at its final disposition, whether completion or scrapping; physical disposal is outside the application.
+
+When required, the job shall wait before becoming `COMPLETED` or `SCRAPPED` until the final photo is attached or waived. This applies to automatic outcomes and reviewer-directed scrapping. Once all required evidence is satisfied, the pending disposition takes effect automatically; if none is outstanding, it takes effect immediately. An escalation is not a final disposition; if review resumes the job, the final photo is due only at its eventual disposition.
+
+An authorized Technician or Supervisor in the job's organization may waive an outstanding required photo when taking it is unsafe or impossible, recording a reason. No one shall be required to approach or handle an unsafe device for evidence. Outstanding required defect photos must also be attached or waived before `COMPLETED` or `SCRAPPED`. Safety stakeholders shall review these evidence and waiver rules.
+
+Intake photos and waivers shall be associated with the job and its intake event. Defect photos and waivers shall be associated with the job and the specific defect report or inspection point. Final photos and waivers shall be associated with the job and the specific completion or scrap disposition they document. They remain available even if no classification exists.
+
+Photos, waivers and their history shall be retained indefinitely in both the MVP and production. After `UNDO`, evidence for the earlier disposition remains historical; a new disposition requires its own final photo or waiver if configured.
+
+Users may read job data, including evidence and history, for all jobs in their organization; Administrators may also read jobs in other organizations. The assigned Operator and the job organization's Technicians and Supervisors may attach evidence or add corrections in any non-terminal status, including escalation and pending evidence, subject to workflow and safety rules. Administrators have Supervisor job permissions in their own organization. Closed jobs remain locked until an authorized `UNDO` reopens an eligible job.
+
+A correction may designate another photo as satisfying a requirement, recording the actor and reason while retaining the original and its history. Evidence and audit history shall not be overwritten or deleted. A correction cannot waive a photo requirement; only authorized Technicians and Supervisors may waive it as specified above. Corrections shall not delay escalation or require unsafe handling. Satisfying all outstanding evidence automatically applies a pending disposition.
 
 ---
 
@@ -277,6 +289,7 @@ This is a planned feature.
 The system shall:
 - Assign outcome automatically (e.g. Reconditioned / Limited / Reject)
 - Technician can ovveride grading
+- Store the classification as a job variable. Final evidence belongs to the job's completion or scrap disposition, not to a separate classification record; it remains associated with that disposition when no classification is available.
 
 🔧 **[DEVICE-SPECIFIC CONFIGURATION REQUIRED]**
 Classification logic and labels.
@@ -377,11 +390,9 @@ resolution are future features and are not currently supported.
 Every workflow section is optional and may be omitted from a configuration. The system shall execute only the sections
 present in the effective configuration.  
 
-The configuration shall specify for each section whether photo evidence is required. The default shall be `true` for
-every section. When required, the operator shall attach the applicable photo evidence before completing that section;
-when not required, its absence shall not prevent section completion. Rule-specific evidence requirements, such as those
-in section 7.2, and the initial-photo setting in section 4.1 apply independently. If not required, an operator may 
-still upload photo evidence.
+Intake, defect and final photo requirements are configured independently as described in sections 4.1, 7.2 and 12.2;
+each defaults to `false`. There is no separate section-level photo requirement. Operators may still upload photos when
+they are not required.
 
 ---
 

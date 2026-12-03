@@ -3,10 +3,66 @@
 This document outlines the technical tasks required to implement the Guided Reconditioning Application, organized by **Agile Iterations** and linked to the [Development Plan](development-plan.md) and [User Stories](docs/requirements/User_Stories.md).
 
 ### Working with this Checklist
-- Mark tasks as `[x]` when completed and verify corresponding tests/checks pass.
-- Keep iteration phases intact; add new subtasks under the relevant iteration/section if needed.
-- Ensure every new or modified task is linked to a user story (`[US-*]`) and development plan item (`[DP-*]`).
-- Maintain consistent Markdown formatting and indentation matching the existing style.
+- The current checklist below is a **draft for review**; all items remain unchecked until implementation and relevant checks establish compliance. The workflow model governs behavior; the plan governs sequencing. Resolve conflicts explicitly before accepting affected criteria.
+- The historical checklist is preserved as a record, not an active backlog or evidence of current completion. Its checkboxes, task IDs and links retain their original meanings; old `[DP ...]` references must not be interpreted using today's plan.
+- Mark current tasks `[x]` only with implementation evidence and passing relevant checks. Keep iteration phases intact and link new or modified tasks to a plan item and applicable stories.
+
+## Current checklist — draft for product-owner review
+
+### Iteration 1: Walking Skeleton & Foundation
+- [ ] **Current 1.1: Infrastructure and persistence** — Verify PostgreSQL, WildFly, migrations and transactional persistence, including the consolidated baseline. *Link: [DP 1.1], [US-11.1]*
+- [ ] **Current 1.2: Identity and security foundation** — Verify OIDC/JWT, role mapping and organization membership; establish backend authorization. *Link: [DP 1.2], [DP 1.3], [US-1.1], [US-1.2]*
+- [ ] **Current 1.3: Runtime foundation** — Model job state, cursor, distinct section occurrences, immutable snapshots, append-only outcomes, invalidations and transitions; design atomic updates and job-wide revision protection. *Link: [DP 1.4], [US-10.2], [US-11.1]*
+- [ ] **Current 1.4: UI shell and contract** — Retain and verify the React shell, login, navigation and dashboard where practical; evolve the OpenAPI contract and generated clients with each slice. Prevent misleading fallback data from masking failures. *Link: [DP 1.5], [US-1.1], [US-2.1]*
+
+### Iteration 2: Workflow Configuration
+- [ ] **Current 2.1: Configuration representation and resolution** — Adapt persistence and layered resolution for ordered, repeated and empty section occurrences and mixed rule types in any phase; preserve immutable effective payloads and layer provenance. *Link: [DP 2.1], [DP 2.2], [US-11.4]*
+- [ ] **Current 2.2: Configuration contract and validation** — Expose resolved configurations and provenance; validate weights, cutoffs, safety priorities and configurations with no scored or executable rules according to the workflow model. Regenerate clients. *Link: [DP 2.3], [DP 2.4], [US-11.4], [US-4.1]*
+- [ ] **Current 2.3: Configuration UI boundary** — Adapt React configuration and rendering boundaries to the resolved model. *Link: [DP 2.5], [US-11.4], [US-5.1]*
+
+### Iteration 3: First End-to-End Workflow Slice
+- [ ] **Current 3.1: Atomic start** — Require device ID and predefined type or family, generate the job ID and atomically start at the first executable rule; skip empty sections and reject configurations without rules. *Link: [DP 3.1], [US-2.1], [US-3.1]*
+- [ ] **Current 3.2: Execution and scoring** — Execute snapshot rules in order with atomic history and stale-request rejection; implement exact weighted cutoffs, all-scored-rules-failed scrapping and unscored/empty sections. *Link: [DP 3.2], [DP 3.3], [US-5.1], [US-7.1], [US-11.1]*
+- [ ] **Current 3.3: Safety and completion** — Map configured hazardous Yes/No answers to FAIL and immediately escalate with the configured priority; implement section advancement, completion, scrap and escalation with backend organization and assignment checks. *Link: [DP 3.4], [DP 3.5], [US-4.1], [US-4.2], [US-8.1], [US-10.2]*
+- [ ] **Current 3.4: React end-to-end slice** — Connect creation and execution to the contract; verify safe errors and recovery for uncertain submissions. Do not expose configurations without required safety and authorization guarantees. *Link: [DP 3.6], [US-2.1], [US-5.1]*
+
+### Iteration 4: Safety and Review
+- [ ] **Current 4.1: Assistance and escalation review** — Implement HELP and TECH_REVIEW with specified priorities; support justified authorized resume to hold, repair, scrap and termination decisions, closing active escalations while retaining history. *Link: [DP 4.1], [DP 4.2], [US-8.1], [US-8.2]*
+- [ ] **Current 4.2: Authorization and review experience** — Enforce role inheritance, organization, assigned-operator and cross-organization administrator read-only access in backend and UI; display status instructions and urgent technician list. *Link: [DP 4.3], [DP 4.4], [US-1.2], [US-8.2]*
+
+### Iteration 5: Handover and Correction
+- [ ] **Current 5.1: Hold, resume and GO_BACK** — Implement reassignment and phase-dependent resets, including restarting the current safety-check occurrence; invalidate affected outcomes and scores on GO_BACK and reject it at the first rule. *Link: [DP 5.1], [DP 5.2], [US-11.1]*
+- [ ] **Current 5.2: History and evidence retention** — Implement independently configured photos, pending final dispositions, outstanding defect evidence, authorized waivers and traceable evidence corrections in non-terminal states; associate evidence with its intake event, defect report or inspection point, or final disposition, and retain photos, waivers and their history indefinitely across resets. Verify safety, read and correction permissions, closed-job locking, associations, retention, automatic pending disposition and stale requests. *Link: [DP 5.3], [US-2.2], [US-5.2], [US-9.2], [US-11.1]*
+- [ ] **Current 5.3: Configuration administration** — Adapt interfaces for sections, rules, scoring and status instructions as prioritized; do not make optional administration stories independent MVP prerequisites. *Link: [DP 5.4], [US-11.2], [US-11.3]*
+
+### Iteration 6: Repair, Recovery and Hardening
+- [ ] **Current 6.1: Repair, termination and UNDO** — Implement repair completion and cancellation, authorized termination and eligible completed/scrapped job UNDO, with required justification, resets, reassignment, history and evidence retention. *Link: [DP 6.1], [DP 6.2], [US-8.2], [US-10.3], [US-11.1]*
+- [ ] **Current 6.2: Failure recovery and concurrency** — Record application failures in a guarded separate transaction, distinguish expected rejections, and preserve terminal or concurrently changed jobs. Verify every committed modification rejects stale requests and atomically updates state and history. *Link: [DP 6.3], [DP 6.4], [US-11.1]*
+- [ ] **Current 6.3: MVP release verification** — Verify every Must-have story and the complete workflow end to end across persistence, API and React, including safety, permissions, audit and lifecycle races. Resolve or explicitly track conflicts before accepting affected criteria. *Link: [DP 6.4], [DP 6.5], [US-1.2], [US-4.1], [US-10.2], [US-10.3], [US-11.1]*
+
+### Iteration 7: Optional Enhancements & Final Polish
+- [ ] **Current 7.1: Prioritized enhancements** — Consider visual assistance, governance, localization, monitoring and performance testing only as prioritized; approval workflow remains Won't-have unless reprioritized. *Link: [DP 7.1], [DP 7.2], [DP 7.3], [DP 7.4], [US-3.3], [US-11.5], [US-11.6], [US-11.7]*
+
+### Product-owner and safety decision register
+
+Open questions and recorded decisions are listed below. Review the authoritative sources and involve safety experts where indicated.
+
+1. **Evidence — decided; safety review outstanding:** Intake, defect and final photos are independently configurable and default to `false`; there is no section-level requirement. Escalation is immediate; required final and outstanding defect evidence gates completion and scrapping, with a reasoned authorized waiver when unsafe or impossible. Associate evidence with its intake event, defect report or inspection point, or final disposition, and retain photos, waivers and their history indefinitely for MVP and production. Assigned operators and organization technicians and supervisors may add traceable corrections in non-terminal states, including changing the satisfying photo without deleting the original; waiver and closed-job restrictions remain. Classification is a planned job variable; final evidence belongs to the disposition even without classification. Safety experts should review the handling and waiver rules. [US-2.2], [US-5.2], [US-9.2]; [DP 5.3], [DP 6.5].
+2. **Eligibility and risk:** Decide whether the proposed eligibility tree (US-2.3) and adaptive risk profiling (US-3.2) are required; safety experts must validate exclusions, hazard data and handling guidance. They are not implied by the workflow model. [DP 6.5], [DP 7.1].
+3. **Finishing and retesting:** Decide whether a finishing checklist and successful repeat tests are mandatory given US-9.1, functional requirements §13.1 and the model's configurable sections and scoring. [US-6.4], [US-9.1]; [DP 6.5].
+4. **Functional answers:** Reconcile US-6.2's binary choices with functional requirements §8.2's three outcomes; specify presentation and mapping to the model's PASS/FAIL API without requiring technical reasoning. [DP 3.2], [DP 6.5].
+5. **Administrator and identity scope:** Organization-wide job reads for non-administrators and system-wide reads plus own-organization supervisor job permissions for administrators are decided. Confirm the model's one-organization membership against the historical no-organization proposal. [DP 1.3], [DP 4.3].
+6. **Optional sections and approval:** Decide whether skipping configured sections, configuration approval or scheduled activation is needed; historical tasks and proposed designs do not establish these as current requirements. [US-11.5], [DP 2.2], [DP 7.2].
+
+### Historical reconciliation notes
+
+- All historical entries below are retained for context, including unfinished entries. Their implementation ideas may be reused only after comparison with the current checklist and authoritative model; unchecked boxes below are not an approved current backlog.
+- Historical Angular tasks 1.1.6, 2.2.2 and 3.2.1 are superseded by React work in Current 1.4, 2.3 and 3.4. Temporal-specific tasks 1.2.4d, 1.2.4a and 3.1.1 are not assumed requirements for the database-backed runtime; assess any still-relevant recovery and concurrency concerns under Current 3.2 and 6.2.
+- Historical task 3.1.2 and optional-section task 3.1.8 await decisions 2 and 6; finishing tasks await decision 3, and photo tasks must be assessed against decision 1. Historical task 5.1.3 includes proposed approval and scheduling, not approved MVP requirements. Task 1.2.4b's no-organization proposal conflicts with the model and awaits decision 5.
+- The historical ID `6.1.1e` occurs twice: candidate seed data and operational safeguards are distinct records. Preserve both IDs as historical rather than silently changing references.
+- Inspection found existing snapshot/revision, transition, configuration, authorization, evidence and React components and tests, but no current checklist item has been verified complete. In particular, the production configuration validator currently restricts section types and nonempty rules; the workflow UI blocks required-photo actions. Test existence is not proof of passing or end-to-end compliance.
+
+## Historical checklist — preserved, not current status
 
 ## Iteration 1: Walking Skeleton & Foundation
 *Focus: Establishing the foundation and the first end-to-end trace.*

@@ -49,7 +49,7 @@ The seven iterations and item numbers are retained for existing checklist links.
 *Goal: Support safe pauses, reassignment and correction while preserving history.*
 1.  **Hold and Resume**: Implement hold, operator reassignment on resume and phase-dependent resets, including restarting the current safety-check section occurrence.
 2.  **Go Back**: Implement `GO_BACK` across executable rules, including invalidation of affected outcomes and scores and rejection at the first rule.
-3.  **History and Evidence**: Preserve immutable answers, decisions, ordered invalidations and any uploaded evidence across resets; derive active outcomes without reusing invalidated answers. Evidence capture requirements remain subject to clarification.
+3.  **History and Evidence**: Implement independently configured intake, defect and final photo requirements, pending final dispositions, authorized safety waivers and traceable evidence corrections in non-terminal states; enforce organization and assignment permissions and closed-job locking. Associate evidence with its intake event, defect report or inspection point, or final disposition as appropriate. Retain photos, waivers and their history indefinitely and preserve immutable answers, decisions and ordered invalidations across resets. Derive active outcomes without reusing invalidated answers.
 4.  **Configuration Administration**: Adapt configuration management interfaces for the new sections, rules, scoring and status-specific instruction content as prioritized; the Should-have administration stories are not independently required for the MVP.
 
 ### Iteration 6: Repair, Recovery and Hardening
@@ -85,6 +85,6 @@ The seven iterations and item numbers are retained for existing checklist links.
 ### Key Considerations
 - **Immutable Versioning and History**: Each job uses its immutable effective configuration; preserve answers, decisions, invalidations and transition history.
 - **Scope**: Status-specific instructions are content, not executable workflow sections. Physical repair, hazard resolution and disposal are outside the application.
-- **Unconfirmed Requirements**: Eligibility trees, mandatory intake or defect photos, adaptive risk profiling and mandatory finishing checklists are not requirements of the new workflow model; consider them only as separately confirmed product requirements.
+- **Unconfirmed Requirements**: Eligibility trees, adaptive risk profiling and mandatory finishing checklists remain open; photo requirements apply only when configured as specified in the workflow model.
 - **Mobile-First Design**: Optimize the React interface for touch, high contrast and shop-floor use.
 - **Configuration Flexibility**: Support new device categories and safety rules through validated configuration without redeployment where practical.
