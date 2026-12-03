@@ -377,7 +377,10 @@ Configuration approval is an optional future feature. When used, it shall suppor
 3. **Approved**: Version verified but not yet active.
 4. **Published**: The active version used on the shop floor.
 
-Supervisors shall be able to publish their configurations on their own authority without approval.
+Administrators manually publish global configurations; supervisors manually publish configurations for their own
+organization without in-application approval. Publication takes effect immediately and atomically. Scheduled
+activation and an in-application approval workflow are outside the MVP. Any required organizational and safety
+review takes place outside the application before publication.
 
 ### 17.3 Review
 - The system may support configurable approval rules (e.g., four-eyes principle). This is a planned feature.
@@ -394,6 +397,24 @@ The system shall support a layered configuration model to allow for both standar
     - **Merge/Append**: Combine base rules with organization-specific rules.
 4. **Effective Configuration Resolution**: The system shall automatically resolve the "effective" configuration for a job based on its device type and the operator's organization at runtime. For each configuration scope, the system shall use the device-type configuration when available; otherwise, it shall fall back to the configuration for that device type's family. The selected global and organization configurations shall be combined using the applicable override modes.
 
+For a normal job, select the latest applicable published global version and, if available, the latest applicable
+published version for the job's organization. Select device type first and fall back to family separately for each
+layer, then select the version within that scope. Latest published means publication order; latest draft means version
+sequence. A global layer is required; the organization layer is optional. Reject the start with an error if no
+applicable global configuration exists or the merged configuration is invalid.
+
+A supervisor may request a draft preview for their own organization: the organization layer uses the latest applicable
+draft if available, otherwise its latest published version; the global layer uses the latest published version. An
+administrator acting as supervisor in their own organization may also use the latest applicable global draft, falling
+back to the latest published global version. Apply the same type-first, family-fallback selection separately per layer;
+enforce these permissions server-side. The global layer remains mandatory and the merged configuration must be valid.
+
+Select and pin one consistent, validated effective snapshot and its source versions, including when publication and
+start occur concurrently. Retain layer provenance; later edits or publications do not change an existing job or preview.
+A draft-flagged run is a clearly labeled preview, not a real job. It simulates the full workflow, including completion,
+scrapping and escalation screens, without affecting real devices, creating operational jobs, device history or real
+escalations, or appearing in operational job lists and statistics.
+
 Unless otherwise stated, each configuration-wide setting shall have a specified default value. The global configuration 
 may set the value, and the organization-specific configuration may override it. The effective value shall be the 
 organization override if explicitly set; otherwise, the global value if set; otherwise, the setting’s default.
@@ -404,6 +425,9 @@ resolution are future features and are not currently supported.
 ### 17.5 Workflow Sections & Evidence
 Every workflow section is optional and may be omitted from a configuration. The system shall execute only the sections
 present in the effective configuration.  
+
+In the MVP, an operator cannot skip an included section. Empty sections are passed over automatically; an unsafe or
+uncertain step calls for assistance or review instead. Safety stakeholders should validate configured workflows.
 
 Intake, defect and final photo requirements are configured independently as described in sections 4.1, 7.2 and 12.2;
 each defaults to `false`. There is no separate section-level photo requirement. Operators may still upload photos when

@@ -61,9 +61,18 @@ Non-administrators may read all jobs in their own organization, including eviden
 
 ## Workflow configuration
 
-A workflow is defined by an immutable configuration version, derived from a ConfigurationSet. This mechanism is already
-implemented by the ConfigurationService with the effective payload. The effective configuration is built from
-optionally multiple configurations, using layers with a specific precedence order to resolve to a single configuration.
+A workflow uses a validated immutable effective snapshot, merged from a mandatory global configuration and an optional
+organization configuration. Normal jobs use published versions; draft-flagged runs are isolated previews, not jobs.
+Selection, publishing authority, draft fallback and errors are specified in
+[functional requirements §17](../requirements/Functional_Requirements.md#17-configuration-governance--approval-workflow).
+Selection and snapshot pinning must be consistent even when publication occurs concurrently. Retain exact source
+versions and contents; later edits or publications never change a running job or preview. Existing snapshot machinery
+is a foundation, not evidence that these selection and concurrency rules are implemented.
+
+A supervisor may run a clearly labeled preview for their own organization; an administrator may do so acting as a
+supervisor in their own organization. A preview simulates the workflow, including completion, scrapping and escalation
+screens, without creating an operational job, device history or real escalation, affecting real devices, or appearing
+in operational lists or statistics.
 
 A configuration set consists of multiple sections. Each section has a phase type, and sections and phases structure
 the work. Each section contains rules executed in configuration order. The happy path runs linearly from the first
@@ -108,6 +117,10 @@ configuration uses Safety Gate, Visual Inspection and Corrective Actions, in tha
 provide section overrides. A section definition can be repeated in a configuration. Each occurrence has a distinct
 identity and order, even when occurrences share a definition and display name. The cursor, rule outcomes and section
 scores identify the occurrence to which they belong.
+
+Configure only applicable sections before starting a job. Operators cannot skip a configured section in the MVP;
+empty sections are passed over automatically. If a step is unsafe or uncertain, request assistance or review rather
+than skip it. Safety stakeholders should validate configured workflows before use.
 
 ### Rules
 

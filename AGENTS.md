@@ -110,3 +110,4 @@ See [DEVELOPERS.md](DEVELOPERS.md) for targeted tests and tooling, and [README.m
 
 - Safety and domain experts validate hazards, handling instructions and acceptance criteria. These experts will assist 
   the supervisor in production environment. There are no safety concerns to address during MVP development. 
+- Do not routinely remind the user about safety expert review during MVP development. Safety expert review is required before pilot or production deployment; mention it when discussing deployment readiness or a specific immediate safety concern.

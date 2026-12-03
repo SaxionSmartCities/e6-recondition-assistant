@@ -2,6 +2,12 @@
 
 > **Status: Proposed.** See the [design index](index.md) before relying on this document.
 
+> In-application approval and scheduled activation are outside the MVP. MVP publication is manual and authorized;
+> required organizational and safety review is external. Current selection, publication and preview rules are specified
+> in [functional requirements §17](../requirements/Functional_Requirements.md#17-configuration-governance--approval-workflow).
+> Jobs retain their pinned snapshots when configurations change. The approval and scheduling proposals below are not
+> MVP prerequisites and must not override those agreed rules.
+
 **Status:** Proposed future design; not implemented. This document records the decisions for configuration pinning and provenance, not a description of current guarantees.
 
 ## Purpose
