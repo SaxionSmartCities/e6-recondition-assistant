@@ -3,16 +3,14 @@
 
 > **Review status: Needs review.** See the [requirements index](index.md). These stories include older workflow assumptions and conflicting evidence priorities; they are not implementation status.
 
-This document contains the **user stories** for the Guided Reconditioning Application, categorized by the MoSCoW method (Must Have, Should Have, Could Have, Won't Have) as defined in the `requirements-prioritization.md`.
+This document contains the **user stories** for the Guided Reconditioning Application, grouped by epic and ordered by story ID. MoSCoW priorities follow `requirements-prioritization.md` where a corresponding priority is specified; unmapped priorities are marked for review.
+
+Priority labels do not resolve conflicts in story behavior or acceptance criteria. In particular, US‑11.1 combines Must-level data persistence with Should-level audit logging, and US‑8.2 requires justification although US‑8.3 is prioritized Should; these overlaps need review.
 
 Notation:
 > **As a [role], I want [capability], so that [value].**
 
 ---
-
-## I. Must Have (M)
-
-The following stories form the Minimum Viable Product (MVP).
 
 ### EPIC 1 – User Access & Security
 
@@ -46,14 +44,14 @@ The following stories form the Minimum Viable Product (MVP).
 - Job ID is generated automatically
 - Job cannot proceed without ID
 
-#### US‑2.2 Capture "as received" condition [M]
+#### US‑2.2 Capture "as received" condition [S]
 **As an operator**, I want to take an initial photo of the device, **so that** its incoming condition is documented.
 
 **Acceptance criteria**
 - Photo is mandatory
 - Photo is stored with job record
 
-#### US‑2.3 Enforce eligibility decision tree [M]
+#### US‑2.3 Enforce eligibility decision tree [Priority not specified]
 **As the system**, I want to automatically determine whether a device is eligible for non‑technical handling, **so that** unsafe or complex devices never enter guided workflows.
 
 **Acceptance criteria**
@@ -71,6 +69,20 @@ The following stories form the Minimum Viable Product (MVP).
 **Acceptance criteria**
 - Category must be selected before continuing
 - Selection based on predefined list
+
+#### US‑3.2 Risk profiling [C]
+**As the system**, I want to automatically assign risk and workflow profiles based on device attributes (battery, heating element, mains voltage, moving parts), **so that** safety protocols are tailored to the specific device type.
+
+**Acceptance criteria**
+- Risk profiles are derived from device metadata
+- Workflow steps adapt to the risk profile
+
+#### US‑3.3 Visual category selection [S]
+**As an operator**, I want to select the device category using a visual gallery of images, **so that** I can identify the device faster and more accurately.
+
+**Acceptance criteria**
+- Image grid for category selection
+- Zoomable reference photos
 
 ---
 
@@ -91,122 +103,6 @@ The following stories form the Minimum Viable Product (MVP).
 - Supervisor is notified
 - Operator cannot continue
 
----
-
-### EPIC 5 – Visual Inspection
-
-#### US‑5.1 Guided external inspection [M]
-**As an operator**, I want to be guided through a visual inspection checklist, **so that** inspections are consistent.
-
-**Acceptance criteria**
-- One inspection item per screen (housing, controls, connectors, etc.)
-- Step-by-step guidance
-
----
-
-### EPIC 6 – Functional Testing
-
-#### US‑6.1 Scripted basic function test [M]
-**As an operator**, I want the system to tell me exactly how to test basic functionality, **so that** I do not have to decide what to test.
-
-**Acceptance criteria**
-- Step‑by‑step test instructions
-- Safety warnings shown
-
-#### US‑6.2 Observation‑only test outcomes [M]
-**As an operator**, I want to select from simplified test outcomes (Normal/Abnormal/Does not function), **so that** I never diagnose technically.
-
-**Acceptance criteria**
-- Outcomes limited to predefined options
-- System controls routing based on outcome
-
----
-
-### EPIC 7 – Guided Issue Resolution
-
-#### US‑7.1 Guided corrective actions [M]
-**As an operator**, I want to be guided through approved corrective actions (cleaning, reseating, consumable replacement), **so that** I cannot perform unsafe repairs.
-
-**Acceptance criteria**
-- Only configuration‑approved actions shown
-- Actions are step‑by‑step
-
----
-
-### EPIC 8 – Escalation & Exception Handling
-
-#### US‑8.1 Automatic escalation [M]
-**As the system**, I want to escalate jobs automatically when defined failure conditions or persistent risks occur, **so that** operators never decide when to stop.
-
-**Acceptance criteria**
-- Escalation rules are configuration‑based (e.g., failed tests)
-- Job is locked
-
-#### US‑8.2 Supervisor review [M]
-**As a supervisor**, I want to see and manage escalated devices in my organization, **so that** I can decide on specialist repair or disposal.
-
-**Acceptance criteria**
-- Escalated jobs listed separately for the supervisor's organization
-- Technicians and supervisors can review, unlock, or redirect escalated jobs in their own organization; unlocking or redirecting requires justification and an audit record
-
----
-
-### EPIC 9 – Reassembly & Quality Assurance
-
-#### US‑9.1 Mandatory finishing checklist [M]
-**As an operator**, I want a final checklist before completion, **so that** devices leave in a consistent state.
-
-**Acceptance criteria**
-- Confirmation of parts reinstallation and cleaning
-- Cannot skip items
-
----
-
-### EPIC 10 – Quality Classification & Job Closure
-
-#### US‑10.1 Automatic outcome classification [M]
-**As the system**, I want to assign the final device classification (Reconditioned / Limited / Reject) automatically, **so that** grading is consistent.
-
-**Acceptance criteria**
-- Operator cannot edit grades
-- Rules are configuration‑driven
-
-#### US‑10.2 Job Closure [M]
-**As an operator**, I want to finalize and lock the job record, **so that** it becomes an immutable audit trail.
-
-**Acceptance criteria**
-- Finalization action locks the record
-- No further edits possible
-
----
-
-### EPIC 11 – Traceability & Compliance
-
-#### US‑11.1 Audit Logging [M]
-**As a compliance officer**, I want all actions, observations, and evidence logged and linked to the device, operator, and workflow version, **so that** I have a complete and immutable audit trail.
-
-**Acceptance criteria**
-- Logs include timestamps and user IDs
-- Linked to specific configuration/workflow version
-- Immutable persistence
-
----
-
-## II. Should Have (S)
-
-### EPIC 3 – Device Identification
-
-#### US‑3.2 Risk profiling [S]
-**As the system**, I want to automatically assign risk and workflow profiles based on device attributes (battery, heating element, mains voltage, moving parts), **so that** safety protocols are tailored to the specific device type.
-
-**Acceptance criteria**
-- Risk profiles are derived from device metadata
-- Workflow steps adapt to the risk profile
-
----
-
-### EPIC 4 – Safety Enforcement
-
 #### US‑4.3 Physical handling instructions [S]
 **As an operator**, I want to see specific handling instructions for hazardous devices, **so that** I can safely move or store them.
 
@@ -218,6 +114,13 @@ The following stories form the Minimum Viable Product (MVP).
 
 ### EPIC 5 – Visual Inspection
 
+#### US‑5.1 Guided external inspection [M]
+**As an operator**, I want to be guided through a visual inspection checklist, **so that** inspections are consistent.
+
+**Acceptance criteria**
+- One inspection item per screen (housing, controls, connectors, etc.)
+- Step-by-step guidance
+
 #### US‑5.2 Mandatory defect evidence [S]
 **As the system**, I want to require a photo whenever a defect is reported, **so that** visual proof is available for audit and classification.
 
@@ -228,6 +131,20 @@ The following stories form the Minimum Viable Product (MVP).
 ---
 
 ### EPIC 6 – Functional Testing
+
+#### US‑6.1 Scripted basic function test [S]
+**As an operator**, I want the system to tell me exactly how to test basic functionality, **so that** I do not have to decide what to test.
+
+**Acceptance criteria**
+- Step‑by‑step test instructions
+- Safety warnings shown
+
+#### US‑6.2 Observation‑only test outcomes [S]
+**As an operator**, I want to select from simplified test outcomes (Normal/Abnormal/Does not function), **so that** I never diagnose technically.
+
+**Acceptance criteria**
+- Outcomes limited to predefined options
+- System controls routing based on outcome
 
 #### US‑6.3 Qualitative performance validation [S]
 **As an operator**, I want to perform qualitative checks (heat, sound, movement) based on guided prompts, **so that** I can identify non-obvious functional issues.
@@ -247,19 +164,49 @@ The following stories form the Minimum Viable Product (MVP).
 
 ### EPIC 7 – Guided Issue Resolution
 
-#### US‑7.2 Replacement logging [S]
+#### US‑7.1 Guided corrective actions [M]
+**As an operator**, I want to be guided through approved corrective actions (cleaning, reseating, consumable replacement), **so that** I cannot perform unsafe repairs.
+
+**Acceptance criteria**
+- Only configuration‑approved actions shown
+- Actions are step‑by‑step
+
+#### US‑7.2 Replacement logging [C]
 **As an operator**, I want to record all parts or consumables replaced during the process, **so that** maintenance history and stock levels are tracked.
 
 **Acceptance criteria**
 - List of approved replaceable parts
 - Mandatory logging for replaced items
 
+#### US‑7.3 Visual reference library [S]
+**As an operator**, I want to see example images of component conditions (clean/dirty/damaged), **so that** I can compare them with the device in front of me.
+
+**Acceptance criteria**
+- "Show Example" button on inspection/action steps
+- Side-by-side comparison view
+
 ---
 
 ### EPIC 8 – Escalation & Exception Handling
 
+#### US‑8.1 Automatic escalation [M]
+**As the system**, I want to escalate jobs automatically when defined failure conditions or persistent risks occur, **so that** operators never decide when to stop.
+
+**Acceptance criteria**
+- Escalation rules are configuration‑based (e.g., failed tests)
+- Job is locked
+
+#### US‑8.2 Technician review [M]
+**As a technician**, I want to see and manage escalated devices in my organization, **so that** I can decide on 
+specialist repair or disposal.
+
+**Acceptance criteria**
+- Escalated jobs listed separately for the technician's (or supervisor's) organization
+- Technicians and supervisors can review, unlock, or redirect escalated jobs in their own organization; unlocking or redirecting requires justification and an audit record
+
 #### US‑8.3 Justification logging [S]
-**As a supervisor**, I want to record a mandatory reason when overriding or unlocking an escalated job in my organization, **so that** there is accountability for exceptions.
+**As a technician**, I want to record a mandatory reason when overriding or unlocking an escalated job in my 
+organization, **so that** there is accountability for exceptions and for auditability and data analysis.
 
 **Acceptance criteria**
 - Text input required for overrides
@@ -268,6 +215,13 @@ The following stories form the Minimum Viable Product (MVP).
 ---
 
 ### EPIC 9 – Reassembly & Quality Assurance
+
+#### US‑9.1 Mandatory finishing checklist [S]
+**As an operator**, I want a final checklist before completion, **so that** devices leave in a consistent state.
+
+**Acceptance criteria**
+- Confirmation of parts reinstallation and cleaning
+- Cannot skip items
 
 #### US‑9.2 Final evidence capture [S]
 **As an operator**, I want to take a "ready for next stage" photo of the finished device, **so that** its final outward condition is documented.
@@ -278,7 +232,33 @@ The following stories form the Minimum Viable Product (MVP).
 
 ---
 
-### EPIC 11 – Administration & Monitoring
+### EPIC 10 – Quality Classification & Job Closure
+
+#### US‑10.1 Automatic outcome classification [S]
+**As the system**, I want to assign the final device classification (Reconditioned / Limited / Reject) automatically, **so that** grading is consistent.
+
+**Acceptance criteria**
+- Operator cannot edit grades
+- Rules are configuration‑driven
+
+#### US‑10.2 Job Closure [M]
+**As an operator**, I want to finalize and lock the job record, **so that** it becomes an immutable audit trail.
+
+**Acceptance criteria**
+- Finalization action locks the record
+- No further edits possible
+
+---
+
+### EPIC 11 – Traceability, Compliance, Administration & Monitoring
+
+#### US‑11.1 Audit Logging [M]
+**As a compliance officer**, I want all actions, observations, and evidence logged and linked to the device, operator, and workflow version, **so that** I have a complete and immutable audit trail.
+
+**Acceptance criteria**
+- Logs include timestamps and user IDs
+- Linked to specific configuration/workflow version
+- Immutable persistence
 
 #### US‑11.2 Workflow Configuration [S]
 **As an administrator**, I want an interface to manage device categories, rules, and instructions system-wide, **so that** I can update the business logic without changing code.
@@ -288,48 +268,21 @@ The following stories form the Minimum Viable Product (MVP).
 - Version control for changes
 
 #### US‑11.3 Layered Configuration Management [S]
-**As an administrator**, I want to manage global base configurations and organization-level overrides system-wide, **so that** different locations can have specific rules while sharing common standards.
+**As a supervisor**, I want to manage global base configurations and organization-level overrides system-wide, **so 
+that** different locations can have specific rules while sharing common standards.
 
 **Acceptance criteria**
 - Support for multiple configuration layers
 - Hierarchy-based override mechanism
 
-#### US‑11.4 Effective Configuration Resolution [S]
+#### US‑11.4 Effective Configuration Resolution [M]
 **As the system**, I want to automatically merge configuration layers at runtime for a specific job, **so that** the operator sees the correct combined instructions.
 
 **Acceptance criteria**
 - Deterministic merging of configuration values
 - Visible trace of which configuration layer was used
 
----
-
-## III. Could Have (C)
-
-### EPIC 3 – Device Identification
-
-#### US‑3.3 Visual category selection [C]
-**As an operator**, I want to select the device category using a visual gallery of images, **so that** I can identify the device faster and more accurately.
-
-**Acceptance criteria**
-- Image grid for category selection
-- Zoomable reference photos
-
----
-
-### EPIC 7 – Guided Issue Resolution
-
-#### US‑7.3 Visual reference library [C]
-**As an operator**, I want to see example images of component conditions (clean/dirty/damaged), **so that** I can compare them with the device in front of me.
-
-**Acceptance criteria**
-- "Show Example" button on inspection/action steps
-- Side-by-side comparison view
-
----
-
-### EPIC 11 – Administration & Monitoring
-
-#### US‑11.5 Configuration approval workflow [C]
+#### US‑11.5 Configuration approval workflow [W]
 **As an administrator**, I want a multi-stage approval process (Draft/Pending/Published) for workflow changes, **so that** new rules are reviewed before being deployed to production.
 
 **Acceptance criteria**
@@ -343,7 +296,7 @@ The following stories form the Minimum Viable Product (MVP).
 - Real-time charts and metrics
 - Filtering by operator, category, and date range
 
-#### US‑11.7 Multi-language support [C]
+#### US‑11.7 Multi-language support [W]
 **As a user**, I want to use the application in my preferred language, **so that** I can work more comfortably and accurately.
 
 **Acceptance criteria**

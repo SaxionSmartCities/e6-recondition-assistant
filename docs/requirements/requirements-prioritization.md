@@ -18,54 +18,57 @@ To prioritize the delivery of these functions, the MoSCoW method is used:
 
 ## 2. Job Lifecycle Management
 - **[M] Job Initialization:** Create new jobs via device ID scan or manual entry.
-- **[M] Initial Evidence Capture:** Mandatory "as received" photo requirement.
+- **[S] Initial Evidence Capture:** Mandatory "as received" photo requirement.
 - **[M] Unique Job Identification:** Automatic assignment of traceable job IDs.
 - **[M] Data Persistence:** Immutable recording of all actions, observations, and photos.
 
 ## 3. Device Identification & Classification
-- **[M] Category Selection:** Selection of UNU-key device categories based on an earlier registration (e.g., by the decision support system) or
+- **[M] Type or Category Selection:** Selection of device type or UNU-key device categories based on an earlier 
+registration (e.g., by the decision support system) or
  by manual selection of the product class device. Manual selection is not desirable for a production system.
-- **[C] Visual Category Selection:** Image-based selection of UNU-key device categories.
-- **[S] Risk Profiling:** Automatic assignment of risk and workflow profiles based on device attributes (battery, heating element, mains voltage, moving parts).
+- **[S] Visual Category Selection:** Image-based selection of UNU-key device categories.
+- **[C] Risk Profiling:** Automatic assignment of risk and workflow profiles based on device attributes (battery, 
+  heating element, mains voltage, moving parts).
 
 ## 4. Safety Gate Module
 - **[M] Universal Safety Screening:** Guided observation-only safety questions (cables, burning signs, batteries, leaks).
-- **[M] Safety Enforcement:** Automatic job locking and supervisor notification upon safety risk confirmation.
+- **[M] Safety Enforcement:** Automatic job locking and escalation upon safety risk confirmation if configured.
 - **[S] Physical Handling Instructions:** Display of safety protocols for hazardous devices.
 
 ## 5. External Visual Inspection
-- **[M] Guided Checklist:** Step-by-step inspection of housing, controls, connectors, and parts.
+- **[M] Guided Checklist:** Step-by-step inspection, e.g., of housing, controls, connectors, and parts.
 - **[S] Mandatory Defect Evidence:** Required photo capture for any reported defects.
 
 ## 6. Functional Testing
-- **[M] Scripted Test Instructions:** Standardized instructions with safety warnings.
-- **[M] Observable Outcome Recording:** Simplified selection of test results (Normal/Abnormal/Does not function).
+- **[S] Scripted Test Instructions:** Standardized instructions with safety warnings.
+- **[S] Observable Outcome Recording:** Simplified selection of test results (Normal/Abnormal/Does not function).
 - **[S] Qualitative Performance Validation:** Qualitative testing checks (heat, sound, movement).
 
 ## 7. Guided Issue Resolution
-- **[M] Approved Corrective Actions:** Guidance for cleaning, reseating, and consumable replacement.
-- **[C] Visual Reference Library:** Example images for component condition recognition (clean/dirty/damaged).
-- **[S] Replacement Logging:** Recording of all parts replaced during the process.
+- **[M] Approved Corrective Actions:** Guidance for corrective actions, e.g., cleaning, reseating, and consumable 
+  replacement.
+- **[S] Visual Reference Library:** Example images for component condition recognition (clean/dirty/damaged).
+- **[C] Replacement Logging:** Recording of all parts replaced during the process.
 
 ## 8. Escalation & Exception Handling
-- **[M] Automatic Escalation Triggers:** System-driven locking for failed tests or persistent risks.
+- **[M] Automatic Escalation Triggers:** System-driven escalation for failed tests or persistent risks.
 - **[M] Escalation Review:** Technicians and supervisors can review, unlock, or redirect escalated jobs in their own organization, subject to safety safeguards.
-- **[S] Justification Logging:** Mandatory recording and audit of unlock or redirect reasons.
+- **[S] Justification Logging:** Recording and audit of unlock or redirect reasons.
 
 ## 9. Reassembly & Quality Assurance
-- **[M] Mandatory Finishing Checklist:** Confirmation of parts reinstallation and cleaning.
+- **[S] Finishing Checklist:** Confirmation of parts reinstallation and cleaning.
 - **[S] Final Evidence Capture:** Mandatory "ready for next stage" photo.
 - **[S] Repeat Functional Test:** Final verification of key device functions.
 
 ## 10. Classification & Closure
-- **[M] Automated Outcome Classification:** System-assigned final status (Reconditioned / Limited / Reject).
+- **[S] Automated Outcome Classification:** System-assigned final status (Reconditioned / Limited / Reject).
 - **[M] Job Closure:** Finalization and locking of the immutable job record.
 
 ## 11. Administration & Monitoring
 - **[S] Workflow Configuration:** Administrator interface to manage device categories, rules, and instructions system-wide.
-- **[S] Layered Configuration Management:** Administrator management of global Base configurations and Organization-level overrides.
-- **[S] Effective Configuration Resolution:** Automatic runtime merging of configuration layers for specific jobs.
-- **[C] Configuration Approval Workflow:** Multi-stage approval process (Draft/Pending/Published) for workflow changes.
+- **[S] Layered Configuration Management:** Supervisor  management of Organization-level overrides.
+- **[M] Effective Configuration Resolution:** Automatic runtime merging of configuration layers for specific jobs.
+- **[W] Configuration Approval Workflow:** Multi-stage approval process (Draft/Pending/Published) for workflow changes.
 - **[C] Supervision Dashboards:** Monitoring of escalations, failure rates, and performance within the supervisor's organization.
-- **[M] Audit Logging:** Traceable logs of all user actions linked to Device ID, Operator, and Workflow version.
-- **[C] Multi-language Support:** Base infrastructure for localized UI.
+- **[S] Audit Logging:** Traceable logs of all user actions linked to Device ID, Operator, and Workflow version.
+- **[W] Multi-language Support:** Base infrastructure for localized UI.
