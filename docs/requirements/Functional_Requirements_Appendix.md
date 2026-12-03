@@ -67,19 +67,19 @@ List only pre-approved actions for the device family, such as cleaning specific 
 
 ### A8. Escalation and Section Evaluation
 
-For each configured section, specify its position, rules in order, applicable section override mode (`inherit`, `replace` or `merge/append`), rule weights and scrap and escalation cutoffs. Specify any device exclusions and their approved handling. Configure safety questions and handling instructions for relevant hazards such as smoke or sparks.
+For each configured section, specify its position, rules in order, applicable section override mode (`inherit`, `replace` or `merge/append`), rule weights, scrap and escalation cutoffs, and `scrapOnAllScoredRulesFail` (default `true`). Specify any device exclusions and their approved handling. Configure safety questions and handling instructions for relevant hazards such as smoke or sparks.
 
 Use the [workflow model's section evaluation](../design/workflow-model.md#section-evaluation) and [configuration resolution](Functional_Requirements.md#174-layered-configuration--inheritance) when making these choices.
 
 ### A9. Reassembly, Finishing and Evidence
 
-Identify the parts to reinstall, consumables to replace, surfaces to clean, accessories to prepare and any device-specific checks, such as a fully closed housing. See [reassembly and finishing](Functional_Requirements.md#12-reassembly--finishing).
+For the deferred dedicated finishing checklist, identify applicable items per device type, such as parts to reinstall, consumables to replace, surfaces to clean, accessories to prepare and a fully closed housing. In the MVP, configured rules follow ordinary section scoring rather than a separate mandatory-check gate. See [reassembly and finishing](Functional_Requirements.md#12-reassembly--finishing).
 
 Specify the initial as-received and final photo settings. Defect photo requirements are specified per inspection rule in A4. See [workflow sections and evidence](Functional_Requirements.md#175-workflow-sections--evidence) for their independent defaults.
 
 ### A10. Final Quality and Traceability
 
-Identify key functional tests to repeat and any device-specific classification criteria and labels, such as reconditioned, limited or rejected, for future specification. Repeat testing and automated classification are **planned features**. See [repeat functional test](Functional_Requirements.md#131-repeat-functional-test), [automated outcome classification](Functional_Requirements.md#132-automated-outcome-classification) and [traceability](Functional_Requirements.md#14-data-logging--traceability).
+Identify required final tests per device type and any device-specific classification criteria and labels, such as reconditioned, limited or rejected, for future specification. Dedicated repeat testing, comparison and automated classification are **planned features**; repeat testing and comparison are deferred beyond the MVP. See [repeat functional test](Functional_Requirements.md#131-repeat-functional-test), [automated outcome classification](Functional_Requirements.md#132-automated-outcome-classification) and [traceability](Functional_Requirements.md#14-data-logging--traceability).
 
 ### A11. Configuration Governance and Open Clarifications
 

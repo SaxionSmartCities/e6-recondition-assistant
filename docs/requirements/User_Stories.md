@@ -4,7 +4,9 @@
 > assumptions and conflicting evidence priorities; they are not implementation status.
 
 This document contains the **user stories** for the Guided Reconditioning Application, grouped by epic and ordered by story ID.
-The MVP includes all Must-have user stories and the complete behavior specified in the authoritative workflow model. Any conflict between a user story and the workflow model must be resolved explicitly.
+The MVP includes all Must-have user stories plus necessary supporting behavior of the workflow model. Any conflict 
+between a user story and the workflow model must be resolved 
+explicitly.
 
 ## MoSCoW Categorization
 To prioritize the delivery of these functions, the MoSCoW method is used:
@@ -134,7 +136,9 @@ cannot be processed further.
 
 **Acceptance criteria**
 - One inspection item per screen (housing, controls, connectors, etc.)
-- Step-by-step guidance
+- Step-by-step guidance without requiring technical diagnosis
+- Offer **No defect found** → `PASS` and **Defect found** → `FAIL`; a non-safety failure follows section evaluation.
+- If an answer cannot be determined or the step cannot be performed safely, request assistance or review rather than guess; this is a command, not a third answer.
 
 #### US‑5.2 Mandatory defect evidence [S]
 **As the system**, I want to require a photo whenever a defect is reported and the configuration dictates evidence,
@@ -157,6 +161,8 @@ cannot be processed further.
 - Safety warnings shown
 
 #### US‑6.2 Observation‑only test outcomes [S]
+**Scope:** Dedicated functional-test presentation is deferred beyond the MVP.
+
 **As an operator**, I want to select from a binary choice **so that** 
 - I never diagnose technically. 
 
@@ -173,24 +179,28 @@ cannot be processed further.
 - Standardized response options
 
 #### US‑6.4 Repeat functional test [S]
+**Scope:** Deferred beyond the MVP as a dedicated feature, including comparison with initial results. Configured MVP rules still follow the workflow model's scoring and safety behavior.
+
 **As an operator**, I want to repeat key functional tests after reassembly, **so that** I can verify that the device still works as expected.
 
 **Acceptance criteria**
-- Final verification step in the workflow
-- Comparison with initial test results
+- Required final tests are configurable per device type; any required test failure prevents normal completion and routes to `NORMAL` review.
+- Initial and final results can be compared; detailed comparison behavior will be specified when the feature is prioritized.
+- Neither the tests nor a successful result is required before scrapping; safety escalation is never delayed for testing.
 
 ---
 
 ### EPIC 7 – Guided Issue Resolution
 
 #### US‑7.1 Guided corrective actions [M]
-**As an operator**, I want to be guided through approved corrective actions (cleaning, reseating, consumable 
-replacement), **so that** I cannot perform unsafe repairs. I will confirm the succes of the corrective action wit a 
-PASS or FAIL. Success → PASS; Failed to correct → FAIL
+**As an operator**, I want to be guided through approved corrective actions (cleaning, reseating, consumable
+replacement), **so that** I cannot perform unsafe repairs.
 
 **Acceptance criteria**
 - Only configuration‑approved actions shown
-- Actions are step‑by‑step
+- Actions are step‑by‑step, one at a time, without requiring technical diagnosis
+- Offer **Issue corrected** → `PASS` and **Issue not corrected** → `FAIL`.
+- If an answer cannot be determined or the step cannot be performed safely, request assistance or review rather than guess; this is a command, not a third answer.
 - Routing follows section evaluation.
 
 #### US‑7.2 Replacement logging [C]
@@ -238,12 +248,15 @@ organization, **so that** there is accountability for exceptions and for auditab
 
 ### EPIC 9 – Reassembly & Quality Assurance
 
-#### US‑9.1 Mandatory finishing checklist [S]
+#### US‑9.1 Configurable finishing checklist [S]
+**Scope:** Deferred beyond the MVP as a dedicated feature. Configured MVP rules still follow the workflow model's scoring and safety behavior.
+
 **As an operator**, I want a final checklist before completion, **so that** devices leave in a consistent state.
 
 **Acceptance criteria**
-- Confirmation of parts reinstallation and cleaning
-- Cannot skip items
+- The checklist and applicable items are configurable per device type, such as parts reinstallation and cleaning.
+- When included, all applicable items must be confirmed before normal completion; unsuccessful confirmations route to review.
+- The checklist is not required before scrapping and never delays safety escalation.
 
 #### US‑9.2 Final evidence capture [S]
 **As an operator**, I want to capture the device's condition at its final disposition, **so that** it is documented whether the job is completed or scrapped.

@@ -203,8 +203,9 @@ Any operator in the job's organization may also terminate it in either status wi
 
 For SAFETY_GATE rules, the operator-facing answers are always Yes and No, although their visual presentation may vary. Every safety rule must configure exactly one hazardous answer: it maps to FAIL, and the other maps to PASS. Reject configurations with a missing or invalid mapping; do not assume a default. The Job API receives the mapped PASS or FAIL outcome.
 
-Presentation of answers for non-safety rules remains to be determined. The Job API receives PASS or FAIL for those rules as well.
-The workflow engine evaluates the current state and the operator input.
+For MVP visual inspection, present **No defect found** → `PASS` and **Defect found** → `FAIL`. For guided corrective actions, present **Issue corrected** → `PASS` and **Issue not corrected** → `FAIL`. Show one observation or action at a time with clear instructions that do not require technical diagnosis. The Job API receives the mapped `PASS` or `FAIL` outcome. Dedicated functional-test presentation is deferred with US-6.2.
+
+If the operator cannot determine an answer or cannot safely perform the step, they should not guess; they can request assistance via `HELP` or review via `TECH_REVIEW`, subject to the command rules below. These are commands, not additional answers. The workflow engine evaluates the current state and the operator input.
 
 An inspection or action rule can be answered FAIL, but that does not necessarily mean the job fails: these 
 outcomes are evaluated together at the end of the section. 
@@ -256,18 +257,21 @@ For example, with weights 2, 3, and 5, passing the first two gives 10 × 5 / 10 
 Each section with scored rules, regardless of phase, defines a scrap cutoff and an escalation cutoff. Both are
 decimal numbers satisfying 0 ≤ scrap cutoff ≤ escalation cutoff ≤ 10. For sections without scored rules, the cutoffs
 are optional; if supplied, both must be supplied and validated as a pair. They have no effect without scored rules.
+Each section also has a boolean `scrapOnAllScoredRulesFail`, defaulting to `true` when omitted. It is part of the
+effective configuration captured in the job snapshot and has no effect in a section without scored rules.
 Evaluate a section with scored rules in this order:
 
-1. If all scored rules failed, or the score is below the scrap cutoff, emit `EV_SCRAP`.
-2. Otherwise, if the score is below the escalation cutoff, emit `EV_ESCALATE(NORMAL)`.
-3. Otherwise, the section passes, including when its score equals the escalation cutoff.
+1. If all scored rules failed, emit `EV_SCRAP` when `scrapOnAllScoredRulesFail` is `true`; otherwise emit `EV_ESCALATE(NORMAL)`.
+2. Otherwise, if the score is below the scrap cutoff, emit `EV_SCRAP`.
+3. Otherwise, if the score is below the escalation cutoff, emit `EV_ESCALATE(NORMAL)`.
+4. Otherwise, the section passes, including when its score equals the escalation cutoff.
 
-All scored rules failing causes scrapping regardless of the cutoff values, including when the scrap cutoff is zero.
+All scored rules failing follows the configured outcome regardless of the cutoff values, including when the scrap cutoff is zero.
 Zero-weight rules and safety rules do not affect whether all scored rules failed. A cutoff of 10 requires all scored
 rules to pass to reach that cutoff.
 
-Equal cutoffs disable score-based escalation, but all scored rules failing still causes scrapping. With both cutoffs
-set to zero, a section with scored rules is scrapped only when all scored rules fail; otherwise, it passes.
+Equal cutoffs disable score-based escalation, but all scored rules failing still follows the configured outcome. With both cutoffs
+set to zero, all scored rules failing causes scrapping or normal escalation according to the setting; otherwise, the section passes.
 
 A section without scored rules passes without calculating a score, once its safety gates have passed. An empty section
 is skipped when looking for the next rule. After a section passes, emit `EV_PASS` if more rules remain, or
@@ -277,7 +281,7 @@ is skipped when looking for the next rule. After a section passes, emit `EV_PASS
 Evaluate operator or technician commands as commands. For a rule answer, enforce the current safety rule first. A
 passed safety rule does not interrupt evaluation. If the answer is for the last rule of a section and safety
 enforcement does not produce an event, evaluate the section using the ordered conditions above: scrap, escalation,
-then pass. Only after a section passes can the workflow advance or complete.
+and pass, with the all-scored-rules-failed outcome evaluated first. Only after a section passes can the workflow advance or complete.
 
 
 ## Operator commands (or decisions)
@@ -478,8 +482,10 @@ Evaluation of JobStatus and condition will create an event. The event steers the
 | IN_PROGRESS | Safety rule pass and more rules to execute in same section| EV_PASS |
 | IN_PROGRESS | Urgent safety issue | EV_ESCALATE(URGENT) |
 | IN_PROGRESS | Normal safety issue | EV_ESCALATE(NORMAL) |
-| IN_PROGRESS | All scored rules failed or section score below scrap cutoff | EV_SCRAP |
-| IN_PROGRESS | Section score below escalation cutoff and scrap condition does not apply | EV_ESCALATE(NORMAL) |
+| IN_PROGRESS | All scored rules failed and `scrapOnAllScoredRulesFail` is `true` | EV_SCRAP |
+| IN_PROGRESS | All scored rules failed and `scrapOnAllScoredRulesFail` is `false` | EV_ESCALATE(NORMAL) |
+| IN_PROGRESS | Not all scored rules failed and section score below scrap cutoff | EV_SCRAP |
+| IN_PROGRESS | Not all scored rules failed and section score is at or above scrap cutoff but below escalation cutoff | EV_ESCALATE(NORMAL) |
 | IN_PROGRESS | Section pass and more rules to execute| EV_PASS |
 | IN_PROGRESS | Section pass and no more rules to execute   | EV_COMPLETED |
 | IN_PROGRESS | GO_BACK command issued | EV_GO_BACK |

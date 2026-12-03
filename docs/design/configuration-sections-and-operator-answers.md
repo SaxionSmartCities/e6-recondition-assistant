@@ -9,16 +9,18 @@ This overview summarizes the documented requirements, not necessarily implemente
 | Device family metadata | Defines included and excluded devices. | Select a device category from a predefined list; metadata itself is configured, not answered. |
 | Risk profile | Defines characteristics and the assigned risk level. | Observable attributes may be **Yes/No**, such as battery present. The system assigns the risk level. |
 | Safety gate | Screens for hazards before processing. | **Yes/No** for each observation. A confirmed risk immediately locks the job; the operator cannot override it. |
-| Visual inspection points | Checks housing, controls, connectors and other external parts. | Report **OK/NOT OK** observations. The exact screen controls are not prescribed. A defect photo is required by the main requirements. |
-| Basic functional test | Guides a safe, scripted test. | **Functions normally / functions abnormally / does not function**. The system routes automatically. |
+| Visual inspection points | Checks housing, controls, connectors and other external parts. | **No defect found / Defect found** maps to `PASS` / `FAIL`. A defect photo is required only when configured, subject to safety and waiver rules. |
+| Basic functional test | Guides a safe, scripted test. | Dedicated presentation is deferred beyond the MVP; §8.2 specifies **Functions normally / Does not function normally**. |
 | Performance checks | Checks qualitative output without measurements or diagnostics. | Configuration-specific qualitative outcomes; for example, **full / weak / no suction** for a vacuum. No universal answer set is specified. |
-| Approved corrective actions | Lists permitted actions such as cleaning or replacing consumables. | Follow the guided action; the requirements do not specify a universal answer set. Replacements must be recorded. |
+| Approved corrective actions | Lists permitted actions such as cleaning or replacing consumables. | **Issue corrected / Issue not corrected** maps to `PASS` / `FAIL`. Replacement logging is a separate Could-have. |
 | Non-repairable and escalation rules | Defines conditions requiring a stop and review. | No separate operator answer set is specified; the system escalates based on configured conditions. |
 | Reassembly and finishing | Requires checks such as reinstalling parts and cleaning. | Confirm mandatory checklist items; evidence may be required. Exact controls are unspecified. |
 | Final quality classification | Defines categories such as fully functional, cosmetic wear, limited and rejected. | No grade selection: classification is automatic and cannot be edited by the operator. |
 | Configuration governance | Defines ownership, approval and review. | No operator answer; this is administrative configuration. |
 
-Separately, job initialization requires a device ID and an **“as received” photo**. The [workflow overview](../requirements/reconditioning-workflow-visual.md) also lists identification, initial evidence and supervisor review as logical steps, rather than additional sections of the device configuration template.
+Show one inspection or action at a time; if uncertain or unable to proceed safely, request assistance or review rather than guess. These are commands, not a third answer. Non-safety failures follow section scoring; safety failures escalate immediately.
+
+Separately, job initialization requires a device ID; an **“as received” photo** is required only when configured, subject to the waiver rules. The [workflow overview](../requirements/reconditioning-workflow-visual.md) also lists identification, initial evidence and supervisor review as logical steps, rather than additional sections of the device configuration template.
 
 ## Candidate risk characteristics
 
@@ -87,7 +89,7 @@ Applicability is a potential risk, not an individual observation; an exclusion o
 
 ## Documentation differences
 
-- The [main requirements](../requirements/Functional_Requirements.md#72-evidence-capture) mandate a photo for every reported defect, while the [template](../requirements/Functional_Requirements_Appendix.md#a4-visual-inspection-points) specifies a per-point photo yes/no setting.
+- The [main requirements](../requirements/Functional_Requirements.md#72-evidence-capture) and [template](../requirements/Functional_Requirements_Appendix.md#a4-visual-inspection-points) specify a per-point defect-photo setting, defaulting to `false`.
 - The template lists lock, escalate or discard as possible safety outcomes; the [main requirements](../requirements/Functional_Requirements.md#62-safety-enforcement) require immediate locking when a risk is confirmed.
 
 ## Current implementation

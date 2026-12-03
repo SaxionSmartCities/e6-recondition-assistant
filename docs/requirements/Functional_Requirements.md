@@ -172,6 +172,8 @@ The application shall guide inspection of:
 - Connectors and ports
 - Removable or moving parts
 
+Show one inspection item at a time with clear, observation-only instructions. Offer **No defect found** mapped to `PASS` and **Defect found** mapped to `FAIL`. A non-safety failure follows section evaluation; required defect evidence follows §7.2.
+
 🔧 **[DEVICE-SPECIFIC CONFIGURATION REQUIRED]**
 Inspection points per device category.
 
@@ -193,10 +195,10 @@ The application shall:
 Definition of "basic function" per device category, explaining clearly what can be expected from a 'normally working' device.
 
 ### 8.2 Observable Outcomes
+Dedicated functional-test presentation is deferred beyond the MVP with US-6.2.
 Operators may select only:
 - Functions normally
-- Functions abnormally
-- Does not function
+- Does not function normally
 
 System routing is automatic.
 
@@ -225,6 +227,8 @@ The system shall guide only pre-approved actions such as:
 - Replacing consumables
 - Clearing obstructions
 
+Show one action at a time with clear instructions that do not require technical diagnosis. Offer **Issue corrected** mapped to `PASS` and **Issue not corrected** mapped to `FAIL`; routing follows section evaluation.
+
 🔧 **[DEVICE-SPECIFIC CONFIGURATION REQUIRED]**
 Allowed actions per device family.
 
@@ -238,9 +242,11 @@ All replacements must be system-recorded.
 ## 11. Escalation & Non-Repairable Handling
 
 ### 11.1 Escalation Triggers
-The system shall immediately escalate a failed safety rule with its configured priority. Operators shall also be able to request assistance or a technical review.
+The system shall immediately escalate a failed safety rule with its configured priority. Operators shall also be able to request assistance or a technical review. If an operator cannot determine an answer or safely perform a step, they should request assistance or review rather than guess; these are commands, not additional answers.
 
-The system shall evaluate section results using configurable rule weights and thresholds to determine whether the job proceeds, is escalated for review, or is scrapped. Safety failures shall take precedence over section scoring. .
+The system shall evaluate section results using configurable rule weights and thresholds to determine whether the job proceeds, is escalated for review, or is scrapped. Safety failures shall take precedence over section scoring.
+
+Each section shall configure `scrapOnAllScoredRulesFail`, defaulting to `true`. If at least one scored rule exists and all scored rules fail, `true` selects scrapping and `false` selects escalation with `NORMAL` priority, before applying score cutoffs. Scrapping remains subject to the evidence requirements in §12.2. See the [workflow model](../design/workflow-model.md#section-evaluation) for scoring and precedence.
 
 🔧 **[DEVICE-SPECIFIC CONFIGURATION REQUIRED]**
 Escalation rules per category.
@@ -256,11 +262,11 @@ Escalation rules per category.
 ## 12. Reassembly & Finishing
 
 ### 12.1 Finishing Checklist
-When the finishing section is included in the effective configuration, the application shall require confirmation that:
-- All parts are reinstalled
-- Consumables are replaced where required
-- Device is externally cleaned
-- Accessories are prepared
+The dedicated finishing checklist is deferred beyond the MVP. When implemented, it shall be configurable per device type. If included, all applicable items shall be confirmed before normal completion, and unsuccessful confirmations shall route to review. Examples include reinstalling parts, replacing required consumables, cleaning the device and preparing accessories.
+
+Finishing is not required before scrapping and shall never delay safety escalation. Safety stakeholders shall agree the checks appropriate for each device type before a workflow is used. The existing final and outstanding defect evidence requirements still apply to completion and scrapping (§12.2).
+
+In the MVP, configured rules follow the workflow model's ordinary section evaluation; a section named finishing does not introduce a separate mandatory-check mechanism.
 
 🔧 **[DEVICE-SPECIFIC CONFIGURATION REQUIRED]**
 
@@ -284,7 +290,9 @@ A correction may designate another photo as satisfying a requirement, recording 
 ## 13. Final Quality Gate & Classification
 
 ### 13.1 Repeat Functional Test
-Key functional tests shall be repeated and must succeed. This is a planned feature.
+The dedicated repeat-test feature, including comparison with initial results, is deferred beyond the MVP. When implemented, required final tests shall be configurable per device type; any required test failure shall prevent normal completion and route to `NORMAL` review. Detailed comparison behavior shall be specified when the feature is prioritized.
+
+Neither these tests nor a successful result is required before scrapping, and testing shall never delay safety escalation. Safety stakeholders shall agree the checks appropriate for each device type before a workflow is used. The evidence requirements in §12.2 still apply to completion and scrapping. MVP rules remain subject to ordinary workflow-model scoring rather than a separate mandatory-test gate.
 
 ### 13.2 Automated Outcome Classification
 This is a planned feature.

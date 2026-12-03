@@ -81,7 +81,7 @@ The table illustrates one hypothetical global family configuration. Its choices 
 | 3 | Corrective actions: applicable candidates in B7 order, if approved | `inherit` | 0 each | Not specified |
 | 4 | Finishing: checks in B9 order | `inherit` | Unscored confirmations | Not specified |
 
-For example, three of four equal-weight inspection rules passing gives a score of 7.5. This demonstrates the calculation only, not a judgment that a particular defect is safe or acceptable. Safety failures and scored section outcomes follow the [workflow model](../design/workflow-model.md#section-evaluation); individual non-safety failures are not automatically immediate escalations. Burning, smoke or sparks belong in reviewed safety questions and handling instructions rather than an assumed routing rule. Handling of devices outside this example's scope requires separate approved configuration.
+For example, three of four equal-weight inspection rules passing gives a score of 7.5. This demonstrates the calculation only, not a judgment that a particular defect is safe or acceptable. Safety failures and scored section outcomes follow the [workflow model](../design/workflow-model.md#section-evaluation); individual non-safety failures are not automatically immediate escalations. The unscored finishing rules here do not enforce the dedicated mandatory checklist deferred beyond the MVP. Burning, smoke or sparks belong in reviewed safety questions and handling instructions rather than an assumed routing rule. Handling of devices outside this example's scope requires separate approved configuration.
 
 ## B9. Reassembly, Finishing and Evidence
 

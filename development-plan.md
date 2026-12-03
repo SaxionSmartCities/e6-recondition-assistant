@@ -26,17 +26,17 @@ The seven iterations and item numbers are retained for existing checklist links.
 1.  **Persistence Layer**: Adapt configuration versions, device families and immutable effective payloads to the new section and rule model.
 2.  **Layered Resolution**: Extend existing configuration repositories and resolver for ordered, repeated and empty section occurrences and mixed rule types in any phase.
 3.  **Configuration API**: Evolve the OpenAPI contract and endpoints for authoring and retrieving the new configuration, including immutable snapshots and a visible trace of the configuration layers used in resolution.
-4.  **Validation and Scoring Configuration**: Validate rule weights, section cutoffs and safety priorities, including configurations without scored rules and configurations with no executable rules.
+4.  **Validation and Scoring Configuration**: Validate rule weights, section cutoffs, the section-level all-scored-rules-failed setting and safety priorities, including configurations without scored rules and configurations with no executable rules.
 5.  **Configuration UI Bridge**: Adapt the React configuration and workflow rendering boundaries to the resolved model while retaining the common shell.
 
 ### Iteration 3: First End-to-End Workflow Slice
 *Goal: Create and complete a configured job through an authorized, safety-aware path.*
 1.  **Atomic Job Start**: Require a scanned or entered device ID and selection of a predefined device type or family; generate a job ID and create and start the job atomically at the first executable rule, skipping empty sections and rejecting configurations with no rules.
 2.  **Ordered Execution and History**: Execute rules in configuration order against the job's immutable snapshot, recording outcomes and transitions atomically with state changes and rejecting stale requests.
-3.  **Section Evaluation**: Implement weighted scoring with exact cutoff comparisons, all-scored-rules-failed scrapping, and correct handling of unscored and empty sections.
+3.  **Section Evaluation**: Implement weighted scoring with exact cutoff comparisons, configurable all-scored-rules-failed scrapping or normal escalation, and correct handling of unscored and empty sections.
 4.  **Immediate Safety Enforcement**: Enforce failed safety rules immediately, including configured escalation priority, before section evaluation.
 5.  **Completion and Authorization**: Advance through sections to completion or the required scrap/escalation state; enforce organization and assigned-operator permissions in the backend.
-6.  **React Workflow Slice**: Connect job creation and rule execution to a minimal workflow view using the regenerated API. Do not expose an incomplete workflow for production without the safety and authorization guarantees required by its available configuration.
+6.  **React Workflow Slice**: Connect job creation and rule execution to a minimal workflow view using the regenerated API. Present one clear inspection or corrective-action step at a time with the agreed `PASS`/`FAIL` answer labels; provide assistance and review commands rather than requiring operators to guess. Dedicated functional-test presentation is deferred beyond the MVP. Do not expose an incomplete workflow for production without the safety and authorization guarantees required by its available configuration.
 
 ### Iteration 4: Safety and Review
 *Goal: Deliver assistance and review flows with appropriate permissions and auditability.*
@@ -62,7 +62,7 @@ The seven iterations and item numbers are retained for existing checklist links.
 
 ### Iteration 7: Optional Enhancements & Final Polish
 *Goal: Improve usability and operational quality according to product priorities.*
-1.  **Optional Features**: Consider visual assistance, automatic eligibility checks and adaptive risk profiling if prioritized after the MVP; the proposed eligibility tree is not approved operational policy and future exclusions, hazard data and handling guidance require safety review.
+1.  **Optional Features**: Consider visual assistance, automatic eligibility checks, adaptive risk profiling, dedicated configurable finishing checklists and repeat tests including initial-result comparison if prioritized after the MVP. Specify the future mandatory-check and review behavior in the workflow model before implementation; the proposed eligibility tree is not approved operational policy and future exclusions, hazard data and handling guidance require safety review.
 2.  **Governance & Localization**: Consider configuration approval workflows and multi-language support.
 3.  **Advanced Monitoring**: Consider dashboards for performance and quality bottlenecks.
 4.  **Hardening**: Perform end-to-end performance tuning and scenario-based load testing as prioritized.
@@ -85,6 +85,6 @@ The seven iterations and item numbers are retained for existing checklist links.
 ### Key Considerations
 - **Immutable Versioning and History**: Each job uses its immutable effective configuration; preserve answers, decisions, invalidations and transition history.
 - **Scope**: Status-specific instructions are content, not executable workflow sections. Physical repair, hazard resolution and disposal are outside the application.
-- **Safety and Scope**: Automatic eligibility checks and adaptive risk profiling are deferred beyond the MVP. Agree with safety stakeholders which devices and manually configured workflows are safe to admit; mandatory safety screening and immediate escalation remain required. Mandatory finishing checklists remain open; photo requirements apply only when configured as specified in the workflow model.
+- **Safety and Scope**: Automatic eligibility checks, adaptive risk profiling, dedicated finishing checklists and repeat-test comparison are deferred beyond the MVP. Agree with safety stakeholders which devices and manually configured workflows are safe to admit and which checks each device type needs; mandatory safety screening and immediate escalation remain required. Photo requirements apply only when configured as specified in the workflow model.
 - **Mobile-First Design**: Optimize the React interface for touch, high contrast and shop-floor use.
 - **Configuration Flexibility**: Support new device categories and safety rules through validated configuration without redeployment where practical.
