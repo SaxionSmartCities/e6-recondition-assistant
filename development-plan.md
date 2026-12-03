@@ -62,7 +62,7 @@ The seven iterations and item numbers are retained for existing checklist links.
 
 ### Iteration 7: Optional Enhancements & Final Polish
 *Goal: Improve usability and operational quality according to product priorities.*
-1.  **Visual Assistance**: Consider a visual gallery and reference library for category selection and comparisons.
+1.  **Optional Features**: Consider visual assistance, automatic eligibility checks and adaptive risk profiling if prioritized after the MVP; the proposed eligibility tree is not approved operational policy and future exclusions, hazard data and handling guidance require safety review.
 2.  **Governance & Localization**: Consider configuration approval workflows and multi-language support.
 3.  **Advanced Monitoring**: Consider dashboards for performance and quality bottlenecks.
 4.  **Hardening**: Perform end-to-end performance tuning and scenario-based load testing as prioritized.
@@ -85,6 +85,6 @@ The seven iterations and item numbers are retained for existing checklist links.
 ### Key Considerations
 - **Immutable Versioning and History**: Each job uses its immutable effective configuration; preserve answers, decisions, invalidations and transition history.
 - **Scope**: Status-specific instructions are content, not executable workflow sections. Physical repair, hazard resolution and disposal are outside the application.
-- **Unconfirmed Requirements**: Eligibility trees, adaptive risk profiling and mandatory finishing checklists remain open; photo requirements apply only when configured as specified in the workflow model.
+- **Safety and Scope**: Automatic eligibility checks and adaptive risk profiling are deferred beyond the MVP. Agree with safety stakeholders which devices and manually configured workflows are safe to admit; mandatory safety screening and immediate escalation remain required. Mandatory finishing checklists remain open; photo requirements apply only when configured as specified in the workflow model.
 - **Mobile-First Design**: Optimize the React interface for touch, high contrast and shop-floor use.
 - **Configuration Flexibility**: Support new device categories and safety rules through validated configuration without redeployment where practical.

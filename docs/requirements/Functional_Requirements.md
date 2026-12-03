@@ -120,7 +120,11 @@ Examples:
 
 ### 5.2 Device and Risk Assignment
 
-The system shall maintain an extensible catalog of risk characteristics describing potential device risks. Each characteristic shall have a unique code and a description, and may include a potential hazard and an example. An initial list of risk characteristics shall be provided to the system administrator.
+**Deferred beyond the MVP:** Automatic eligibility checks, adaptive risk profiling and the risk catalog and association capabilities below may be reconsidered later. The proposed eligibility tree is not an approved operational policy. Safety experts must review any future exclusions, hazard data and handling guidance before use.
+
+For the MVP, agree with safety stakeholders which devices and manually configured workflows are safe to admit. Deferring automated eligibility does not establish that every device is safe to process. Mandatory safety screening and immediate escalation remain required.
+
+If the risk catalog is pursued, the system shall maintain an extensible catalog of risk characteristics describing potential device risks. Each characteristic shall have a unique code and a description, and may include a potential hazard and an example. An initial list of risk characteristics shall be provided to the system administrator.
 
 The Administrator (system manager) shall manage the catalog and its associations with device families and types. A device family may be associated with multiple risk characteristics, and each characteristic may be associated with multiple families. A device type inherits its family's characteristics; the Administrator may include additional characteristics or exclude inherited characteristics for that type. The system shall resolve the applicable characteristics from the family associations and type-specific inclusions and exclusions.
 
@@ -143,8 +147,7 @@ The application shall present observation-only safety questions, such as:
 - Signs of burning, melting, or overheating?
 - Swollen, leaking, or damaged batteries?
 - Evidence of liquid ingress?
-The questions are linked to the (primary) risk that is being addressed to allow verification that all risks assigned to 
-  the device are addressed in the safety gate.
+Safety stakeholders should verify that configured questions address the relevant risks for admitted devices. Linking questions to catalog-assigned risks is deferred with the risk catalog in §5.2.
   
 
 🔧 **[DEVICE-SPECIFIC CONFIGURATION REQUIRED]**

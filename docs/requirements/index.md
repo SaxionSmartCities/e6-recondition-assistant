@@ -19,7 +19,7 @@ These statuses are provisional for product-owner review. Requirements, stories a
 | [User stories](User_Stories.md) | Backlog and acceptance criteria | **Authoritative**|  |
 | [Functional requirements appendix](Functional_Requirements_Appendix.md) | Device configuration template | **Authoritative**|  |
 | [Vacuum cleaner configuration example](Appendix_Vacuum_Cleaner_Configuration_Example.md) | Example device configuration | **Illustrative**|  |
-| [Device eligibility decision tree](Device_Eligibility_Decision_Tree_Non_Technical_Handling.md) | Proposed eligibility gates and device exclusions | **Proposed; needs review**| automatic enforcement and exclusions require product and safety review. |
+| [Device eligibility decision tree](Device_Eligibility_Decision_Tree_Non_Technical_Handling.md) | Proposed eligibility gates and device exclusions | **Proposed; needs review**| deferred beyond MVP; not an approved operational policy. Automatic enforcement and exclusions require product and safety review. |
 | [Layered configuration visual](layered-configuration-visual.md) | Conceptual configuration layers | **Illustrative**|  |
 | [Reconditioning workflow visual](reconditioning-workflow-visual.md) | Example sections and escalation paths | **Illustrative**|  |
 

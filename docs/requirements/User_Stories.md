@@ -60,6 +60,8 @@ Notation:
 - Photo or waiver is associated with the job and intake event and retained indefinitely.
 
 #### US‑2.3 Enforce eligibility decision tree [C]
+**Scope:** Deferred beyond the MVP; the proposed decision tree is not an approved operational policy.
+
 **As the system**, I want to automatically determine whether a device is eligible for non‑technical handling, **so that** unsafe or complex devices never enter guided workflows.
 
 **Acceptance criteria**
@@ -80,7 +82,9 @@ workflow rules are applied.
 - Device type or family must be selected before continuing
 - Selection based on predefined list of device types or device families
 
-#### US‑3.2 Risk profiling [S]
+#### US‑3.2 Risk profiling [C]
+**Scope:** Deferred beyond the MVP.
+
 **As the system**, I want to automatically assign risk and workflow profiles based on device attributes (battery, heating element, mains voltage, moving parts), **so that** safety protocols are tailored to the specific device type.
 
 **Acceptance criteria**

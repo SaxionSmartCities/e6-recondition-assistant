@@ -33,6 +33,8 @@ The [functional requirements](Functional_Requirements.md) and [workflow model](.
 
 ### A2. Risk Profile Configuration
 
+**Deferred beyond MVP:** The catalog and automatic profiling described here are optional future work, not prerequisites for manually configuring and reviewing MVP safety screening.
+
 - Applicable risk characteristics for the family, and type-specific inclusions or exclusions
 - For any new characteristic: code, description and, where useful, hazard and example
 - Examples to consider: battery presence, heating elements, mains voltage exposure, stored energy, and sharp, hot or moving parts
