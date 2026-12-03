@@ -1,188 +1,90 @@
 # Functional Requirements Appendix
 
-> **Review status: Needs review.** See the [requirements index](index.md). The configuration and safety-outcome assumptions require reconciliation with the [workflow model](../design/workflow-model.md).
+> **Review status: Authoritative.** See the [requirements index](index.md). This template must be reviewed together 
+> with the [functional requirements](Functional_Requirements.md) and the authoritative [workflow model](../design/workflow-model.md); it does not resolve conflicts between them.
 
-(See main document for full requirements. This appendix defines how device-specific configuration is applied.)
+## Appendix A – Device Configuration Template
 
----
+Use this template to specify the content and configuration choices for a device family or type. Complete the applicable entries for each configuration; sections below are prompts, not mandatory workflow sections. Examples are illustrative, not approved handling instructions or default escalation decisions. Configuration requires appropriate device and safety review.
 
-# Appendix A – Device Configuration Template
+The [functional requirements](Functional_Requirements.md) and [workflow model](../design/workflow-model.md) define the shared behavior, including [configuration resolution](Functional_Requirements.md#174-layered-configuration--inheritance), [workflow sections and rules](../design/workflow-model.md#workflow-configuration), and [governance](Functional_Requirements.md#17-configuration-governance--approval-workflow). This template does not replace or relax those requirements.
 
-This appendix describes how individual device families are configured within the guided reconditioning 
-application **without changing core application logic**.
+### A1. Device and Configuration Metadata
 
-Each device family (e.g. vacuum cleaners, kettles, laptops) shall have **one configuration record** 
-conforming to this template.
+**Device family**
+- Family ID (UNU key) and display name
+- Explanation, optionally including examples
+- WEEE six-category and ten-category classifications
+- Standard or professional equipment category
+- Associated device types and risk characteristics
 
----
+**Device type**
+- Type ID and display name
+- Associated device family
+- Optional Service Hub URN
+- Risk-characteristic inclusions and exclusions
 
-## A1. Device Family Metadata
+**Configuration set**
+- Set ID and display name
+- Target: device type or device family
+- Scope: global or organization-specific; organization where applicable
+- For family targets: applicability mode (`ALL_EXCEPT` or `ONLY_INCLUDED`) and the associated device-type list
+- Configuration owner
 
-- **Device family name:**
-- **Device family ID:**
-- **Typical examples:**
-- **Included models / variants:**
-- **Explicitly excluded models:**
+### A2. Risk Profile Configuration
 
-Purpose: Defines the scope of the configuration and prevents accidental misuse.
+- Applicable risk characteristics for the family, and type-specific inclusions or exclusions
+- For any new characteristic: code, description and, where useful, hazard and example
+- Examples to consider: battery presence, heating elements, mains voltage exposure, stored energy, and sharp, hot or moving parts
 
----
+See [device and risk assignment](Functional_Requirements.md#52-device-and-risk-assignment).
 
-## A2. Risk Profile Configuration
+### A3. Safety Gate Configuration
 
-Define observable risk characteristics used by the system.
+For each applicable risk, specify observation-only questions and their primary risk, escalation priority, physical handling instructions and, where useful, reference images. Consider visible cable damage, overheating, damaged batteries and liquid ingress where relevant to the device.
 
-- Battery present (Yes / No)
-- Heating element present (Yes / No)
-- Mains voltage exposure (Yes / No)
-- Capacitors with stored energy (Yes / No)
-- Sharp, hot, or fast-moving parts (Yes / No)
+See the [safety gate requirements](Functional_Requirements.md#6-safety-gate-module) and [workflow configuration](../design/workflow-model.md#workflow-configuration).
 
-**Result:**
-- Assigned risk level (Low / Medium / High)
-- Determines mandatory safety gates and escalation thresholds
+### A4. Visual Inspection Points
 
----
+Define device-specific external inspection points, such as housing, controls, connectors and removable or moving parts. Provide observable descriptions and, where useful, reference images showing acceptable and defective conditions.
 
-## A3. Safety Gate Configuration
+For each inspection rule, specify whether defect photo evidence is required. See [evidence capture](Functional_Requirements.md#72-evidence-capture) for defaults and enforcement.
 
-List the **mandatory safety questions** for this device family.
+### A5. Basic Functional Test Definition
 
-For each question:
-- Question text (observation-only)
-- Reference images (safe vs unsafe)
-- Outcome if risk detected (lock / escalate / discard)
+Define safe scripted instructions, the warning before energizing and observable normal operation for the device. See [basic functional test](Functional_Requirements.md#8-basic-functional-test). This is a **planned feature**.
 
-Example:
-- "Is the power cable damaged?"
-- "Are there signs of overheating?"
+### A6. Performance / User-Visible Output Checks
 
----
+Define qualitative checks for the device, such as producing heat or sound, moving correctly, or responding to user input. Do not require measurements or technical diagnostics from the operator.
 
-## A4. Visual Inspection Points
+### A7. Approved Corrective Actions
 
-Define all external inspection items required.
+List only pre-approved actions for the device family, such as cleaning specific areas, replacing user-accessible consumables, clearing obstructions or reseating connectors. For each action, specify necessary tools, safety instructions and useful visual references, including condition examples such as clean, dirty and damaged. See [common issue resolution](Functional_Requirements.md#10-common-issue-resolution).
 
-For each inspection point:
-- Name (e.g. Housing, Controls, Connectors)
-- What "OK" looks like (image)
-- What "NOT OK" looks like (image)
-- Evidence required if defect found (photo Yes / No)
+### A8. Escalation and Section Evaluation
 
----
+For each configured section, specify its position, rules in order, applicable section override mode (`inherit`, `replace` or `merge/append`), rule weights and scrap and escalation cutoffs. Specify any device exclusions and their approved handling. Configure safety questions and handling instructions for relevant hazards such as smoke or sparks.
 
-## A5. Basic Functional Test Definition
+Use the [workflow model's section evaluation](../design/workflow-model.md#section-evaluation) and [configuration resolution](Functional_Requirements.md#174-layered-configuration--inheritance) when making these choices.
 
-Define what "basic function" means for this device family.
+### A9. Reassembly, Finishing and Evidence
 
-Include:
-- Scripted test instructions
-- Operator safety warnings
-- Allowed observable outcomes
+Identify the parts to reinstall, consumables to replace, surfaces to clean, accessories to prepare and any device-specific checks, such as a fully closed housing. See [reassembly and finishing](Functional_Requirements.md#12-reassembly--finishing).
 
-Examples of outcomes:
-- Functions normally
-- Functions abnormally
-- Does not function
+Specify the section-level photo requirement for each configured section and the initial as-received photo setting. See [workflow sections and evidence](Functional_Requirements.md#175-workflow-sections--evidence) and [evidence capture](Functional_Requirements.md#72-evidence-capture) for defaults and their relationship to rule-specific evidence.
 
----
+### A10. Final Quality and Traceability
 
-## A6. Performance / User-Visible Output Checks
+Identify key functional tests to repeat and any device-specific classification criteria and labels, such as reconditioned, limited or rejected, for future specification. Repeat testing and automated classification are **planned features**. See [repeat functional test](Functional_Requirements.md#131-repeat-functional-test), [automated outcome classification](Functional_Requirements.md#132-automated-outcome-classification) and [traceability](Functional_Requirements.md#14-data-logging--traceability).
 
-Define qualitative checks that confirm usable performance.
+### A11. Configuration Governance and Open Clarifications
 
-Examples:
-- Produces heat
-- Produces sound
-- Moves correctly
-- Responds to user input
-
-No measurements or diagnostics allowed.
-
----
-
-## A7. Approved Corrective Actions
-
-List **only those actions operators are allowed to perform**.
-
-Examples:
-- Cleaning specific areas
-- Replacing user-accessible consumables
-- Clearing obstructions
-- Reseating connectors
-
-For each action:
-- Required tools
-- Safety notes
-- Reference media
-
----
-
-## A8. Non-Repairable & Escalation Rules
-
-Define conditions requiring escalation.
-
-Examples:
-- Fails basic functional test
-- Emits smell, smoke, or sparks
-- Damage beyond cosmetic level
-- Model explicitly excluded from handling
-
-For each condition:
-- Immediate action required
-- Responsibility (system, technician, or supervisor); technician and supervisor review is limited to their own organization
-
----
-
-## A9. Reassembly & Finishing Checklist
-
-Define mandatory finishing checks.
-
-Examples:
-- All parts reinstalled
-- Consumables replaced
-- Housing fully closed
-- Device externally cleaned
-
-Specify evidence requirements per item.
-
----
-
-## A10. Final Quality Classification Rules
-
-Define outcome categories.
-
-Examples:
-- Reconditioned – Fully functional
-- Reconditioned – Cosmetic wear
-- Limited functionality
-- Rejected
-
-Rules shall be:
-- Deterministic
-- System-enforced
-- Not operator-editable
-
----
-
-## A11. Configuration Governance
-
-- Configuration owner:
-- Approval authority:
-- Review frequency:
-- Change log maintained (Yes / No)
-
-Purpose: ensures traceability, safety, and controlled evolution of device handling rules.
-
----
+Record device-specific review questions and unresolved source conflicts for review; do not resolve them by assumption. See [configuration governance](Functional_Requirements.md#17-configuration-governance--approval-workflow) for versioning, publication and audit requirements.
 
 ## Appendix Design Rule
 
 > **If a configuration requires explaining technical theory to an operator, the configuration is incorrect.**
 
-All complexity must remain inside:
-- Rules
-- Content
-- System logic
-
-Never inside the operator’s decision-making.
+Keep complexity in rules, content and system logic, not in the operator's decision-making.

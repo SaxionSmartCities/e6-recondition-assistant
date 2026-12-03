@@ -1,6 +1,7 @@
 # Functional Requirements for a Guided Reconditioning Application
 
-> **Review status: Needs review.** See the [requirements index](index.md); workflow, safety and evidence requirements need reconciliation. The [workflow model](../design/workflow-model.md) is authoritative for workflow behavior.
+> **Review status: Authoritative.** See the [requirements index](index.md).
+> The [workflow model](../design/workflow-model.md) is authoritative for workflow behavior.
 
 This document specifies **functional requirements** for a guided application that supports 
 **non-technical operators** in reconditioning household electrical and electronic devices. 
@@ -59,11 +60,13 @@ This association does not limit the Administrator's system-wide authority.
 - Manages users and permissions within his own organization
 
 ### 2.4 Administrator
-- Is the system-wide superuser and manages global and organization configurations
+- Inherits capabilities of Supervisor within their own organization
+- Is the system-wide superuser and manages global configuration, optional organization configurations as well
 - Configures device families and types
-- Maintains rules, instructions, and reference media
+- Maintains global rules, instructions, and reference media
 - Manages users and permissions
 - Monitors process quality system-wide
+- Has read-only access to the workflow data of other organizations.
 
 These are intended role boundaries; implementation of organization and job authorization must be verified separately. Detailed job ownership and approval authority remain to be defined.
 
@@ -88,11 +91,12 @@ The application shall:
 ### 4.1 Job Initialization
 The system shall:
 - Create a new job when a device ID is scanned or entered
-- Require an initial “as received” photo
+- allow the effective configuration to specify whether an initial “as received” photo is required. When required, the 
+  job shall not proceed until the photo is attached. When not required, the absence of a photo shall not prevent the 
+  job from proceeding. Default: false.
 - Assign a unique job identifier
 
 Constraints:
-- Job cannot proceed without required evidence
 - Operator cannot modify job identifiers
 
 ---
@@ -100,7 +104,12 @@ Constraints:
 ## 5. Device Identification & Classification
 
 ### 5.1 Device Category Selection
-The application shall require selection of a device category using images rather than text. Device categories shall be taken from the UNU-keys list. See Appendix for details.
+The application shall support selection of a device type, or a device family as a fallback when a type is not 
+selected. Selection may be image-based, but shall not require images. The operator shall also be able to manually 
+enter the device type and/or device family.
+
+Device categories shall be taken from the UNU-keys list. See Appendix for details. An initial list of device types and 
+their relation with device families will be made available to the system administrator.
 
 🔧 **[DEVICE-SPECIFIC CONFIGURATION REQUIRED]**
 Examples:
@@ -109,11 +118,14 @@ Examples:
 - Portable Audio & Video
 - Flat Panel Display
 
-### 5.2 Device Risk Profiling
-The system shall assign a risk and workflow profile based on selected attributes.
+### 5.2 Device and Risk Assignment
+
+The system shall maintain an extensible catalog of risk characteristics describing potential device risks. Each characteristic shall have a unique code and a description, and may include a potential hazard and an example. An initial list of risk characteristics shall be provided to the system administrator.
+
+The Administrator (system manager) shall manage the catalog and its associations with device families and types. A device family may be associated with multiple risk characteristics, and each characteristic may be associated with multiple families. A device type inherits its family's characteristics; the Administrator may include additional characteristics or exclude inherited characteristics for that type. The system shall resolve the applicable characteristics from the family associations and type-specific inclusions and exclusions.
 
 🔧 **[DEVICE-SPECIFIC CONFIGURATION REQUIRED]**
-Attributes may include:
+Examples of risk-related questions are:
 - Battery present (Yes/No)
 - Heating element present (Yes/No)
 - Exposure to mains voltage (Yes/No)
@@ -122,8 +134,8 @@ Attributes may include:
 ---
 
 ## 6. Safety Gate Module
-The Safety Gate is a mandatory step in the workflow. It is the first step that operators must complete. 
-If the Safety Gate is not passed, the job is immediately locked.
+When included in the effective configuration, the Safety Gate is the first step that operators must complete.
+If the Safety Gate is not passed, the job is immediately escalated and blocked pending review.
 
 ### 6.1 Universal Safety Screening
 The application shall present observation-only safety questions, such as:
@@ -131,17 +143,20 @@ The application shall present observation-only safety questions, such as:
 - Signs of burning, melting, or overheating?
 - Swollen, leaking, or damaged batteries?
 - Evidence of liquid ingress?
+The questions are linked to the (primary) risk that is being addressed to allow verification that all risks assigned to 
+  the device are addressed in the safety gate.
+  
 
 🔧 **[DEVICE-SPECIFIC CONFIGURATION REQUIRED]**
 Additional safety checks (e.g. pressure, heat, sharp parts).
 
 ### 6.2 Safety Enforcement
 If any safety risk is confirmed:
-- Job is immediately locked
+- Job is immediately escalated with configured priority. Normal progress is blocked pending review
 - Operator receives clear physical handling instructions
-- The Supervisor is notified; escalation is available for Technician or Supervisor review in the job's organization
+- Escalation is available for Technician or Supervisor review in the job's organization
 
-Operators shall not override safety locks.
+Operators shall not override the safety restriction. 
 
 ---
 
@@ -158,7 +173,8 @@ The application shall guide inspection of:
 Inspection points per device category.
 
 ### 7.2 Evidence Capture
-- Photos are mandatory when defects are reported
+- The system shall allow each inspection rule to specify whether photo evidence is required when a defect is reported. The default shall be `true`.
+- When photo evidence is required for the rule, the operator shall attach a photo when reporting a defect.
 - All photos are attached to the job record
 
 ---
@@ -219,26 +235,25 @@ All replacements must be system-recorded.
 ## 11. Escalation & Non-Repairable Handling
 
 ### 11.1 Escalation Triggers
-Automatic escalation shall occur when:
-- Functional tests fail
-- Risk conditions persist
-- Device exceeds operator authorization
+The system shall immediately escalate a failed safety rule with its configured priority. Operators shall also be able to request assistance or a technical review.
+
+The system shall evaluate section results using configurable rule weights and thresholds to determine whether the job proceeds, is escalated for review, or is scrapped. Safety failures shall take precedence over section scoring. .
 
 🔧 **[DEVICE-SPECIFIC CONFIGURATION REQUIRED]**
 Escalation rules per category.
 
 ### 11.2 Escalation Handling
-- Job is locked
+- The job is blocked pending review
 - Final evidence is captured
 - Review by a Technician or Supervisor in the job's organization is initiated
-- Unlocking or redirecting requires justification and an audit record; safety restrictions still apply
+- A review decision requires justification and an audit record; safety restrictions still apply
 
 ---
 
 ## 12. Reassembly & Finishing
 
-### 12.1 Mandatory Finishing Checklist
-The application shall require confirmation that:
+### 12.1 Finishing Checklist
+When the finishing section is included in the effective configuration, the application shall require confirmation that:
 - All parts are reinstalled
 - Consumables are replaced where required
 - Device is externally cleaned
@@ -247,19 +262,21 @@ The application shall require confirmation that:
 🔧 **[DEVICE-SPECIFIC CONFIGURATION REQUIRED]**
 
 ### 12.2 Final Evidence
-- Final "ready for next stage" photo is mandatory
+When the finishing section requires photo evidence, the operator shall attach a final "ready for next stage" photo.
 
 ---
 
 ## 13. Final Quality Gate & Classification
 
 ### 13.1 Repeat Functional Test
-Key functional tests shall be repeated and must succeed.
+Key functional tests shall be repeated and must succeed. This is a planned feature.
 
 ### 13.2 Automated Outcome Classification
+This is a planned feature.
+
 The system shall:
 - Assign outcome automatically (e.g. Reconditioned / Limited / Reject)
-- Prevent operator grading overrides without supervisor approval
+- Technician can ovveride grading
 
 🔧 **[DEVICE-SPECIFIC CONFIGURATION REQUIRED]**
 Classification logic and labels.
@@ -274,11 +291,19 @@ The system shall record:
 - All photos and evidence
 - Part replacements
 - Escalations and overrides
+The records shall have the form of a history log, so that the subsequent steps in a workflow job are easily reviewed. 
+  The history log is append-only.
 
+  
 Data shall be immutable after job closure and linked to:
 - Device ID
 - Operator ID
-- Workflow version
+- Workflow configuration version
+
+Exception on immutability after job closure:
+Technicians shall be able to reverse a final decision to recycle a device or not by clearing the outcome of the last 
+rule or condition that lead to the job closure. The intention is to allow correction of mistakes by operator or
+technician. 
 
 ---
 
@@ -292,9 +317,11 @@ The system shall support monitoring of:
 - Step failure rates
 - Device category performance
 
+This is a planned feature.
+
 ### 15.2 Continuous Improvement Support
 The system shall provide data to improve workflows rather than rely on retraining staff.
-
+This is a planned feature.
 ---
 
 ## 16. Non-Functional Requirements (High-Level)
@@ -316,26 +343,61 @@ The system shall ensure that all changes to device configurations and workflows 
 - Published versions shall be immutable.
 
 ### 17.2 Approval Lifecycle
-The system shall support a multi-stage lifecycle for configurations:
+Configuration approval is an optional future feature. When used, it shall support a multi-stage lifecycle:
 1. **Draft**: Working version under modification.
 2. **Pending Approval**: Version locked for review.
 3. **Approved**: Version verified but not yet active.
 4. **Published**: The active version used on the shop floor.
 
-### 17.3 Mandatory Review
-- The system shall support configurable approval rules (e.g., four-eyes principle).
-- Configuration changes must be approved by a user with a different role or higher authority than the creator.
+Supervisors shall be able to publish their configurations on their own authority without approval.
+
+### 17.3 Review
+- The system may support configurable approval rules (e.g., four-eyes principle). This is a planned feature.
 
 ### 17.4 Layered Configuration & Inheritance
 The system shall support a layered configuration model to allow for both standardization and localization.
 
-1. **Base Configuration**: Administrators shall be able to define global standard workflows and rules for each device family.
-2. **Organization Overrides**: Supervisors shall be able to define overrides for their own organization; Administrators shall be able to manage overrides for any organization. Approval and safety safeguards remain applicable.
+1. **Base Configuration**: Administrators shall be able to define global standard workflows and rules for device types and device families.
+2. **Organization Overrides**: Supervisors shall be able to define overrides for their own organization; Administrators shall be able to manage overrides for any organization. Safety safeguards remain applicable; approval is optional as described in section 17.2.
 3. **Inheritance Logic**: The system shall support different override modes for configuration sections:
+    - **Locked**: The rule cannot be overriden. 
     - **Inherit**: Use the base configuration value.
     - **Replace**: Completely replace the base section with organization-specific content.
     - **Merge/Append**: Combine base rules with organization-specific rules.
-4. **Effective Configuration Resolution**: The system shall automatically resolve the "effective" configuration for a job based on the device family and the operator's organization at runtime.
+4. **Effective Configuration Resolution**: The system shall automatically resolve the "effective" configuration for a job based on its device type and the operator's organization at runtime. For each configuration scope, the system shall use the device-type configuration when available; otherwise, it shall fall back to the configuration for that device type's family. The selected global and organization configurations shall be combined using the applicable override modes.
+
+Unless otherwise stated, each configuration-wide setting shall have a specified default value. The global configuration 
+may set the value, and the organization-specific configuration may override it. The effective value shall be the 
+organization override if explicitly set; otherwise, the global value if set; otherwise, the setting’s default.
+
+The configuration model includes provision for a site-specific layer, but site-specific configuration and its
+resolution are future features and are not currently supported.
+
+### 17.5 Workflow Sections & Evidence
+Every workflow section is optional and may be omitted from a configuration. The system shall execute only the sections
+present in the effective configuration.  
+
+The configuration shall specify for each section whether photo evidence is required. The default shall be `true` for
+every section. When required, the operator shall attach the applicable photo evidence before completing that section;
+when not required, its absence shall not prevent section completion. Rule-specific evidence requirements, such as those
+in section 7.2, and the initial-photo setting in section 4.1 apply independently. If not required, an operator may 
+still upload photo evidence.
+
+---
+
+## 18. Security
+
+### 18.1 Authentication & SSO
+The application shall:
+- Use OpenID Connect (OIDC) for user authentication.
+- Integrate with external IAM providers (e.g., Service Hub, Keycloak).
+- Support Single Sign-On (SSO) across the reconditioning environment.
+
+### 18.2 Authorization
+- The application shall validate bearer tokens issued by the configured IAM provider and map roles from their claims.
+- The application shall enforce role-based and organization-based access to operations and resources, including the Administrator's system-wide authority and read-only access to other organizations' workflow data.
+- The OpenAPI specification shall declare bearer-token authentication as the default security requirement for all API operations and explicitly identify exceptions. It shall document applicable authorization requirements for each operation.
+- The application shall enforce those documented requirements independently of the OpenAPI specification.
 
 ---
 
@@ -401,17 +463,3 @@ Complexity belongs in configuration, rules, and content — never in the operato
 | 0901 | Household Monitoring & Control equipment (alarm, heat, smoke, excl. screens) |                                                   |
 | 0902 | Professional Monitoring & Control equipment | Laboratory, control panels                        |
 | 1001 | Non-cooled Dispensers | For vending, hot drinks, tickets, money           |
-
-## 13. Security
-
-### 13.1 Authentication & SSO
-The application shall:
-- Use OpenID Connect (OIDC) for user authentication.
-- Integrate with external IAM providers (e.g., Service Hub, Keycloak).
-- Support Single Sign-On (SSO) across the reconditioning environment.
-
-### 13.2 Authorization
-- Access control shall be enforced via JSON Web Tokens (JWT).
-- Roles (Operator, Technician, Supervisor, Administrator) shall be mapped from IAM token claims.
-- Technician and Supervisor organization boundaries and Administrator system-wide authority are authorization requirements, not a claim that current job endpoints enforce them.
-- All API requests must be authorized with a valid bearer token.

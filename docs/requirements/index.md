@@ -6,24 +6,23 @@ These statuses are provisional for product-owner review. Requirements, stories a
 
 - **Authoritative**: approved source for the stated scope, not necessarily for other topics.
 - **Proposed**: a possible design, not an approved requirement.
+- **Illustrative**: an example for explanation, not a prescriptive requirement, default or approved operational guidance.
 - **Historical**: preserved for context; do not carry its behavior forward by default.
 - **Needs review**: may contain useful current information, proposals or obsolete assumptions; verify before relying on it.
 
 ## Documents
 
-| Document | Scope | Provisional status and review notes |
-|---|---|---|
-| [High-level requirements](High_level_requirements.md) | Product intent and support model | **Authoritive**; context, not proof of implementation. |
-| [Functional requirements](Functional_Requirements.md) | Candidate functional requirements | **Needs review**; reconcile workflow, safety and evidence requirements with the workflow model and stories. |
-| [User stories](User_Stories.md) | Backlog and acceptance criteria | **Needs review**; includes older workflow assumptions and conflicting evidence priorities. |
-| [Requirements prioritization](requirements-prioritization.md) | MoSCoW planning priorities | **Needs review**; reconcile priorities with functional requirements and stories. |
-| [Functional requirements appendix](Functional_Requirements_Appendix.md) | Device configuration template | **Needs review**; reconcile single-record and safety-outcome assumptions with the workflow model. |
-| [Vacuum cleaner configuration example](Appendix_Vacuum_Cleaner_Configuration_Example.md) | Example device configuration | **Illustrative**; safety actions and classifications require qualified review. |
-| [Device eligibility decision tree](Device_Eligibility_Decision_Tree_Non_Technical_Handling.md) | Proposed eligibility gates and device exclusions | **Proposed; needs review**; automatic enforcement and exclusions require product and safety review. |
-| [Layered configuration visual](layered-configuration-visual.md) | Conceptual configuration layers | **Needs review**; site overrides and the proposed model need reconciliation. |
-| [Reconditioning workflow visual](reconditioning-workflow-visual.md) | Example sections and escalation paths | **Historical; needs review**; illustrates older candidate behavior, not the authoritative workflow. |
-| [Regulatory compliance mapping](Regulatory_Compliance_Mapping_Guided_Reconditioning.md) | Regulatory context and potential controls | **Needs review**; not legal advice or evidence of compliance; obtain qualified review. |
-| [Scientific evidence support model](scientific-evidence-support-model.md) | Research rationale for guided support | **Supporting rationale**; not acceptance criteria; independently validate references and applicability. |
+| Document | Scope | Provisional status | Review notes |
+|---|---|---|---|
+| [High-level requirements](High_level_requirements.md) | Product intent and support model | **Authoritative**|  |
+| [Functional requirements](Functional_Requirements.md) | Candidate functional requirements | **Authoritative**|  |
+| [User stories](User_Stories.md) | Backlog and acceptance criteria | **Needs review**| includes older workflow assumptions and conflicting evidence priorities. |
+| [Requirements prioritization](requirements-prioritization.md) | MoSCoW planning priorities | **Needs review**| reconcile priorities with functional requirements and stories. |
+| [Functional requirements appendix](Functional_Requirements_Appendix.md) | Device configuration template | **Authoritative**| reconcile single-record and safety-outcome assumptions with the workflow model. |
+| [Vacuum cleaner configuration example](Appendix_Vacuum_Cleaner_Configuration_Example.md) | Example device configuration | **Illustrative**| safety actions and classifications require qualified review. |
+| [Device eligibility decision tree](Device_Eligibility_Decision_Tree_Non_Technical_Handling.md) | Proposed eligibility gates and device exclusions | **Proposed; needs review**| automatic enforcement and exclusions require product and safety review. |
+| [Layered configuration visual](layered-configuration-visual.md) | Conceptual configuration layers | **Illustrative**|  |
+| [Reconditioning workflow visual](reconditioning-workflow-visual.md) | Example sections and escalation paths | **Historical; needs review**| illustrates older candidate behavior, not the authoritative workflow. |
 
 ## Review points
 

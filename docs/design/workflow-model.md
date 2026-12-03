@@ -1,6 +1,12 @@
 # Desired workflow
 
-> **Status: Authoritative for workflow behavior.** See the [design index](index.md) for scope and document status.
+> **Status: Authoritative workflow behavioral specification.** See the [design index](index.md) for scope and document status.
+
+This model specifies required observable workflow behavior, including roles, transitions, safety escalation and scoring.
+It also describes design concepts such as the cursor, section-occurrence identity and history model that organize that
+behavior. These concepts describe the workflow model, not a mandate for a particular implementation technology.
+The broader [functional requirements](../requirements/Functional_Requirements.md) cover additional product scope;
+conflicts and unspecified workflow behavior must be flagged for clarification rather than resolved by assumption.
 
 Describe only the workflow you want here. Leave undecided behavior **open**; existing behavior is not automatically 
 retained. Earlier discussion is preserved in [workflow-model-previous.md](workflow-model-previous.md) for reference, not as the 

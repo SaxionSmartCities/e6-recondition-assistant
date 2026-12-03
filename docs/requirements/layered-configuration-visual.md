@@ -1,97 +1,59 @@
 # Layered Configuration Model
 
-> **Review status: Needs review.** See the [requirements index](index.md). This conceptual model, including site overrides, requires reconciliation and is not proof of implementation.
+> **Review status: Illustrative.** This is a conceptual explanation, not proof of implementation.
 
-This document explains the layered configuration model used in the Guided Reconditioning Application. This model allows for global standardization while providing the flexibility needed for organization-specific requirements.
+A layered configuration combines a shared starting point with organization-specific choices. The result is a single effective configuration for a job, so the operator follows one workflow rather than working through the layers separately.
 
-## Configuration Hierarchy
-
-The application uses a four-layer approach to determine the final "effective" configuration for any given device reconditioning task.
+## From layers to a workflow
 
 ```mermaid
 graph TD
-    subgraph "Layer 1: Global Base"
-        Base[<b>Device Family Base Configuration</b><br/>Defined by Administrator<br/>Covers standard safety and quality rules]
-    end
+    Device[Device type and family]
+    Organization[Operator's organization]
+    Global[Select global configuration<br/>Type first; family fallback]
+    Org[Select organization configuration<br/>Type first; family fallback]
+    Resolve[Combine selected configurations]
+    Effective[Effective configuration<br/>Used by the job]
+    Site[Site-specific configuration<br/>Future feature]
 
-    subgraph "Layer 2: Organization Overrides"
-        Organization[<b>Organization-Specific Overrides</b><br/>Managed by Administrator or own-organization Supervisor<br/>Subject to applicable safeguards]
-    end
-
-    subgraph "Layer 3: Site Overrides"
-        Site[<b>Site-Specific Overrides</b><br/>Subject to applicable safeguards]
-    end
-
-    subgraph "Layer 4: Effective Configuration"
-        Effective[<b>Effective Payload</b><br/>Runtime resolved configuration<br/>Used by the Operator and Technician in the workflow]
-    end
-
-    Base -->|Inherit / Override| Organization
-    Organization -->|Inherit / Override| Site
-    Site -->|Resolve| Effective
-    
-    style Base fill:#e1f5fe,stroke:#01579b,stroke-width:2px
-    style Organization fill:#fff3e0,stroke:#ef6c00,stroke-width:2px
-    style Site fill:#fff3e0,stroke:#ef6c00,stroke-width:2px
-    style Effective fill:#e8f5e9,stroke:#2e7d32,stroke-width:2px
+    Device --> Global
+    Device --> Org
+    Organization --> Org
+    Global --> Resolve
+    Org --> Resolve
+    Resolve --> Effective
+    Site -. Future resolution .-> Resolve
 ```
 
-## How It Works
+The global and organization selections are made independently. For example, a global configuration for a particular vacuum cleaner type can be combined with an organization's family configuration when that organization has no configuration for the type. The effective configuration is the result of resolution, not another input layer. Site-specific configuration and its resolution are future features, not part of current resolution.
 
-### 1. The Shared Rule Repository
-Rules (Safety Gates, Inspection Points, etc.) are defined once in a central repository. This allows the same "Mains Cable Check" rule to be reused across 40+ different device families, ensuring consistency and simplifying updates.
+## Combining configurations
 
-### 2. Configuration Versions
-Each Device Family has a **Base Configuration Set**. When an organization needs to customize the workflow (e.g., adding a specific brand-related check), its supervisor or an administrator manages an **Organization Override Set**. Approval requirements and locked safety sections remain applicable.
+The selected global configuration provides the shared starting point; the organization configuration can adapt it using override modes. Consider a base inspection section with two checks and an organization that wants an additional check:
 
-### 3. Override Modes
-When an Organization layer interacts with the Base layer, it does so at the **Section** level using specific modes:
+| Mode | How to think about it |
+| :--- | :--- |
+| **Locked** | A protected rule stays unchanged by an override. |
+| **Inherit** | Keep the base value. |
+| **Replace** | Use the organization's section instead of the base section. |
+| **Merge/Append** | Combine the base rules with the organization's rules, such as the additional check. |
 
-| Mode | Behavior | Use Case |
-| :--- | :--- | :--- |
-| **INHERIT** | Use the base configuration exactly as is. | Standard safety checks that shouldn't change. |
-| **REPLACE** | Completely ignore the base section and use the org-specific one. | Custom inspection protocols. |
-| **MERGE** | Combine fields from both layers. | Adding extra metadata or instructions to a base rule. |
-| **APPEND** | Add new rules to the end of the existing base list. | Adding brand-specific validation steps. |
-| **LOCKED** | Prevent any organization from overriding this section. | Critical regulatory safety requirements. |
+These are illustrative choices, not recommendations for a particular device. Merge/append is shown as one mode; details such as ordering and conflict handling are not specified here. The interaction between a locked rule and a section-level replacement also needs clarification. Organization-specific choices remain subject to safety safeguards.
 
-## Data Model Relationships
+Configuration-wide settings are resolved separately from section content: an explicitly set organization value takes precedence, otherwise the global value is used, or the setting's default if neither layer sets a value.
 
-The following diagram shows how these concepts are linked in the proposed data model:
+## Versions and conceptual relationships
+
+A configuration set can target a device type or family at a particular scope. Its versions capture changes over time; a published version is immutable, so later changes create a new version. Supervisors can publish their organization's configurations without approval; a staged approval process is an optional future feature.
+
+The following diagram illustrates the concepts, not a prescribed database schema or implementation:
 
 ```mermaid
-classDiagram
-    class DeviceFamily {
-        String familyCode
-        String name
-    }
-    class ConfigurationSet {
-        String name
-        String scopeType
-    }
-    class ConfigurationVersion {
-        Integer versionNumber
-        String status
-    }
-    class ConfigurationSection {
-        String overrideMode
-        Integer sortOrder
-    }
-    class ConfigSectionDefinition {
-        String name
-        RuleType ruleType
-    }
-    class Rule {
-        String ruleKey
-        RuleType ruleType
-        String content
-    }
-
-    DeviceFamily "1" -- "0..*" ConfigurationSet
-    ConfigurationSet "1" -- "0..*" ConfigurationVersion
-    ConfigurationVersion "1" -- "0..*" ConfigurationSection
-    ConfigurationSection "0..*" -- "1" ConfigSectionDefinition
-    ConfigurationSection "1" -- "0..*" Rule : via ConfigSectionRule
-    Rule "0..*" -- "0..*" DeviceFamily : Scoping
+graph LR
+    Target[Device type or family] --> Set[Configuration set<br/>Global or organization scope]
+    Set --> Versions[Configuration versions]
+    Versions --> Sections[Sections and rules]
+    Versions --> Settings[Configuration-wide settings]
+    Versions --> Resolution[Resolution for a job]
+    Resolution --> Effective[Effective configuration]
 ```
-

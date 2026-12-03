@@ -1,182 +1,100 @@
-# Appendix B – Filled Example Configuration
-## Device Family: Vacuum Cleaners
+# Appendix B – Vacuum Cleaner Configuration Example
 
-> **Status: Illustrative.** See the [requirements index](index.md). Safety actions and classifications require qualified review; this example is not an approved operational policy.
+> **Status: Illustrative.** See the [requirements index](index.md). All values, choices and scenarios below are examples, not defaults, recommendations, approved handling instructions or operational policy. Device and safety specialists must review any real configuration.
 
-This appendix provides a **fully filled example** of Appendix A for the device family *Vacuum Cleaners*. It can be used as:
-- A reference implementation
-- A training example for configuration managers
-- A template for similar electromechanical devices
+This example applies the prompts in the [device configuration template](Functional_Requirements_Appendix.md). It does not prescribe which devices, sections, rules, outcomes or settings an organization should use. The [functional requirements](Functional_Requirements.md) and [workflow model](../design/workflow-model.md) govern shared behavior; unresolved conflicts between them are not settled by this example. Identifiers, classifications and organizational roles below are fictional or explicitly pending verification.
 
----
+## B1. Device and Configuration Metadata
 
-## B1. Device Family Metadata
-
-- **Device family name:** Vacuum Cleaners
-- **Device family ID:** VAC-HH-01
-- **Typical examples:** Canister vacuums, upright vacuums, stick vacuums
-- **Included models / variants:**
-  - Bagged vacuum cleaners
-  - Bagless vacuum cleaners
-  - Corded stick vacuums
-  - Cordless stick vacuums (removable battery only)
-- **Explicitly excluded models:**
-  - Robot vacuum cleaners
-  - Central vacuum systems
-  - Commercial / industrial vacuums
-
-Purpose: restricts handling to consumer-grade household products.
-
----
+- **Family:** `EXAMPLE-VAC`, household vacuum cleaners; examples include canister, upright and stick models. This illustrative ID is not a verified UNU key.
+- **WEEE six-category and ten-category classifications:** to be verified for a real configuration.
+- **Equipment category:** standard household equipment, for this example.
+- **Associated example types:** `EXAMPLE-CORDED` (corded vacuum) and `EXAMPLE-CORDLESS` (cordless vacuum with removable battery). No Service Hub URNs are specified.
+- **Configuration set:** `EXAMPLE-VAC-SET`, “Example vacuum workflow”; family target `EXAMPLE-VAC`, global scope, applicability `ONLY_INCLUDED` for the two example types.
+- **Configuration owner:** example process engineering lead.
+- **Outside example scope:** robot, central and industrial vacuums. Their omission is not an eligibility or disposal decision.
 
 ## B2. Risk Profile Configuration
 
-| Observable Risk Characteristic | Value |
-|-------------------------------|-------|
-| Battery present               | Yes / No (model dependent) |
-| Heating element present       | No |
-| Mains voltage exposure        | Yes |
-| Stored electrical energy      | Low |
-| Fast-moving parts             | Yes (motor, brush roll) |
+The following are illustrative risk characteristics, not verified catalog entries. In this example the corded type excludes `BATTERY`; the cordless type excludes `MAINS_CABLE`. Actual associations and coverage need device-specific review.
 
-**Assigned risk level:** Medium
-
-**Implications:**
-- Mandatory safety screening
-- No motor or electronics repair by operators
-- Immediate escalation for electrical or motor faults
-
----
+| Example code | Description / hazard | Family or type association |
+|---|---|---|
+| `BATTERY` | Battery damage or leakage | Family; cordless type only |
+| `MAINS_CABLE` | Damaged mains cable or plug | Family; corded type only |
+| `ELECTRICAL` | Visible signs of electrical overheating or liquid ingress | Family |
+| `MOVING_PARTS` | Exposed or damaged moving parts | Family |
 
 ## B3. Safety Gate Configuration
 
-### Mandatory Safety Questions
+Example observation-only questions and their primary risks are shown below. The priorities are fictional configuration choices. Physical handling instructions are deliberately **not specified**: qualified reviewers must provide them before any real use, including safe handling, isolation and notification appropriate to the facility and hazard. These questions are not a complete safety assessment.
 
-1. Is the power cable, plug, or battery connector damaged?
-2. Are there signs of burning, melting, or strong burnt smell?
-3. Is the battery swollen, leaking, or cracked? (cordless models)
-4. Is liquid visible inside the dust compartment or motor area?
+| Question | Primary risk | Example priority | Physical handling instructions |
+|---|---|---|---|
+| Is the cable or plug visibly damaged? | `MAINS_CABLE` | `NORMAL` | Pending qualified review |
+| Is the battery swollen, leaking or cracked? | `BATTERY` | `URGENT` | Pending qualified review |
+| Are there visible signs of burning, melting, smoke, sparks or liquid ingress? | `ELECTRICAL` | `URGENT` | Pending qualified review |
+| Is the brush roll or its guard visibly broken or exposed? | `MOVING_PARTS` | `NORMAL` | Pending qualified review |
 
-### Outcomes if Risk Detected
-- Job is locked immediately
-- Device is placed in **red safety bin**
-- Supervisor notification triggered
-
----
+Apply the type associations in B2 when selecting applicable questions. Reference images may be added after review. See the [safety gate requirements](Functional_Requirements.md#6-safety-gate-module) and [workflow configuration](../design/workflow-model.md#workflow-configuration) for behavior, not the example's values.
 
 ## B4. Visual Inspection Points
 
-| Inspection Point | OK Definition | NOT OK Definition | Photo Required |
-|-----------------|---------------|------------------|----------------|
-| Housing          | No cracks, intact seams | Cracked or broken casing | Yes |
-| Wheels           | Rotate freely | Jammed or missing | Yes |
-| Buttons / Switch | Respond normally | Stuck or broken | Yes |
-| Hose / Nozzle    | Clear, intact | Torn or blocked | Yes |
+The following example inspection rules require a defect photo; acceptable and defective reference images are not yet supplied.
 
----
+| Point | Example OK observation | Example NOT OK observation | Defect photo required |
+|---|---|---|---|
+| Housing | Intact exterior | Visible crack or break | Yes |
+| Wheels | Intact and rotate freely | Missing or jammed | Yes |
+| Controls | Buttons move freely | Stuck or broken | Yes |
+| Hose and nozzle | Intact and unobstructed | Torn or visibly blocked | Yes |
 
 ## B5. Basic Functional Test Definition
 
-### Scripted Test Instructions
-1. Connect device to certified test outlet
-2. Ensure dust container is installed
-3. Press power button once
-
-### Safety Warnings
-- Keep hands clear of nozzle
-- Disconnect immediately if abnormal sound or smell occurs
-
-### Allowed Observable Outcomes
-- Runs normally
-- Runs with abnormal noise or vibration
-- Does not start
-
----
+**Planned feature.** An example script might check that the dust container is installed, warn before energizing, and then observe whether the device starts and runs without unusual noise or vibration. Safe connection and stopping instructions require qualified review before use. Example observations are normal operation, abnormal operation and failure to start; their routing is governed by the [functional requirements](Functional_Requirements.md#8-basic-functional-test), not by this example.
 
 ## B6. Performance / User-Visible Output Checks
 
-Qualitative checks only:
-
-- Does the device produce suction?
-- Can it pick up test debris (sand/rice)?
-- Does airflow feel normal at the nozzle?
-
-Outcomes:
-- Full suction
-- Weak suction
-- No suction
-
----
+Illustrative qualitative observations include whether suction is present and whether the vacuum picks up suitable test debris. Possible observations are full, weak or no suction; these labels do not establish acceptance thresholds or require operator measurements.
 
 ## B7. Approved Corrective Actions
 
-Operators may perform only the following:
+These are candidates for review, **not approved actions**. Any actual approval must cover tools, safety instructions and applicable device variants. Reference images of clean, dirty and damaged conditions are to be supplied if useful.
 
-- Clean dust container
-- Clear hose and nozzle blockages
-- Replace filter (pre-approved type only)
-- Remove wrapped debris from brush roll (manual, no tools)
+| Candidate action | Example tools | Safety instructions |
+|---|---|---|
+| Empty and clean the dust container | None or cleaning materials | Pending qualified review |
+| Clear an accessible hose or nozzle obstruction | None | Pending qualified review |
+| Replace a user-accessible filter | Compatible replacement filter | Pending qualified review |
+| Remove visible debris from the brush roll | None | Pending qualified review |
 
-### Explicitly Forbidden Actions
-- Opening motor housing
-- Electrical repair
-- Battery cell replacement
+Motor housing work, electrical repairs and battery cell replacement are outside this example's candidate actions; this is not a general prohibition or authorization. See [common issue resolution](Functional_Requirements.md#10-common-issue-resolution).
 
----
+## B8. Escalation and Section Evaluation
 
-## B8. Non-Repairable & Escalation Rules
+The table illustrates one hypothetical global family configuration. Its choices are not recommended thresholds or mandatory sections. Rules appear in the order listed; `inherit` is shown as an example override mode. Safety question applicability follows B2 and B3.
 
-Immediate escalation if:
+| Position | Example section and ordered rules | Override mode | Weights | Scrap / escalation cutoffs |
+|---|---|---|---|---|
+| 1 | Safety: applicable questions in B3 order | `inherit` | Safety rules unscored | Not specified |
+| 2 | Visual inspection: housing, wheels, controls, hose and nozzle | `inherit` | 1 each | 2 / 6 |
+| 3 | Corrective actions: applicable candidates in B7 order, if approved | `inherit` | 0 each | Not specified |
+| 4 | Finishing: checks in B9 order | `inherit` | Unscored confirmations | Not specified |
 
-- Device does not power on
-- Persistent abnormal noise after cleaning
-- Burning smell occurs
-- Repeated failure after guided corrective actions
+For example, three of four equal-weight inspection rules passing gives a score of 7.5. This demonstrates the calculation only, not a judgment that a particular defect is safe or acceptable. Safety failures and scored section outcomes follow the [workflow model](../design/workflow-model.md#section-evaluation); individual non-safety failures are not automatically immediate escalations. Burning, smoke or sparks belong in reviewed safety questions and handling instructions rather than an assumed routing rule. Handling of devices outside this example's scope requires separate approved configuration.
 
-Responsibility:
-- System initiates escalation
-- Technician or supervisor reviews the escalation within their own organization
-- Supervisor determines salvage or discard within their own organization
+## B9. Reassembly, Finishing and Evidence
 
----
+Illustrative finishing checks, in order: reinstall the dust container and any removed filter; secure the hose and applicable attachments; clean the exterior; prepare accessories; and check that the housing is closed. Any replacement consumable and its compatibility require review.
 
-## B9. Reassembly & Finishing Checklist
+For this example, the initial as-received photo setting is `false`, and section-level photo evidence is `true` for each section in B8, including a final ready-for-next-stage photo for finishing. These are configuration choices, not general mandates; rule-specific defect photos in B4 are independent. See [workflow sections and evidence](Functional_Requirements.md#175-workflow-sections--evidence).
 
-Mandatory confirmations:
+## B10. Final Quality and Traceability
 
-- Dust container empty and reinstalled
-- Filter correctly installed
-- Hose and attachments secured
-- Exterior cleaned
-- Cable neatly wound / battery removed
+**Planned features:** candidates for repeat testing include the basic start/run and suction checks in B5–B6. Illustrative classification labels might be “reconditioned”, “limited” and “reject”; actual criteria and routing require future specification and review. This example does not establish automatic grading, prohibit authorized overrides, or define salvage decisions. See [repeat functional test](Functional_Requirements.md#131-repeat-functional-test), [automated outcome classification](Functional_Requirements.md#132-automated-outcome-classification) and [traceability](Functional_Requirements.md#14-data-logging--traceability).
 
-Final photo required.
+## B11. Configuration Governance and Open Clarifications
 
----
-
-## B10. Final Quality Classification Rules
-
-| Classification | Definition |
-|----------------|------------|
-| A – Reconditioned | Fully functional, normal suction |
-| B – Reconditioned | Functional, cosmetic wear |
-| C – Limited | Reduced suction but usable |
-| Reject | Safety or functional failure |
-
-Classification is automatic and system-controlled.
-
----
-
-## B11. Configuration Governance
-
-- **Configuration owner:** Process Engineering Lead
-- **Approval authority:** Quality & Safety Manager
-- **Review frequency:** Every 6 months
-- **Change log maintained:** Yes
-
----
-
-## Appendix Example Rule
-
-> **Operators do not “repair” vacuum cleaners.**
-> They clean, check, and classify. Everything else escalates.
+- The example owner is a fictional process engineering lead; actual ownership, review frequency and any approval arrangements must be determined locally, subject to the [governance requirements](Functional_Requirements.md#17-configuration-governance--approval-workflow).
+- Before real use, verify device identifiers, WEEE classifications, risk coverage, safe handling, applicable actions, scoring, evidence and classification criteria with qualified reviewers.
+- Review unresolved conflicts between the functional requirements and workflow model rather than treating this example as their resolution. In particular, confirm safety outcomes and escalation roles against the authoritative sources.

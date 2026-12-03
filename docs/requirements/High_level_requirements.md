@@ -1,6 +1,7 @@
 # Application to Support Non-Technical Reconditioning Staff
 
-> **Review status: Needs review.** See the [requirements index](index.md). This describes product intent, not proof of implementation.
+> **Review status: Authoritative.** See the [requirements index](index.md). This describes product intent, not proof of 
+> implementation.
 
 This document describes a **guided, layered support model** for employees who recondition household electrical and electronic devices without requiring technical expertise. The model focuses on replacing individual skill with system support.
 
@@ -28,7 +29,7 @@ Operators should never be required to diagnose, calculate, or reason technically
 - **Administrator:** system-wide superuser who manages global and organization configurations as well as system 
   settings and users. has supervisor permissions within their own organization and read-only job access elsewhere.
 
-These are requirements for the role model, not a claim that authorization is already enforced. Existing safety and configuration approval safeguards remain applicable.
+These are requirements for the role model, not a claim that authorization is already enforced. Safety safeguards remain applicable; configuration approval is an optional future feature.
 
 ---
 
@@ -49,18 +50,18 @@ Each layer reduces risk, inconsistency, and training burden.
 ## 3. Layer 1: Guided Workflows (Structural Support)
 
 ### Description
-All work is performed through **mandatory, step-by-step workflows** defined by the system.
+All work is performed through **step-by-step workflows** defined by the system.
 
 ### Key Characteristics
-- Linear progression (no free navigation)
-- One task per screen
+- Linear progression, mostly forward. Backward under condition possible to correct a mistake. 
+- Present work in manageable steps
 - System controls the order of steps
 - Conditional branching handled automatically
 
 ### Operator Actions
 - Select from predefined options
 - Confirm completion of steps
-- Capture required evidence (photos, scans)
+- Capture evidence (photos, scans) if required.
 
 ### Example
 - "Does the device power on?" → Yes / No
@@ -97,12 +98,12 @@ The system controls decisions by **constraining choices**.
 ### Mechanisms
 - Binary questions (Yes/No)
 - Predefined multiple-choice responses
-- Automatic consistency checks
+- Guidance to prevent errors
 - No free-text diagnosis or reasoning
 
 ### Quality Gates
 - Mandatory steps that cannot be skipped
-- Automatic validation before proceeding
+- Enforce required steps before proceeding
 - Locked steps when requirements are unmet
 
 ### Effect
@@ -116,46 +117,50 @@ Correct actions become the easiest actions.
 Safety is enforced through **hard stops**, not warnings.
 
 ### Safety Controls
-- Mandatory safety screening at start
-- Immediate job locking upon detected risk
+- Safety screening as configured; when a safety gate is included, it is the first workflow step.
+- Immediate job locking upon failed safety rule
 - Clear physical instructions (e.g. move to safety bin)
 
 ### Escalation Philosophy
 Escalation is a **successful outcome**, not a failure.
 
 ### Operator Options
+The Operator shall be able to request assistance from a Technician. Examples of reasons are: 
 - "I am unsure"
 - "Device differs from instructions"
 - "Unexpected behavior observed"
 
-System handles routing and notifications.
+Sending an explicit notification to a Technician or Supervisor is a planned feature.
 
 ---
 
 ## 7. Layer 5: Feedback & Learning Loops
 
-### Description
-Learning occurs *through outcomes*, not training sessions.
+Learning occurs *through outcomes*, not training sessions. The purpose is to continuously improve workflows instead 
+of relying on staff improvement alone.
 
 ### Operator Feedback
-- Confirmation of correct completion
-- Visibility of returns or rejections (where appropriate)
+- The system shall record corrections to a job’s recycling decision.
+- As a planned feature, operators shall be able to view their own performance indicators, for example on an operator 
+  dashboard. An (indicative) example of such indicators are the number of corrections of the final decision per month.
 
 ### Supervisor Feedback
+This section is a planned feature.
+
 - Limited to the supervisor's own organization
 - Error rates per step
 - Escalation frequency
 - Workflow bottlenecks
 
 ### Administrator Feedback
+This section is a planned feature.
+
 - System-wide analysis
 - Usage by organizations
 - Escalation frequency
 - Workflow bottlenecks
 - Device quality metrics
 
-### Purpose
-Continuously improve workflows instead of relying on staff improvement alone.
 
 ---
 
@@ -175,7 +180,8 @@ All other knowledge is delivered **just-in-time** by the system.
 - No technical diagnosis by operators
 - No bypassing of safety or quality gates
 - No reliance on memory or experience
-- All actions must be system-recorded
+- All workflow actions must be system-recorded
+- Recording of configuration chganges is a planned feature.
 
 ---
 
