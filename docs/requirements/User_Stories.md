@@ -3,8 +3,8 @@
 > **Review status: Authoritative.** See the [requirements index](index.md). These stories include older workflow 
 > assumptions and conflicting evidence priorities; they are not implementation status.
 
-This document contains the **user stories** for the Guided Reconditioning Application, grouped by epic and ordered by story ID. 
-All stories functions marked as **Must** are included in the Minimum Viable Product (MVP).
+This document contains the **user stories** for the Guided Reconditioning Application, grouped by epic and ordered by story ID.
+The MVP includes all Must-have user stories and the complete behavior specified in the authoritative workflow model. Any conflict between a user story and the workflow model must be resolved explicitly.
 
 ## MoSCoW Categorization
 To prioritize the delivery of these functions, the MoSCoW method is used:
@@ -102,8 +102,8 @@ workflow rules are applied.
 **As the system**, I want operators to answer observation‑only safety questions, **so that** hazards are detected early.
 
 **Acceptance criteria**
-- Questions are Yes/No only
-- Covers cables, burning signs, batteries, and leaks
+- Each safety question offers Yes and No. Its configuration explicitly identifies which answer indicates a hazard. That answer maps to FAIL; the other maps to PASS. A FAIL immediately escalates and blocks the job according to the workflow model.
+- Covers identified risks as configured in the workflow.
 
 #### US‑4.2 Enforce hard safety stops [M]
 **As the system**, I want to escalate the job immediately when a safety risk is detected, **so that** unsafe devices 
@@ -152,11 +152,13 @@ cannot be processed further.
 - Safety warnings shown
 
 #### US‑6.2 Observation‑only test outcomes [S]
-**As an operator**, I want to select from simplified test outcomes (Normal/Abnormal/Does not function), **so that** I never diagnose technically.
+**As an operator**, I want to select from a binary choice **so that** 
+- I never diagnose technically. 
+
 
 **Acceptance criteria**
-- Outcomes limited to predefined options
-- System controls routing based on outcome
+- operator can choose between OK → PASS and Not OK → FAIL,
+- Routing follows section evaluation.
 
 #### US‑6.3 Qualitative performance validation [S]
 **As an operator**, I want to perform qualitative checks (heat, sound, movement) based on guided prompts, **so that** I can identify non-obvious functional issues.
@@ -177,11 +179,14 @@ cannot be processed further.
 ### EPIC 7 – Guided Issue Resolution
 
 #### US‑7.1 Guided corrective actions [M]
-**As an operator**, I want to be guided through approved corrective actions (cleaning, reseating, consumable replacement), **so that** I cannot perform unsafe repairs.
+**As an operator**, I want to be guided through approved corrective actions (cleaning, reseating, consumable 
+replacement), **so that** I cannot perform unsafe repairs. I will confirm the succes of the corrective action wit a 
+PASS or FAIL. Success → PASS; Failed to correct → FAIL
 
 **Acceptance criteria**
 - Only configuration‑approved actions shown
 - Actions are step‑by‑step
+- Routing follows section evaluation.
 
 #### US‑7.2 Replacement logging [C]
 **As an operator**, I want to record all parts or consumables replaced during the process, **so that** maintenance history and stock levels are tracked.
@@ -254,11 +259,21 @@ organization, **so that** there is accountability for exceptions and for auditab
 - Rules are configuration‑driven
 
 #### US‑10.2 Job Closure [M]
-**As an operator**, I want to finalize and lock the job record, **so that** it becomes an immutable audit trail.
+**As the system**, I want to finalize and lock the job record, **so that** it becomes an immutable audit 
+trail.
 
 **Acceptance criteria**
-- Finalization action locks the record
-- No further edits possible
+- The job automatically becomes `COMPLETED` and is locked when the final section passes and no rules remain.
+- No further edits possible by operator until an authorized UNDO; audit history is immutable.
+
+#### US‑10.3 Job Reopening [M]
+**As an technician**, I want to reopen a COMPLETED or SCRAPPED job, **so that** i or the operator can correct 
+the final decision.
+
+**Acceptance criteria**
+- Finalized job can be unlocked (if finals state is COMPLETED or SCRAPPED)
+- Operator can work on the job
+- Previous final state remains as is, new final state is added to the job history.
 
 ---
 

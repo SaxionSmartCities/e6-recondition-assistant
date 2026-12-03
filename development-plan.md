@@ -3,6 +3,8 @@
 ## Overview
 The Guided Reconditioning Application is developed incrementally using an Agile methodology. Establish a small backend foundation first, then deliver end-to-end workflow slices using Jakarta EE 11, PostgreSQL and React. [The desired workflow model](docs/design/workflow-model.md) is authoritative; unspecified behavior remains open rather than being inherited from the previous model.
 
+The MVP includes all Must-have [user stories](docs/requirements/User_Stories.md) and the complete behavior specified in the workflow model. Iterations 1–6 deliver that scope before the MVP release; a release requires verification of both the Must-have acceptance criteria and the complete workflow. Resolve conflicts between stories and the workflow model explicitly before treating affected criteria as complete. Should-have or Could-have features are not required solely by their priority, but behavior required by the workflow model remains in the MVP regardless of story priority.
+
 Retain the frontend shell, navigation and dashboard where practical, while adapting or replacing the workflow view and backend runtime as needed. Reuse existing infrastructure, including layered configuration resolution and transactional persistence, where it fits the new model. Define the OpenAPI contract alongside each slice and regenerate clients; test the engine, persistence, authorization and relevant UI flows together.
 
 The seven iterations and item numbers are retained for existing checklist links. Item meanings have changed: completed checklist entries describe historical work, not completion of the new workflow. Reconcile `tasks.md` and its links separately against this plan without erasing completed history.
@@ -23,13 +25,13 @@ The seven iterations and item numbers are retained for existing checklist links.
 *Goal: Extend the existing layered configuration foundation to express the new workflow.*
 1.  **Persistence Layer**: Adapt configuration versions, device families and immutable effective payloads to the new section and rule model.
 2.  **Layered Resolution**: Extend existing configuration repositories and resolver for ordered, repeated and empty section occurrences and mixed rule types in any phase.
-3.  **Configuration API**: Evolve the OpenAPI contract and endpoints for authoring and retrieving the new configuration, including immutable snapshots.
+3.  **Configuration API**: Evolve the OpenAPI contract and endpoints for authoring and retrieving the new configuration, including immutable snapshots and a visible trace of the configuration layers used in resolution.
 4.  **Validation and Scoring Configuration**: Validate rule weights, section cutoffs and safety priorities, including configurations without scored rules and configurations with no executable rules.
 5.  **Configuration UI Bridge**: Adapt the React configuration and workflow rendering boundaries to the resolved model while retaining the common shell.
 
 ### Iteration 3: First End-to-End Workflow Slice
 *Goal: Create and complete a configured job through an authorized, safety-aware path.*
-1.  **Atomic Job Start**: Create and start a job atomically at the first executable rule, skipping empty sections and rejecting configurations with no rules.
+1.  **Atomic Job Start**: Require a scanned or entered device ID and selection of a predefined device type or family; generate a job ID and create and start the job atomically at the first executable rule, skipping empty sections and rejecting configurations with no rules.
 2.  **Ordered Execution and History**: Execute rules in configuration order against the job's immutable snapshot, recording outcomes and transitions atomically with state changes and rejecting stale requests.
 3.  **Section Evaluation**: Implement weighted scoring with exact cutoff comparisons, all-scored-rules-failed scrapping, and correct handling of unscored and empty sections.
 4.  **Immediate Safety Enforcement**: Enforce failed safety rules immediately, including configured escalation priority, before section evaluation.
@@ -47,8 +49,8 @@ The seven iterations and item numbers are retained for existing checklist links.
 *Goal: Support safe pauses, reassignment and correction while preserving history.*
 1.  **Hold and Resume**: Implement hold, operator reassignment on resume and phase-dependent resets, including restarting the current safety-check section occurrence.
 2.  **Go Back**: Implement `GO_BACK` across executable rules, including invalidation of affected outcomes and scores and rejection at the first rule.
-3.  **History and Evidence**: Preserve immutable answers, decisions, ordered invalidations and uploaded evidence across resets; derive active outcomes without reusing invalidated answers.
-4.  **Configuration Administration**: Adapt configuration management interfaces for the new sections, rules, scoring and status-specific instruction content.
+3.  **History and Evidence**: Preserve immutable answers, decisions, ordered invalidations and any uploaded evidence across resets; derive active outcomes without reusing invalidated answers. Evidence capture requirements remain subject to clarification.
+4.  **Configuration Administration**: Adapt configuration management interfaces for the new sections, rules, scoring and status-specific instruction content as prioritized; the Should-have administration stories are not independently required for the MVP.
 
 ### Iteration 6: Repair, Recovery and Hardening
 *Goal: Complete the remaining lifecycle transitions and verify recovery and concurrency.*
@@ -56,6 +58,7 @@ The seven iterations and item numbers are retained for existing checklist links.
 2.  **Termination and Undo**: Implement authorized termination and `UNDO` of eligible completed or scrapped jobs, preserving history and evidence and applying the specified reset.
 3.  **Failure Recovery**: Implement guarded failure recording in a separate transaction, distinguishing expected rejections from application failures and preserving terminal or concurrently changed jobs.
 4.  **Concurrency and Integration Testing**: Verify stale-request rejection for every committed job modification, atomic state/history updates, guarded failure recording and race conditions across persistence, API and UI.
+5.  **MVP Release Verification**: Verify all Must-have stories and the complete workflow model end to end, including permissions, auditability, safety and lifecycle transitions. Resolve or explicitly track story/model conflicts before accepting affected criteria; do not treat historical checklist completion as evidence.
 
 ### Iteration 7: Optional Enhancements & Final Polish
 *Goal: Improve usability and operational quality according to product priorities.*

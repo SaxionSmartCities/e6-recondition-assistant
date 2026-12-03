@@ -197,6 +197,10 @@ Any operator in the job's organization may also terminate it in either status wi
 | `PASS` | The safety check, inspection or action was successful. |
 | `FAIL` | The safety check, inspection or action was unsuccessful. |
 
+
+For SAFETY_GATE rules, the operator-facing answers are always Yes and No, although their visual presentation may vary. Every safety rule must configure exactly one hazardous answer: it maps to FAIL, and the other maps to PASS. Reject configurations with a missing or invalid mapping; do not assume a default. The Job API receives the mapped PASS or FAIL outcome.
+
+Presentation of answers for non-safety rules remains to be determined. The Job API receives PASS or FAIL for those rules as well.
 The workflow engine evaluates the current state and the operator input.
 
 An inspection or action rule can be answered FAIL, but that does not necessarily mean the job fails: these 
