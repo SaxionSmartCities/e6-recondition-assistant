@@ -51,6 +51,8 @@ and a SUPERVISOR inherits TECHNICIAN permissions, within their organization. Res
 lower role do not automatically restrict a higher role; broader permissions are stated explicitly. General workflow 
 and safety rules apply to all roles unless otherwise specified.
 
+Deny access when the user's single organization membership cannot be verified; do not infer membership from a requested job. Membership assignment is outside the MVP; a user may change organization, and access must reflect their verified current membership.
+
 An ADMINISTRATOR has all non-job permissions and read-only access to jobs across organizations. Within their own 
 organization, an administrator also has SUPERVISOR permissions, including job permissions, subject to the same 
 workflow and assignment rules. In other organizations, their job access is read-only.
@@ -177,6 +179,12 @@ action. The next state may be the same state.
 
 A job belongs to the organization of the user who creates it. Any operator in that organization may create and start
 a job, becoming its assigned operator.
+
+The job remains owned by its creation-time organization when an assigned operator changes organization. The former
+operator can no longer act on that job or see it unless they are an administrator, whose cross-organization access is
+read-only. There is no automatic transfer or reassignment. The original organization arranges handover outside the
+application: for an `IN_PROGRESS` job, a technician puts it `ON_HOLD`, and an operator in that organization resumes it
+to take assignment. Other statuses follow their existing authorized transitions before work can be reassigned.
 
 While a job is `IN_PROGRESS`, only its assigned operator may answer rules or issue operator commands. To hand it over,
 the assigned operator or a technician puts it `ON_HOLD`. Requesting a technician to assist with a handover is outside

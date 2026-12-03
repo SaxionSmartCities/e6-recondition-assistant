@@ -36,6 +36,8 @@ Notation:
 
 **Acceptance criteria**
 - Role mapping configuration (IAM Group -> App Role)
+- Every user, including an Administrator, belongs to exactly one organization. Deny access if that membership cannot be verified; do not infer it from a requested job.
+- Membership assignment is outside the MVP. When a user changes organization, access follows their verified current membership; an assigned job remains in its creation-time organization and is handed over manually using the applicable workflow. The former operator loses access except for an Administrator's system-wide read-only access.
 - Operator: Can execute workflows
 - Technician: Inherits Operator capabilities and can review, unlock, or redirect escalated jobs in their own organization with justification
 - Supervisor: Inherits Technician capabilities and manages configurations, reference media, users, and permissions in their own organization

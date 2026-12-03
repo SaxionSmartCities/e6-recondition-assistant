@@ -17,7 +17,7 @@ The seven iterations and item numbers are retained for existing checklist links.
 *Goal: Establish the infrastructure and runtime foundations for the new workflow.*
 1.  **Infrastructure and Persistence**: Maintain PostgreSQL, WildFly 40, Jakarta EE and the database migration and transactional persistence infrastructure.
 2.  **OIDC & JWT Security**: Maintain external OIDC integration, MicroProfile JWT authentication and backend authorization foundations.
-3.  **Base Domain & Identity**: Maintain users, organizations and role mapping; establish job ownership and assignment foundations.
+3.  **Base Domain & Identity**: Maintain users, organizations and role mapping; verify exactly one organization per user, including administrators, and deny access when membership cannot be verified without inferring it from a requested job. Membership assignment is outside the MVP; enforce current verified membership, creation-time job ownership and manual, state-dependent handover when an assigned operator changes organization.
 4.  **Workflow Runtime Foundation**: Define job state and cursor, distinct section-occurrence identity, immutable configuration snapshots, append-only outcomes and invalidations, and transition history. Design atomic state/history updates and job-wide stale-request protection from the start.
 5.  **Initial UI and Contract**: Retain the mobile-friendly React shell, login, navigation and dashboard where practical. Define the evolving API contract alongside the runtime foundation.
 
@@ -47,7 +47,7 @@ The seven iterations and item numbers are retained for existing checklist links.
 
 ### Iteration 5: Handover and Correction
 *Goal: Support safe pauses, reassignment and correction while preserving history.*
-1.  **Hold and Resume**: Implement hold, operator reassignment on resume and phase-dependent resets, including restarting the current safety-check section occurrence.
+1.  **Hold and Resume**: Implement hold, operator reassignment on resume and phase-dependent resets, including restarting the current safety-check section occurrence. Verify technician-led manual handover after an assigned operator changes organization, without automatic transfer or reassignment.
 2.  **Go Back**: Implement `GO_BACK` across executable rules, including invalidation of affected outcomes and scores and rejection at the first rule.
 3.  **History and Evidence**: Implement independently configured intake, defect and final photo requirements, pending final dispositions, authorized safety waivers and traceable evidence corrections in non-terminal states; enforce organization and assignment permissions and closed-job locking. Associate evidence with its intake event, defect report or inspection point, or final disposition as appropriate. Retain photos, waivers and their history indefinitely and preserve immutable answers, decisions and ordered invalidations across resets. Derive active outcomes without reusing invalidated answers.
 4.  **Configuration Administration**: Adapt configuration management interfaces for the new sections, rules, scoring and status-specific instruction content as prioritized; the Should-have administration stories are not independently required for the MVP.

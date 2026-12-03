@@ -43,6 +43,10 @@ The application delegates authentication to an external Identity and Access Mana
 Connect (OIDC)**. All roles are also bound to the organization of the person that has the role.
 This association does not limit the Administrator's system-wide authority.
 
+Every user, including an Administrator, belongs to exactly one organization. Access shall be denied when that membership cannot be verified; it shall not be inferred from a requested job. Membership assignment is outside the MVP. Users may change organization, and access shall reflect their verified current membership.
+
+A job remains owned by its creation-time organization if its assigned operator changes organization. The former operator may no longer act on the job or view it, except that an Administrator retains system-wide read-only access. Reassignment is not automatic: the original organization arranges handover outside the application, and an authorized technician and operator use the existing state-dependent workflow to hand over the job. For an `IN_PROGRESS` job, the technician places it `ON_HOLD` and an operator in the job's organization resumes it and takes assignment.
+
 ### 2.1 Operator (Non-Technical)
 - Executes guided workflows
 - Makes observation-based selections only
