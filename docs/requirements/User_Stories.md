@@ -1,11 +1,18 @@
-# User Stories
-# Guided Reconditioning Application – Household Electrical & Electronic Devices
+# User Stories of the Guided Reconditioning Application – Household Electrical & Electronic Devices
 
-> **Review status: Needs review.** See the [requirements index](index.md). These stories include older workflow assumptions and conflicting evidence priorities; they are not implementation status.
+> **Review status: Authoritative.** See the [requirements index](index.md). These stories include older workflow 
+> assumptions and conflicting evidence priorities; they are not implementation status.
 
-This document contains the **user stories** for the Guided Reconditioning Application, grouped by epic and ordered by story ID. MoSCoW priorities follow `requirements-prioritization.md` where a corresponding priority is specified; unmapped priorities are marked for review.
+This document contains the **user stories** for the Guided Reconditioning Application, grouped by epic and ordered by story ID. 
+All stories functions marked as **Must** are included in the Minimum Viable Product (MVP).
 
-Priority labels do not resolve conflicts in story behavior or acceptance criteria. In particular, US‑11.1 combines Must-level data persistence with Should-level audit logging, and US‑8.2 requires justification although US‑8.3 is prioritized Should; these overlaps need review.
+## MoSCoW Categorization
+To prioritize the delivery of these functions, the MoSCoW method is used:
+- **Must Have (M):** Critical requirements that form the core of the application and form the MVP. Without these, the product cannot be used.
+- **Should Have (S):** Important requirements that are not vital for the initial release but add significant value.
+- **Could Have (C):** Desirable requirements that will be implemented if time and resources permit.
+- **Won't Have (W):** Requirements that are out of scope for the current application but may be considered for future versions.
+
 
 Notation:
 > **As a [role], I want [capability], so that [value].**
@@ -30,7 +37,8 @@ Notation:
 - Operator: Can execute workflows
 - Technician: Inherits Operator capabilities and can review, unlock, or redirect escalated jobs in their own organization with justification
 - Supervisor: Inherits Technician capabilities and manages configurations, reference media, users, and permissions in their own organization
-- Administrator: System-wide superuser who can manage users, system settings, and global and organization configurations
+- Administrator: System-wide superuser who can manage users, system settings, and global configurations. Inherits 
+  Supervisor capabilities for his own organization. Has read-only access to all job-related data in the system.
 
 ---
 
@@ -51,7 +59,7 @@ Notation:
 - Photo is mandatory
 - Photo is stored with job record
 
-#### US‑2.3 Enforce eligibility decision tree [Priority not specified]
+#### US‑2.3 Enforce eligibility decision tree [C]
 **As the system**, I want to automatically determine whether a device is eligible for non‑technical handling, **so that** unsafe or complex devices never enter guided workflows.
 
 **Acceptance criteria**
@@ -63,21 +71,23 @@ Notation:
 
 ### EPIC 3 – Device Identification
 
-#### US‑3.1 Device category selection [M]
-**As an operator**, I want to select the device category (e.g., via UNU-key), **so that** the correct workflow rules are applied.
+#### US‑3.1 Device type selection [M]
+**As an operator**, I want to select the device type or device family (e.g., via UNU-key), **so that** the 
+correct 
+workflow rules are applied.
 
 **Acceptance criteria**
-- Category must be selected before continuing
-- Selection based on predefined list
+- Device type or family must be selected before continuing
+- Selection based on predefined list of device types or device families
 
-#### US‑3.2 Risk profiling [C]
+#### US‑3.2 Risk profiling [S]
 **As the system**, I want to automatically assign risk and workflow profiles based on device attributes (battery, heating element, mains voltage, moving parts), **so that** safety protocols are tailored to the specific device type.
 
 **Acceptance criteria**
 - Risk profiles are derived from device metadata
 - Workflow steps adapt to the risk profile
 
-#### US‑3.3 Visual category selection [S]
+#### US‑3.3 Visual category selection [C]
 **As an operator**, I want to select the device category using a visual gallery of images, **so that** I can identify the device faster and more accurately.
 
 **Acceptance criteria**
@@ -96,14 +106,15 @@ Notation:
 - Covers cables, burning signs, batteries, and leaks
 
 #### US‑4.2 Enforce hard safety stops [M]
-**As the system**, I want to lock the job immediately when a safety risk is detected, **so that** unsafe devices cannot be processed further.
+**As the system**, I want to escalate the job immediately when a safety risk is detected, **so that** unsafe devices 
+cannot be processed further.
 
 **Acceptance criteria**
-- Job is locked automatically
-- Supervisor is notified
-- Operator cannot continue
+- Job is escalted automatically
+- Operator can notify Technician
+- Job cannot continue
 
-#### US‑4.3 Physical handling instructions [S]
+#### US‑4.3 Physical handling instructions [C]
 **As an operator**, I want to see specific handling instructions for hazardous devices, **so that** I can safely move or store them.
 
 **Acceptance criteria**
@@ -122,7 +133,8 @@ Notation:
 - Step-by-step guidance
 
 #### US‑5.2 Mandatory defect evidence [S]
-**As the system**, I want to require a photo whenever a defect is reported, **so that** visual proof is available for audit and classification.
+**As the system**, I want to require a photo whenever a defect is reported and the configuration dictates evidence,
+**so that** visual proof is available for audit and classification.
 
 **Acceptance criteria**
 - Camera interface triggered automatically upon defect selection
@@ -253,7 +265,8 @@ organization, **so that** there is accountability for exceptions and for auditab
 ### EPIC 11 – Traceability, Compliance, Administration & Monitoring
 
 #### US‑11.1 Audit Logging [M]
-**As a compliance officer**, I want all actions, observations, and evidence logged and linked to the device, operator, and workflow version, **so that** I have a complete and immutable audit trail.
+**As a supervisor**, I want all actions, observations, and evidence logged and linked to the device, operator, and 
+workflow version, **so that** I have a complete and immutable audit trail.
 
 **Acceptance criteria**
 - Logs include timestamps and user IDs
@@ -268,8 +281,8 @@ organization, **so that** there is accountability for exceptions and for auditab
 - Version control for changes
 
 #### US‑11.3 Layered Configuration Management [S]
-**As a supervisor**, I want to manage global base configurations and organization-level overrides system-wide, **so 
-that** different locations can have specific rules while sharing common standards.
+**As a supervisor**, I want to manage organization-level overrides system-wide, **so that** different organizations 
+can have specific rules while sharing common standards.
 
 **Acceptance criteria**
 - Support for multiple configuration layers
@@ -296,7 +309,7 @@ that** different locations can have specific rules while sharing common standard
 - Real-time charts and metrics
 - Filtering by operator, category, and date range
 
-#### US‑11.7 Multi-language support [W]
+#### US‑11.7 Multi-language support [C]
 **As a user**, I want to use the application in my preferred language, **so that** I can work more comfortably and accurately.
 
 **Acceptance criteria**

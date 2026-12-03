@@ -1,6 +1,7 @@
 # Reconditioning Workflow Visual
 
-> **Review status: Historical; needs review.** See the [requirements index](index.md). This illustrates older candidate behavior; the [workflow model](../design/workflow-model.md) is authoritative for workflow behavior.
+> **Review status: Illustrative.** See the [requirements index](index.md). This illustrates older candidate behavior; 
+> the [workflow model](../design/workflow-model.md) is authoritative for workflow behavior.
 
 This document visualizes the workflow of device reconditioning based on the formalized configuration sections.
 
@@ -27,9 +28,9 @@ graph TD
     PerformanceValidation -.->|Failure| Escalation
     FinalQualityGate -.->|Failure| Escalation
 
-    Escalation --> SupervisorReview[Technician or Supervisor Review<br/>Own Organization]
-    SupervisorReview -->|Authorized unlock with justification| Reassembly
-    SupervisorReview -->|Supervisor reject/scrap| End
+    Escalation --> TechnicianReview[Technician or Supervisor Review<br/>Own Organization]
+    TechnicianReview -->|Authorized unlock with justification| Reassembly
+    TechnicianReview -->|Technician reject/scrap| End
 
     subgraph "Intake & Preparation"
         InitialEvidence
@@ -52,7 +53,7 @@ graph TD
 
     subgraph "Exception Handling"
         Escalation
-        SupervisorReview
+        TechnicianReview
     end
 
     classDef intake fill:#e1f5fe,stroke:#01579b,stroke-width:2px;
@@ -64,7 +65,7 @@ graph TD
     class InitialEvidence,Identification,RiskProfiling intake;
     class SafetyGate,VisualInspection,FunctionalTest,PerformanceValidation inspection;
     class CorrectiveActions,Reassembly,FinalQualityGate resolution;
-    class Escalation,SupervisorReview exception;
+    class Escalation,TechnicianReview exception;
     class Start,End startEnd;
 ```
 
@@ -86,7 +87,7 @@ application allows flexibility in the subdivision in sections and naming them.
 | **reassembly** | Finishing checklist and reinstallation confirmation. |
 | **final-quality-gate** | Repeated functional tests and outcome classification. |
 | **escalation-handling** | Automatic or manual "Hard Stop" locking of a job. |
-| **supervisor-review** | Review by a technician or supervisor in their own organization; unlocking or redirecting requires justification and an audit record. |
+| **technician-review** | Review by a technician or supervisor in their own organization; unlocking or redirecting requires justification and an audit record. |
 
 ---
 *Derived from `docs/analysis/sectionType_vs_ruleType_Analysis.md`*
