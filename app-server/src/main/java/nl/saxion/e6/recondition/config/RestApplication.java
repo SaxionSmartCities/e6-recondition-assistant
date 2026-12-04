@@ -26,6 +26,7 @@ import nl.saxion.e6.recondition.resource.v1.OrganizationsResource;
 import nl.saxion.e6.recondition.resource.v1.RiskCharacteristicsResource;
 import nl.saxion.e6.recondition.resource.v1.RulesResource;
 import nl.saxion.e6.recondition.resource.v1.UsersResource;
+import nl.saxion.e6.recondition.resource.v1.WorkflowJobsResource;
 import nl.saxion.e6.recondition.security.SecurityIdentityFilter;
 import org.eclipse.microprofile.auth.LoginConfig;
 import org.slf4j.Logger;
@@ -77,6 +78,7 @@ public class RestApplication extends Application {
     resources.add(RiskCharacteristicsResource.class);
     resources.add(RulesResource.class);
     resources.add(UsersResource.class);
+    resources.add(WorkflowJobsResource.class);
 
     // Test only
     resources.add(TestsResource.class);

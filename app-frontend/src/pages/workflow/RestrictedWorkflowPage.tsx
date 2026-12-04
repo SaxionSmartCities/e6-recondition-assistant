@@ -1,0 +1,206 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import axios from 'axios';
+import { useTranslation } from 'react-i18next';
+import type { DeviceType, WorkflowJobState, WorkflowStartRequest } from '@api/model';
+import { workflowService } from '../../services/workflow.service';
+import { deviceTypesService } from '../../services/device-types.service';
+
+const START_PENDING = 'restricted-workflow-start-pending';
+
+function readPendingStart(): WorkflowStartRequest | 'unrecoverable' | null {
+  const saved = localStorage.getItem(START_PENDING);
+  if (saved === null) return null;
+  try {
+    const request = JSON.parse(saved);
+    if (Number.isSafeInteger(request.deviceTypeId) && request.deviceTypeId > 0 &&
+        typeof request.deviceIdentifier === 'string' && request.deviceIdentifier.trim() &&
+        typeof request.idempotencyToken === 'string' && /^[a-zA-Z0-9._~-]{1,128}$/.test(request.idempotencyToken)) return request;
+  } catch { /* Older pending markers do not contain a recoverable request. */ }
+  return 'unrecoverable';
+}
+
+type Rule = { ruleId: string; type: string; displayName: string; instructions?: string | null; hazardousAnswer?: string | null };
+type Section = { occurrenceId: string; displayName: string; rules: Rule[] };
+
+function currentRule(state: WorkflowJobState): { section: Section; rule: Rule } | null {
+  try {
+    const snapshot = JSON.parse(state.snapshot);
+    if (snapshot.formatVersion !== 1 || !Array.isArray(snapshot.sections) || !state.cursor) return null;
+    const section = snapshot.sections.find((item: Section) => item.occurrenceId === state.cursor?.occurrenceId);
+    if (!section || !Array.isArray(section.rules)) return null;
+    const rule = section.rules.find((item: Rule) => item.ruleId === state.cursor?.ruleId);
+    if (!rule || typeof rule.displayName !== 'string' || typeof section.displayName !== 'string') return null;
+    return { section, rule };
+  } catch {
+    return null;
+  }
+}
+
+function errorText(error: unknown): string {
+  if (axios.isAxiosError(error)) {
+    const status = error.response?.status;
+    if (status === 409) return 'Stale workflow state. Reload before answering again.';
+    if (status === 404) return 'Workflow unavailable: the API may be disabled or the requested resource was not found.';
+    if (status && status >= 400 && status < 500) return `Request rejected (${status}).`;
+  }
+  return 'Server or network error. The result may be uncertain; reload before continuing.';
+}
+
+export default function RestrictedWorkflowPage() {
+  const { t } = useTranslation();
+  const { jobId } = useParams();
+  const navigate = useNavigate();
+  const [state, setState] = useState<WorkflowJobState | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [deviceTypeId, setDeviceTypeId] = useState('');
+  const [deviceIdentifier, setDeviceIdentifier] = useState('');
+  const [search, setSearch] = useState('');
+  const [deviceTypes, setDeviceTypes] = useState<DeviceType[]>([]);
+  const [searchError, setSearchError] = useState('');
+  const [resumeId, setResumeId] = useState('');
+  const [answer, setAnswer] = useState<string>('');
+  const [blocked, setBlocked] = useState(false);
+  const [pendingStart, setPendingStart] = useState(readPendingStart);
+  const [availability, setAvailability] = useState<{ id: string; status: 'pending' | 'available' | 'unavailable' | 'error' } | null>(null);
+  const [availabilityRetry, setAvailabilityRetry] = useState(0);
+  const flight = useRef(false);
+  const uncertainKey = `restricted-workflow-uncertain:${jobId}`;
+  const load = useCallback(async () => {
+    if (!jobId) return;
+    setBusy(true);
+    try {
+      const next = await workflowService.get(jobId);
+      const saved = sessionStorage.getItem(uncertainKey);
+      const uncertain = saved !== null && next.revision <= Number(saved);
+      if (!uncertain) sessionStorage.removeItem(uncertainKey);
+      setState(next); setAnswer(''); setBlocked(uncertain);
+      if (uncertain) setError('The previous answer may still be processing. Reload until the revision changes.');
+    }
+    catch (e) { setState(null); setError(errorText(e)); setBlocked(true); }
+    finally { setBusy(false); }
+  }, [jobId, uncertainKey]);
+  useEffect(() => { void load(); }, [load]);
+
+  useEffect(() => {
+    if (jobId || !deviceTypeId || pendingStart) return;
+    let active = true;
+    setAvailability({ id: deviceTypeId, status: 'pending' });
+    void workflowService.availability(Number(deviceTypeId)).then((result) => {
+      if (active) setAvailability({ id: deviceTypeId, status: result.available ? 'available' : 'unavailable' });
+    }).catch(() => {
+      if (active) setAvailability({ id: deviceTypeId, status: 'error' });
+    });
+    return () => { active = false; };
+  }, [deviceTypeId, jobId, pendingStart, availabilityRetry]);
+
+  useEffect(() => {
+    const sync = (event: StorageEvent) => { if (event.key === START_PENDING || event.key === null) setPendingStart(readPendingStart()); };
+    window.addEventListener('storage', sync);
+    return () => window.removeEventListener('storage', sync);
+  }, []);
+
+  const start = async () => {
+    if (flight.current) return;
+    flight.current = true; setBusy(true); setError('');
+    try {
+      if (!navigator.locks || !crypto.randomUUID) throw new Error('Safe start requires browser lock and secure random support.');
+      await navigator.locks.request(START_PENDING, { ifAvailable: true }, async (lock) => {
+        if (!lock) { setError('A start is already running in another tab. Try again shortly.'); return; }
+        let request = readPendingStart();
+        setPendingStart(request);
+        if (request === 'unrecoverable') { setError('The previous start has no recoverable request. Check it independently before clearing browser storage.'); return; }
+        const fresh = request === null;
+        if (!request) {
+          if (!deviceTypes.some((type) => String(type.id) === deviceTypeId) || !deviceIdentifier.trim() || availability?.id !== deviceTypeId || availability.status !== 'available') return;
+          request = { deviceTypeId: Number(deviceTypeId), deviceIdentifier: deviceIdentifier.trim(), idempotencyToken: crypto.randomUUID() };
+          localStorage.setItem(START_PENDING, JSON.stringify(request));
+          setPendingStart(request);
+        }
+        try {
+          const result = await workflowService.start(request);
+          localStorage.removeItem(START_PENDING);
+          setPendingStart(null);
+          navigate(`/workflow-jobs/${result.jobId}`);
+        } catch (e) {
+          const status = axios.isAxiosError(e) ? e.response?.status : undefined;
+          if (fresh && status && [400, 403, 404, 422].includes(status)) {
+            localStorage.removeItem(START_PENDING);
+            setPendingStart(null);
+          }
+          setError(status === 409 ? 'Start token conflict. The saved request has been retained; investigate before clearing browser storage.' : errorText(e));
+        }
+      });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Unable to safely save or coordinate the start request.');
+    }
+    finally { flight.current = false; setBusy(false); }
+  };
+
+  const submit = async () => {
+    if (!state?.cursor || !answer || flight.current || blocked) return;
+    const current = currentRule(state);
+    if (!current) return;
+    const result = current.rule.type === 'SAFETY_GATE' ? (answer === current.rule.hazardousAnswer ? 'FAIL' : 'PASS') : answer;
+    if (result !== 'PASS' && result !== 'FAIL') return;
+    flight.current = true; setBusy(true); setError('');
+    try { setState(await workflowService.answer(state.jobId, { revision: state.revision, cursor: state.cursor, answer: result })); setAnswer(''); }
+    catch (e) {
+      const status = axios.isAxiosError(e) ? e.response?.status : undefined;
+      if (!status || status >= 500) sessionStorage.setItem(uncertainKey, String(state.revision));
+      setError(errorText(e)); setBlocked(true);
+    }
+    finally { flight.current = false; setBusy(false); }
+  };
+  const current = state && state.lifecycle === 'IN_PROGRESS' ? currentRule(state) : null;
+  const supported = current && ['SAFETY_GATE', 'INSPECTION_POINT', 'APPROVED_ACTION'].includes(current.rule.type) &&
+    (current.rule.type !== 'SAFETY_GATE' || ['YES', 'NO'].includes(current.rule.hazardousAnswer ?? ''));
+  const labels = current?.rule.type === 'SAFETY_GATE' ? [['YES', 'Yes'], ['NO', 'No']] :
+    current?.rule.type === 'APPROVED_ACTION' ? [['PASS', 'Done'], ['FAIL', 'Not done']] : [['PASS', 'Pass'], ['FAIL', 'Defect']];
+
+  return <div className="mx-auto w-full max-w-3xl p-6 space-y-4">
+    <Link to="/">Back to jobs</Link>
+    <h1 className="text-2xl font-bold">Restricted workflow</h1>
+    <p>The workflow API is disabled by default pending server end-to-end verification.</p>
+    {error && <p role="alert">{error}</p>}
+    {!jobId ? <section className="space-y-4">
+      <label>Search device types <input disabled={!!pendingStart} value={search} onChange={(e) => setSearch(e.target.value)} /></label>{' '}
+      <button type="button" disabled={busy || !!pendingStart} onClick={() => {
+        setDeviceTypeId(''); setAvailability(null); setSearchError(''); setBusy(true);
+        void deviceTypesService.searchDeviceTypes(search.trim()).then(setDeviceTypes).catch(() => {
+          setDeviceTypes([]); setSearchError('Device type search is unavailable. Try again when connected.');
+        }).finally(() => setBusy(false));
+      }}>Search</button>{' '}
+      {searchError && <p role="alert">{searchError}</p>}
+      <label>Device type <select disabled={busy || !!pendingStart} value={deviceTypeId} onChange={(e) => { setAvailability(null); setDeviceTypeId(e.target.value); }}>
+        <option value="">Select device type...</option>
+        {deviceTypes.filter((type) => Number.isSafeInteger(type.id) && type.id! > 0).map((type) => <option key={type.id} value={type.id}>{type.displayName || `Device type ${type.id}`}</option>)}
+      </select></label>{' '}
+      {!pendingStart && deviceTypeId && availability?.id === deviceTypeId && <>
+        {availability.status === 'pending' && <p role="status">Checking workflow availability…</p>}
+        {availability.status === 'unavailable' && <p role="status">No workflow is available for this device type.</p>}
+        {availability.status === 'error' && <p role="alert">Could not check workflow availability. Check your connection and try again.</p>}
+        {(availability.status === 'error' || availability.status === 'unavailable') && <button type="button" onClick={() => { setAvailability({ id: deviceTypeId, status: 'pending' }); setAvailabilityRetry((value) => value + 1); }}>Retry availability</button>}
+      </>}
+      <label>Device identifier <input disabled={!!pendingStart} value={deviceIdentifier} onChange={(e) => setDeviceIdentifier(e.target.value)} /></label>{' '}
+      {pendingStart === 'unrecoverable' ? <p role="alert">An older start has no saved request. Check it independently before clearing browser storage.</p> : pendingStart && <p>The start result may be unknown. Retry the saved request for device {pendingStart.deviceIdentifier} (type {pendingStart.deviceTypeId}); it will reuse the same token.</p>}
+      <button type="button" disabled={busy || pendingStart === 'unrecoverable' || (!pendingStart && (!deviceIdentifier.trim() || !deviceTypes.some((type) => String(type.id) === deviceTypeId) || availability?.id !== deviceTypeId || availability.status !== 'available'))} onClick={() => void start()}>{pendingStart && pendingStart !== 'unrecoverable' ? 'Retry saved start' : 'Start workflow'}</button>
+      <div><label>Resume job ID <input value={resumeId} onChange={(e) => setResumeId(e.target.value)} /></label>{' '}
+        <button type="button" disabled={!resumeId.trim()} onClick={() => navigate(`/workflow-jobs/${encodeURIComponent(resumeId.trim())}`)}>Open workflow</button></div>
+    </section> : <section className="space-y-4">
+      <p>Job {jobId}</p>
+      {busy && <p role="status">Loading…</p>}
+      {state && <><p>Status: {state.lifecycle}</p>
+        {state.lifecycle !== 'IN_PROGRESS' && <p role="status">Workflow stopped: {state.lifecycle}. No further actions are available here.</p>}
+        {state.lifecycle === 'ESCALATED' && state.safetyEscalationPriority && <p>{t('restrictedWorkflow.safetyPriority')}: {t(`restrictedWorkflow.priority.${state.safetyEscalationPriority}`)}</p>}
+        {state.lifecycle === 'IN_PROGRESS' && !supported && <p role="alert">Unsupported or invalid pinned workflow rule; answering is unavailable.</p>}
+        {supported && current && <><h2>{current.section.displayName}</h2><h3>{current.rule.displayName}</h3><p>{current.rule.instructions}</p>
+          <fieldset disabled={busy || blocked}><legend>Answer</legend>{labels.map(([value, label]) => <label key={value}><input type="radio" name="answer" checked={answer === value} onChange={() => setAnswer(value)} /> {label} </label>)}</fieldset>
+          <button type="button" disabled={busy || blocked || !answer} onClick={() => void submit()}>Submit</button>
+        </>}
+      </>}
+      <button type="button" disabled={busy} onClick={() => { setError(''); void load(); }}>Reload workflow</button>
+    </section>}
+  </div>;
+}

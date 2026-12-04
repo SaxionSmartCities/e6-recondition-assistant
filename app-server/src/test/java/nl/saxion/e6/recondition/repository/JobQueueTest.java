@@ -23,6 +23,10 @@ class JobQueueTest {
         "jakarta.persistence.jdbc.url", "jdbc:h2:mem:" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1",
         "jakarta.persistence.jdbc.driver", "org.h2.Driver", "hibernate.hbm2ddl.auto", "create-drop"));
          var em = factory.createEntityManager()) {
+      em.getTransaction().begin();
+      em.createNativeQuery("create table workflow_runtime_state (job_id uuid primary key)").executeUpdate();
+      em.createNativeQuery("create table workflow_runtime_event (job_id uuid not null)").executeUpdate();
+      em.getTransaction().commit();
       var dao = new JobDao();
       var field = JobDao.class.getDeclaredField("em");
       field.setAccessible(true);

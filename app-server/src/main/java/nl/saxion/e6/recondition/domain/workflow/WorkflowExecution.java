@@ -1,0 +1,206 @@
+package nl.saxion.e6.recondition.domain.workflow;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * Pure, in-memory execution of the linear answer path of a validated workflow snapshot.
+ */
+public final class WorkflowExecution {
+    private static final BigDecimal TEN = BigDecimal.TEN;
+
+    public enum RuleType {SAFETY_GATE, INSPECTION_POINT, APPROVED_ACTION}
+
+    public enum Outcome {PASS, FAIL}
+
+    public enum Priority {NORMAL, URGENT}
+
+    public enum Status {IN_PROGRESS, ESCALATED, PENDING_EVIDENCE, COMPLETED, SCRAPPED}
+
+    public record Rule(RuleType type, BigDecimal weight, Priority safetyPriority) {
+        public Rule {
+            Objects.requireNonNull(type);
+            Objects.requireNonNull(weight);
+            if (weight.signum() < 0 || weight.compareTo(TEN) > 0) {
+                throw new IllegalArgumentException("Weight must be between 0 and 10");
+            }
+            if (safetyPriority == null) {
+                safetyPriority = Priority.NORMAL;
+            }
+        }
+
+        boolean scored() {
+            return type != RuleType.SAFETY_GATE && weight.signum() > 0;
+        }
+    }
+
+    public record Section(List<Rule> rules, BigDecimal scrapCutoff, BigDecimal escalationCutoff,
+                          boolean scrapOnAllScoredRulesFail) {
+        public Section {
+            rules = List.copyOf(rules);
+            boolean scored = rules.stream().anyMatch(Rule::scored);
+            if ((scrapCutoff == null) != (escalationCutoff == null)
+                    || (scored && scrapCutoff == null)) {
+                throw new IllegalArgumentException("Scored sections require both cutoffs");
+            }
+            if (scrapCutoff != null && (scrapCutoff.signum() < 0
+                    || scrapCutoff.compareTo(escalationCutoff) > 0
+                    || escalationCutoff.compareTo(TEN) > 0)) {
+                throw new IllegalArgumentException("Invalid cutoffs");
+            }
+        }
+    }
+
+    public record Cursor(int section, int rule) {
+    }
+
+    /**
+     * Exact score represented as numerator/denominator, without rounding.
+     */
+    public record Score(BigDecimal numerator, BigDecimal denominator) {
+    }
+
+    public static final class State {
+        private final List<Section> sections;
+        private final Cursor cursor;
+        private final Status status;
+        private final Priority priority;
+        private final Status intendedDisposition;
+        private final List<List<Outcome>> outcomes;
+        private final List<Score> scores;
+
+        private State(List<Section> sections, Cursor cursor, Status status, Priority priority,
+                      Status intendedDisposition, List<List<Outcome>> outcomes, List<Score> scores) {
+            this.sections = sections;
+            this.cursor = cursor;
+            this.status = status;
+            this.priority = priority;
+            this.intendedDisposition = intendedDisposition;
+            this.outcomes = outcomes.stream().map(List::copyOf).toList();
+            this.scores = java.util.Collections.unmodifiableList(new ArrayList<>(scores));
+        }
+
+        public Cursor cursor() {
+            return cursor;
+        }
+
+        public Status status() {
+            return status;
+        }
+
+        public Priority priority() {
+            return priority;
+        }
+
+        public Status intendedDisposition() {
+            return intendedDisposition;
+        }
+
+        public List<List<Outcome>> outcomes() {
+            return outcomes;
+        }
+
+        public List<Score> scores() {
+            return scores;
+        }
+    }
+
+    private WorkflowExecution() {
+    }
+
+    public static State start(List<Section> configuration) {
+        List<Section> sections = List.copyOf(configuration);
+        Cursor first = next(sections, -1);
+        if (first == null) {
+            throw new IllegalArgumentException("Workflow has no executable rules");
+        }
+        List<List<Outcome>> outcomes = new ArrayList<>();
+        List<Score> scores = new ArrayList<>();
+        for (Section ignored : sections) {
+            outcomes.add(List.of());
+            scores.add(null);
+        }
+        return new State(sections, first, Status.IN_PROGRESS, null, null, outcomes, scores);
+    }
+
+    /**
+     * Answers only the current rule. Evidence status is supplied by the caller at disposition time.
+     */
+    public static State answer(State state, Cursor expectedCursor, Outcome outcome,
+                               boolean outstandingDispositionEvidence) {
+        Objects.requireNonNull(state);
+        Objects.requireNonNull(outcome);
+        if (state.status != Status.IN_PROGRESS || !state.cursor.equals(expectedCursor)) {
+            throw new IllegalStateException("Not the current executable rule");
+        }
+        int s = state.cursor.section();
+        int r = state.cursor.rule();
+        Section section = state.sections.get(s);
+        Rule rule = section.rules().get(r);
+        List<List<Outcome>> outcomes = new ArrayList<>(state.outcomes);
+        List<Outcome> sectionOutcomes = new ArrayList<>(outcomes.get(s));
+        sectionOutcomes.add(outcome);
+        outcomes.set(s, sectionOutcomes);
+        List<Score> scores = new ArrayList<>(state.scores);
+        if (rule.type() == RuleType.SAFETY_GATE && outcome == Outcome.FAIL) {
+            return new State(state.sections, state.cursor, Status.ESCALATED, rule.safetyPriority(),
+                    null, outcomes, scores);
+        }
+        if (r + 1 < section.rules().size()) {
+            return new State(state.sections, new Cursor(s, r + 1), Status.IN_PROGRESS, null, null,
+                    outcomes, scores);
+        }
+        BigDecimal total = BigDecimal.ZERO;
+        BigDecimal passed = BigDecimal.ZERO;
+        for (int i = 0; i < section.rules().size(); i++) {
+            Rule candidate = section.rules().get(i);
+            if (candidate.scored()) {
+                total = total.add(candidate.weight());
+                if (sectionOutcomes.get(i) == Outcome.PASS) {
+                    passed = passed.add(candidate.weight());
+                }
+            }
+        }
+        if (total.signum() > 0) {
+            Score score = new Score(passed.multiply(TEN), total);
+            scores.set(s, score);
+            if (passed.signum() == 0) {
+                if (section.scrapOnAllScoredRulesFail()) {
+                    return disposition(state, outcomes, scores, Status.SCRAPPED, outstandingDispositionEvidence);
+                }
+                return new State(state.sections, state.cursor, Status.ESCALATED, Priority.NORMAL,
+                        null, outcomes, scores);
+            }
+            if (score.numerator().compareTo(section.scrapCutoff().multiply(total)) < 0) {
+                return disposition(state, outcomes, scores, Status.SCRAPPED, outstandingDispositionEvidence);
+            }
+            if (score.numerator().compareTo(section.escalationCutoff().multiply(total)) < 0) {
+                return new State(state.sections, state.cursor, Status.ESCALATED, Priority.NORMAL,
+                        null, outcomes, scores);
+            }
+        }
+        Cursor next = next(state.sections, s);
+        if (next == null) {
+            return disposition(state, outcomes, scores, Status.COMPLETED, outstandingDispositionEvidence);
+        }
+        return new State(state.sections, next, Status.IN_PROGRESS, null, null, outcomes, scores);
+    }
+
+    private static State disposition(State state, List<List<Outcome>> outcomes, List<Score> scores,
+                                     Status disposition, boolean evidenceOutstanding) {
+        return new State(state.sections, state.cursor,
+                evidenceOutstanding ? Status.PENDING_EVIDENCE : disposition, null,
+                evidenceOutstanding ? disposition : null, outcomes, scores);
+    }
+
+    private static Cursor next(List<Section> sections, int afterSection) {
+        for (int i = afterSection + 1; i < sections.size(); i++) {
+            if (!sections.get(i).rules().isEmpty()) {
+                return new Cursor(i, 0);
+            }
+        }
+        return null;
+    }
+}

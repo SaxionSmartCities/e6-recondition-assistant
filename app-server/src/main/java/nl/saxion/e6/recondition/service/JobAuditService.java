@@ -38,7 +38,9 @@ public class JobAuditService {
         || input.eventType().length() > 100 || input.detail() == null) {
       throw new BadRequestException("Invalid audit event");
     }
-    long organizationId = authorization.job(jobId, false).getOrganizationId();
+    var job = authorization.job(jobId, true);
+    authorization.requireLegacyJob(job);
+    long organizationId = job.getOrganizationId();
     JobAudit event = new JobAudit(jobId, input.eventId(), organizationId, input.eventType(),
         input.detail(), issuer, subject);
     if (!auditDao.insertIfAbsent(event) && !auditDao.matches(event)) {

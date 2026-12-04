@@ -1,0 +1,124 @@
+package nl.saxion.e6.recondition.service;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.OptimisticLockException;
+import jakarta.ws.rs.ForbiddenException;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import nl.saxion.e6.recondition.domain.OrgStatusType;
+import nl.saxion.e6.recondition.domain.UserStatusType;
+import nl.saxion.e6.recondition.domain.entity.ConfigurationPayload;
+import nl.saxion.e6.recondition.domain.entity.DeviceType;
+import nl.saxion.e6.recondition.domain.entity.Job;
+import nl.saxion.e6.recondition.domain.entity.Organization;
+import nl.saxion.e6.recondition.domain.entity.User;
+import nl.saxion.e6.recondition.domain.workflow.WorkflowCursor;
+import nl.saxion.e6.recondition.domain.workflow.WorkflowInvalidation;
+import nl.saxion.e6.recondition.domain.workflow.WorkflowLifecycle;
+import nl.saxion.e6.recondition.domain.workflow.WorkflowOutcome;
+import nl.saxion.e6.recondition.repository.ConfigurationPayloadDao;
+import nl.saxion.e6.recondition.repository.JobDao;
+import nl.saxion.e6.recondition.repository.UserDao;
+import nl.saxion.e6.recondition.security.KeycloakJwtUserMapper;
+import nl.saxion.e6.recondition.security.SecurityIdentity;
+import org.eclipse.microprofile.jwt.JsonWebToken;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+class WorkflowApplicationServiceTest {
+  private final WorkflowApplicationService service = new WorkflowApplicationService();
+  private final UUID id = UUID.randomUUID();
+  private final WorkflowCursor cursor = new WorkflowCursor("s", "r");
+  private final String snapshot = "{\"formatVersion\":1,\"global\":{\"versionId\":\"1\",\"content\":\"{}\"},\"sections\":[{\"occurrenceId\":\"s\",\"sectionKey\":\"s\",\"displayName\":\"S\",\"phase\":\"INSPECTION\",\"rules\":[{\"ruleId\":\"r\",\"type\":\"INSPECTION_POINT\",\"displayName\":\"R\",\"weight\":0}]}]}";
+  private Job job;
+  private User user;
+  private WorkflowRuntimePersistence.Event start;
+
+  @BeforeEach
+  void setUp() throws Exception {
+    service.identity = mock(SecurityIdentity.class);
+    service.tokenMapper = mock(KeycloakJwtUserMapper.class);
+    service.users = mock(UserDao.class);
+    service.jobs = mock(JobDao.class);
+    service.runtime = mock(WorkflowRuntimePersistence.class);
+    service.payloads = mock(ConfigurationPayloadDao.class);
+    service.audit = mock(JobAuditService.class);
+    service.deviceService = mock(DeviceService.class);
+    service.resolver = mock(WorkflowSnapshotResolver.class);
+    service.availabilityResolver = mock(WorkflowAvailabilityResolver.class);
+    service.em = mock(EntityManager.class);
+    service.json = new ObjectMapper();
+    var org = new Organization(); org.setId(1L); org.setManagedId("org"); org.setStatus(OrgStatusType.ACTIVE);
+    user = new User(); user.setId(2L); user.setIssuer("issuer"); user.setSubject("subject");
+    user.setOrganization(org); user.setStatus(UserStatusType.ACTIVE); user.setRoles(Set.of("operator"));
+    var token = mock(JsonWebToken.class);
+    when(service.identity.getToken()).thenReturn(token);
+    when(service.identity.getRealUser()).thenReturn(user);
+    when(service.tokenMapper.mapToUser(token)).thenReturn(user);
+    when(service.users.findByIssuerSubject(anyString(), anyString(), anyString())).thenReturn(Optional.of(user));
+    job = new Job(id, 1, 3, 2, 4, "IN_PROGRESS", OffsetDateTime.now());
+    job.setCursor(service.json.writeValueAsString(cursor));
+    when(service.jobs.lock(id, 1)).thenReturn(Optional.of(job));
+    var payload = new ConfigurationPayload(); payload.setPayload(snapshot); payload.setSchemaVersion("workflow-snapshot/1");
+    when(service.payloads.find(4L)).thenReturn(Optional.of(payload));
+    when(service.runtime.readState(id, 1)).thenReturn(Optional.of(new WorkflowRuntimePersistence.State(snapshot, WorkflowLifecycle.IN_PROGRESS, cursor, 0)));
+    start = new WorkflowRuntimePersistence.Event(1, "START", List.of(), new WorkflowInvalidation(List.of()));
+    when(service.runtime.readEvents(id, 1)).thenReturn(List.of(start));
+  }
+
+  @Test
+  void availabilityUsesVerifiedActorAndNonPersistingResolution() throws Exception {
+    when(service.availabilityResolver.available(1L, 1L)).thenReturn(true);
+    assertTrue(service.available(1L));
+    verify(service.availabilityResolver).available(1L, 1L);
+    verifyNoInteractions(service.em, service.audit);
+    assertFalse(service.available(null));
+    assertFalse(service.available(-1L));
+    assertFalse(service.available(2L));
+    when(service.availabilityResolver.available(1L, 1L)).thenThrow(new IllegalArgumentException("invalid"));
+    assertFalse(service.available(1L));
+    doThrow(new nl.saxion.e6.recondition.exceptions.NotFoundException("missing")).when(service.availabilityResolver).available(1L, 1L);
+    assertFalse(service.available(1L));
+    doThrow(new IllegalStateException("unexpected")).when(service.availabilityResolver).available(1L, 1L);
+    assertThrows(IllegalStateException.class, () -> service.available(1L));
+    when(service.identity.isAnonymous()).thenReturn(true);
+    assertThrows(ForbiddenException.class, () -> service.available(1L));
+  }
+
+  @Test
+  void acceptsCurrentAnswerAndRecordsTransition() {
+    service.answer(id, 0, cursor, WorkflowOutcome.Answer.PASS);
+    assertEquals("COMPLETED", job.getStatus());
+    verify(service.runtime).write(eq(id), eq(1L), eq(0L), eq(snapshot), eq(WorkflowLifecycle.COMPLETED), eq(cursor),
+        eq("ANSWER"), eq(List.of(new WorkflowOutcome(cursor, WorkflowOutcome.Answer.PASS))), any());
+    verify(service.audit).appendHuman(eq(job), eq(user), eq("WORKFLOW_ANSWERED"), anyString());
+  }
+
+  @Test
+  void rejectsStaleAndUnassignedRequests() {
+    assertThrows(OptimisticLockException.class, () -> service.answer(id, 1, cursor, WorkflowOutcome.Answer.PASS));
+    job.setOperatorId(99);
+    assertThrows(ForbiddenException.class, () -> service.answer(id, 0, cursor, WorkflowOutcome.Answer.PASS));
+    verify(service.runtime, never()).write(any(), anyLong(), anyLong(), any(), any(), any(), any(), anyList(), any());
+  }
+
+  @Test
+  void rejectsDuplicateInitializationAndForeignMembership() {
+    when(service.runtime.readEvents(id, 1)).thenReturn(List.of(start, start));
+    assertThrows(IllegalStateException.class, () -> service.answer(id, 0, cursor, WorkflowOutcome.Answer.PASS));
+    var foreign = new Organization(); foreign.setManagedId("foreign");
+    var tokenUser = new User(); tokenUser.setIssuer("issuer"); tokenUser.setSubject("subject");
+    tokenUser.setOrganization(foreign); tokenUser.setRoles(Set.of("operator"));
+    when(service.tokenMapper.mapToUser(service.identity.getToken())).thenReturn(tokenUser);
+    assertThrows(ForbiddenException.class, () -> service.answer(id, 0, cursor, WorkflowOutcome.Answer.PASS));
+    verify(service.runtime, never()).write(any(), anyLong(), anyLong(), any(), any(), any(), any(), anyList(), any());
+  }
+}

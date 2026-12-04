@@ -5,6 +5,7 @@ import jakarta.enterprise.inject.Typed;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
+import nl.saxion.e6.recondition.domain.ConfigVersionStateType;
 import nl.saxion.e6.recondition.domain.entity.RiskCharacteristic;
 
 import java.util.List;
@@ -39,5 +40,12 @@ public class RiskCharacteristicDao extends AbstractDao<RiskCharacteristic, Long>
                 .setParameter("id", id).getSingleResult() > 0
                 || em.createQuery("select count(o) from RiskCharacteristicDeviceType o where o.riskCharacteristic.id = :id", Long.class)
                 .setParameter("id", id).getSingleResult() > 0;
+    }
+
+    public boolean isReferencedByPublishedHistory(Long id) {
+        return !em.createQuery("select link.id from ConfigSectionRule link join link.rule rule join link.configurationSection section join section.configurationVersion version where rule.riskCharacteristic.id = :id and version.status in :states", Object.class)
+                .setParameter("id", id)
+                .setParameter("states", List.of(ConfigVersionStateType.PUBLISHED, ConfigVersionStateType.RETIRED))
+                .setMaxResults(1).getResultList().isEmpty();
     }
 }

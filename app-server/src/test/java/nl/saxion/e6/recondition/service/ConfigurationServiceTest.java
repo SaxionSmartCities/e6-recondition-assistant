@@ -469,6 +469,56 @@ class ConfigurationServiceTest {
     }
 
     @Test
+    void rejectsOrganizationModesRequiringMissingGlobalSection() {
+        DeviceType device = new DeviceType();
+        Organization org = new Organization();
+        ConfigSectionDefinition definition = new ConfigSectionDefinition();
+        definition.setSectionKey("organization-only");
+        ConfigurationSection section = new ConfigurationSection();
+        section.setSectionDefinition(definition);
+        overrideVersion.setConfigurationSections(List.of(section));
+        when(configurationVersionDao.findEffective(device, org, ConfigSetScopeType.ORGANIZATION))
+                .thenReturn(Optional.of(overrideVersion));
+        when(configurationVersionDao.findEffective(device, null, ConfigSetScopeType.GLOBAL))
+                .thenReturn(Optional.empty(), Optional.of(baseVersion), Optional.empty(),
+                        Optional.of(baseVersion), Optional.empty(), Optional.of(baseVersion),
+                        Optional.empty(), Optional.of(baseVersion));
+
+        for (OverrideModeType mode : List.of(OverrideModeType.INHERIT, OverrideModeType.MERGE,
+                OverrideModeType.APPEND, OverrideModeType.LOCKED)) {
+            section.setOverrideMode(mode);
+            for (int i = 0; i < 2; i++) {
+                var error = assertThrows(IllegalArgumentException.class,
+                        () -> configurationService.getEffectiveConfigurationPayload(device, org));
+                assertEquals("Organization section 'organization-only' with mode " + mode
+                        + " requires a matching global section", error.getMessage());
+            }
+        }
+        verify(configurationPayloadDao, never()).findByChecksum(any());
+        verify(configurationPayloadDao, never()).insertIfAbsent(any(), any(), any());
+    }
+
+    @Test
+    void organizationReplaceWorksWithoutMatchingGlobalSection() throws Exception {
+        DeviceType device = new DeviceType();
+        Organization org = new Organization();
+        ConfigurationSection section = new ConfigurationSection();
+        ConfigSectionDefinition definition = new ConfigSectionDefinition();
+        definition.setSectionKey("organization-only");
+        section.setSectionDefinition(definition);
+        section.setOverrideMode(OverrideModeType.REPLACE);
+        overrideVersion.setConfigurationSections(List.of(section));
+        when(configurationVersionDao.findEffective(device, org, ConfigSetScopeType.ORGANIZATION))
+                .thenReturn(Optional.of(overrideVersion));
+        when(configurationVersionDao.findEffective(device, null, ConfigSetScopeType.GLOBAL))
+                .thenReturn(Optional.empty(), Optional.of(baseVersion));
+
+        assertSame(overrideVersion, configurationService.createEffectiveConfigurationVersion(device, org));
+        assertEquals("organization-only", configurationService.createEffectiveConfigurationVersion(device, org)
+                .getConfigurationSections().get(0).getSectionDefinition().getSectionKey());
+    }
+
+    @Test
     void typeVersionsTakePrecedenceInBothScopes() throws Exception {
         DeviceType device = new DeviceType();
         device.setDeviceFamily(new DeviceFamily());

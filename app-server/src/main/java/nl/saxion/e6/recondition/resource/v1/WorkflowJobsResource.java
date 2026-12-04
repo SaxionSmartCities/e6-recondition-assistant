@@ -1,0 +1,117 @@
+package nl.saxion.e6.recondition.resource.v1;
+
+import jakarta.annotation.security.RolesAllowed;
+import jakarta.enterprise.context.RequestScoped;
+import jakarta.inject.Inject;
+import jakarta.persistence.OptimisticLockException;
+import jakarta.ws.rs.BadRequestException;
+import jakarta.ws.rs.NotFoundException;
+import jakarta.ws.rs.core.Response;
+import java.util.UUID;
+import nl.saxion.e6.recondition.api.v1.WorkflowJobsApi;
+import nl.saxion.e6.recondition.api.v1.model.WorkflowAnswerRequest;
+import nl.saxion.e6.recondition.api.v1.model.WorkflowAvailability;
+import nl.saxion.e6.recondition.api.v1.model.WorkflowJobEvent;
+import nl.saxion.e6.recondition.api.v1.model.WorkflowJobOutcome;
+import nl.saxion.e6.recondition.api.v1.model.WorkflowJobState;
+import nl.saxion.e6.recondition.api.v1.model.WorkflowJobSummary;
+import nl.saxion.e6.recondition.api.v1.model.WorkflowRuleCursor;
+import nl.saxion.e6.recondition.api.v1.model.WorkflowStartRequest;
+import nl.saxion.e6.recondition.domain.workflow.WorkflowCursor;
+import nl.saxion.e6.recondition.domain.workflow.WorkflowOutcome;
+import nl.saxion.e6.recondition.service.WorkflowAnswerOrchestrator;
+import nl.saxion.e6.recondition.service.WorkflowApplicationService;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
+
+@RequestScoped
+@RolesAllowed({"operator", "technician", "supervisor", "administrator"})
+public class WorkflowJobsResource implements WorkflowJobsApi {
+  @Inject @ConfigProperty(name = "nl.saxion.e6.recondition.workflow.api.enabled", defaultValue = "false")
+  boolean enabled;
+  @Inject WorkflowApplicationService service;
+  @Inject WorkflowAnswerOrchestrator answers;
+
+  @Override
+  public Response getWorkflowAvailability(Long deviceTypeId) {
+    requireEnabled();
+    return Response.ok(new WorkflowAvailability().available(service.available(deviceTypeId))).build();
+  }
+
+  @Override
+  public Response listWorkflowJobs(Integer offset, Integer limit) {
+    requireEnabled();
+    int start = offset == null ? 0 : offset;
+    int size = limit == null ? 25 : limit;
+    if (start < 0 || size < 1 || size > 100) throw new BadRequestException("Invalid pagination");
+    return Response.ok(service.list(start, size).stream().map(job -> new WorkflowJobSummary()
+        .jobId(job.getId()).status(job.getStatus()).createdAt(job.getCreatedAt())).toList()).build();
+  }
+
+  @Override
+  public Response startWorkflowJob(WorkflowStartRequest request) {
+    requireEnabled();
+    if (request == null || request.getDeviceTypeId() == null || request.getDeviceTypeId() <= 0
+        || request.getDeviceIdentifier() == null || request.getDeviceIdentifier().isBlank()
+        || request.getIdempotencyToken() == null || !request.getIdempotencyToken().matches("[A-Za-z0-9._~-]{1,128}"))
+      throw new BadRequestException("Device type, identifier and valid idempotency token required");
+    try {
+      return Response.status(Response.Status.CREATED)
+          .entity(map(service.start(request.getDeviceTypeId(), request.getDeviceIdentifier(), request.getIdempotencyToken()))).build();
+    } catch (WorkflowApplicationService.StartConflict e) {
+      return Response.status(Response.Status.CONFLICT).entity(e.getMessage()).build();
+    } catch (nl.saxion.e6.recondition.exceptions.NotFoundException e) {
+      throw new NotFoundException(e.getMessage());
+    } catch (IllegalArgumentException e) {
+      return Response.status(422).entity(e.getMessage()).build();
+    }
+  }
+
+  @Override
+  public Response getWorkflowJob(String jobId) {
+    requireEnabled();
+    return Response.ok(map(service.read(id(jobId)))).build();
+  }
+
+  @Override
+  public Response answerWorkflowJob(String jobId, WorkflowAnswerRequest request) {
+    requireEnabled();
+    UUID id = id(jobId);
+    if (request == null || request.getRevision() == null || request.getRevision() < 0
+        || request.getAnswer() == null || request.getCursor() == null
+        || request.getCursor().getOccurrenceId() == null || request.getCursor().getOccurrenceId().isBlank()
+        || request.getCursor().getRuleId() == null || request.getCursor().getRuleId().isBlank())
+      throw new BadRequestException("Revision, cursor and answer required");
+    var cursor = new WorkflowCursor(request.getCursor().getOccurrenceId(), request.getCursor().getRuleId());
+    try {
+      return Response.ok(map(answers.answer(id, request.getRevision(), cursor,
+          WorkflowOutcome.Answer.valueOf(request.getAnswer().name())))).build();
+    } catch (OptimisticLockException | WorkflowAnswerOrchestrator.Rejected e) {
+      return Response.status(Response.Status.CONFLICT).entity(e.getMessage()).build();
+    }
+  }
+
+  private void requireEnabled() {
+    if (!enabled) throw new NotFoundException();
+  }
+
+  private UUID id(String value) {
+    try { return UUID.fromString(value); }
+    catch (IllegalArgumentException | NullPointerException e) { throw new BadRequestException("Invalid job ID"); }
+  }
+
+  private WorkflowRuleCursor cursor(WorkflowCursor value) {
+    return value == null ? null : new WorkflowRuleCursor().occurrenceId(value.occurrenceId()).ruleId(value.ruleId());
+  }
+
+  private WorkflowJobState map(WorkflowApplicationService.Result result) {
+    var state = result.state();
+    var history = result.history().stream().map(event -> new WorkflowJobEvent().id(event.id()).type(event.type())
+        .outcomes(event.outcomes().stream().map(outcome -> new WorkflowJobOutcome()
+            .cursor(cursor(outcome.cursor())).answer(WorkflowJobOutcome.AnswerEnum.valueOf(outcome.answer().name())))
+            .toList())).toList();
+    return new WorkflowJobState().jobId(result.jobId()).revision(state.revision()).lifecycle(state.lifecycle().name())
+        .cursor(cursor(state.cursor())).snapshot(state.snapshot()).history(history)
+        .safetyEscalationPriority(result.safetyEscalationPriority() == null ? null
+            : WorkflowJobState.SafetyEscalationPriorityEnum.valueOf(result.safetyEscalationPriority().name()));
+  }
+}

@@ -71,6 +71,7 @@ public class JobService {
         var caller = authorization.access(false);
         var job = authorization.job(jobId, true);
         authorization.authorizeOwner(caller, job);
+        authorization.requireLegacyJob(job);
         var existing = replay(job, key, normalizedSubmission(key, submission, caller));
         if (existing.isPresent()) return existing.get();
         var config = loadSnapshot(job.getConfigurationPayloadId());
@@ -82,6 +83,7 @@ public class JobService {
         var caller = authorization.access(true);
         var job = authorization.job(jobId, true);
         authorization.authorizeOwner(caller, job);
+        authorization.requireLegacyJob(job);
         var config = loadSnapshot(job.getConfigurationPayloadId());
         return resolve(resolution, caller, job, config);
     }
@@ -91,6 +93,7 @@ public class JobService {
         var caller = authorization.access(false);
         var job = authorization.job(jobId, true);
         authorization.authorizeOwner(caller, job);
+        authorization.requireLegacyJob(job);
         if (key == null || key.isBlank() || key.length() > 255 || revision == null)
             throw new jakarta.ws.rs.BadRequestException("Idempotency key and action revision required");
         var command = new HoldCommand(resume ? "RESUME" : "PAUSE", revision, reason, caller.getId());

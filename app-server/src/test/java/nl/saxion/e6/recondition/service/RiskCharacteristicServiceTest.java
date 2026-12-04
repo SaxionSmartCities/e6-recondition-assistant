@@ -1,6 +1,7 @@
 package nl.saxion.e6.recondition.service;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 import jakarta.persistence.Persistence;
 import jakarta.transaction.TransactionalException;
@@ -17,6 +18,7 @@ import nl.saxion.e6.recondition.domain.entity.DeviceFamily;
 import nl.saxion.e6.recondition.domain.entity.DeviceType;
 import nl.saxion.e6.recondition.domain.RiskCharacteristicOverrideAction;
 import nl.saxion.e6.recondition.repository.DeviceFamilyDao;
+import nl.saxion.e6.recondition.repository.ConfigurationVersionDao;
 import nl.saxion.e6.recondition.repository.DeviceTypeDao;
 import nl.saxion.e6.recondition.repository.RiskCharacteristicDao;
 import nl.saxion.e6.recondition.repository.RiskCharacteristicDeviceTypeDao;
@@ -24,6 +26,30 @@ import nl.saxion.e6.recondition.jaxrs.TransactionalExceptionMapper;
 import org.junit.jupiter.api.Test;
 
 class RiskCharacteristicServiceTest {
+    @Test
+    void publishedHistoryBlocksUpdateAndDeleteAfterGateAndRiskLock() throws Exception {
+        var risks = mock(RiskCharacteristicDao.class);
+        var versions = mock(ConfigurationVersionDao.class);
+        var risk = new nl.saxion.e6.recondition.domain.entity.RiskCharacteristic();
+        risk.setCode("RISK");
+        risk.setCharacteristic("Original");
+        when(risks.findForUpdate(1L)).thenReturn(java.util.Optional.of(risk));
+        when(risks.isReferencedByPublishedHistory(1L)).thenReturn(true);
+        var service = new RiskCharacteristicService();
+        inject(service, "risks", risks);
+        inject(service, "versions", versions);
+        assertStatus(409, () -> service.update(1L, "RISK", "Changed", null, null));
+        assertEquals("Original", risk.getCharacteristic());
+        var order = inOrder(versions, risks);
+        order.verify(versions).lockPublicationGate();
+        order.verify(risks).findForUpdate(1L);
+        order.verify(risks).isReferencedByPublishedHistory(1L);
+        assertStatus(409, () -> service.delete(1L));
+        order.verify(versions).lockPublicationGate();
+        order.verify(risks).findForUpdate(1L);
+        order.verify(risks).isReferencedByPublishedHistory(1L);
+        verify(risks, never()).remove(any());
+    }
     @Test
     void concurrentCreatesCannotBothUseTheSameCode() throws Exception {
         var factory = Persistence.createEntityManagerFactory("migration-metadata", Map.of(
@@ -112,7 +138,7 @@ class RiskCharacteristicServiceTest {
     @Test
     void managesCatalogueAssociationsAndEffectiveRisks() throws Exception {
         var factory = Persistence.createEntityManagerFactory("migration-metadata", Map.of(
-                "jakarta.persistence.jdbc.url", "jdbc:h2:mem:risk_service;DB_CLOSE_DELAY=-1",
+                "jakarta.persistence.jdbc.url", "jdbc:h2:mem:risk_service;MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
                 "jakarta.persistence.jdbc.driver", "org.h2.Driver", "hibernate.hbm2ddl.auto", "create-drop"));
         var em = factory.createEntityManager();
         try {
@@ -120,7 +146,8 @@ class RiskCharacteristicServiceTest {
             var overrides = new RiskCharacteristicDeviceTypeDao();
             var families = new DeviceFamilyDao();
             var types = new DeviceTypeDao();
-            for (var dao : List.of(risks, overrides, families, types)) {
+            var versions = new ConfigurationVersionDao();
+            for (var dao : List.of(risks, overrides, families, types, versions)) {
                 inject(dao, "em", em);
             }
             var service = new RiskCharacteristicService();
@@ -128,7 +155,10 @@ class RiskCharacteristicServiceTest {
             inject(service, "overrides", overrides);
             inject(service, "families", families);
             inject(service, "types", types);
+            inject(service, "versions", versions);
             em.getTransaction().begin();
+            em.createNativeQuery("create table configuration_publication_gate (id integer primary key)").executeUpdate();
+            em.createNativeQuery("insert into configuration_publication_gate (id) values (1)").executeUpdate();
             var family = new DeviceFamily(1);
             family.setDisplayName("Appliance");
             family.setCategoryEu6("category");

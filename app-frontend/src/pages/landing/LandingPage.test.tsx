@@ -9,6 +9,7 @@ import OidcUser from '../../models/oidc-user';
 import * as AuthModule from '../../context/useAuth';
 import { jobsService, MOCK_KPI_STATS, MOCK_ACTIVE_JOBS, MOCK_ESCALATIONS, MOCK_RECENT_COMPLETED } from '../../services/jobs.service';
 import { appServerApi } from '../../services/api';
+import { workflowService } from '../../services/workflow.service';
 
 const mockNavigate = vi.fn();
 vi.mock('react-router-dom', async () => {
@@ -32,6 +33,7 @@ const renderLandingPage = () => {
 describe('LandingPage Integration', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    vi.spyOn(workflowService, 'list').mockResolvedValue([]);
     vi.spyOn(jobsService, 'getKpiStats').mockResolvedValue(MOCK_KPI_STATS);
     vi.spyOn(jobsService, 'getActiveJobs').mockResolvedValue(MOCK_ACTIVE_JOBS);
     vi.spyOn(jobsService, 'getEscalations').mockResolvedValue(MOCK_ESCALATIONS);

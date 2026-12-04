@@ -37,7 +37,7 @@ class JobServicePostgresIntegrationTest {
       {"workflowConfig":{"configurationVersionId":1,"schemaVersion":"1",
         "sections":[{"sectionKey":"inspection","displayName":"Inspection",
         "ruleType":"INSPECTION_POINT","rules":[{"ruleKey":"check","ruleType":"INSPECTION_POINT",
-        "displayName":"Check","description":"","lockJobOnUnacceptableOutcome":false,"fixable":null,"correctiveAction":null,"photoRequired":null}]}]},
+        "displayName":"Check","description":"","lockJobOnUnacceptableOutcome":true,"fixable":null,"correctiveAction":null,"photoRequired":null}]}]},
        "sourceConfigurations":[{"versionId":1,"versionNumber":1,"setId":2,"displayName":"Base","scope":"GLOBAL"}]}
       """;
 
@@ -117,6 +117,7 @@ class JobServicePostgresIntegrationTest {
           assertEquals(1, count(source, "job_attempt"));
           assertEquals(1, count(source, "job_idempotency_result"));
           assertEquals(2, count(source, "job_audit_event"));
+          runtimeCreationBlocksLegacyReplay(factory, initial.jobId(), submission);
           EntityManager escalation = factory.createEntityManager();
           String escalatedId;
           try {
@@ -188,6 +189,43 @@ class JobServicePostgresIntegrationTest {
     } finally {
       if (em.getTransaction().isActive()) em.getTransaction().rollback();
       em.close();
+    }
+  }
+
+  private static void runtimeCreationBlocksLegacyReplay(EntityManagerFactory factory, String id,
+      StepSubmission submission) throws Exception {
+    var holder = factory.createEntityManager();
+    var pool = Executors.newSingleThreadExecutor();
+    var started = new CountDownLatch(1);
+    try {
+      holder.getTransaction().begin();
+      inject(new JobDao(), "em", holder).lock(UUID.fromString(id)).orElseThrow();
+      holder.createNativeQuery("insert into workflow_runtime_state (job_id, snapshot, lifecycle) values (:job, '{}', 'IN_PROGRESS')")
+          .setParameter("job", UUID.fromString(id)).executeUpdate();
+      var result = pool.submit(() -> {
+        var em = factory.createEntityManager();
+        try {
+          var legacy = service(em, false);
+          em.getTransaction().begin();
+          started.countDown();
+          var error = assertThrows(jakarta.ws.rs.ClientErrorException.class,
+              () -> legacy.submitStepAction(id, "same-key", submission));
+          em.getTransaction().rollback();
+          return error.getResponse().getStatus();
+        } finally {
+          if (em.getTransaction().isActive()) em.getTransaction().rollback();
+          em.close();
+        }
+      });
+      assertTrue(started.await(10, TimeUnit.SECONDS));
+      assertThrows(TimeoutException.class, () -> result.get(1, TimeUnit.SECONDS));
+      holder.getTransaction().commit();
+      assertEquals(409, result.get(30, TimeUnit.SECONDS).intValue());
+    } finally {
+      if (holder.getTransaction().isActive()) holder.getTransaction().rollback();
+      holder.close();
+      pool.shutdownNow();
+      assertTrue(pool.awaitTermination(30, TimeUnit.SECONDS));
     }
   }
 

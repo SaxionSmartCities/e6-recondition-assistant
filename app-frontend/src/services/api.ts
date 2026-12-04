@@ -2,6 +2,7 @@ import axios from 'axios';
 import { toast } from 'react-toastify';
 import keycloak from '../lib/keycloak';
 import { JobsApi } from '@api/api/jobs-api';
+import { WorkflowJobsApi } from '@api/api/workflow-jobs-api';
 import { UsersApi } from '@api/api/users-api';
 import { DeviceFamiliesApi } from '@api/api/device-families-api';
 import { DashboardApi } from '@api/api/dashboard-api';
@@ -75,4 +76,5 @@ export const appServerApi = {
   rulesCatalog: new RulesApi(config, undefined, api),
   deviceTypes: typesApi,
   organizations: new OrganizationsApi(config, undefined, api),
+  workflowJobs: new WorkflowJobsApi(config, undefined, api),
 };

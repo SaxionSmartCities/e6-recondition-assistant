@@ -4,6 +4,7 @@ import AppLayout from './components/layout/AppLayout';
 import AuthProvider from './context/AuthProvider';
 import { ToastContainer } from 'react-toastify';
 import WorkflowPage from './pages/workflow/WorkflowPage';
+import RestrictedWorkflowPage from './pages/workflow/RestrictedWorkflowPage';
 import { SetsPage, VersionsPage, VersionPage, DraftEditor } from './pages/configurations/ConfigurationPages';
 import ConfigurationShell from './pages/configurations/ConfigurationShell';
 import RulesPage from './pages/configurations/RulesPage';
@@ -12,6 +13,8 @@ import EffectiveConfigurationPage from './pages/configurations/EffectiveConfigur
 const router = createBrowserRouter([{ element: <AppLayout />, children: [
   { path: '/', element: <LandingPage /> },
   { path: '/workflow/:jobId', element: <WorkflowPage /> },
+  { path: '/workflow-jobs', element: <RestrictedWorkflowPage /> },
+  { path: '/workflow-jobs/:jobId', element: <RestrictedWorkflowPage /> },
   { element: <ConfigurationShell />, children: [
     { path: '/configurations', element: <SetsPage /> },
     { path: '/configurations/rules', element: <RulesPage /> },

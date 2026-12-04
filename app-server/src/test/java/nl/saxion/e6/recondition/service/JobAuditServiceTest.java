@@ -45,7 +45,7 @@ class JobAuditServiceTest {
     when(token.getIssuer()).thenReturn("issuer");
     when(token.getSubject()).thenReturn("worker");
     var job = mock(Job.class);
-    when(authorization.job("job", false)).thenReturn(job);
+    when(authorization.job("job", true)).thenReturn(job);
     when(job.getOrganizationId()).thenReturn(10L);
     when(auditDao.insertIfAbsent(any())).thenReturn(true, false, false);
     when(auditDao.matches(any())).thenReturn(true, false);
@@ -65,7 +65,7 @@ class JobAuditServiceTest {
     when(identity.getToken()).thenReturn(token);
     when(token.getIssuer()).thenReturn("issuer");
     when(token.getSubject()).thenReturn("worker");
-    when(authorization.job("missing", false)).thenThrow(new NotFoundException());
+    when(authorization.job("missing", true)).thenThrow(new NotFoundException());
     assertThrows(NotFoundException.class, () -> service.append("missing",
         new JobAuditService.EventInput("event", "STEP", "detail")));
     verifyNoInteractions(auditDao);

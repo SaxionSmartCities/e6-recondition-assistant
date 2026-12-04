@@ -23,6 +23,7 @@ public class Job {
   @Column(name = "escalation_context", columnDefinition = "text") private String escalationContext;
   @Column(name = "created_at", nullable = false, updatable = false) private OffsetDateTime createdAt;
   @Version @Column(name = "record_version", nullable = false) private long version;
+  @Column(name = "workflow_write_count", nullable = false) private long workflowWriteCount;
 
   protected Job() {}
 
@@ -49,6 +50,7 @@ public class Job {
   public String getEscalationContext() { return escalationContext; }
   public OffsetDateTime getCreatedAt() { return createdAt; }
   public long getVersion() { return version; }
+  public void markWorkflowWrite() { workflowWriteCount = Math.addExact(workflowWriteCount, 1); }
   public void setOperatorId(long operatorId) { this.operatorId = operatorId; }
   public void setStatus(String status) { this.status = status; }
   public void setCursor(String cursor) { this.cursor = cursor; }

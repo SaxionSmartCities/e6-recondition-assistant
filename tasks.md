@@ -17,10 +17,12 @@ This document outlines the technical tasks required to implement the Guided Reco
 
 ### Iteration 2: Workflow Configuration
 - [ ] **Current 2.1: Configuration representation and resolution** — Adapt persistence and layered resolution for the workflow model; implement authorized manual publication and published/draft selection per requirements §17. Verify type/family precedence, draft fallback, missing and invalid layers, role and organization enforcement, immutable snapshots and provenance, and publication/start races. Scheduling and in-app approval are outside the MVP. *Link: [DP 2.1], [DP 2.2], [US-11.4]*
+- [x] **Current 2.1a: Thin-slice publication safeguards** — Finish published-source immutability, validate effective merged snapshots, reject linked instructional media until supported, and verify publication/selection races against PostgreSQL before connecting job starts. Progress and remaining blockers are tracked in `.junie/plans/thin-workflow-slice.md`. *Link: [DP 2.1], [DP 2.2], [US-11.4]*
 - [ ] **Current 2.2: Configuration contract and validation** — Expose resolved configurations and provenance; validate weights, cutoffs, the section-level `scrapOnAllScoredRulesFail` setting (default `true`), safety priorities and configurations with no scored or executable rules according to the workflow model. Regenerate clients. *Link: [DP 2.3], [DP 2.4], [US-11.4], [US-4.1]*
 - [ ] **Current 2.3: Configuration UI boundary** — Adapt React configuration and rendering boundaries; provide and verify labeled, authorized full-workflow previews with no operational job, device, history, escalation, list or statistics effects. *Link: [DP 2.5], [US-11.4], [US-5.1]*
 
 ### Iteration 3: First End-to-End Workflow Slice
+- [x] **Current 3.0: Restricted thin workflow slice** — Verify the separate gated start, answer and reload path end to end, including snapshot selection, scoring, safety escalation, revision protection, error handling and React integration. Evidence, linked instructional media and unsupported commands remain excluded; broader items below remain open. *Link: [DP 3.1], [DP 3.2], [DP 3.4], [DP 3.6], [US-2.1], [US-4.1], [US-5.1], [US-11.1]*
 - [ ] **Current 3.1: Atomic start** — Require device ID and predefined type or family, generate the job ID and atomically start at the first executable rule; skip empty sections and reject configurations without rules. *Link: [DP 3.1], [US-2.1], [US-3.1]*
 - [ ] **Current 3.2: Execution and scoring** — Execute snapshot rules in order without operator-initiated skipping of included sections, with atomic history and stale-request rejection; implement exact weighted cutoffs, configurable all-scored-rules-failed scrapping or `NORMAL` escalation, and unscored/empty sections. Verify both setting values, defaulting, cutoff precedence and safety precedence. *Link: [DP 3.2], [DP 3.3], [US-5.1], [US-7.1], [US-11.1]*
 - [ ] **Current 3.3: Safety and completion** — Map configured hazardous Yes/No answers to FAIL and immediately escalate with the configured priority; implement section advancement, completion, scrap and escalation with backend organization and assignment checks. *Link: [DP 3.4], [DP 3.5], [US-4.1], [US-4.2], [US-8.1], [US-10.2]*
@@ -175,6 +177,9 @@ Open questions and recorded decisions are listed below. Review the authoritative
     - *Link: [DP 1.5]*
 
 ### 1.2 Basic Intake (End-to-End)
+- [x] **Task 1.2.1b: Organization-only workflow and availability feedback**
+    - Support valid organization-only configurations and indicate workflow availability after device type selection, with atomic revalidation at start.
+    - *Link: [DP 1.3], [DP 2.2], [US-2.1], [US-11.2]*
 - [ ] **Task 1.2.1a: Database-backed reconditioning jobs**
     - Replace Temporal workers with transactional job transitions, pinned configuration snapshots, domain queue filters, and durable history.
     - *Link: [DP 1.3], [US-2.1], [US-3.1]*

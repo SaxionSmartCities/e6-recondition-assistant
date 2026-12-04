@@ -1,0 +1,121 @@
+package nl.saxion.e6.recondition.domain.workflow;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+
+import nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.Cursor;
+import nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.Outcome;
+import nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.Priority;
+import nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.Rule;
+import nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.RuleType;
+import nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.Score;
+import nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.Section;
+import nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.State;
+import nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.Status;
+import org.junit.jupiter.api.Test;
+
+class WorkflowExecutionTest {
+    private static BigDecimal d(String value) {
+        return new BigDecimal(value);
+    }
+
+    private static Rule rule(RuleType type, String weight) {
+        return new Rule(type, d(weight), null);
+    }
+
+    private static Section section(List<Rule> rules, String scrap, String escalation, boolean allFail) {
+        return new Section(rules, scrap == null ? null : d(scrap),
+                escalation == null ? null : d(escalation), allFail);
+    }
+
+    private static State answer(State state, Outcome outcome) {
+        return WorkflowExecution.answer(state, state.cursor(), outcome, false);
+    }
+
+    @Test
+    void skipsEmptyOccurrencesAndKeepsOccurrencesSeparate() {
+        Section empty = section(List.of(), null, null, true);
+        Section single = section(List.of(rule(RuleType.INSPECTION_POINT, "1")), "0", "0", true);
+        List<Section> config = new ArrayList<>(List.of(empty, single, empty, single));
+        State start = WorkflowExecution.start(config);
+        config.clear();
+        assertEquals(new Cursor(1, 0), start.cursor());
+        State next = answer(start, Outcome.PASS);
+        assertEquals(new Cursor(3, 0), next.cursor());
+        assertEquals(List.of(), start.outcomes().get(1));
+        State done = answer(next, Outcome.PASS);
+        assertEquals(Status.COMPLETED, done.status());
+        assertEquals(new Cursor(3, 0), done.cursor());
+        assertNotNull(done.scores().get(1));
+        assertNotNull(done.scores().get(3));
+        assertThrows(UnsupportedOperationException.class, () -> done.outcomes().get(1).clear());
+        assertThrows(IllegalArgumentException.class, () -> WorkflowExecution.start(List.of(empty)));
+        assertThrows(IllegalStateException.class, () -> answer(done, Outcome.PASS));
+        assertThrows(IllegalStateException.class,
+                () -> WorkflowExecution.answer(start, new Cursor(3, 0), Outcome.PASS, false));
+    }
+
+    @Test
+    void safetyFailureImmediatelyEscalatesBeforeSectionScoring() {
+        Rule urgent = new Rule(RuleType.SAFETY_GATE, d("10"), Priority.URGENT);
+        Section section = section(List.of(rule(RuleType.INSPECTION_POINT, "1"), urgent), "10", "10", true);
+        State state = answer(WorkflowExecution.start(List.of(section)), Outcome.FAIL);
+        state = WorkflowExecution.answer(state, state.cursor(), Outcome.FAIL, true);
+        assertEquals(Status.ESCALATED, state.status());
+        assertEquals(Priority.URGENT, state.priority());
+        assertEquals(new Cursor(0, 1), state.cursor());
+        assertNull(state.scores().get(0));
+        assertEquals(List.of(Outcome.FAIL, Outcome.FAIL), state.outcomes().get(0));
+    }
+
+    @Test
+    void exactCutoffsAndAllFailPrecedence() {
+        List<Rule> rules = List.of(rule(RuleType.INSPECTION_POINT, "1"),
+                rule(RuleType.APPROVED_ACTION, "2"));
+        State state = WorkflowExecution.start(List.of(section(rules, "3.3333333333333333333333333333",
+                "3.3333333333333333333333333334", true)));
+        state = answer(answer(state, Outcome.PASS), Outcome.FAIL);
+        assertEquals(Status.ESCALATED, state.status());
+        assertEquals(new Score(d("10"), d("3")), state.scores().get(0));
+        State equal = WorkflowExecution.start(List.of(section(rules, "0", "10", true)));
+        assertEquals(Status.COMPLETED, answer(answer(equal, Outcome.PASS), Outcome.PASS).status());
+        State scrap = WorkflowExecution.start(List.of(section(rules, "0", "0", true)));
+        assertEquals(Status.SCRAPPED, answer(answer(scrap, Outcome.FAIL), Outcome.FAIL).status());
+        State escalate = WorkflowExecution.start(List.of(section(rules, "0", "0", false)));
+        assertEquals(Status.ESCALATED, answer(answer(escalate, Outcome.FAIL), Outcome.FAIL).status());
+        State belowScrap = WorkflowExecution.start(List.of(section(rules, "4", "5", false)));
+        assertEquals(Status.SCRAPPED, answer(answer(belowScrap, Outcome.PASS), Outcome.FAIL).status());
+    }
+
+    @Test
+    void unscoredRulesAndEvidenceGate() {
+        Section unscored = section(List.of(rule(RuleType.SAFETY_GATE, "10"),
+                rule(RuleType.APPROVED_ACTION, "0")), null, null, true);
+        State state = answer(WorkflowExecution.start(List.of(unscored)), Outcome.PASS);
+        state = WorkflowExecution.answer(state, state.cursor(), Outcome.FAIL, true);
+        assertEquals(Status.PENDING_EVIDENCE, state.status());
+        assertEquals(Status.COMPLETED, state.intendedDisposition());
+        assertNull(state.scores().get(0));
+        Section scored = section(List.of(rule(RuleType.INSPECTION_POINT, "1")), "0", "0", true);
+        State initial = WorkflowExecution.start(List.of(scored));
+        State pending = WorkflowExecution.answer(initial, initial.cursor(), Outcome.FAIL, true);
+        assertEquals(Status.PENDING_EVIDENCE, pending.status());
+        assertEquals(Status.SCRAPPED, pending.intendedDisposition());
+    }
+
+    @Test
+    void rejectsInvalidWeightsAndCutoffs() {
+        assertThrows(IllegalArgumentException.class, () -> rule(RuleType.SAFETY_GATE, "-1"));
+        assertThrows(IllegalArgumentException.class, () -> rule(RuleType.APPROVED_ACTION, "10.1"));
+        List<Rule> scored = List.of(rule(RuleType.INSPECTION_POINT, "1"));
+        assertThrows(IllegalArgumentException.class, () -> section(scored, null, null, true));
+        assertThrows(IllegalArgumentException.class, () -> section(scored, "5", "4", true));
+        assertThrows(IllegalArgumentException.class, () -> section(List.of(), "0", null, true));
+    }
+}

@@ -188,6 +188,22 @@ public class ConfigurationService {
               deviceType.getDeviceFamily() == null ? deviceType.getDisplayName() : deviceType,
               organization, ConfigSetScopeType.ORGANIZATION));
     }
+    if (cvOrg.isPresent()) {
+      var globalSections = cvGlobal.map(ConfigurationVersion::getConfigurationSections)
+          .orElseGet(List::of);
+      for (ConfigurationSection section : cvOrg.get().getConfigurationSections()) {
+        var mode = section.getOverrideMode();
+        String key = section.getSectionDefinition().getSectionKey();
+        if ((mode == OverrideModeType.INHERIT || mode == OverrideModeType.MERGE
+            || mode == OverrideModeType.APPEND || mode == OverrideModeType.LOCKED)
+            && globalSections.stream().noneMatch(
+                global -> key.equals(global.getSectionDefinition().getSectionKey()))) {
+          throw new IllegalArgumentException(
+              "Organization section '" + key + "' with mode " + mode
+                  + " requires a matching global section");
+        }
+      }
+    }
     var cvEff = cvs.getLast();
     for (int i = cvs.size() - 2; i >= 0; i--) {
       cvEff = mergeConfiguration(cvEff, cvs.get(i));
@@ -307,6 +323,7 @@ public class ConfigurationService {
     target.setConfigurationSection(parent);
     target.setRule(source.getRule());
     target.setSortOrder(source.getSortOrder());
+    target.setScoreWeight(source.getScoreWeight());
     return target;
   }
 

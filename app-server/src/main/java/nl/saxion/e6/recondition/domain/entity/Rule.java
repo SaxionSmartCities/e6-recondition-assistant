@@ -13,12 +13,16 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToMany;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import nl.saxion.e6.recondition.domain.PhotoRequiredType;
 import nl.saxion.e6.recondition.domain.RuleType;
+import nl.saxion.e6.recondition.domain.workflow.WorkflowSnapshot;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -84,6 +88,20 @@ public class Rule extends AbstractIdentifiable<Long> implements Auditable {
   private String description;
 
 
+  @Enumerated(EnumType.STRING)
+  @Column(name = "hazardous_answer")
+  private WorkflowSnapshot.HazardousAnswer hazardousAnswer;
+
+  @Enumerated(EnumType.STRING)
+  @Column(name = "safety_priority")
+  private WorkflowSnapshot.EscalationPriority safetyPriority;
+
+  public WorkflowSnapshot.HazardousAnswer getHazardousAnswer() { return hazardousAnswer; }
+  public void setHazardousAnswer(WorkflowSnapshot.HazardousAnswer value) { hazardousAnswer = value; }
+  public WorkflowSnapshot.EscalationPriority getSafetyPriority() { return safetyPriority; }
+  public void setSafetyPriority(WorkflowSnapshot.EscalationPriority value) { safetyPriority = value; }
+
+
   /** Whether this rule is global and implicitly linked to all device families. */
   @Column(name = "global")
   private boolean global = false;
@@ -105,6 +123,13 @@ public class Rule extends AbstractIdentifiable<Long> implements Auditable {
   @ManyToOne(fetch = FetchType.LAZY)
   @JoinColumn(name = "risk_characteristic_id", foreignKey = @ForeignKey(name = "fk_rule_risk_characteristic"))
   private RiskCharacteristic riskCharacteristic;
+
+  @OneToMany(mappedBy = "rule")
+  private List<RuleMediaAsset> mediaReferences = new ArrayList<>();
+
+  public List<RuleMediaAsset> getMediaReferences() {
+    return mediaReferences;
+  }
 
   public Long getId() {
     return id;

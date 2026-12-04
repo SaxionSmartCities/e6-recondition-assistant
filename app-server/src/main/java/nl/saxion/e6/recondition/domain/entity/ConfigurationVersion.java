@@ -110,12 +110,30 @@ public class ConfigurationVersion extends AbstractIdentifiable<Long> implements 
   @Column(name = "schema_version")
   private String schemaVersion;
 
+  @Column(name = "intake_photo_required")
+  private Boolean intakePhotoRequired;
+
+  @Column(name = "final_photo_required")
+  private Boolean finalPhotoRequired;
+
+  public Boolean getIntakePhotoRequired() { return intakePhotoRequired; }
+  public void setIntakePhotoRequired(Boolean value) { intakePhotoRequired = value; }
+  public Boolean getFinalPhotoRequired() { return finalPhotoRequired; }
+  public void setFinalPhotoRequired(Boolean value) { finalPhotoRequired = value; }
+
   /** Audit information for the configuration version. */
   @Embedded private Audit audit;
 
   /** List of configuration sections belonging to this version. */
   @OneToMany(mappedBy = "configurationVersion")
   private List<ConfigurationSection> configurationSections = new ArrayList<>();
+
+  @OneToMany(mappedBy = "configurationVersion")
+  private List<ConfigurationMediaAsset> mediaReferences = new ArrayList<>();
+
+  public List<ConfigurationMediaAsset> getMediaReferences() {
+    return mediaReferences;
+  }
 
 
   public Long getId() {

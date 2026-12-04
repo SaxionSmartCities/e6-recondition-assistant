@@ -27,9 +27,12 @@ public class JobEvidenceService {
   @Transactional
   public Metadata upload(String jobId, String evidenceId, String contentType, byte[] bytes) {
     User user = authorization.authorizeJob(jobId, false);
-    long organizationId = organization(jobId, user);
     String id = canonicalId(evidenceId);
     validate(contentType, bytes);
+    var job = authorization.job(jobId, true);
+    authorization.authorizeOwner(user, job);
+    authorization.requireLegacyJob(job);
+    long organizationId = job.getOrganizationId();
     String sha = sha256(bytes);
     em.createNativeQuery("insert into job_evidence (evidence_id, job_id, organization_id, created_by, content_type, content_sha256, content_bytes) values (:id, :job, :org, :actor, :type, :sha, :bytes) on conflict (evidence_id) do nothing")
         .setParameter("id", id).setParameter("job", jobId).setParameter("org", organizationId)

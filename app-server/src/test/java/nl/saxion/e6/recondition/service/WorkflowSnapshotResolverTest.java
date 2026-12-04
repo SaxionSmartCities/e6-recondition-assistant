@@ -1,0 +1,462 @@
+package nl.saxion.e6.recondition.service;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.List;
+import nl.saxion.e6.recondition.domain.ConfigSetScopeType;
+import nl.saxion.e6.recondition.domain.OverrideModeType;
+import nl.saxion.e6.recondition.domain.PhotoRequiredType;
+import nl.saxion.e6.recondition.domain.RuleType;
+import nl.saxion.e6.recondition.domain.WorkflowPhaseType;
+import nl.saxion.e6.recondition.domain.workflow.WorkflowSnapshot;
+import nl.saxion.e6.recondition.domain.entity.*;
+import nl.saxion.e6.recondition.exceptions.NotFoundException;
+import nl.saxion.e6.recondition.repository.ConfigurationVersionDao;
+import nl.saxion.e6.recondition.repository.ConfigurationPayloadDao;
+import org.junit.jupiter.api.Test;
+
+class WorkflowSnapshotResolverTest {
+  private final WorkflowSnapshotResolver resolver = new WorkflowSnapshotResolver();
+
+  WorkflowSnapshotResolverTest() {
+    resolver.objectMapper = new ObjectMapper();
+    resolver.versions = mock(ConfigurationVersionDao.class);
+    resolver.payloads = mock(ConfigurationPayloadDao.class);
+  }
+
+  @Test
+  void resolvesOrganizationOnlyWithImmutableProvenance() throws Exception {
+    var device = new DeviceType();
+    var org = new Organization();
+    var section = executableSection(2, "inspection");
+    var version = version(2, section);
+    when(resolver.versions.findPublished(device, org, ConfigSetScopeType.ORGANIZATION)).thenReturn(List.of(version));
+    var snapshot = resolver.resolve(device, org);
+    assertNull(snapshot.global());
+    assertEquals("2", snapshot.organization().versionId());
+    String content = snapshot.organization().content();
+    section.getSectionDefinition().setDisplayName("changed");
+    assertEquals(content, snapshot.organization().content());
+    assertEquals("inspection", snapshot.sections().getFirst().displayName());
+    verifyNoInteractions(resolver.payloads);
+    assertThrows(IllegalArgumentException.class, () -> resolver.resolveVersions(null, null));
+    assertThrows(IllegalArgumentException.class,
+        () -> new WorkflowSnapshot(WorkflowSnapshot.FORMAT_VERSION, null, null, List.of()));
+  }
+
+  @Test
+  void rejectsUnmatchedRelativeOverrideModes() {
+    for (var mode : List.of(OverrideModeType.INHERIT, OverrideModeType.MERGE, OverrideModeType.APPEND)) {
+      var section = executableSection(2, "inspection");
+      section.setOverrideMode(mode);
+      assertThrows(IllegalArgumentException.class, () -> resolver.resolveVersions(null, version(2, section)));
+      assertThrows(IllegalArgumentException.class, () -> resolver.resolveVersions(version(1), version(2, section)));
+    }
+  }
+
+  @Test
+  void organizationOnlyRejectsUnsupportedEvidenceAndMedia() {
+    var section = executableSection(2, "inspection");
+    var org = version(2, section);
+    org.setFinalPhotoRequired(null);
+    assertThrows(IllegalArgumentException.class, () -> resolver.resolveVersions(null, org));
+    org.setFinalPhotoRequired(false);
+    section.getRules().getFirst().getRule().setPhotoRequired(PhotoRequiredType.ON_UNACCEPTABLE_OUTCOME);
+    assertThrows(IllegalArgumentException.class, () -> resolver.resolveVersions(null, org));
+    section.getRules().getFirst().getRule().setPhotoRequired(PhotoRequiredType.NO);
+    org.getMediaReferences().add(new ConfigurationMediaAsset());
+    assertThrows(IllegalArgumentException.class, () -> resolver.resolveVersions(null, org));
+    org.getMediaReferences().clear();
+    section.getRules().getFirst().getRule().getMediaReferences().add(new RuleMediaAsset());
+    assertThrows(IllegalArgumentException.class, () -> resolver.resolveVersions(null, org));
+  }
+
+  @Test
+  void rejectsMediaInEitherSourceEvenWhenOverriddenOrUnused() {
+    var base = executableSection(1, "inspection");
+    var override = executableSection(2, "inspection");
+    var global = version(1, base);
+    var org = version(2, override);
+    assertNotNull(resolver.resolveVersions(global, org));
+    for (var source : List.of(global, org)) {
+      source.getMediaReferences().add(new ConfigurationMediaAsset());
+      assertThrows(IllegalArgumentException.class, () -> resolver.resolveVersions(global, org));
+      source.getMediaReferences().clear();
+    }
+    for (var section : List.of(base, override)) {
+      section.getRules().getFirst().getRule().getMediaReferences().add(new RuleMediaAsset());
+      assertThrows(IllegalArgumentException.class, () -> resolver.resolveVersions(global, org));
+      section.getRules().getFirst().getRule().getMediaReferences().clear();
+    }
+    base.setOverrideMode(OverrideModeType.LOCKED);
+    override.getRules().getFirst().getRule().getMediaReferences().add(new RuleMediaAsset());
+    assertThrows(IllegalArgumentException.class, () -> resolver.resolveVersions(global, org));
+  }
+
+  @Test
+  void rejectsMediaOnRuleInRepeatedSectionOccurrence() {
+    var first = executableSection(1, "inspection");
+    var second = executableSection(2, "inspection");
+    var global = version(1, first, second);
+    assertEquals(2, resolver.resolveVersions(global, null).sections().size());
+    second.getRules().getFirst().getRule().getMediaReferences().add(new RuleMediaAsset());
+    assertThrows(IllegalArgumentException.class, () -> resolver.resolveVersions(global, null));
+  }
+
+  @Test
+  void rejectsWorkflowWhoseLastRuleIsRemovedByReplacement() {
+    var base = section(1, "inspection");
+    var rule = link("safety", "Safety", 0);
+    rule.getRule().setId(1L);
+    rule.getRule().setRuleType(RuleType.SAFETY_GATE);
+    rule.getRule().setHazardousAnswer(WorkflowSnapshot.HazardousAnswer.YES);
+    rule.setId(new ConfigSectionRuleId(1L, 1L));
+    base.setRules(List.of(rule));
+    var empty = section(2, "inspection");
+    assertThrows(IllegalArgumentException.class,
+        () -> resolver.resolveVersions(version(1, base), version(2, empty)));
+    assertEquals(2, resolver.resolveVersions(version(1, section(3, "empty"), base), null)
+        .sections().size());
+  }
+
+  @Test
+  void preservesRepeatedOccurrencesAndDeterministicProvenance() {
+    var global = version(1, section(2, "inspection"), executableSection(1, "inspection"));
+    var snapshot = resolver.resolveVersions(global, null);
+    assertEquals(List.of("section:1", "section:2"), snapshot.sections().stream().map(s -> s.occurrenceId()).toList());
+    assertEquals(snapshot, resolver.resolveVersions(version(1, executableSection(1, "inspection"), section(2, "inspection")), null));
+    assertTrue(snapshot.global().content().contains("\"formatVersion\":3"));
+  }
+
+  @Test
+  void rejectsAmbiguousOverrideAndAllowsRepeatedOrganizationOnlySections() {
+    var org = version(2, section(3, "inspection"));
+    assertThrows(IllegalArgumentException.class, () -> resolver.resolveVersions(
+        version(1, section(1, "inspection"), section(2, "inspection")), org));
+    assertEquals(2, resolver.resolveVersions(version(1),
+        version(2, executableSection(3, "new"), section(4, "new"))).sections().size());
+  }
+
+  @Test
+  void rejectsMissingScoringAndSafetyData() {
+    var section = section(1, "inspection");
+    var rule = new Rule();
+    rule.setId(1L);
+    rule.setRuleKey("rule");
+    rule.setDisplayName("Rule");
+    rule.setRuleType(RuleType.INSPECTION_POINT);
+    rule.setPhotoRequired(PhotoRequiredType.NO);
+    var link = new ConfigSectionRule();
+    link.setRule(rule);
+    link.setId(new ConfigSectionRuleId(1L, 1L));
+    link.setSortOrder(0);
+    section.setRules(List.of(link));
+    assertThrows(IllegalArgumentException.class, () -> resolver.resolveVersions(version(1, section), null));
+    rule.setRuleType(RuleType.SAFETY_GATE);
+    assertThrows(IllegalArgumentException.class, () -> resolver.resolveVersions(version(1, section), null));
+  }
+
+  @Test
+  void mapsConfiguredScoringAndSafetyWithoutReinterpretingSources() {
+    var section = section(1, "inspection");
+    section.setScoreLowerCutoff(BigDecimal.ONE);
+    section.setScoreUpperCutoff(BigDecimal.TEN);
+    var scored = link("score", "Score", 0);
+    scored.getRule().setId(1L);
+    scored.getRule().setRuleType(RuleType.INSPECTION_POINT);
+    scored.setScoreWeight(new BigDecimal("2"));
+    scored.setId(new ConfigSectionRuleId(1L, 1L));
+    var safety = link("safety", "Safety", 1);
+    safety.getRule().setId(2L);
+    safety.getRule().setRuleType(RuleType.SAFETY_GATE);
+    safety.getRule().setHazardousAnswer(WorkflowSnapshot.HazardousAnswer.YES);
+    safety.setId(new ConfigSectionRuleId(1L, 2L));
+    section.setRules(List.of(scored, safety));
+    var snapshot = resolver.resolveVersions(version(1, section), null);
+    assertEquals(new BigDecimal("2"), snapshot.sections().getFirst().rules().getFirst().weight());
+    assertTrue(snapshot.sections().getFirst().scrapOnAllScoredRulesFail());
+    assertEquals(WorkflowSnapshot.HazardousAnswer.YES, snapshot.sections().getFirst().rules().getLast().hazardousAnswer());
+    assertTrue(snapshot.global().content().contains("hazardousAnswer"));
+  }
+
+  @Test
+  void capturesRiskCharacteristicContentsAndKeepsOriginalSnapshot() throws Exception {
+    var section = executableSection(1, "inspection");
+    var risk = new RiskCharacteristic();
+    risk.setId(42L);
+    risk.setCode("BATTERY");
+    risk.setCharacteristic("Swollen battery");
+    risk.setPotentialHazard("Fire");
+    risk.setExample("Bulging case");
+    section.getRules().getFirst().getRule().setRiskCharacteristic(risk);
+    var version = version(1, section);
+    var original = resolver.resolveVersions(version, null);
+    var mapper = new ObjectMapper();
+    var source = mapper.readTree(original.global().content());
+    assertEquals(3, source.path("formatVersion").asInt());
+    var rule = source.path("sections").get(0).path("rules").get(0);
+    var expected = mapper.readTree("""
+        {"id":42,"code":"BATTERY","characteristic":"Swollen battery",
+         "potentialHazard":"Fire","example":"Bulging case"}
+        """);
+    assertEquals(expected, rule.path("riskCharacteristic"));
+
+    risk.setCode("CHANGED");
+    risk.setCharacteristic("Changed");
+    risk.setPotentialHazard(null);
+    risk.setExample(null);
+    var changed = resolver.resolveVersions(version, null);
+    assertEquals(expected, mapper.readTree(original.global().content()).path("sections").get(0)
+        .path("rules").get(0).path("riskCharacteristic"));
+    assertEquals(mapper.readTree("""
+        {"id":42,"code":"CHANGED","characteristic":"Changed",
+         "potentialHazard":null,"example":null}
+        """), mapper.readTree(changed.global().content()).path("sections").get(0)
+        .path("rules").get(0).path("riskCharacteristic"));
+    assertNotEquals(original.global().content(), changed.global().content());
+
+    section.getRules().getFirst().getRule().setRiskCharacteristic(null);
+    var absent = resolver.resolveVersions(version, null);
+    assertTrue(mapper.readTree(absent.global().content()).path("sections").get(0)
+        .path("rules").get(0).path("riskCharacteristic").isNull());
+  }
+
+  @Test
+  void resolvesDifferentWeightsForOccurrencesOfTheSameRule() {
+    var first = section(1, "inspection");
+    var second = section(2, "inspection");
+    for (var section : List.of(first, second)) {
+      section.setScoreLowerCutoff(BigDecimal.ONE);
+      section.setScoreUpperCutoff(BigDecimal.TEN);
+    }
+    var original = link("score", "Score", 0);
+    original.getRule().setId(1L);
+    original.getRule().setRuleType(RuleType.INSPECTION_POINT);
+    original.setId(new ConfigSectionRuleId(1L, 1L));
+    original.setScoreWeight(new BigDecimal("2"));
+    var other = new ConfigSectionRule();
+    other.setRule(original.getRule());
+    other.setId(new ConfigSectionRuleId(2L, 1L));
+    other.setScoreWeight(new BigDecimal("5"));
+    first.setRules(List.of(original));
+    second.setRules(List.of(other));
+    var snapshot = resolver.resolveVersions(version(1, first, second), null);
+    assertEquals(new BigDecimal("2"), snapshot.sections().getFirst().rules().getFirst().weight());
+    assertEquals(new BigDecimal("5"), snapshot.sections().getLast().rules().getFirst().weight());
+    assertTrue(snapshot.global().content().contains("\"weight\":2"));
+    assertTrue(snapshot.global().content().contains("\"weight\":5"));
+    other.setScoreWeight(null);
+    var defaulted = resolver.resolveVersions(version(1, first, second), null);
+    assertEquals(BigDecimal.ONE, defaulted.sections().getLast().rules().getFirst().weight());
+    assertTrue(defaulted.global().content().contains("\"weight\":null"));
+  }
+
+  @Test
+  void mergeReplacesDuplicateWhileAppendKeepsBaseAndUpdatesOrder() {
+    var base = section(1, "inspection");
+    var override = section(2, "inspection");
+    var original = link("same", "base", 1);
+    var replacement = link("same", "override", 4);
+    var added = link("new", "new", 2);
+    original.setScoreWeight(BigDecimal.ONE);
+    replacement.setScoreWeight(BigDecimal.TEN);
+    base.setRules(List.of(original));
+    override.setRules(List.of(replacement, added));
+    override.setOverrideMode(OverrideModeType.MERGE);
+    var merged = resolver.mergeRules(base, override);
+    assertSame(replacement, merged.getRules().getFirst());
+    assertEquals(BigDecimal.TEN, merged.getRules().getFirst().getScoreWeight());
+    assertSame(added, merged.getRules().getLast());
+    override.setOverrideMode(OverrideModeType.APPEND);
+    var appended = resolver.mergeRules(base, override);
+    assertSame(original.getRule(), appended.getRules().getFirst().getRule());
+    assertEquals(BigDecimal.ONE, appended.getRules().getFirst().getScoreWeight());
+    assertEquals(4, appended.getRules().getFirst().getSortOrder());
+    assertEquals(1, original.getSortOrder());
+    assertSame(added, appended.getRules().getLast());
+  }
+
+  @Test
+  void persistsSnapshotAndRejectsConflictingPayloadOrSchema() {
+    var snapshot = resolver.resolveVersions(version(1, executableSection(1, "inspection")), null);
+    when(resolver.payloads.insertIfAbsent(anyString(), anyString(), anyString())).thenAnswer(call -> {
+      var payload = new ConfigurationPayload();
+      payload.setPayload(call.getArgument(0));
+      payload.setSchemaVersion(call.getArgument(1));
+      payload.setChecksum(call.getArgument(2));
+      return payload;
+    });
+    var payload = resolver.persist(snapshot);
+    assertEquals(WorkflowSnapshotResolver.SNAPSHOT_SCHEMA, payload.getSchemaVersion());
+    assertEquals(payload.getChecksum(), resolver.persist(snapshot).getChecksum());
+    String originalJson = payload.getPayload();
+    String originalChecksum = payload.getChecksum();
+    when(resolver.payloads.insertIfAbsent(anyString(), anyString(), anyString())).thenReturn(payload);
+    payload.setPayload("different");
+    assertThrows(IllegalStateException.class, () -> resolver.persist(snapshot));
+    payload.setPayload(originalJson);
+    payload.setSchemaVersion("other");
+    assertThrows(IllegalStateException.class, () -> resolver.persist(snapshot));
+    payload.setSchemaVersion(WorkflowSnapshotResolver.SNAPSHOT_SCHEMA);
+    payload.setChecksum("different");
+    assertThrows(IllegalStateException.class, () -> resolver.persist(snapshot));
+    payload.setChecksum(originalChecksum);
+    assertSame(payload, resolver.persist(snapshot));
+  }
+
+  @Test
+  void rejectsUnstableSourceIdentitiesAndOrdering() {
+    var first = section(1, "first");
+    var second = section(1, "second");
+    assertThrows(IllegalArgumentException.class, () -> resolver.resolveVersions(version(1, first, second), null));
+    first.setSortOrder(null);
+    assertThrows(IllegalArgumentException.class, () -> resolver.resolveVersions(version(1, first), null));
+    first.setSortOrder(0);
+    var rule = link("a", "a", 0);
+    first.setRules(List.of(rule));
+    assertThrows(IllegalArgumentException.class, () -> resolver.resolveVersions(version(1, first), null));
+    rule.getRule().setId(1L);
+    rule.setId(new ConfigSectionRuleId(1L, 1L));
+    rule.setSortOrder(null);
+    assertThrows(IllegalArgumentException.class, () -> resolver.resolveVersions(version(1, first), null));
+    rule.setSortOrder(0);
+    var duplicate = link("a", "other", 0);
+    duplicate.getRule().setId(2L);
+    duplicate.setId(new ConfigSectionRuleId(1L, 2L));
+    first.setRules(List.of(rule, duplicate));
+    assertThrows(IllegalArgumentException.class, () -> resolver.resolveVersions(version(1, first), null));
+  }
+
+  @Test
+  void capturesGovernanceDefinitionAndAuditInSource() {
+    var section = executableSection(1, "inspection");
+    var version = version(1, section);
+    version.setChangeSummary("summary");
+    version.getConfigurationSet().setDisplayName("set name");
+    var audit = new Audit();
+    audit.setCreatedAt(java.time.Instant.parse("2025-01-01T00:00:00Z"));
+    section.getSectionDefinition().setAudit(audit);
+    String content = resolver.resolveVersions(version, null).global().content();
+    assertTrue(content.contains("set name"));
+    assertTrue(content.contains("summary"));
+    assertTrue(content.contains("2025-01-01T00:00:00Z"));
+    assertTrue(content.contains("\"definition\""));
+  }
+
+  private static ConfigSectionRule link(String key, String name, int order) {
+    var rule = new Rule();
+    rule.setRuleKey(key);
+    rule.setDisplayName(name);
+    rule.setPhotoRequired(PhotoRequiredType.NO);
+    var link = new ConfigSectionRule();
+    link.setRule(rule);
+    link.setSortOrder(order);
+    return link;
+  }
+
+  @Test
+  void requiresGlobalAndUsesFamilyFallbackPerScope() throws Exception {
+    var device = new DeviceType();
+    var family = new DeviceFamily();
+    var org = new Organization();
+    device.setDeviceFamily(family);
+    assertThrows(NotFoundException.class, () -> resolver.resolve(device, org));
+    var global = version(1, executableSection(1, "inspection"));
+    var organization = version(2);
+    global.getConfigurationSet().setDeviceFamily(family);
+    organization.getConfigurationSet().setDeviceFamily(family);
+    when(resolver.versions.findPublished(device, null, ConfigSetScopeType.GLOBAL)).thenReturn(List.of(global));
+    when(resolver.versions.findPublished(device, org, ConfigSetScopeType.ORGANIZATION)).thenReturn(List.of(organization));
+    var snapshot = resolver.resolve(device, org);
+    assertEquals("1", snapshot.global().versionId());
+    assertEquals("2", snapshot.organization().versionId());
+  }
+
+  @Test
+  void selectsTypeFirstThenLatestPublicationAndLocksBeforeBothQueries() throws Exception {
+    var device = new DeviceType();
+    var family = new DeviceFamily();
+    var org = new Organization();
+    device.setDeviceFamily(family);
+    var familyVersion = version(1);
+    familyVersion.getConfigurationSet().setDeviceFamily(family);
+    familyVersion.setPublishedAt(Instant.parse("2025-03-01T00:00:00Z"));
+    var older = version(2);
+    older.getConfigurationSet().setDeviceType(device);
+    older.setPublishedAt(Instant.parse("2025-01-01T00:00:00Z"));
+    older.setVersionNumber(100);
+    var newer = version(3, executableSection(3, "inspection"));
+    newer.getConfigurationSet().setDeviceType(device);
+    newer.setPublishedAt(Instant.parse("2025-02-01T00:00:00Z"));
+    when(resolver.versions.findPublished(device, null, ConfigSetScopeType.GLOBAL))
+        .thenReturn(List.of(familyVersion, newer, older));
+    var snapshot = resolver.resolve(device, org);
+    assertEquals("3", snapshot.global().versionId());
+    assertNull(snapshot.organization());
+    var order = inOrder(resolver.versions);
+    order.verify(resolver.versions).lockPublicationGate();
+    order.verify(resolver.versions).findPublished(device, null, ConfigSetScopeType.GLOBAL);
+    order.verify(resolver.versions).findPublished(device, org, ConfigSetScopeType.ORGANIZATION);
+  }
+
+  @Test
+  void selectsLatestFamilyIndependentlyAndBreaksTimestampTiesById() throws Exception {
+    var device = new DeviceType();
+    var family = new DeviceFamily();
+    var org = new Organization();
+    device.setDeviceFamily(family);
+    var global = version(1, executableSection(1, "inspection"));
+    global.getConfigurationSet().setDeviceType(device);
+    var first = version(2);
+    var second = version(3);
+    first.getConfigurationSet().setDeviceFamily(family);
+    second.getConfigurationSet().setDeviceFamily(family);
+    first.setPublishedAt(Instant.parse("2025-01-01T00:00:00Z"));
+    second.setPublishedAt(first.getPublishedAt());
+    when(resolver.versions.findPublished(device, null, ConfigSetScopeType.GLOBAL)).thenReturn(List.of(global));
+    when(resolver.versions.findPublished(device, org, ConfigSetScopeType.ORGANIZATION)).thenReturn(List.of(second, first));
+    assertEquals("3", resolver.resolve(device, org).organization().versionId());
+    assertNotNull(WorkflowSnapshotResolver.class.getMethod("resolve", DeviceType.class, Organization.class)
+        .getAnnotation(jakarta.transaction.Transactional.class));
+  }
+
+  private static ConfigurationVersion version(long id, ConfigurationSection... sections) {
+    var version = new ConfigurationVersion();
+    version.setId(id);
+    version.setVersionNumber(1);
+    version.setIntakePhotoRequired(false);
+    version.setFinalPhotoRequired(false);
+    var set = new ConfigurationSet();
+    set.setId(id);
+    version.setConfigurationSet(set);
+    version.setConfigurationSections(List.of(sections));
+    return version;
+  }
+
+  private static ConfigurationSection section(long id, String key) {
+    var definition = new ConfigSectionDefinition();
+    definition.setSectionKey(key);
+    definition.setDisplayName(key);
+    definition.setPhaseType(WorkflowPhaseType.INSPECTION);
+    var section = new ConfigurationSection();
+    section.setId(id);
+    section.setSectionDefinition(definition);
+    section.setOverrideMode(OverrideModeType.REPLACE);
+    return section;
+  }
+
+  private static ConfigurationSection executableSection(long id, String key) {
+    var section = section(id, key);
+    var link = link("safety", "Safety", 0);
+    link.getRule().setId(id);
+    link.getRule().setRuleType(RuleType.SAFETY_GATE);
+    link.getRule().setHazardousAnswer(WorkflowSnapshot.HazardousAnswer.YES);
+    link.setId(new ConfigSectionRuleId(id, id));
+    section.setRules(List.of(link));
+    return section;
+  }
+}

@@ -88,6 +88,12 @@ public class JobAuthorization {
     }
   }
 
+  void requireLegacyJob(nl.saxion.e6.recondition.domain.entity.Job job) {
+    if (jobs.hasWorkflowRuntime(job.getId())) {
+      throw new jakarta.ws.rs.ClientErrorException("Legacy mutation is not allowed for workflow jobs", 409);
+    }
+  }
+
   private boolean hasRole(User user, String role) {
     return user.getRoles().stream().anyMatch(role::equalsIgnoreCase);
   }

@@ -1,0 +1,634 @@
+package nl.saxion.e6.recondition.service;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.List;
+import java.util.UUID;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.OptimisticLockException;
+import jakarta.persistence.Persistence;
+import jakarta.ws.rs.ForbiddenException;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import nl.saxion.e6.recondition.PostgresTestDatabase;
+import nl.saxion.e6.recondition.domain.entity.DeviceType;
+import nl.saxion.e6.recondition.domain.entity.Organization;
+import nl.saxion.e6.recondition.domain.entity.User;
+import nl.saxion.e6.recondition.domain.workflow.WorkflowOutcome;
+import nl.saxion.e6.recondition.repository.*;
+import nl.saxion.e6.recondition.security.KeycloakJwtUserMapper;
+import nl.saxion.e6.recondition.security.SecurityIdentity;
+import org.eclipse.microprofile.jwt.JsonWebToken;
+import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.Test;
+
+/** Real PostgreSQL DAOs with caller-managed transactions; CDI interceptors are not active. */
+class WorkflowApplicationServicePostgresTest {
+  @Test
+  void startsAndPersistsOrganizationOnlyWorkflow() throws Exception {
+    String url = System.getenv("TEST_POSTGRES_URL");
+    assumeTrue(url != null && !url.isBlank(), "TEST_POSTGRES_URL not configured");
+    try (var db = new PostgresTestDatabase(url)) {
+      var source = db.source();
+      Flyway.configure().dataSource(source).load().migrate();
+      db.clearSeedData();
+      try (var c = source.getConnection(); var s = c.createStatement()) {
+        s.execute("INSERT INTO organization(id, code, display_name, email_domain, managed_id, status, record_version) VALUES (101, 'org', 'Org', 'org.test', 'org', 'ACTIVE', 0)");
+        s.execute("INSERT INTO app_user(id, organization_id, email, issuer, subject, status) VALUES (101, 101, 'a@org.test', 'i', 'a', 'ACTIVE')");
+        s.execute("INSERT INTO user_role(user_id, role_name) VALUES (101, 'operator')");
+        s.execute("INSERT INTO device_family(id) VALUES (101)");
+        s.execute("INSERT INTO device_type(id, device_family) VALUES (101, 101)");
+        s.execute("INSERT INTO configuration_set(id, device_type_id, scope_type, organization_id, display_name, created_at, created_by) VALUES (101, 101, 'ORGANIZATION', 101, 'org', now(), 101)");
+        s.execute("INSERT INTO configuration_version(id, configuration_set_id, version_number, status, record_version, intake_photo_required, final_photo_required, created_at, created_by) VALUES (101, 101, 1, 'PUBLISHED', 0, false, false, now(), 101)");
+        s.execute("INSERT INTO config_section_definition(section_key, display_name, phase_type, record_version, created_at, created_by) VALUES ('check', 'Check', 'SAFETY_CHECK', 0, now(), 101)");
+        s.execute("INSERT INTO rule(id, display_name, rule_key, rule_type, photo_required, hazardous_answer, record_version, created_at, created_by, global) VALUES (101, 'Check', 'check', 'SAFETY_GATE', 'NO', 'YES', 0, now(), 101, true)");
+        s.execute("INSERT INTO configuration_section(id, configuration_version_id, section_definition, override_mode, sort_order, record_version, created_at, created_by) VALUES (101, 101, 'check', 'REPLACE', 1, 0, now(), 101)");
+        s.execute("INSERT INTO config_section_rule(configuration_section_id, rule_id, sort_order) VALUES (101, 101, 1)");
+      }
+      try (var factory = Persistence.createEntityManagerFactory("migration-metadata", Map.of("jakarta.persistence.nonJtaDataSource", source))) {
+        var em = factory.createEntityManager();
+        try {
+          em.getTransaction().begin();
+          var start = service(em, 101, false).start(101, "serial", "serial");
+          em.getTransaction().commit();
+          assertNotNull(start.state().cursor());
+          assertEquals("START", start.history().getFirst().type());
+          assertEquals(1, count(source, "job"));
+          assertEquals(1, count(source, "workflow_runtime_event"));
+          try (var c = source.getConnection(); var s = c.createStatement();
+              var rows = s.executeQuery("SELECT p.payload FROM job j JOIN configuration_payload p ON p.id = j.configuration_payload_id")) {
+            assertTrue(rows.next());
+            var snapshot = new ObjectMapper().readTree(rows.getString(1));
+            assertTrue(snapshot.path("global").isNull());
+            assertEquals("101", snapshot.path("organization").path("versionId").asText());
+            assertEquals("check", snapshot.path("sections").get(0).path("rules").get(0).path("ruleId").asText());
+          }
+        } finally {
+          if (em.getTransaction().isActive()) em.getTransaction().rollback();
+          em.close();
+        }
+      }
+    }
+  }
+
+  @Test
+  void startReplayAuthorizationAndRollback() throws Exception {
+    String url = System.getenv("TEST_POSTGRES_URL");
+    assumeTrue(url != null && !url.isBlank(), "TEST_POSTGRES_URL not configured");
+    try (var db = new PostgresTestDatabase(url)) {
+      var source = db.source();
+      Flyway.configure().dataSource(source).load().migrate();
+      db.clearSeedData();
+      try (var c = source.getConnection(); var s = c.createStatement()) {
+        s.execute("INSERT INTO organization(id, code, display_name, email_domain, managed_id, status, record_version) VALUES (101, 'org', 'Org', 'org.test', 'org', 'ACTIVE', 0), (102, 'other', 'Other', 'other.test', 'other', 'ACTIVE', 0)");
+        s.execute("INSERT INTO app_user(id, organization_id, email, issuer, subject, status) VALUES (101, 101, 'a@org.test', 'i', 'a', 'ACTIVE'), (102, 101, 'b@org.test', 'i', 'b', 'ACTIVE'), (103, 102, 'c@other.test', 'i', 'c', 'ACTIVE')");
+        s.execute("INSERT INTO user_role(user_id, role_name) VALUES (101, 'operator'), (102, 'operator'), (103, 'operator')");
+        s.execute("INSERT INTO device_family(id) VALUES (101)");
+        s.execute("INSERT INTO device_type(id, device_family) VALUES (101, 101)");
+        s.execute("INSERT INTO configuration_set(id, device_type_id, scope_type, organization_id, display_name, created_at, created_by) VALUES (101, 101, 'GLOBAL', null, 'global', now(), 101)");
+        s.execute("INSERT INTO configuration_version(id, configuration_set_id, version_number, status, record_version, intake_photo_required, final_photo_required, created_at, created_by) VALUES (101, 101, 1, 'PUBLISHED', 0, false, false, now(), 101)");
+        s.execute("INSERT INTO config_section_definition(section_key, display_name, phase_type, record_version, created_at, created_by) VALUES ('check', 'Check', 'SAFETY_CHECK', 0, now(), 101)");
+        s.execute("INSERT INTO rule(id, display_name, rule_key, rule_type, photo_required, hazardous_answer, record_version, created_at, created_by, global) VALUES (101, 'Check', 'check', 'SAFETY_GATE', 'NO', 'YES', 0, now(), 101, true)");
+        s.execute("INSERT INTO rule(id, display_name, rule_key, rule_type, photo_required, hazardous_answer, record_version, created_at, created_by, global) VALUES (102, 'Second', 'second', 'SAFETY_GATE', 'NO', 'YES', 0, now(), 101, true)");
+        s.execute("INSERT INTO configuration_section(id, configuration_version_id, section_definition, override_mode, sort_order, record_version, created_at, created_by) VALUES (101, 101, 'check', 'MERGE', 1, 0, now(), 101)");
+        s.execute("INSERT INTO config_section_rule(configuration_section_id, rule_id, sort_order) VALUES (101, 101, 1)");
+        s.execute("INSERT INTO config_section_rule(configuration_section_id, rule_id, sort_order) VALUES (101, 102, 2)");
+      }
+      try (var factory = Persistence.createEntityManagerFactory("migration-metadata", Map.of("jakarta.persistence.nonJtaDataSource", source))) {
+        var em = factory.createEntityManager();
+        try {
+          em.getTransaction().begin();
+          assertThrows(IllegalStateException.class, () -> service(em, 101, true).start(101, "rollback", "rollback"));
+          em.getTransaction().rollback();
+          assertEquals(0, count(source, "device"));
+          assertEquals(0, count(source, "job"));
+          assertEquals(0, count(source, "configuration_payload"));
+          assertEquals(0, count(source, "workflow_runtime_event"));
+          assertEquals(0, count(source, "job_audit_event"));
+
+          em.clear();
+          em.getTransaction().begin();
+          var start = service(em, 101, false).start(101, "serial", "serial");
+          em.getTransaction().commit();
+          assertEquals(1, start.history().size());
+          assertEquals("START", start.history().getFirst().type());
+          assertNotNull(start.state().cursor());
+          assertEquals(1, count(source, "job_audit_event"));
+
+          em.clear();
+          em.getTransaction().begin();
+          var queueService = service(em, 101, false);
+          assertEquals(start.jobId(), queueService.list(0, 1).getFirst().getId());
+          assertTrue(queueService.list(1, 1).isEmpty());
+          assertTrue(service(em, 102, false).list(0, 25).isEmpty());
+          assertTrue(service(em, 103, false).list(0, 25).isEmpty());
+          var dao = inject(new JobDao(), "em", em);
+          var filter = new nl.saxion.e6.recondition.filter.JobFilter();
+          filter.setExecutionState(nl.saxion.e6.recondition.domain.JobExecutionState.ALL);
+          assertEquals(0, dao.countQueue(filter, false));
+          assertTrue(dao.queue(filter, new nl.saxion.e6.recondition.utils.Cursor(10, 0), false).isEmpty());
+          em.createNativeQuery("insert into configuration_payload (created_at, checksum, payload, schema_version, record_version, created_by) select created_at, 'legacy-test', payload, 'legacy', 0, created_by from configuration_payload where id = (select configuration_payload_id from job where id = :id)")
+              .setParameter("id", start.jobId()).executeUpdate();
+          var legacy1 = UUID.randomUUID();
+          var legacy2 = UUID.randomUUID();
+          var workflow2 = UUID.randomUUID();
+          for (var id : List.of(legacy1, legacy2, workflow2)) {
+            em.createNativeQuery("insert into job (id, organization_id, device_id, operator_id, configuration_payload_id, status, action_revision, created_at, record_version, workflow_write_count) select :newId, organization_id, device_id, operator_id, case when :legacy then (select id from configuration_payload where checksum = 'legacy-test') else configuration_payload_id end, status, action_revision, created_at, 0, 0 from job where id = :id")
+                .setParameter("newId", id).setParameter("legacy", !id.equals(workflow2)).setParameter("id", start.jobId()).executeUpdate();
+          }
+          em.clear();
+          assertEquals(2, dao.countQueue(filter, false));
+          var firstLegacy = (nl.saxion.e6.recondition.domain.entity.Job) dao.queue(filter, new nl.saxion.e6.recondition.utils.Cursor(1, 0), false).getFirst()[0];
+          var secondLegacy = (nl.saxion.e6.recondition.domain.entity.Job) dao.queue(filter, new nl.saxion.e6.recondition.utils.Cursor(1, 1), false).getFirst()[0];
+          assertEquals(Set.of(legacy1, legacy2), Set.of(firstLegacy.getId(), secondLegacy.getId()));
+          assertEquals(Set.of(start.jobId(), workflow2), Set.of(queueService.list(0, 1).getFirst().getId(), queueService.list(1, 1).getFirst().getId()));
+          em.createNativeQuery("delete from workflow_runtime_state where job_id = :id").setParameter("id", start.jobId()).executeUpdate();
+          em.createNativeQuery("update job set workflow_write_count = 0 where id = :id").setParameter("id", start.jobId()).executeUpdate();
+          em.clear();
+          assertEquals(2, dao.countQueue(filter, false));
+          assertEquals(Set.of(start.jobId(), workflow2), Set.of(queueService.list(0, 1).getFirst().getId(), queueService.list(1, 1).getFirst().getId()));
+          em.createNativeQuery("update job set configuration_payload_id = (select id from configuration_payload where checksum = 'legacy-test') where id = :id")
+              .setParameter("id", start.jobId()).executeUpdate();
+          em.clear();
+          assertEquals(2, dao.countQueue(filter, false));
+          assertEquals(Set.of(start.jobId(), workflow2), Set.of(queueService.list(0, 1).getFirst().getId(), queueService.list(1, 1).getFirst().getId()));
+          em.getTransaction().rollback();
+
+          em.clear();
+          em.getTransaction().begin();
+          var loaded = service(em, 101, false).read(start.jobId());
+          assertEquals(start.state(), loaded.state());
+          assertEquals(start.history(), loaded.history());
+          assertThrows(ForbiddenException.class, () -> service(em, 102, false).read(start.jobId()));
+          assertThrows(ForbiddenException.class, () -> service(em, 103, false).read(start.jobId()));
+          assertThrows(ForbiddenException.class, () -> service(em, 102, false).answer(start.jobId(), start.state().revision(), start.state().cursor(), WorkflowOutcome.Answer.PASS));
+          assertThrows(ForbiddenException.class, () -> service(em, 103, false).answer(start.jobId(), start.state().revision(), start.state().cursor(), WorkflowOutcome.Answer.PASS));
+          em.getTransaction().rollback();
+
+          em.clear();
+          em.getTransaction().begin();
+          assertThrows(IllegalStateException.class, () -> service(em, 101, true).answer(start.jobId(), start.state().revision(), start.state().cursor(), WorkflowOutcome.Answer.PASS));
+          em.getTransaction().rollback();
+          assertEquals(1, count(source, "workflow_runtime_event"));
+          assertEquals(0, count(source, "workflow_runtime_outcome"));
+          assertEquals(1, count(source, "job_audit_event"));
+
+          em.clear();
+          em.getTransaction().begin();
+          var result = service(em, 101, false).answer(start.jobId(), start.state().revision(), start.state().cursor(), WorkflowOutcome.Answer.PASS);
+          int blocker = pid(em);
+          var answerPid = new CompletableFuture<Integer>();
+          var childPid = new CompletableFuture<Integer>();
+          try (var executor = Executors.newFixedThreadPool(2)) {
+            var stale = executor.submit(() -> {
+              var other = factory.createEntityManager();
+              try {
+                other.getTransaction().begin();
+                var competing = service(other, 101, false);
+                answerPid.complete(pid(other));
+                assertThrows(OptimisticLockException.class, () -> competing.answer(start.jobId(), start.state().revision(), start.state().cursor(), WorkflowOutcome.Answer.PASS));
+                other.getTransaction().rollback();
+              } finally {
+                if (other.getTransaction().isActive()) other.getTransaction().rollback();
+                other.close();
+              }
+              return null;
+            });
+            try {
+              assertBlockedBy(source, answerPid.get(10, TimeUnit.SECONDS), blocker);
+            } catch (Throwable failure) {
+              em.getTransaction().commit();
+              throw failure;
+            }
+            var child = executor.submit(() -> {
+              var other = factory.createEntityManager();
+              try {
+                other.getTransaction().begin();
+                var legacy = legacyAudit(other);
+                childPid.complete(pid(other));
+                var error = assertThrows(jakarta.ws.rs.ClientErrorException.class,
+                    () -> legacy.append(start.jobId().toString(), new JobAuditService.EventInput("legacy", "LEGACY", "detail")));
+                assertEquals(409, error.getResponse().getStatus());
+                other.getTransaction().rollback();
+              } finally {
+                if (other.getTransaction().isActive()) other.getTransaction().rollback();
+                other.close();
+              }
+              return null;
+            });
+            try {
+              assertBlockedBy(source, childPid.get(10, TimeUnit.SECONDS), blocker, answerPid.get(10, TimeUnit.SECONDS));
+              assertThrows(TimeoutException.class, () -> stale.get(200, TimeUnit.MILLISECONDS));
+              assertThrows(TimeoutException.class, () -> child.get(200, TimeUnit.MILLISECONDS));
+            } finally {
+              em.getTransaction().commit();
+            }
+            stale.get(10, TimeUnit.SECONDS);
+            child.get(10, TimeUnit.SECONDS);
+          }
+          assertEquals(2, result.history().size());
+          assertEquals("ANSWER", result.history().getLast().type());
+          assertEquals(WorkflowOutcome.Answer.PASS, result.history().getLast().outcomes().getFirst().answer());
+          assertEquals(start.state().snapshot(), result.state().snapshot());
+          assertTrue(result.state().revision() > start.state().revision());
+          assertEquals(2, count(source, "job_audit_event"));
+          em.clear();
+          em.getTransaction().begin();
+          var staleService = service(em, 101, false);
+          assertThrows(OptimisticLockException.class, () -> staleService.answer(start.jobId(), start.state().revision(), start.state().cursor(), WorkflowOutcome.Answer.PASS));
+          em.getTransaction().rollback();
+          var restarted = factory.createEntityManager();
+          try {
+            restarted.getTransaction().begin();
+            var replayed = service(restarted, 101, false).answer(start.jobId(), result.state().revision(), result.state().cursor(), WorkflowOutcome.Answer.PASS);
+            restarted.getTransaction().commit();
+            assertEquals(3, replayed.history().size());
+            assertEquals(result.history().getLast().outcomes(), replayed.history().get(1).outcomes());
+            assertEquals(nl.saxion.e6.recondition.domain.workflow.WorkflowLifecycle.COMPLETED, replayed.state().lifecycle());
+            assertEquals(start.state().snapshot(), replayed.state().snapshot());
+            assertEquals(2, count(source, "workflow_runtime_outcome"));
+            assertEquals(3, count(source, "job_audit_event"));
+          } finally {
+            if (restarted.getTransaction().isActive()) restarted.getTransaction().rollback();
+            restarted.close();
+          }
+          em.clear();
+          em.getTransaction().begin();
+          var terminal = recorder(em);
+          var completed = em.find(nl.saxion.e6.recondition.domain.entity.Job.class, start.jobId());
+          terminal.record(start.jobId(), 101, completed.getVersion(), "i", "a", new IllegalStateException("terminal error"));
+          em.getTransaction().commit();
+          em.clear();
+          em.getTransaction().begin();
+          assertEquals("COMPLETED", em.find(nl.saxion.e6.recondition.domain.entity.Job.class, start.jobId()).getStatus());
+          var fresh = service(em, 101, false).start(101, "failure-test", "failure-test");
+          var changed = service(em, 101, false).start(101, "changed-test", "changed-test");
+          var missing = service(em, 101, false).start(101, "missing-state-test", "missing-state-test");
+          var corrupt = service(em, 101, false).start(101, "corrupt-history-test", "corrupt-history-test");
+          em.getTransaction().commit();
+
+          em.clear();
+          em.getTransaction().begin();
+          em.createNativeQuery("delete from workflow_runtime_state where job_id = :job")
+              .setParameter("job", missing.jobId()).executeUpdate();
+          em.createNativeQuery("insert into workflow_runtime_event (job_id, event_type) values (:job, 'ANSWER')")
+              .setParameter("job", corrupt.jobId()).executeUpdate();
+          em.getTransaction().commit();
+          for (var broken : java.util.List.of(missing, corrupt)) {
+            em.clear();
+            em.getTransaction().begin();
+            var before = em.find(nl.saxion.e6.recondition.domain.entity.Job.class, broken.jobId());
+            var guard = inject(new JobAuthorization(), "jobs", inject(new JobDao(), "em", em));
+            assertThrows(jakarta.ws.rs.ClientErrorException.class, () -> guard.requireLegacyJob(before));
+            recorder(em).record(broken.jobId(), 101, broken.state().revision(), "i", "a",
+                new IllegalStateException("original broken-state error"));
+            em.getTransaction().commit();
+            em.clear();
+            em.getTransaction().begin();
+            var brokenJob = em.find(nl.saxion.e6.recondition.domain.entity.Job.class, broken.jobId());
+            assertEquals("FAILED", brokenJob.getStatus());
+            assertEquals(new ObjectMapper().writeValueAsString(broken.state().cursor()), brokenJob.getCursor());
+            assertTrue(brokenJob.getVersion() > broken.state().revision());
+            var authorization = inject(new JobAuthorization(), "jobs", inject(new JobDao(), "em", em));
+            assertThrows(jakarta.ws.rs.ClientErrorException.class, () -> authorization.requireLegacyJob(brokenJob));
+            assertTrue(inject(new JobAuditDao(), "em", em).list(broken.jobId().toString(), 101).stream()
+                .anyMatch(a -> a.getDetail().contains("original broken-state error")
+                    && a.getDetail().contains("\"next\":\"FAILED\"")));
+            assertTrue(runtime(em).readEvents(broken.jobId(), 101).stream().noneMatch(e -> e.type().equals("FAILURE")));
+            if (broken == missing) assertTrue(runtime(em).readState(broken.jobId(), 101).isEmpty());
+            else assertEquals(broken.state().lifecycle(), runtime(em).readState(broken.jobId(), 101).orElseThrow().lifecycle());
+            em.getTransaction().commit();
+          }
+
+          em.clear();
+          em.getTransaction().begin();
+          var advanced = service(em, 101, false).answer(changed.jobId(), changed.state().revision(), changed.state().cursor(), WorkflowOutcome.Answer.PASS);
+          em.getTransaction().commit();
+          em.clear();
+          em.getTransaction().begin();
+          recorder(em).record(changed.jobId(), 101, changed.state().revision(), "i", "a", new IllegalStateException("changed error"));
+          em.getTransaction().commit();
+          em.clear();
+          em.getTransaction().begin();
+          var preserved = runtime(em).readState(changed.jobId(), 101).orElseThrow();
+          assertEquals(advanced.state().lifecycle(), preserved.lifecycle());
+          assertEquals(advanced.state().cursor(), preserved.cursor());
+          assertTrue(preserved.revision() > advanced.state().revision());
+          assertEquals(2, runtime(em).readEvents(changed.jobId(), 101).size());
+          assertTrue(inject(new JobAuditDao(), "em", em).list(changed.jobId().toString(), 101).stream().anyMatch(a -> a.getDetail().contains("changed error")));
+          em.getTransaction().commit();
+
+          em.clear();
+          em.getTransaction().begin();
+          assertThrows(IllegalStateException.class, () -> service(em, 101, true).answer(fresh.jobId(), fresh.state().revision(), fresh.state().cursor(), WorkflowOutcome.Answer.PASS));
+          em.getTransaction().rollback();
+          em.clear();
+          em.getTransaction().begin();
+          recorder(em).record(fresh.jobId(), 101, fresh.state().revision(), "i", "a", new IllegalStateException("original failure"));
+          em.getTransaction().commit();
+          em.clear();
+          em.getTransaction().begin();
+          assertEquals("FAILED", em.find(nl.saxion.e6.recondition.domain.entity.Job.class, fresh.jobId()).getStatus());
+          var state = runtime(em).readState(fresh.jobId(), 101).orElseThrow();
+          assertEquals(nl.saxion.e6.recondition.domain.workflow.WorkflowLifecycle.FAILED, state.lifecycle());
+          assertEquals(fresh.state().cursor(), state.cursor());
+          assertTrue(state.revision() > fresh.state().revision());
+          assertEquals(java.util.List.of("START", "FAILURE"), runtime(em).readEvents(fresh.jobId(), 101).stream().map(WorkflowRuntimePersistence.Event::type).toList());
+          assertTrue(inject(new JobAuditDao(), "em", em).list(fresh.jobId().toString(), 101).stream().anyMatch(a -> a.getDetail().contains("original failure")));
+          em.getTransaction().commit();
+          idempotentStarts(factory, em, source);
+          resourceResponses(em);
+        } finally {
+          if (em.getTransaction().isActive()) em.getTransaction().rollback();
+          em.close();
+        }
+      }
+    }
+  }
+
+  private static void idempotentStarts(jakarta.persistence.EntityManagerFactory factory, EntityManager em,
+      javax.sql.DataSource source) throws Exception {
+    em.clear();
+    em.getTransaction().begin();
+    assertThrows(IllegalStateException.class, () -> service(em, 101, true).start(101, "retry-device", "retry-token"));
+    em.getTransaction().rollback();
+    int jobsBefore = count(source, "job");
+    int eventsBefore = count(source, "workflow_runtime_event");
+    int auditsBefore = count(source, "job_audit_event");
+    em.clear();
+    em.getTransaction().begin();
+    var started = service(em, 101, false).start(101, "retry-device", "retry-token");
+    int blocker = pid(em);
+    var waitingPid = new CompletableFuture<Integer>();
+    try (var executor = Executors.newSingleThreadExecutor()) {
+      var retry = executor.submit(() -> {
+        var other = factory.createEntityManager();
+        try {
+          other.getTransaction().begin();
+          var application = service(other, 101, false);
+          waitingPid.complete(pid(other));
+          var result = application.start(101, "retry-device", "retry-token");
+          other.getTransaction().commit();
+          return result;
+        } finally {
+          if (other.getTransaction().isActive()) other.getTransaction().rollback();
+          other.close();
+        }
+      });
+      try { assertBlockedBy(source, waitingPid.get(10, TimeUnit.SECONDS), blocker); }
+      finally { em.getTransaction().commit(); }
+      assertEquals(started, retry.get(20, TimeUnit.SECONDS));
+    }
+    assertEquals(jobsBefore + 1, count(source, "job"));
+    assertEquals(eventsBefore + 1, count(source, "workflow_runtime_event"));
+    assertEquals(auditsBefore + 1, count(source, "job_audit_event"));
+    em.clear();
+    em.getTransaction().begin();
+    assertEquals(started, service(em, 101, false).start(101, "retry-device", "retry-token"));
+    assertThrows(WorkflowApplicationService.StartConflict.class,
+        () -> service(em, 101, false).start(101, "different", "retry-token"));
+    assertThrows(WorkflowApplicationService.StartConflict.class,
+        () -> service(em, 101, false).start(102, "retry-device", "retry-token"));
+    em.getTransaction().rollback();
+    for (long actor : new long[] {102, 103}) {
+      em.clear();
+      em.getTransaction().begin();
+      var other = service(em, actor, false).start(101, "other-" + actor, "retry-token");
+      assertNotEquals(started.jobId(), other.jobId());
+      em.getTransaction().commit();
+    }
+    try (var c = source.getConnection(); var s = c.prepareStatement("select count(*) from workflow_start_idempotency where organization_id = 101 and actor_id = 101 and token = 'retry-token'")) {
+      try (var rows = s.executeQuery()) { rows.next(); assertEquals(1, rows.getInt(1)); }
+    }
+  }
+
+  private static void resourceResponses(EntityManager em) throws Exception {
+    var resource = new nl.saxion.e6.recondition.resource.v1.WorkflowJobsResource();
+    var startRequest = new nl.saxion.e6.recondition.api.v1.model.WorkflowStartRequest()
+        .deviceTypeId(101L).deviceIdentifier("resource-test").idempotencyToken("resource-test");
+    assertThrows(jakarta.ws.rs.NotFoundException.class, () -> resource.startWorkflowJob(startRequest));
+    assertThrows(jakarta.ws.rs.NotFoundException.class, () -> resource.getWorkflowJob("invalid"));
+    assertThrows(jakarta.ws.rs.NotFoundException.class, () -> resource.answerWorkflowJob("invalid", null));
+
+    inject(resource, "enabled", true);
+    em.clear();
+    em.getTransaction().begin();
+    var application = service(em, 101, false);
+    inject(resource, "service", application);
+    inject(resource, "answers", inject(new WorkflowAnswerOrchestrator(), "service", application));
+    var response = resource.startWorkflowJob(startRequest);
+    assertEquals(201, response.getStatus());
+    var started = (nl.saxion.e6.recondition.api.v1.model.WorkflowJobState) response.getEntity();
+    assertNull(started.getSafetyEscalationPriority());
+    em.getTransaction().commit();
+
+    em.clear();
+    em.getTransaction().begin();
+    application = service(em, 101, false);
+    inject(resource, "service", application);
+    inject(resource, "answers", inject(new WorkflowAnswerOrchestrator(), "service", application));
+    var reloaded = (nl.saxion.e6.recondition.api.v1.model.WorkflowJobState) resource.getWorkflowJob(started.getJobId().toString()).getEntity();
+    assertEquals(started, reloaded);
+    var answer = new nl.saxion.e6.recondition.api.v1.model.WorkflowAnswerRequest()
+        .revision(reloaded.getRevision()).cursor(reloaded.getCursor())
+        .answer(nl.saxion.e6.recondition.api.v1.model.WorkflowAnswerRequest.AnswerEnum.PASS);
+    var answered = (nl.saxion.e6.recondition.api.v1.model.WorkflowJobState) resource.answerWorkflowJob(started.getJobId().toString(), answer).getEntity();
+    em.getTransaction().commit();
+
+    em.clear();
+    em.getTransaction().begin();
+    application = service(em, 101, false);
+    inject(resource, "service", application);
+    inject(resource, "answers", inject(new WorkflowAnswerOrchestrator(), "service", application));
+    var persisted = (nl.saxion.e6.recondition.api.v1.model.WorkflowJobState) resource.getWorkflowJob(started.getJobId().toString()).getEntity();
+    assertEquals(answered, persisted);
+    var retried = resource.startWorkflowJob(startRequest);
+    assertEquals(201, retried.getStatus());
+    assertEquals(persisted, retried.getEntity());
+    assertEquals(409, resource.startWorkflowJob(new nl.saxion.e6.recondition.api.v1.model.WorkflowStartRequest()
+        .deviceTypeId(101L).deviceIdentifier("different").idempotencyToken("resource-test")).getStatus());
+    assertNull(persisted.getSafetyEscalationPriority());
+    assertEquals("PASS", persisted.getHistory().getLast().getOutcomes().getFirst().getAnswer().name());
+    assertEquals(409, resource.answerWorkflowJob(started.getJobId().toString(), answer).getStatus());
+    em.getTransaction().rollback();
+
+    for (long actor : new long[] {102, 103}) {
+      em.clear();
+      em.getTransaction().begin();
+      application = service(em, actor, false);
+      inject(resource, "service", application);
+      inject(resource, "answers", inject(new WorkflowAnswerOrchestrator(), "service", application));
+      assertThrows(ForbiddenException.class, () -> resource.getWorkflowJob(started.getJobId().toString()));
+      assertThrows(ForbiddenException.class, () -> resource.answerWorkflowJob(started.getJobId().toString(), answer));
+      em.getTransaction().rollback();
+    }
+
+    for (String priority : java.util.List.of("NORMAL", "URGENT")) {
+      em.clear();
+      em.getTransaction().begin();
+      em.createNativeQuery("update rule set safety_priority = :priority where id = 101")
+          .setParameter("priority", priority).executeUpdate();
+      em.getTransaction().commit();
+      em.clear();
+      em.getTransaction().begin();
+      application = service(em, 101, false);
+      inject(resource, "service", application);
+      inject(resource, "answers", inject(new WorkflowAnswerOrchestrator(), "service", application));
+      var safetyStart = (nl.saxion.e6.recondition.api.v1.model.WorkflowJobState) resource.startWorkflowJob(
+          new nl.saxion.e6.recondition.api.v1.model.WorkflowStartRequest().deviceTypeId(101L)
+              .deviceIdentifier("safety-" + priority).idempotencyToken("safety-" + priority)).getEntity();
+      assertNull(safetyStart.getSafetyEscalationPriority());
+      em.getTransaction().commit();
+      em.clear();
+      em.getTransaction().begin();
+      em.createNativeQuery("update rule set safety_priority = :priority where id = 101")
+          .setParameter("priority", priority.equals("NORMAL") ? "URGENT" : "NORMAL").executeUpdate();
+      em.getTransaction().commit();
+      em.clear();
+      em.getTransaction().begin();
+      application = service(em, 101, false);
+      inject(resource, "service", application);
+      inject(resource, "answers", inject(new WorkflowAnswerOrchestrator(), "service", application));
+      var failure = new nl.saxion.e6.recondition.api.v1.model.WorkflowAnswerRequest()
+          .revision(safetyStart.getRevision()).cursor(safetyStart.getCursor())
+          .answer(nl.saxion.e6.recondition.api.v1.model.WorkflowAnswerRequest.AnswerEnum.FAIL);
+      var escalated = (nl.saxion.e6.recondition.api.v1.model.WorkflowJobState)
+          resource.answerWorkflowJob(safetyStart.getJobId().toString(), failure).getEntity();
+      assertEquals("ESCALATED", escalated.getLifecycle());
+      assertEquals(priority, escalated.getSafetyEscalationPriority().name());
+      em.getTransaction().commit();
+      em.clear();
+      em.getTransaction().begin();
+      inject(resource, "service", service(em, 101, false));
+      var safetyReload = (nl.saxion.e6.recondition.api.v1.model.WorkflowJobState)
+          resource.getWorkflowJob(safetyStart.getJobId().toString()).getEntity();
+      assertEquals(escalated, safetyReload);
+      assertEquals(priority, safetyReload.getSafetyEscalationPriority().name());
+      em.getTransaction().commit();
+    }
+
+    for (var testCase : java.util.List.of(
+        new String[] {"update configuration_version set intake_photo_required = true where id = 101", "evidence"},
+        new String[] {"insert into media_asset(id, media_type, storage_uri) values (101, 'IMAGE', 'test'); insert into rule_media_reference(rule_id, media_asset_id, usage_role) values (101, 101, 'REFERENCE')", "media"})) {
+      em.clear();
+      em.getTransaction().begin();
+      for (String sql : testCase[0].split(";")) em.createNativeQuery(sql).executeUpdate();
+      em.getTransaction().commit();
+      em.clear();
+      em.getTransaction().begin();
+      inject(resource, "service", service(em, 101, false));
+      var rejection = resource.startWorkflowJob(new nl.saxion.e6.recondition.api.v1.model.WorkflowStartRequest()
+          .deviceTypeId(101L).deviceIdentifier("resource-test").idempotencyToken(testCase[1]));
+      assertEquals(422, rejection.getStatus());
+      assertTrue(rejection.getEntity().toString().toLowerCase(java.util.Locale.ROOT).contains(testCase[1]));
+      em.getTransaction().rollback();
+      em.clear();
+      em.getTransaction().begin();
+      em.createNativeQuery("update configuration_version set intake_photo_required = false where id = 101").executeUpdate();
+      em.getTransaction().commit();
+    }
+  }
+
+  private static WorkflowRuntimePersistence runtime(EntityManager em) throws Exception {
+    var runtime = new WorkflowRuntimePersistence();
+    inject(runtime, "em", em);
+    inject(runtime, "jobs", inject(new JobDao(), "em", em));
+    return runtime;
+  }
+
+  private static WorkflowFailureRecorder recorder(EntityManager em) throws Exception {
+    var recorder = new WorkflowFailureRecorder();
+    recorder.em = em;
+    recorder.jobs = inject(new JobDao(), "em", em);
+    recorder.audits = inject(new JobAuditDao(), "em", em);
+    recorder.runtime = runtime(em);
+    recorder.json = new ObjectMapper();
+    return recorder;
+  }
+
+  private static JobAuditService legacyAudit(EntityManager em) throws Exception {
+    var jobs = inject(new JobDao(), "em", em);
+    var authorization = inject(new JobAuthorization(), "jobs", jobs);
+    var token = mock(JsonWebToken.class);
+    when(token.getIssuer()).thenReturn("worker");
+    when(token.getSubject()).thenReturn("worker");
+    var identity = mock(SecurityIdentity.class);
+    when(identity.isWorker()).thenReturn(true);
+    when(identity.getToken()).thenReturn(token);
+    var audit = inject(new JobAuditService(), "identity", identity);
+    inject(audit, "authorization", authorization);
+    return inject(audit, "auditDao", inject(new JobAuditDao(), "em", em));
+  }
+
+  private static int pid(EntityManager em) {
+    return ((Number) em.createNativeQuery("select pg_backend_pid()").getSingleResult()).intValue();
+  }
+
+  private static void assertBlockedBy(javax.sql.DataSource source, int waiting, int... blockers) throws Exception {
+    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+    while (System.nanoTime() < deadline) {
+      for (int blocker : blockers) {
+        try (var c = source.getConnection(); var s = c.prepareStatement("select ? = any(pg_blocking_pids(?))")) {
+          s.setInt(1, blocker); s.setInt(2, waiting);
+          try (var rows = s.executeQuery()) {
+            rows.next();
+            if (rows.getBoolean(1)) return;
+          }
+        }
+      }
+      Thread.sleep(25);
+    }
+    fail("transaction did not block on the job lock");
+  }
+
+  private static WorkflowApplicationService service(EntityManager em, long actorId, boolean failAudit) throws Exception {
+    var actor = em.find(User.class, actorId);
+    var tokenUser = new User();
+    tokenUser.setIssuer(actor.getIssuer()); tokenUser.setSubject(actor.getSubject());
+    var org = new Organization(); org.setManagedId(actor.getOrganization().getManagedId());
+    tokenUser.setOrganization(org); tokenUser.setRoles(Set.of("operator"));
+    var token = mock(JsonWebToken.class);
+    var identity = mock(SecurityIdentity.class);
+    when(identity.getToken()).thenReturn(token);
+    when(identity.getRealUser()).thenReturn(actor);
+    var mapper = mock(KeycloakJwtUserMapper.class);
+    when(mapper.mapToUser(token)).thenReturn(tokenUser);
+    var jobs = inject(new JobDao(), "em", em);
+    var payloads = inject(inject(new ConfigurationPayloadDao(), "em", em), "identity", identity);
+    var resolver = new WorkflowSnapshotResolver();
+    resolver.versions = inject(new ConfigurationVersionDao(), "em", em);
+    resolver.payloads = payloads;
+    resolver.objectMapper = new ObjectMapper();
+    var runtime = inject(inject(new WorkflowRuntimePersistence(), "em", em), "jobs", jobs);
+    var deviceService = mock(DeviceService.class);
+    when(deviceService.findDeviceType(101L)).thenReturn(Optional.of(em.find(DeviceType.class, 101L)));
+    var audit = failAudit ? mock(JobAuditService.class) : inject(new JobAuditService(), "auditDao", inject(new JobAuditDao(), "em", em));
+    if (failAudit) doThrow(new IllegalStateException("injected failure")).when(audit).appendHuman(any(), any(), anyString(), anyString());
+    var service = new WorkflowApplicationService();
+    service.identity = identity; service.tokenMapper = mapper; service.users = inject(new UserDao(), "em", em);
+    service.jobs = jobs; service.devices = inject(new DeviceDao(), "em", em); service.deviceService = deviceService;
+    service.resolver = resolver; service.runtime = runtime; service.payloads = payloads;
+    service.em = em; service.audit = audit; service.json = new ObjectMapper();
+    return service;
+  }
+
+  private static int count(javax.sql.DataSource source, String table) throws Exception {
+    try (var c = source.getConnection(); var s = c.createStatement(); var rs = s.executeQuery("select count(*) from " + table)) {
+      rs.next(); return rs.getInt(1);
+    }
+  }
+
+  private static <T> T inject(T target, String name, Object value) throws Exception {
+    var field = target.getClass().getDeclaredField(name);
+    field.setAccessible(true); field.set(target, value); return target;
+  }
+}

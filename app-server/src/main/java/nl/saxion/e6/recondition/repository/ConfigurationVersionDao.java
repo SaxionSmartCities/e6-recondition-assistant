@@ -8,6 +8,7 @@ import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
 import nl.saxion.e6.recondition.domain.ConfigSetScopeType;
+import nl.saxion.e6.recondition.domain.ConfigVersionStateType;
 import nl.saxion.e6.recondition.domain.entity.ConfigurationVersion;
 import nl.saxion.e6.recondition.domain.entity.ConfigurationVersion_;
 import nl.saxion.e6.recondition.domain.entity.DeviceFamily;
@@ -40,6 +41,31 @@ public class ConfigurationVersionDao extends AbstractDao<ConfigurationVersion, L
 
   public Optional<ConfigurationVersion> findForUpdate(Long id) {
     return Optional.ofNullable(em.find(ConfigurationVersion.class, id, LockModeType.PESSIMISTIC_WRITE));
+  }
+
+  /** Hold until transaction completion before selecting or changing published versions. */
+  public void lockPublicationGate() {
+    em.createNativeQuery("select id from configuration_publication_gate where id = 1 for update")
+        .getSingleResult();
+  }
+
+  public List<ConfigurationVersion> publishedBySet(Long setId) {
+    return em.createQuery("select v from ConfigurationVersion v where v.configurationSet.id = :id and v.status = :status", ConfigurationVersion.class)
+        .setParameter("id", setId).setParameter("status", ConfigVersionStateType.PUBLISHED).getResultList();
+  }
+
+  public boolean hasPublishedHistory(Long setId) {
+    return em.createQuery("select count(v) from ConfigurationVersion v where v.configurationSet.id = :id and (v.status = :published or v.status = :retired)", Long.class)
+        .setParameter("id", setId).setParameter("published", ConfigVersionStateType.PUBLISHED)
+        .setParameter("retired", ConfigVersionStateType.RETIRED).getSingleResult() > 0;
+  }
+
+  /** Call after lockPublicationGate in the same transaction. */
+  public List<ConfigurationVersion> findPublished(DeviceType type, Organization organization, ConfigSetScopeType scope) {
+    return em.createQuery("select v from ConfigurationVersion v where v.status = :status and v.configurationSet.scopeType = :scope and ((:organization is null and v.configurationSet.organization is null) or v.configurationSet.organization = :organization) and (v.configurationSet.deviceType = :type or (v.configurationSet.deviceType is null and v.configurationSet.deviceFamily = :family)) order by v.configurationSet.id", ConfigurationVersion.class)
+        .setParameter("status", ConfigVersionStateType.PUBLISHED).setParameter("scope", scope)
+        .setParameter("organization", organization).setParameter("type", type)
+        .setParameter("family", type.getDeviceFamily()).getResultList();
   }
 
   public int nextVersionNumber(Long setId) {

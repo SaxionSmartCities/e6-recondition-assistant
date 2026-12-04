@@ -31,12 +31,15 @@
     </persistence-unit>
     <persistence-unit name="job-persistence-test" transaction-type="RESOURCE_LOCAL">
         <provider>org.hibernate.jpa.HibernatePersistenceProvider</provider>
+        <class>nl.saxion.e6.recondition.domain.entity.ConfigurationPayload</class>
         <class>nl.saxion.e6.recondition.domain.entity.Device</class>
         <class>nl.saxion.e6.recondition.domain.entity.Job</class>
         <class>nl.saxion.e6.recondition.domain.entity.JobStep</class>
         <class>nl.saxion.e6.recondition.domain.entity.JobAttempt</class>
         <class>nl.saxion.e6.recondition.domain.entity.JobEscalationHistory</class>
         <class>nl.saxion.e6.recondition.domain.entity.JobIdempotencyResult</class>
+        <class>nl.saxion.e6.recondition.domain.entity.Organization</class>
+        <class>nl.saxion.e6.recondition.domain.entity.User</class>
         <exclude-unlisted-classes>true</exclude-unlisted-classes>
     </persistence-unit>
 </persistence>

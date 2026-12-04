@@ -20,6 +20,114 @@ servers:
 security:
   - Bearer-only: [ ]
 paths:
+  /workflow-jobs/availability:
+    get:
+      tags: [WorkflowJobs]
+      operationId: getWorkflowAvailability
+      summary: Check restricted workflow availability (disabled by default)
+      description: Advisory only; starting a job independently rechecks the configuration.
+      parameters:
+        - name: deviceTypeId
+          in: query
+          required: true
+          schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: Whether the selected device type has an executable restricted workflow.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WorkflowAvailability'}
+        '403': {description: Access denied.}
+        '404': {description: Feature disabled.}
+  /workflow-jobs:
+    get:
+      tags: [WorkflowJobs]
+      operationId: listWorkflowJobs
+      summary: List workflow jobs assigned to the verified current actor (disabled by default)
+      description: Ordered by creation time descending and job ID descending. Offset pagination can shift when jobs are added or reassigned. No workflow cursor, snapshot, or history is returned.
+      parameters:
+        - name: offset
+          in: query
+          schema: {type: integer, minimum: 0, default: 0}
+        - name: limit
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 100, default: 25}
+      responses:
+        '200':
+          description: Assigned workflow job summaries.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/WorkflowJobSummary'}
+        '400': {description: Invalid pagination.}
+        '403': {description: Access denied.}
+        '404': {description: Feature disabled.}
+    post:
+      tags: [WorkflowJobs]
+      operationId: startWorkflowJob
+      summary: Start a restricted workflow job (disabled by default)
+      description: Reuse the same token and identical parameters to reconcile an uncertain start. Tokens are scoped to the current organization and actor. A retry returns the job's current persisted state, not the original response.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/WorkflowStartRequest'}
+      responses:
+        '201':
+          description: Created or previously started workflow's current persisted state.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WorkflowJobState'}
+        '400': {description: Invalid request.}
+        '403': {description: Access denied.}
+        '404': {description: Feature disabled or device type not found.}
+        '409': {description: Token already used with different start parameters.}
+        '422': {description: Unsupported or invalid configuration.}
+  '/workflow-jobs/{jobId}':
+    parameters:
+      - name: jobId
+        in: path
+        required: true
+        schema: {type: string}
+    get:
+      tags: [WorkflowJobs]
+      operationId: getWorkflowJob
+      summary: Reload the assigned workflow job
+      responses:
+        '200':
+          description: Persisted workflow state.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WorkflowJobState'}
+        '400': {description: Invalid job ID.}
+        '403': {description: Access denied.}
+        '404': {description: Feature disabled.}
+  '/workflow-jobs/{jobId}/answers':
+    parameters:
+      - name: jobId
+        in: path
+        required: true
+        schema: {type: string}
+    post:
+      tags: [WorkflowJobs]
+      operationId: answerWorkflowJob
+      summary: Answer the current workflow rule
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/WorkflowAnswerRequest'}
+      responses:
+        '200':
+          description: Persisted workflow state.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WorkflowJobState'}
+        '400': {description: Invalid request.}
+        '403': {description: Access denied.}
+        '404': {description: Feature disabled.}
+        '409': {description: Stale revision or rejected answer.}
   /risk-characteristics:
     get:
       tags: [RiskManagement]
@@ -1334,6 +1442,58 @@ components:
       type: openIdConnect
       description: Reconditioning Assistant Keycloak server.
   schemas:
+    WorkflowStartRequest:
+      type: object
+      required: [deviceTypeId, deviceIdentifier, idempotencyToken]
+      properties:
+        deviceTypeId: {type: integer, format: int64, minimum: 1}
+        deviceIdentifier: {type: string, minLength: 1}
+        idempotencyToken: {type: string, minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9._~-]+$', description: Client-generated token; reuse only for the same start request.}
+    WorkflowRuleCursor:
+      type: object
+      required: [occurrenceId, ruleId]
+      properties:
+        occurrenceId: {type: string, minLength: 1}
+        ruleId: {type: string, minLength: 1}
+    WorkflowAnswerRequest:
+      type: object
+      required: [revision, cursor, answer]
+      properties:
+        revision: {type: integer, format: int64, minimum: 0}
+        cursor: {$ref: '#/components/schemas/WorkflowRuleCursor'}
+        answer: {type: string, enum: [PASS, FAIL]}
+    WorkflowJobState:
+      type: object
+      required: [jobId, revision, lifecycle, snapshot, history]
+      properties:
+        jobId: {type: string, format: uuid}
+        revision: {type: integer, format: int64}
+        lifecycle: {type: string}
+        cursor: {$ref: '#/components/schemas/WorkflowRuleCursor'}
+        safetyEscalationPriority:
+          type: string
+          enum: [NORMAL, URGENT]
+          nullable: true
+          description: Priority of an active immediate safety escalation; null or absent otherwise.
+        snapshot: {type: string, description: JSON-encoded pinned workflow snapshot.}
+        history:
+          type: array
+          items: {$ref: '#/components/schemas/WorkflowJobEvent'}
+    WorkflowJobEvent:
+      type: object
+      required: [id, type, outcomes]
+      properties:
+        id: {type: integer, format: int64}
+        type: {type: string}
+        outcomes:
+          type: array
+          items: {$ref: '#/components/schemas/WorkflowJobOutcome'}
+    WorkflowJobOutcome:
+      type: object
+      required: [cursor, answer]
+      properties:
+        cursor: {$ref: '#/components/schemas/WorkflowRuleCursor'}
+        answer: {type: string, enum: [PASS, FAIL]}
     RiskCharacteristicInput:
       type: object
       required: [code, characteristic]
@@ -2314,6 +2474,18 @@ components:
         recordedAt:
           type: string
           description: Database timestamp rendered as a string.
+    WorkflowAvailability:
+      type: object
+      required: [available]
+      properties:
+        available: {type: boolean}
+    WorkflowJobSummary:
+      type: object
+      required: [jobId, status, createdAt]
+      properties:
+        jobId: {type: string, format: uuid}
+        status: {type: string}
+        createdAt: {type: string, format: date-time}
     JobEvidenceMetadata:
       type: object
       required: [evidenceId, jobId, organizationId, contentType, sha256, size]

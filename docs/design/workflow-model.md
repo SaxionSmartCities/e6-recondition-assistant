@@ -61,11 +61,17 @@ Non-administrators may read all jobs in their own organization, including eviden
 
 ## Workflow configuration
 
-A workflow uses a validated immutable effective snapshot, merged from a mandatory global configuration and an optional
-organization configuration. Normal jobs use published versions; draft-flagged runs are isolated previews, not jobs.
+A workflow uses a validated immutable effective snapshot from an optional global configuration and an optional
+organization configuration. Either layer may be used alone, but neither a job nor a preview may start if both are
+absent or the effective configuration is invalid. An organization section using `INHERIT`, `MERGE` or `APPEND` is
+invalid without a matching global section; `REPLACE` may provide organization-specific content without one. Normal jobs
+use published versions; draft-flagged runs are isolated previews, not jobs.
 Selection, publishing authority, draft fallback and errors are specified in
 [functional requirements §17](../requirements/Functional_Requirements.md#17-configuration-governance--approval-workflow).
-Selection and snapshot pinning must be consistent even when publication occurs concurrently. Retain exact source
+After device type selection, indicate whether an applicable configuration is available for the organization before
+the user proceeds. This indication is not a reservation; at job start, atomically recheck availability, select and
+validate the effective configuration, and pin the snapshot, rejecting the start if the recheck fails. Preview selection
+and snapshot pinning must also be consistent even when publication occurs concurrently. Retain exact source
 versions and contents; later edits or publications never change a running job or preview. Existing snapshot machinery
 is a foundation, not evidence that these selection and concurrency rules are implemented.
 

@@ -21,6 +21,7 @@ import nl.saxion.e6.recondition.domain.entity.RiskCharacteristicDeviceType;
 import nl.saxion.e6.recondition.domain.entity.RiskCharacteristicDeviceTypeId;
 import nl.saxion.e6.recondition.domain.RiskCharacteristicOverrideAction;
 import nl.saxion.e6.recondition.repository.DeviceFamilyDao;
+import nl.saxion.e6.recondition.repository.ConfigurationVersionDao;
 import nl.saxion.e6.recondition.repository.DeviceTypeDao;
 import nl.saxion.e6.recondition.repository.RiskCharacteristicDao;
 import nl.saxion.e6.recondition.repository.RiskCharacteristicDeviceTypeDao;
@@ -30,6 +31,8 @@ import nl.saxion.e6.recondition.repository.RiskCharacteristicDeviceTypeDao;
 public class RiskCharacteristicService {
     @Inject
     private RiskCharacteristicDao risks;
+    @Inject
+    private ConfigurationVersionDao versions;
     @Inject
     private RiskCharacteristicDeviceTypeDao overrides;
     @Inject
@@ -64,7 +67,7 @@ public class RiskCharacteristicService {
     }
 
     public RiskData update(Long id, String code, String characteristic, String potentialHazard, String example) {
-        RiskCharacteristic risk = lockRisk(id);
+        RiskCharacteristic risk = lockEditableRisk(id);
         if (code != null && !code.equals(risk.getCode())) {
             throw new BadRequestException("Risk characteristic code cannot be changed");
         }
@@ -73,7 +76,7 @@ public class RiskCharacteristicService {
     }
 
     public void delete(Long id) {
-        RiskCharacteristic risk = lockRisk(id);
+        RiskCharacteristic risk = lockEditableRisk(id);
         if (risks.isReferenced(id)) {
             throw conflict();
         }
@@ -163,6 +166,16 @@ public class RiskCharacteristicService {
     private RiskCharacteristic lockRisk(Long id) {
         validateId(id);
         return risks.findForUpdate(id).orElseThrow(() -> missing("Risk characteristic", id));
+    }
+
+    private RiskCharacteristic lockEditableRisk(Long id) {
+        validateId(id);
+        versions.lockPublicationGate();
+        RiskCharacteristic risk = lockRisk(id);
+        if (risks.isReferencedByPublishedHistory(id)) {
+            throw conflict();
+        }
+        return risk;
     }
 
     private DeviceFamily family(Long id) {

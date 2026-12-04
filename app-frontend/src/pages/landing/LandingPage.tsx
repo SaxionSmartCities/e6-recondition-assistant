@@ -19,6 +19,7 @@ import QuickActionGrid from './components/QuickActionGrid';
 import JobQueueSection from './components/JobQueueSection';
 import QuickIntakeModal from './components/QuickIntakeModal';
 import EscalationQuickActionModal from './components/EscalationQuickActionModal';
+import AssignedWorkflowJobs from './components/AssignedWorkflowJobs';
 import { EscalationQueueItem, JobQueueItem, ShopKpiStats } from '@api/model';
 
 const loadOrganizations = () => appServerApi.organizations.listOrganizations().then((response) => response.data);
@@ -195,6 +196,8 @@ export const LandingPage: React.FC = () => {
         <KpiStatsGrid stats={kpiStats} loading={loadingData && !kpiStats} />
 
         {/* 3. Role-Tailored Action Hub */}
+        <a href="/workflow-jobs">Restricted workflow (server verification pending)</a>
+        <AssignedWorkflowJobs />
         <QuickActionGrid
           perspective={perspective}
           onOpenIntake={handleOpenIntake}

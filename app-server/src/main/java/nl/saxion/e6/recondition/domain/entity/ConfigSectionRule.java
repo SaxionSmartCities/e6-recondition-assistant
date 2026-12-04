@@ -9,6 +9,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.MapsId;
 import jakarta.persistence.Table;
+import java.math.BigDecimal;
 
 /**
  * Links a configuration section to its rules. Allows for ordering and section-specific overrides.
@@ -37,6 +38,9 @@ public class ConfigSectionRule extends AbstractIdentifiable<ConfigSectionRuleId>
   /** The order in which the rule should be presented. */
   @Column(name = "sort_order")
   private Integer sortOrder = 0;
+
+  @Column(name = "score_weight")
+  private BigDecimal scoreWeight;
 
   public ConfigSectionRuleId getId() {
     return id;
@@ -68,5 +72,13 @@ public class ConfigSectionRule extends AbstractIdentifiable<ConfigSectionRuleId>
 
   public void setSortOrder(Integer sortOrder) {
     this.sortOrder = sortOrder;
+  }
+
+  public BigDecimal getScoreWeight() {
+    return scoreWeight;
+  }
+
+  public void setScoreWeight(BigDecimal scoreWeight) {
+    this.scoreWeight = scoreWeight;
   }
 }

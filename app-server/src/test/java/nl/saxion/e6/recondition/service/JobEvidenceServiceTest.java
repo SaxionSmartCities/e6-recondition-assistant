@@ -40,6 +40,7 @@ class JobEvidenceServiceTest {
     var job = mock(nl.saxion.e6.recondition.domain.entity.Job.class);
     lenient().when(job.getOrganizationId()).thenReturn(10L);
     lenient().when(authorization.job("job", false)).thenReturn(job);
+    lenient().when(authorization.job("job", true)).thenReturn(job);
   }
 
   @Test void rejectsInvalidInputAndCrossTenantBeforeStorage() {

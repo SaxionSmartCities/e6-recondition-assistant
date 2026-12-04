@@ -1,0 +1,72 @@
+package nl.saxion.e6.recondition.service;
+
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
+import jakarta.persistence.LockTimeoutException;
+import jakarta.persistence.OptimisticLockException;
+import jakarta.persistence.PessimisticLockException;
+import jakarta.transaction.Transactional;
+import jakarta.ws.rs.ForbiddenException;
+import java.util.UUID;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+import nl.saxion.e6.recondition.domain.workflow.WorkflowCursor;
+import nl.saxion.e6.recondition.domain.workflow.WorkflowOutcome;
+
+/** Nontransactional boundary: the answer transaction must finish before recording its failure. */
+@ApplicationScoped
+public class WorkflowAnswerOrchestrator {
+  private static final Logger LOG = Logger.getLogger(WorkflowAnswerOrchestrator.class.getName());
+  @Inject WorkflowApplicationService service;
+  @Inject WorkflowFailureRecorder recorder;
+
+  public static final class Attempt {
+    private Attempt() {}
+    private Long organizationId;
+    private String issuer;
+    private String subject;
+
+    void authorized(long organizationId, String issuer, String subject) {
+      this.organizationId = organizationId;
+      this.issuer = issuer;
+      this.subject = subject;
+    }
+  }
+
+  public static final class Rejected extends IllegalStateException {
+    public Rejected(String message) { super(message); }
+  }
+
+  @Transactional(Transactional.TxType.NOT_SUPPORTED)
+  public WorkflowApplicationService.Result answer(UUID jobId, long revision, WorkflowCursor cursor,
+      WorkflowOutcome.Answer answer) {
+    if (jobId == null || cursor == null || answer == null || revision < 0) {
+      throw new Rejected("Job, non-negative revision, cursor and answer required");
+    }
+    var attempt = new Attempt();
+    try {
+      return service.answer(jobId, revision, cursor, answer, attempt);
+    } catch (Exception failure) {
+      if (attempt.organizationId != null && !expected(failure)) {
+        try {
+          recorder.record(jobId, attempt.organizationId, revision, attempt.issuer, attempt.subject, failure);
+        } catch (Exception recordingFailure) {
+          LOG.log(Level.SEVERE, "ALERT: workflow failure could not be recorded for job " + jobId, recordingFailure);
+          failure.addSuppressed(recordingFailure);
+        }
+      }
+      if (failure instanceof RuntimeException runtimeFailure) throw runtimeFailure;
+      throw new IllegalStateException("Workflow answer transaction failed", failure);
+    }
+  }
+
+  private boolean expected(Throwable failure) {
+    for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+      if (cause instanceof Rejected || cause instanceof ForbiddenException
+          || cause instanceof OptimisticLockException || cause instanceof PessimisticLockException
+          || cause instanceof LockTimeoutException) return true;
+      if (cause.getCause() == cause) break;
+    }
+    return false;
+  }
+}

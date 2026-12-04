@@ -63,6 +63,37 @@ public final class WorkflowConfigValidator {
     }
   }
 
+  /** Validates source configuration for the occurrence-aware workflow, independently of legacy rules. */
+  public static void validateOccurrenceAware(ConfigurationVersion version) {
+    if (version == null || (version.getId() != null && version.getId() <= 0)
+        || version.getVersionNumber() == null || version.getVersionNumber() <= 0) {
+      throw new IllegalArgumentException("Invalid configuration version");
+    }
+    key(version.getSchemaVersion());
+    var sections = version.getConfigurationSections();
+    if (sections == null || sections.isEmpty()) throw new IllegalArgumentException("Configuration must contain sections");
+    Set<Integer> orders = new HashSet<>();
+    for (var section : sections) {
+      if (section == null || section.getSectionDefinition() == null
+          || section.getSectionDefinition().getPhaseType() == null) {
+        throw new IllegalArgumentException("Invalid section");
+      }
+      key(section.getSectionDefinition().getSectionKey());
+      order(section.getSortOrder(), sections.size(), orders);
+      var links = section.getRules();
+      if (links == null) throw new IllegalArgumentException("Missing rules");
+      Set<String> ruleKeys = new HashSet<>();
+      Set<Integer> ruleOrders = new HashSet<>();
+      for (var link : links) {
+        if (link == null || link.getRule() == null || link.getRule().getRuleType() == null)
+          throw new IllegalArgumentException("Invalid rule");
+        key(link.getRule().getRuleKey());
+        if (!ruleKeys.add(link.getRule().getRuleKey())) throw new IllegalArgumentException("Duplicate rule key");
+        order(link.getSortOrder(), links.size(), ruleOrders);
+      }
+    }
+  }
+
   public static void validateWorkflow(WorkflowConfig config) {
     if (config == null || (config.configurationVersionId() != null && config.configurationVersionId() <= 0)
         || config.sections() == null || config.sections().isEmpty())

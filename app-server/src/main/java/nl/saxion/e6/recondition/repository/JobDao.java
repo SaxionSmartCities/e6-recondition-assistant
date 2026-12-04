@@ -26,6 +26,13 @@ public class JobDao {
     return Optional.ofNullable(em.find(Job.class, id, LockModeType.PESSIMISTIC_WRITE));
   }
 
+  public boolean hasWorkflowRuntime(UUID id) {
+    return !em.createNativeQuery("select 1 from job j where j.id = :job and (j.workflow_write_count > 0 "
+            + "or exists (select 1 from workflow_runtime_state s where s.job_id = j.id) "
+            + "or exists (select 1 from workflow_runtime_event e where e.job_id = j.id))")
+        .setParameter("job", id).getResultList().isEmpty();
+  }
+
   public Optional<Job> find(UUID id, long organizationId) {
     return em.createQuery("select j from Job j where j.id = :id and j.organizationId = :org", Job.class)
         .setParameter("id", id).setParameter("org", organizationId).getResultStream().findFirst();
@@ -38,6 +45,10 @@ public class JobDao {
   }
 
   private static final List<String> CLOSED = List.of("COMPLETED", "SCRAPPED", "REJECTED", "FAILED");
+  private static final String WORKFLOW = "(j.workflowWriteCount > 0 or exists (select p.id from ConfigurationPayload p"
+      + " where p.id = j.configurationPayloadId and p.schemaVersion = 'workflow-snapshot/1')"
+      + " or cast(sql('exists (select 1 from workflow_runtime_state s where s.job_id = ?)', j.id) as Boolean) = true"
+      + " or cast(sql('exists (select 1 from workflow_runtime_event e where e.job_id = ?)', j.id) as Boolean) = true)";
 
   public long countQueue(JobFilter filter, boolean escalations) {
     var query = em.createQuery("select count(" + (escalations ? "e" : "j") + ")" + fromWhere(filter, escalations), Long.class);
@@ -60,6 +71,7 @@ public class JobDao {
     StringBuilder sql = new StringBuilder(" from Job j, Device d");
     if (escalations) sql.append(", JobEscalationHistory e");
     sql.append(" where d.id = j.deviceId");
+    sql.append(" and not ").append(WORKFLOW);
     if (escalations) sql.append(" and e.jobId = j.id and e.eventType = 'ESCALATED'");
     if (filter.getOrganizationId() != null) sql.append(" and j.organizationId = :org");
     if (filter.getOperatorId() != null) sql.append(" and j.operatorId = :operator");
@@ -75,6 +87,14 @@ public class JobDao {
       }
     }
     return sql.toString();
+  }
+
+  public List<Job> workflowQueue(long organizationId, long operatorId, int offset, int limit) {
+    return em.createQuery("select j from Job j where j.organizationId = :org and j.operatorId = :operator"
+            + " and " + WORKFLOW
+            + " order by j.createdAt desc, j.id desc", Job.class)
+        .setParameter("org", organizationId).setParameter("operator", operatorId)
+        .setFirstResult(offset).setMaxResults(limit).getResultList();
   }
 
   private void bind(TypedQuery<?> query, JobFilter filter, boolean escalations) {

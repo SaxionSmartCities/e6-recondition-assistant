@@ -19,6 +19,7 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -80,6 +81,22 @@ public class ConfigurationSection extends AbstractIdentifiable<Long> implements 
   /** The order in which the section should be processed or displayed. */
   @Column(name = "sort_order")
   private Integer sortOrder = 0;
+
+  @Column(name = "score_lower_cutoff")
+  private BigDecimal scoreLowerCutoff;
+
+  @Column(name = "score_upper_cutoff")
+  private BigDecimal scoreUpperCutoff;
+
+  @Column(name = "scrap_on_all_scored_rules_fail")
+  private Boolean scrapOnAllScoredRulesFail;
+
+  public BigDecimal getScoreLowerCutoff() { return scoreLowerCutoff; }
+  public void setScoreLowerCutoff(BigDecimal value) { scoreLowerCutoff = value; }
+  public BigDecimal getScoreUpperCutoff() { return scoreUpperCutoff; }
+  public void setScoreUpperCutoff(BigDecimal value) { scoreUpperCutoff = value; }
+  public Boolean getScrapOnAllScoredRulesFail() { return scrapOnAllScoredRulesFail; }
+  public void setScrapOnAllScoredRulesFail(Boolean value) { scrapOnAllScoredRulesFail = value; }
 
   /** Audit information for the configuration section. */
   @Embedded private Audit audit;

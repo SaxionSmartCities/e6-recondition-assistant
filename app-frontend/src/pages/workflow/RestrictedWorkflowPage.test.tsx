@@ -1,0 +1,200 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { AxiosError } from 'axios';
+import i18n from 'i18next';
+import type { WorkflowJobState } from '@api/model';
+import { workflowService } from '../../services/workflow.service';
+import { deviceTypesService } from '../../services/device-types.service';
+import RestrictedWorkflowPage from './RestrictedWorkflowPage';
+
+const state: WorkflowJobState = {
+  jobId: 'job-1', revision: 1, lifecycle: 'IN_PROGRESS', cursor: { occurrenceId: 's1', ruleId: 'r1' }, history: [],
+  snapshot: JSON.stringify({ formatVersion: 1, sections: [
+    { occurrenceId: 's1', displayName: 'Safety', rules: [{ ruleId: 'r1', type: 'SAFETY_GATE', displayName: 'Hazard?', hazardousAnswer: 'NO' }] },
+    { occurrenceId: 's2', displayName: 'Inspection', rules: [{ ruleId: 'r2', type: 'INSPECTION_POINT', displayName: 'Inspect' }] },
+  ] }),
+};
+function renderPage(path = '/workflow-jobs/job-1') {
+  render(<MemoryRouter initialEntries={[path]}><Routes><Route path="/workflow-jobs" element={<RestrictedWorkflowPage />} /><Route path="/workflow-jobs/:jobId" element={<RestrictedWorkflowPage />} /></Routes></MemoryRouter>);
+}
+function httpError(status: number) {
+  return new AxiosError('failed', undefined, undefined, undefined, { status, statusText: '', data: {}, headers: {}, config: { headers: {} as never } });
+}
+describe('restricted workflow', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks(); sessionStorage.clear(); localStorage.clear();
+    Object.defineProperty(navigator, 'locks', { configurable: true, value: { request: async (_name: string, _options: unknown, callback: (lock: object) => unknown) => callback({}) } });
+    Object.defineProperty(crypto, 'randomUUID', { configurable: true, value: () => 'test-token' });
+    vi.spyOn(workflowService, 'availability').mockResolvedValue({ available: true });
+  });
+  afterEach(() => { cleanup(); void i18n.changeLanguage('en'); });
+  it('starts a workflow and reloads the returned job', async () => {
+    vi.spyOn(workflowService, 'start').mockResolvedValue(state);
+    vi.spyOn(workflowService, 'get').mockResolvedValue(state);
+    vi.spyOn(deviceTypesService, 'searchDeviceTypes').mockResolvedValue([{ id: 12, displayName: 'Vacuum' }]);
+    renderPage('/workflow-jobs');
+    fireEvent.change(screen.getByLabelText('Search device types'), { target: { value: 'vac' } });
+    fireEvent.click(screen.getByText('Search'));
+    await screen.findByText('Vacuum');
+    fireEvent.change(screen.getByLabelText('Device type'), { target: { value: '12' } });
+    fireEvent.change(screen.getByLabelText('Device identifier'), { target: { value: ' device ' } });
+    await waitFor(() => expect(screen.getByText('Start workflow')).toBeEnabled());
+    fireEvent.click(screen.getByText('Start workflow'));
+    await screen.findByText('Hazard?');
+    expect(workflowService.start).toHaveBeenCalledWith({ deviceTypeId: 12, deviceIdentifier: 'device', idempotencyToken: 'test-token' });
+    expect(workflowService.get).toHaveBeenCalledWith('job-1');
+    expect(deviceTypesService.searchDeviceTypes).toHaveBeenCalledWith('vac');
+    expect(localStorage.getItem('restricted-workflow-start-pending')).toBeNull();
+  });
+  it('maps pinned hazardous No to FAIL and renders the next ordered rule', async () => {
+    vi.spyOn(workflowService, 'get').mockResolvedValue(state);
+    const next = { ...state, revision: 2, cursor: { occurrenceId: 's2', ruleId: 'r2' } };
+    vi.spyOn(workflowService, 'answer').mockResolvedValue(next);
+    renderPage(); await screen.findByText('Hazard?');
+    fireEvent.click(screen.getByLabelText('No')); fireEvent.click(screen.getByText('Submit'));
+    await screen.findByText('Inspect');
+    expect(workflowService.answer).toHaveBeenCalledWith('job-1', { revision: 1, cursor: state.cursor, answer: 'FAIL' });
+    expect(screen.getByLabelText('Defect')).toBeInTheDocument();
+  });
+  it('blocks stale answers until reload and displays terminal state', async () => {
+    const get = vi.spyOn(workflowService, 'get').mockResolvedValueOnce(state).mockResolvedValueOnce({ ...state, revision: 2, lifecycle: 'ESCALATED' });
+    vi.spyOn(workflowService, 'answer').mockRejectedValue(httpError(409));
+    renderPage(); await screen.findByText('Hazard?');
+    fireEvent.click(screen.getByLabelText('Yes')); fireEvent.click(screen.getByText('Submit'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Stale');
+    expect(screen.getByText('Submit')).toBeDisabled();
+    fireEvent.click(screen.getByText('Reload workflow'));
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+    expect(await screen.findByRole('status')).toHaveTextContent('ESCALATED');
+  });
+  it.each([['NORMAL', 'Normal'], ['URGENT', 'Urgent']] as const)('displays %s safety priority from the server', async (priority, label) => {
+    vi.spyOn(workflowService, 'get').mockResolvedValue({ ...state, lifecycle: 'ESCALATED', safetyEscalationPriority: priority });
+    renderPage();
+    expect(await screen.findByText(`Safety escalation priority: ${label}`)).toBeInTheDocument();
+  });
+  it('localizes safety priority in Dutch', async () => {
+    await i18n.changeLanguage('nl');
+    vi.spyOn(workflowService, 'get').mockResolvedValue({ ...state, lifecycle: 'ESCALATED', safetyEscalationPriority: 'URGENT' });
+    renderPage();
+    expect(await screen.findByText('Prioriteit veiligheidsescalatie: Dringend')).toBeInTheDocument();
+  });
+  it.each([undefined, null])('does not invent a missing safety priority (%s)', async (priority) => {
+    vi.spyOn(workflowService, 'get').mockResolvedValue({ ...state, lifecycle: 'ESCALATED', safetyEscalationPriority: priority });
+    renderPage();
+    await screen.findByText(/Workflow stopped: ESCALATED/);
+    expect(screen.queryByText(/Safety escalation priority/)).not.toBeInTheDocument();
+  });
+  it('keeps an uncertain answer blocked when reload has the same revision', async () => {
+    vi.spyOn(workflowService, 'get').mockResolvedValue(state);
+    vi.spyOn(workflowService, 'answer').mockRejectedValue(httpError(500));
+    renderPage(); await screen.findByText('Hazard?');
+    fireEvent.click(screen.getByLabelText('Yes')); fireEvent.click(screen.getByText('Submit'));
+    await screen.findByRole('alert'); fireEvent.click(screen.getByText('Reload workflow'));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('still be processing'));
+    expect(screen.getByText('Submit')).toBeDisabled();
+  });
+  it('reports disabled API without fake state', async () => {
+    vi.spyOn(workflowService, 'get').mockRejectedValue(httpError(404));
+    renderPage();
+    expect(await screen.findByRole('alert')).toHaveTextContent('may be disabled');
+    expect(screen.queryByText('Submit')).not.toBeInTheDocument();
+  });
+  it('retries the exact uncertain start after reload and opens the returned job', async () => {
+    const start = vi.spyOn(workflowService, 'start').mockRejectedValueOnce(httpError(500)).mockResolvedValueOnce(state);
+    vi.spyOn(workflowService, 'get').mockResolvedValue(state);
+    vi.spyOn(deviceTypesService, 'searchDeviceTypes').mockResolvedValue([{ id: 12, displayName: 'Vacuum' }]);
+    renderPage('/workflow-jobs');
+    fireEvent.click(screen.getByText('Search'));
+    await screen.findByText('Vacuum');
+    fireEvent.change(screen.getByLabelText('Device type'), { target: { value: '12' } });
+    fireEvent.change(screen.getByLabelText('Device identifier'), { target: { value: 'device' } });
+    await waitFor(() => expect(screen.getByText('Start workflow')).toBeEnabled());
+    fireEvent.click(screen.getByText('Start workflow'));
+    expect(await screen.findByText(/start result may be unknown/)).toBeInTheDocument();
+    const saved = localStorage.getItem('restricted-workflow-start-pending');
+    expect(JSON.parse(saved!)).toEqual({ deviceTypeId: 12, deviceIdentifier: 'device', idempotencyToken: 'test-token' });
+    cleanup();
+    renderPage('/workflow-jobs');
+    fireEvent.click(screen.getByText('Retry saved start'));
+    expect(await screen.findByText('Hazard?')).toBeInTheDocument();
+    expect(start).toHaveBeenCalledTimes(2);
+    expect(start.mock.calls[1][0]).toEqual(start.mock.calls[0][0]);
+    expect(localStorage.getItem('restricted-workflow-start-pending')).toBeNull();
+  });
+  it('retains the saved request on conflict', async () => {
+    const request = { deviceTypeId: 12, deviceIdentifier: 'device', idempotencyToken: 'test-token' };
+    localStorage.setItem('restricted-workflow-start-pending', JSON.stringify(request));
+    vi.spyOn(workflowService, 'start').mockRejectedValue(httpError(409));
+    renderPage('/workflow-jobs');
+    fireEvent.click(screen.getByText('Retry saved start'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('token conflict');
+    expect(JSON.parse(localStorage.getItem('restricted-workflow-start-pending')!)).toEqual(request);
+    expect(screen.getByText('Retry saved start')).toBeEnabled();
+  });
+  it('does not send a start while another tab holds the lock', async () => {
+    Object.defineProperty(navigator, 'locks', { configurable: true, value: { request: async (_name: string, _options: unknown, callback: (lock: null) => unknown) => callback(null) } });
+    localStorage.setItem('restricted-workflow-start-pending', JSON.stringify({ deviceTypeId: 12, deviceIdentifier: 'device', idempotencyToken: 'test-token' }));
+    const start = vi.spyOn(workflowService, 'start');
+    renderPage('/workflow-jobs');
+    fireEvent.click(screen.getByText('Retry saved start'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('another tab');
+    expect(start).not.toHaveBeenCalled();
+  });
+  it('does not retry an old marker without request data', () => {
+    localStorage.setItem('restricted-workflow-start-pending', 'pending');
+    renderPage('/workflow-jobs');
+    expect(screen.getByRole('alert')).toHaveTextContent('no saved request');
+    expect(screen.getByText('Start workflow')).toBeDisabled();
+  });
+  it('opens a job by ID using server state', async () => {
+    vi.spyOn(workflowService, 'get').mockResolvedValue(state);
+    renderPage('/workflow-jobs');
+    fireEvent.change(screen.getByLabelText('Resume job ID'), { target: { value: ' job-1 ' } });
+    fireEvent.click(screen.getByText('Open workflow'));
+    expect(await screen.findByText('Hazard?')).toBeInTheDocument();
+    expect(workflowService.get).toHaveBeenCalledWith('job-1');
+  });
+  it('does not offer fake device types on search failure', async () => {
+    vi.spyOn(deviceTypesService, 'searchDeviceTypes').mockRejectedValue(new Error('offline'));
+    renderPage('/workflow-jobs');
+    fireEvent.click(screen.getByText('Search'));
+    expect(await screen.findByText(/Device type search is unavailable/)).toBeInTheDocument();
+    expect(screen.getByText('Start workflow')).toBeDisabled();
+  });
+  it('ignores stale availability responses and blocks starts while checking', async () => {
+    let resolveFirst!: (result: { available: boolean }) => void;
+    let resolveSecond!: (result: { available: boolean }) => void;
+    vi.mocked(workflowService.availability).mockImplementationOnce(() => new Promise((resolve) => { resolveFirst = resolve; }))
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveSecond = resolve; }));
+    vi.spyOn(deviceTypesService, 'searchDeviceTypes').mockResolvedValue([{ id: 12, displayName: 'Vacuum' }, { id: 13, displayName: 'Phone' }]);
+    const start = vi.spyOn(workflowService, 'start');
+    renderPage('/workflow-jobs');
+    fireEvent.click(screen.getByText('Search')); await screen.findByText('Phone');
+    fireEvent.change(screen.getByLabelText('Device identifier'), { target: { value: 'device' } });
+    fireEvent.change(screen.getByLabelText('Device type'), { target: { value: '12' } });
+    expect(screen.getByText('Start workflow')).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Device type'), { target: { value: '13' } });
+    await act(async () => resolveFirst({ available: true }));
+    expect(screen.getByText('Start workflow')).toBeDisabled();
+    expect(start).not.toHaveBeenCalled();
+    await act(async () => resolveSecond({ available: false }));
+    expect(screen.getByText(/No workflow is available/)).toBeInTheDocument();
+    expect(screen.getByText('Vacuum')).toBeInTheDocument();
+    expect(screen.getByText('Phone')).toBeInTheDocument();
+    expect(screen.getByText('Start workflow')).toBeDisabled();
+  });
+  it('distinguishes availability errors and permits retry', async () => {
+    vi.mocked(workflowService.availability).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ available: true });
+    vi.spyOn(deviceTypesService, 'searchDeviceTypes').mockResolvedValue([{ id: 12, displayName: 'Vacuum' }]);
+    renderPage('/workflow-jobs');
+    fireEvent.click(screen.getByText('Search')); await screen.findByText('Vacuum');
+    fireEvent.change(screen.getByLabelText('Device identifier'), { target: { value: 'device' } });
+    fireEvent.change(screen.getByLabelText('Device type'), { target: { value: '12' } });
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not check');
+    expect(screen.getByText('Start workflow')).toBeDisabled();
+    fireEvent.click(screen.getByText('Retry availability'));
+    await waitFor(() => expect(screen.getByText('Start workflow')).toBeEnabled());
+    expect(workflowService.availability).toHaveBeenCalledTimes(2);
+  });
+});

@@ -1,0 +1,83 @@
+package nl.saxion.e6.recondition.service;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+import jakarta.persistence.OptimisticLockException;
+import java.util.UUID;
+import nl.saxion.e6.recondition.domain.workflow.WorkflowCursor;
+import nl.saxion.e6.recondition.domain.workflow.WorkflowOutcome;
+import org.junit.jupiter.api.Test;
+
+class WorkflowAnswerOrchestratorTest {
+  @Test
+  void malformedInputIsRejectedWithoutInvokingServiceOrRecorder() {
+    var orchestrator = new WorkflowAnswerOrchestrator();
+    orchestrator.service = mock(WorkflowApplicationService.class);
+    orchestrator.recorder = mock(WorkflowFailureRecorder.class);
+    var cursor = new WorkflowCursor("section", "rule");
+    var id = UUID.randomUUID();
+    assertThrows(WorkflowAnswerOrchestrator.Rejected.class, () -> orchestrator.answer(null, 1, cursor, WorkflowOutcome.Answer.PASS));
+    assertThrows(WorkflowAnswerOrchestrator.Rejected.class, () -> orchestrator.answer(id, -1, cursor, WorkflowOutcome.Answer.PASS));
+    assertThrows(WorkflowAnswerOrchestrator.Rejected.class, () -> orchestrator.answer(id, 1, null, WorkflowOutcome.Answer.PASS));
+    assertThrows(WorkflowAnswerOrchestrator.Rejected.class, () -> orchestrator.answer(id, 1, cursor, null));
+    verifyNoInteractions(orchestrator.service, orchestrator.recorder);
+  }
+  @Test
+  void recordsUnexpectedFailureAndPreservesOriginalWhenRecorderFails() throws Exception {
+    var service = mock(WorkflowApplicationService.class);
+    var recorder = mock(WorkflowFailureRecorder.class);
+    var orchestrator = new WorkflowAnswerOrchestrator();
+    orchestrator.service = service;
+    orchestrator.recorder = recorder;
+    var failure = new IllegalStateException("original");
+    var recordingFailure = new IllegalStateException("recording");
+    when(service.answer(any(), anyLong(), any(), any(), any())).thenAnswer(call -> {
+      ((WorkflowAnswerOrchestrator.Attempt) call.getArgument(4)).authorized(7, "issuer", "subject");
+      throw failure;
+    });
+    doThrow(recordingFailure).when(recorder).record(any(), anyLong(), anyLong(), any(), any(), any());
+    var id = UUID.randomUUID();
+    var cursor = new WorkflowCursor("section", "rule");
+    assertSame(failure, assertThrows(IllegalStateException.class,
+        () -> orchestrator.answer(id, 4, cursor, WorkflowOutcome.Answer.PASS)));
+    assertSame(recordingFailure, failure.getSuppressed()[0]);
+    verify(recorder).record(id, 7, 4, "issuer", "subject", failure);
+  }
+
+  @Test
+  void recordsCheckedCommitFailurePropagatedByInterceptor() throws Exception {
+    var service = mock(WorkflowApplicationService.class);
+    var recorder = mock(WorkflowFailureRecorder.class);
+    var orchestrator = new WorkflowAnswerOrchestrator();
+    orchestrator.service = service;
+    orchestrator.recorder = recorder;
+    var failure = new jakarta.transaction.RollbackException("commit failed");
+    when(service.answer(any(), anyLong(), any(), any(), any())).thenAnswer(call -> {
+      ((WorkflowAnswerOrchestrator.Attempt) call.getArgument(4)).authorized(7, "issuer", "subject");
+      throw failure;
+    });
+    var id = UUID.randomUUID();
+    var thrown = assertThrows(RuntimeException.class, () -> orchestrator.answer(id, 4,
+        new WorkflowCursor("section", "rule"), WorkflowOutcome.Answer.PASS));
+    assertSame(failure, thrown.getCause());
+    verify(recorder).record(id, 7, 4, "issuer", "subject", failure);
+  }
+
+  @Test
+  void expectedAndUnauthorizedFailuresAreNotRecorded() {
+    var service = mock(WorkflowApplicationService.class);
+    var recorder = mock(WorkflowFailureRecorder.class);
+    var orchestrator = new WorkflowAnswerOrchestrator();
+    orchestrator.service = service;
+    orchestrator.recorder = recorder;
+    when(service.answer(any(), anyLong(), any(), any(), any())).thenAnswer(call -> {
+      ((WorkflowAnswerOrchestrator.Attempt) call.getArgument(4)).authorized(7, "issuer", "subject");
+      throw new OptimisticLockException("stale");
+    });
+    assertThrows(OptimisticLockException.class, () -> orchestrator.answer(UUID.randomUUID(), 1,
+        new WorkflowCursor("section", "rule"), WorkflowOutcome.Answer.PASS));
+    verifyNoInteractions(recorder);
+  }
+}

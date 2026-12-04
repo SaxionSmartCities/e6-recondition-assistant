@@ -1,0 +1,9 @@
+gradle.projectsEvaluated {
+  def p = gradle.rootProject.project(':app-server')
+  p.tasks.register('compileWildflyHarness', JavaCompile) {
+    source = p.files('src/test/wildfly/WorkflowHarnessServlet.java')
+    classpath = p.sourceSets.main.output + p.sourceSets.test.compileClasspath
+    destinationDirectory = p.layout.buildDirectory.dir('wildfly-harness/WEB-INF/classes')
+    options.release = 21
+  }
+}

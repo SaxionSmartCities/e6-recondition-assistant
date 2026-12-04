@@ -1,0 +1,125 @@
+package nl.saxion.e6.recondition.domain.workflow;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import java.math.BigDecimal;
+import java.util.List;
+import nl.saxion.e6.recondition.domain.RuleType;
+import nl.saxion.e6.recondition.domain.WorkflowPhaseType;
+import org.junit.jupiter.api.Test;
+
+class WorkflowRehydrationTest {
+    private static WorkflowSnapshot.Rule rule(String id, RuleType type, String weight,
+                                               WorkflowSnapshot.HazardousAnswer hazardous) {
+        return new WorkflowSnapshot.Rule(id, type, id, null, new BigDecimal(weight), hazardous,
+                type == RuleType.SAFETY_GATE ? WorkflowSnapshot.EscalationPriority.URGENT : null);
+    }
+
+    private static WorkflowSnapshot.Section section(String id, List<WorkflowSnapshot.Rule> rules,
+                                                     String scrap, String escalation) {
+        return new WorkflowSnapshot.Section(id, "shared", id, WorkflowPhaseType.INSPECTION, rules,
+                scrap == null ? null : new BigDecimal(scrap),
+                escalation == null ? null : new BigDecimal(escalation), true);
+    }
+
+    private static WorkflowRehydration adapter() {
+        var empty = section("empty", List.of(), null, null);
+        var safety = rule("same", RuleType.SAFETY_GATE, "10", WorkflowSnapshot.HazardousAnswer.NO);
+        var first = section("first", List.of(safety), null, null);
+        var second = section("second", List.of(rule("same", RuleType.INSPECTION_POINT, "1", null),
+                rule("next", RuleType.APPROVED_ACTION, "2", null)), "3.3333333333333333333333333333",
+                "3.3333333333333333333333333334");
+        return new WorkflowRehydration(new WorkflowSnapshot(1, new WorkflowSnapshot.Source("v", "{}"),
+                null, List.of(empty, first, emptySection(), second)));
+    }
+
+    private static WorkflowSnapshot.Section emptySection() {
+        return section("empty2", List.of(), null, null);
+    }
+
+    private static WorkflowCursor cursor(String section, String rule) {
+        return new WorkflowCursor(section, rule);
+    }
+
+    private static WorkflowOutcome outcome(String section, String rule, WorkflowOutcome.Answer answer) {
+        return new WorkflowOutcome(cursor(section, rule), answer);
+    }
+
+    @Test
+    void replayPreservesOccurrencesOrderAndExactScore() {
+        var adapter = adapter();
+        assertEquals(cursor("first", "same"), adapter.identity(adapter.start().cursor()));
+        assertEquals(new WorkflowExecution.Cursor(3, 0), adapter.position(cursor("second", "same")));
+        assertThrows(IllegalArgumentException.class, () -> adapter.position(cursor("first", "next")));
+        var history = List.of(outcome("first", "same", WorkflowOutcome.Answer.PASS),
+                outcome("second", "same", WorkflowOutcome.Answer.PASS),
+                outcome("second", "next", WorkflowOutcome.Answer.FAIL));
+        var partial = adapter.rehydrate(history.subList(0, 1), List.of(), WorkflowLifecycle.IN_PROGRESS,
+                cursor("second", "same"));
+        assertEquals(List.of(WorkflowExecution.Outcome.PASS), partial.outcomes().get(1));
+        assertNull(partial.scores().get(1));
+        var state = adapter.rehydrate(history, List.of(), WorkflowLifecycle.ESCALATED, cursor("second", "next"));
+        assertEquals(new WorkflowExecution.Score(BigDecimal.TEN, new BigDecimal("3")), state.scores().get(3));
+        assertEquals(WorkflowExecution.Priority.NORMAL, state.priority());
+    }
+
+    @Test
+    void mapsSafetyAnswersAndReplaysImmediateEscalation() {
+        var adapter = adapter();
+        var current = cursor("first", "same");
+        assertEquals(WorkflowOutcome.Answer.FAIL, adapter.safetyAnswer(current, WorkflowSnapshot.HazardousAnswer.NO));
+        assertEquals(WorkflowOutcome.Answer.PASS, adapter.safetyAnswer(current, WorkflowSnapshot.HazardousAnswer.YES));
+        var state = adapter.rehydrate(List.of(outcome("first", "same", WorkflowOutcome.Answer.FAIL)), List.of(),
+                WorkflowLifecycle.ESCALATED, current);
+        assertEquals(WorkflowExecution.Priority.URGENT, state.priority());
+        assertNull(state.scores().get(1));
+        assertThrows(IllegalArgumentException.class,
+                () -> adapter.safetyAnswer(cursor("second", "same"), WorkflowSnapshot.HazardousAnswer.YES));
+        assertThrows(IllegalArgumentException.class,
+                () -> adapter.safetyAnswer(cursor("missing", "same"), WorkflowSnapshot.HazardousAnswer.YES));
+    }
+
+    @Test
+    void replaysCompletedAndScrappedAndRejectsAnswersAfterDisposition() {
+        var adapter = adapter();
+        var first = outcome("first", "same", WorkflowOutcome.Answer.PASS);
+        var pass = outcome("second", "same", WorkflowOutcome.Answer.PASS);
+        var fail = outcome("second", "same", WorkflowOutcome.Answer.FAIL);
+        var lastPass = outcome("second", "next", WorkflowOutcome.Answer.PASS);
+        var lastFail = outcome("second", "next", WorkflowOutcome.Answer.FAIL);
+        var lastCursor = cursor("second", "next");
+        assertEquals(WorkflowExecution.Status.COMPLETED, adapter.rehydrate(List.of(first, pass, lastPass),
+                List.of(), WorkflowLifecycle.COMPLETED, lastCursor).status());
+        assertEquals(WorkflowExecution.Status.SCRAPPED, adapter.rehydrate(List.of(first, fail, lastFail),
+                List.of(), WorkflowLifecycle.SCRAPPED, lastCursor).status());
+        assertThrows(IllegalArgumentException.class, () -> adapter.rehydrate(List.of(first, fail, lastFail, lastPass),
+                List.of(), WorkflowLifecycle.SCRAPPED, lastCursor));
+    }
+
+    @Test
+    void rejectsGapsDuplicatesReorderingInvalidationsAndInconsistentState() {
+        var adapter = adapter();
+        var first = outcome("first", "same", WorkflowOutcome.Answer.PASS);
+        var second = outcome("second", "same", WorkflowOutcome.Answer.PASS);
+        var cursor = cursor("second", "same");
+        assertThrows(IllegalArgumentException.class, () -> adapter.rehydrate(List.of(second), List.of(),
+                WorkflowLifecycle.IN_PROGRESS, cursor));
+        assertThrows(IllegalArgumentException.class, () -> adapter.rehydrate(List.of(first, first), List.of(),
+                WorkflowLifecycle.IN_PROGRESS, cursor));
+        assertThrows(IllegalArgumentException.class, () -> adapter.rehydrate(List.of(first),
+                List.of(new WorkflowInvalidation(List.of(cursor))), WorkflowLifecycle.IN_PROGRESS, cursor));
+        assertThrows(IllegalArgumentException.class, () -> adapter.rehydrate(List.of(first), List.of(),
+                WorkflowLifecycle.COMPLETED, cursor));
+        assertThrows(IllegalArgumentException.class, () -> adapter.rehydrate(List.of(first), List.of(),
+                WorkflowLifecycle.IN_PROGRESS, cursor("first", "same")));
+        for (var lifecycle : List.of(WorkflowLifecycle.ON_HOLD, WorkflowLifecycle.IN_REPAIR,
+                WorkflowLifecycle.REPAIRED, WorkflowLifecycle.PENDING_EVIDENCE, WorkflowLifecycle.TERMINATED,
+                WorkflowLifecycle.FAILED)) {
+            assertThrows(IllegalArgumentException.class,
+                    () -> adapter.rehydrate(List.of(), List.of(), lifecycle, cursor("first", "same")));
+        }
+        assertThrows(IllegalArgumentException.class, () -> adapter.identity(new WorkflowExecution.Cursor(0, 0)));
+    }
+}

@@ -21,6 +21,7 @@ import nl.saxion.e6.recondition.domain.entity.DeviceFamily;
 import nl.saxion.e6.recondition.domain.entity.Organization;
 import nl.saxion.e6.recondition.domain.PhotoRequiredType;
 import nl.saxion.e6.recondition.domain.entity.Rule;
+import nl.saxion.e6.recondition.mapping.WorkflowConfigValidator;
 import nl.saxion.e6.recondition.service.dto.ConfigurationSetWriteResult;
 import nl.saxion.e6.recondition.service.dto.DraftVersionWriteResult;
 import nl.saxion.e6.recondition.service.dto.SectionWriteRequest;
@@ -38,6 +39,7 @@ import nl.saxion.e6.recondition.repository.DeviceFamilyDao;
 import nl.saxion.e6.recondition.repository.OrganizationDao;
 
 import java.util.Objects;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -108,8 +110,10 @@ public class ConfigurationWriteService {
         if (id == null || id <= 0 || name == null || name.isBlank() || version == null || version < 0) {
             throw new BadRequestException("Invalid configuration set update");
         }
-        ConfigurationSet set = sets.find(id).orElseThrow(() -> new NotFoundException("Configuration set not found"));
+        versions.lockPublicationGate();
+        ConfigurationSet set = sets.findForUpdate(id).orElseThrow(() -> new NotFoundException("Configuration set not found"));
         authorization.authorize(set.getScopeType(), set.getOrganization() == null ? null : set.getOrganization().getId());
+        if (versions.hasPublishedHistory(id)) throw conflict();
         if (set.getVersion() != version) {
             throw conflict();
         }
@@ -120,6 +124,35 @@ public class ConfigurationWriteService {
             throw conflict();
         }
         return result(set);
+    }
+
+    public void publish(Long setId, Long versionId, int recordVersion) {
+        if (setId == null || setId <= 0 || versionId == null || versionId <= 0 || recordVersion < 0) {
+            throw new BadRequestException("Invalid publication request");
+        }
+        versions.lockPublicationGate();
+        ConfigurationSet set = sets.findForUpdate(setId)
+                .orElseThrow(() -> new NotFoundException("Configuration set not found"));
+        authorization.authorize(set.getScopeType(), set.getOrganization() == null ? null : set.getOrganization().getId());
+        if (set.getScopeType() == ConfigSetScopeType.SITE) throw conflict();
+        ConfigurationVersion candidate = versions.findForUpdate(versionId)
+                .orElseThrow(() -> new NotFoundException("Version not found"));
+        if (!Objects.equals(setId, candidate.getConfigurationSet().getId())
+                || candidate.getStatus() != ConfigVersionStateType.DRAFT || candidate.getVersion() != recordVersion) {
+            throw conflict();
+        }
+        try {
+            WorkflowConfigValidator.validateOccurrenceAware(candidate);
+        } catch (IllegalArgumentException ex) {
+            throw new BadRequestException("Invalid configuration version: " + ex.getMessage(), ex);
+        }
+        for (ConfigurationVersion previous : versions.publishedBySet(setId)) {
+            previous.setStatus(ConfigVersionStateType.RETIRED);
+        }
+        versions.flush();
+        candidate.setStatus(ConfigVersionStateType.PUBLISHED);
+        candidate.setPublishedAt(Instant.now());
+        versions.flush();
     }
 
     public DraftVersionWriteResult createDraft(Long setId, Long sourceVersionId) {
@@ -146,7 +179,12 @@ public class ConfigurationWriteService {
         ConfigurationVersion draft = new ConfigurationVersion();
         draft.setConfigurationSet(set);
         draft.setVersionNumber(number);
+        draft.setSchemaVersion(source == null ? "1.0.0" : source.getSchemaVersion());
         draft.setStatus(ConfigVersionStateType.DRAFT);
+        if (source != null) {
+            draft.setIntakePhotoRequired(source.getIntakePhotoRequired());
+            draft.setFinalPhotoRequired(source.getFinalPhotoRequired());
+        }
         versions.save(draft);
         if (source != null) {
             for (ConfigurationSection original : source.getConfigurationSections()) {
@@ -160,12 +198,16 @@ public class ConfigurationWriteService {
                 copy.setOverrideMode(original.getOverrideMode());
                 copy.setRequired(original.getRequired());
                 copy.setSortOrder(original.getSortOrder());
+                copy.setScoreLowerCutoff(original.getScoreLowerCutoff());
+                copy.setScoreUpperCutoff(original.getScoreUpperCutoff());
+                copy.setScrapOnAllScoredRulesFail(original.getScrapOnAllScoredRulesFail());
                 sections.save(copy);
                 for (ConfigSectionRule originalLink : original.getRules()) {
                     ConfigSectionRule link = new ConfigSectionRule();
                     link.setConfigurationSection(copy);
                     link.setRule(originalLink.getRule());
                     link.setSortOrder(originalLink.getSortOrder());
+                    link.setScoreWeight(originalLink.getScoreWeight());
                     link.setId(new ConfigSectionRuleId(copy.getId(), originalLink.getRule().getId()));
                     links.save(link);
                 }
@@ -274,6 +316,9 @@ public class ConfigurationWriteService {
         copy.setCorrectiveAction(original.getCorrectiveAction());
         copy.setLockedOutcomeMessage(original.getLockedOutcomeMessage());
         copy.setPhotoRequired(original.getPhotoRequired());
+        copy.setHazardousAnswer(original.getHazardousAnswer());
+        copy.setSafetyPriority(original.getSafetyPriority());
+        copy.setRiskCharacteristic(original.getRiskCharacteristic());
         applyRule(copy, version.getConfigurationSet(), request);
         applyExecutionSettings(copy, settings);
         for (ConfigSectionRule link : existing) {
@@ -293,6 +338,7 @@ public class ConfigurationWriteService {
                 replacement.setConfigurationSection(section);
                 replacement.setRule(copy);
                 replacement.setSortOrder(old.getSortOrder());
+                replacement.setScoreWeight(old.getScoreWeight());
                 links.remove(old);
                 links.save(replacement);
                 if (!sections.incrementVersion(section, expectedVersion)) {

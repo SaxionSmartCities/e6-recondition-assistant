@@ -10,6 +10,7 @@ import nl.saxion.e6.recondition.domain.entity.ConfigSectionDefinition;
 import nl.saxion.e6.recondition.domain.OverrideModeType;
 import nl.saxion.e6.recondition.domain.PhotoRequiredType;
 import nl.saxion.e6.recondition.domain.RuleType;
+import nl.saxion.e6.recondition.domain.WorkflowPhaseType;
 import nl.saxion.e6.recondition.service.dto.SectionWriteRequest;
 import nl.saxion.e6.recondition.service.dto.RuleWriteRequest;
 import nl.saxion.e6.recondition.repository.RuleDao;
@@ -156,7 +157,7 @@ class ConfigurationWriteServiceTest {
         user.setOrganization(organization(2, "org"));
         user.setRoles(Set.of("supervisor"));
         ConfigurationSet set = organizationSet();
-        when(sets.find(5L)).thenReturn(Optional.of(set));
+        when(sets.findForUpdate(5L)).thenReturn(Optional.of(set));
         var result = service.updateConfigurationSet(5L, "new", 0L);
         assertEquals(5L, result.id());
         assertEquals("new", result.displayName());
@@ -168,7 +169,7 @@ class ConfigurationWriteServiceTest {
     void userWithoutSupervisorRoleCannotUpdate() {
         User user = activeUser();
         user.setOrganization(organization(2, "org"));
-        when(sets.find(5L)).thenReturn(Optional.of(organizationSet()));
+        when(sets.findForUpdate(5L)).thenReturn(Optional.of(organizationSet()));
         assertThrows(ForbiddenException.class, () -> service.updateConfigurationSet(5L, "new", 0L));
         verify(sets, never()).flush();
     }
@@ -231,7 +232,7 @@ class ConfigurationWriteServiceTest {
 
     @Test
     void updateHandlesMissingStaleAndOptimisticConflict() {
-        when(sets.find(5L)).thenReturn(Optional.empty(), Optional.of(organizationSet()));
+        when(sets.findForUpdate(5L)).thenReturn(Optional.empty(), Optional.of(organizationSet()));
         assertThrows(NotFoundException.class, () -> service.updateConfigurationSet(5L, "new", 0L));
         admin();
         assertEquals(409, assertThrows(ClientErrorException.class, () -> service.updateConfigurationSet(5L, "new", 1L)).getResponse().getStatus());
@@ -268,10 +269,15 @@ class ConfigurationWriteServiceTest {
         when(sets.findForUpdate(5L)).thenReturn(Optional.of(set));
         ConfigurationVersion source = new ConfigurationVersion();
         source.setConfigurationSet(set);
+        source.setIntakePhotoRequired(true);
+        source.setFinalPhotoRequired(false);
         ConfigurationSection section = new ConfigurationSection();
         section.setSectionDefinition(new ConfigSectionDefinition());
         section.setRequired(true);
         section.setSortOrder(8);
+        section.setScoreLowerCutoff(new java.math.BigDecimal("3"));
+        section.setScoreUpperCutoff(new java.math.BigDecimal("7"));
+        section.setScrapOnAllScoredRulesFail(false);
         Rule rule = new Rule();
         rule.setId(11L);
         rule.setLockedOutcomeMessage("Copied guidance");
@@ -299,6 +305,8 @@ class ConfigurationWriteServiceTest {
         ArgumentCaptor<ConfigurationVersion> draft = ArgumentCaptor.forClass(ConfigurationVersion.class);
         verify(versions).save(draft.capture());
         assertEquals(ConfigVersionStateType.DRAFT, draft.getValue().getStatus());
+        assertEquals(true, draft.getValue().getIntakePhotoRequired());
+        assertEquals(false, draft.getValue().getFinalPhotoRequired());
         ArgumentCaptor<ConfigurationSection> sectionCopy = ArgumentCaptor.forClass(ConfigurationSection.class);
         ArgumentCaptor<ConfigSectionRule> linkCopy = ArgumentCaptor.forClass(ConfigSectionRule.class);
         verify(sections).save(sectionCopy.capture());
@@ -308,6 +316,9 @@ class ConfigurationWriteServiceTest {
         assertSame(draft.getValue(), copy.getConfigurationVersion());
         assertEquals(8, copy.getSortOrder());
         assertEquals(true, copy.getRequired());
+        assertEquals(new java.math.BigDecimal("3"), copy.getScoreLowerCutoff());
+        assertEquals(new java.math.BigDecimal("7"), copy.getScoreUpperCutoff());
+        assertEquals(false, copy.getScrapOnAllScoredRulesFail());
         assertSame(rule, link.getRule());
         assertEquals("Copied guidance", link.getRule().getLockedOutcomeMessage());
         assertSame(copy, link.getConfigurationSection());
@@ -434,6 +445,10 @@ class ConfigurationWriteServiceTest {
         original.setCorrectiveAction("repair");
         original.setLockedOutcomeMessage("Original message");
         original.setPhotoRequired(PhotoRequiredType.YES);
+        original.setHazardousAnswer(nl.saxion.e6.recondition.domain.workflow.WorkflowSnapshot.HazardousAnswer.YES);
+        original.setSafetyPriority(nl.saxion.e6.recondition.domain.workflow.WorkflowSnapshot.EscalationPriority.URGENT);
+        var riskCharacteristic = new nl.saxion.e6.recondition.domain.entity.RiskCharacteristic();
+        original.setRiskCharacteristic(riskCharacteristic);
         ConfigSectionDefinition definition = new ConfigSectionDefinition();
         definition.setPhaseType(nl.saxion.e6.recondition.domain.WorkflowPhaseType.SAFETY_CHECK);
         ConfigurationSection section = new ConfigurationSection();
@@ -462,6 +477,9 @@ class ConfigurationWriteServiceTest {
         assertEquals("repair", replacement.getValue().getRule().getCorrectiveAction());
         assertEquals("Original message", replacement.getValue().getRule().getLockedOutcomeMessage());
         assertEquals(PhotoRequiredType.YES, replacement.getValue().getRule().getPhotoRequired());
+        assertEquals(original.getHazardousAnswer(), replacement.getValue().getRule().getHazardousAnswer());
+        assertEquals(original.getSafetyPriority(), replacement.getValue().getRule().getSafetyPriority());
+        assertSame(riskCharacteristic, replacement.getValue().getRule().getRiskCharacteristic());
         assertEquals("key", original.getRuleKey());
         verify(sections).incrementVersion(section, 0);
     }
@@ -648,8 +666,86 @@ class ConfigurationWriteServiceTest {
         when(sets.findForUpdate(5L)).thenReturn(Optional.of(organizationSet()));
         when(versions.nextVersionNumber(5L)).thenReturn(1).thenThrow(new ArithmeticException());
         assertEquals(1, service.createDraft(5L, null).versionNumber());
+        var savedDraft = org.mockito.ArgumentCaptor.forClass(ConfigurationVersion.class);
+        verify(versions).save(savedDraft.capture());
+        assertEquals("1.0.0", savedDraft.getValue().getSchemaVersion());
         assertEquals(409, assertThrows(ClientErrorException.class, () -> service.createDraft(5L, null)).getResponse().getStatus());
         verify(sections, never()).save(any());
         verify(links, never()).save(any());
+    }
+
+    @Test
+    void publicationRejectsInvalidCandidateBeforeRetiringPreviousVersion() {
+        admin();
+        ConfigurationSet set = organizationSet();
+        ConfigurationVersion draft = new ConfigurationVersion();
+        draft.setConfigurationSet(set);
+        draft.setStatus(ConfigVersionStateType.DRAFT);
+        ConfigurationVersion old = new ConfigurationVersion();
+        old.setStatus(ConfigVersionStateType.PUBLISHED);
+        when(sets.findForUpdate(5L)).thenReturn(Optional.of(set));
+        when(versions.findForUpdate(7L)).thenReturn(Optional.of(draft));
+        assertThrows(BadRequestException.class, () -> service.publish(5L, 7L, 0));
+        assertEquals(ConfigVersionStateType.PUBLISHED, old.getStatus());
+        assertEquals(ConfigVersionStateType.DRAFT, draft.getStatus());
+        verify(versions, never()).flush();
+    }
+
+    @Test
+    void publishesDraftAndRetiresPreviousVersion() {
+        admin();
+        ConfigurationSet set = organizationSet();
+        ConfigurationVersion draft = new ConfigurationVersion();
+        draft.setConfigurationSet(set);
+        draft.setStatus(ConfigVersionStateType.DRAFT);
+        draft.setVersionNumber(1);
+        draft.setSchemaVersion("1.0.0");
+        ConfigSectionDefinition definition = new ConfigSectionDefinition();
+        definition.setSectionKey("inspection");
+        definition.setPhaseType(WorkflowPhaseType.INSPECTION);
+        ConfigurationSection section = new ConfigurationSection();
+        section.setSectionDefinition(definition);
+        section.setSortOrder(0);
+        section.setRules(List.of());
+        draft.setConfigurationSections(List.of(section));
+        ConfigurationVersion old = new ConfigurationVersion();
+        old.setStatus(ConfigVersionStateType.PUBLISHED);
+        when(sets.findForUpdate(5L)).thenReturn(Optional.of(set));
+        when(versions.findForUpdate(7L)).thenReturn(Optional.of(draft));
+        when(versions.publishedBySet(5L)).thenReturn(List.of(old));
+        service.publish(5L, 7L, 0);
+        assertEquals(ConfigVersionStateType.RETIRED, old.getStatus());
+        assertEquals(ConfigVersionStateType.PUBLISHED, draft.getStatus());
+        assertTrue(draft.getPublishedAt() != null);
+        var order = org.mockito.Mockito.inOrder(versions, sets);
+        order.verify(versions).lockPublicationGate();
+        order.verify(sets).findForUpdate(5L);
+        order.verify(versions).findForUpdate(7L);
+    }
+
+    @Test
+    void publicationRejectsUnauthorizedAndStaleDrafts() {
+        User user = activeUser();
+        user.setRoles(Set.of("SUPERVISOR"));
+        user.setOrganization(organization(3, "other"));
+        ConfigurationSet set = organizationSet();
+        when(sets.findForUpdate(5L)).thenReturn(Optional.of(set));
+        assertThrows(ForbiddenException.class, () -> service.publish(5L, 7L, 0));
+        verify(versions, never()).findForUpdate(any());
+        user.setRoles(Set.of("ADMINISTRATOR"));
+        ConfigurationVersion draft = new ConfigurationVersion();
+        draft.setConfigurationSet(set);
+        draft.setStatus(ConfigVersionStateType.DRAFT);
+        when(versions.findForUpdate(7L)).thenReturn(Optional.of(draft));
+        assertEquals(409, assertThrows(ClientErrorException.class, () -> service.publish(5L, 7L, 1)).getResponse().getStatus());
+        verify(versions, never()).flush();
+    }
+
+    @Test
+    void publishedHistoryPreventsRenamingSourceSet() {
+        admin();
+        when(sets.findForUpdate(5L)).thenReturn(Optional.of(organizationSet()));
+        when(versions.hasPublishedHistory(5L)).thenReturn(true);
+        assertEquals(409, assertThrows(ClientErrorException.class, () -> service.updateConfigurationSet(5L, "new", 0L)).getResponse().getStatus());
     }
 }

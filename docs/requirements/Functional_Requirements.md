@@ -389,25 +389,32 @@ review takes place outside the application before publication.
 The system shall support a layered configuration model to allow for both standardization and localization.
 
 1. **Base Configuration**: Administrators shall be able to define global standard workflows and rules for device types and device families.
-2. **Organization Overrides**: Supervisors shall be able to define overrides for their own organization; Administrators shall be able to manage overrides for any organization. Safety safeguards remain applicable; approval is optional as described in section 17.2.
+2. **Organization Configuration**: Supervisors shall be able to define organization-specific configurations for their own organization; Administrators shall be able to manage them for any organization. Safety safeguards remain applicable; approval is optional as described in section 17.2.
 3. **Inheritance Logic**: The system shall support different override modes for configuration sections:
-    - **Locked**: The rule cannot be overriden. 
+    - **Locked**: The rule cannot be overridden.
     - **Inherit**: Use the base configuration value.
     - **Replace**: Completely replace the base section with organization-specific content.
     - **Merge/Append**: Combine base rules with organization-specific rules.
-4. **Effective Configuration Resolution**: The system shall automatically resolve the "effective" configuration for a job based on its device type and the operator's organization at runtime. For each configuration scope, the system shall use the device-type configuration when available; otherwise, it shall fall back to the configuration for that device type's family. The selected global and organization configurations shall be combined using the applicable override modes.
+4. **Effective Configuration Resolution**: The system shall automatically resolve the "effective" configuration for a job based on its device type and the operator's organization at runtime. For each layer, the system shall use the device-type configuration when available; otherwise, it shall fall back to the configuration for that device type's family. When both layers are present, they shall be combined using the applicable override modes. An organization section using `INHERIT`, `MERGE` or `APPEND` is invalid without a matching section in the selected global configuration. An organization section using `REPLACE` may provide its own content without a matching global section.
 
-For a normal job, select the latest applicable published global version and, if available, the latest applicable
-published version for the job's organization. Select device type first and fall back to family separately for each
+For a normal job, select the latest applicable published version for each available layer: global and the job's
+organization. Select device type first and fall back to family separately for each
 layer, then select the version within that scope. Latest published means publication order; latest draft means version
-sequence. A global layer is required; the organization layer is optional. Reject the start with an error if no
-applicable global configuration exists or the merged configuration is invalid.
+sequence. Both layers are optional individually: a valid global-only or organization-only configuration is allowed.
+Reject the start with an error if neither applicable layer exists or the effective configuration is invalid.
 
 A supervisor may request a draft preview for their own organization: the organization layer uses the latest applicable
 draft if available, otherwise its latest published version; the global layer uses the latest published version. An
 administrator acting as supervisor in their own organization may also use the latest applicable global draft, falling
 back to the latest published global version. Apply the same type-first, family-fallback selection separately per layer;
-enforce these permissions server-side. The global layer remains mandatory and the merged configuration must be valid.
+enforce these permissions server-side. Either layer may be absent, but reject the preview if neither is applicable or
+the effective configuration is invalid, including an organization section that requires a missing global section.
+
+After device type selection, indicate whether a valid, executable configuration is available for the organization.
+Keep device types visible, disable starting while the check is pending or unavailable, and distinguish an unavailable
+configuration from a network or server error. This early indication is not a reservation: at job start, atomically recheck availability, select
+and validate the effective configuration, and pin the snapshot. Reject the start if the recheck fails. Preview
+selection and snapshot pinning must likewise be consistent with concurrent publication.
 
 Select and pin one consistent, validated effective snapshot and its source versions, including when publication and
 start occur concurrently. Retain layer provenance; later edits or publications do not change an existing job or preview.
