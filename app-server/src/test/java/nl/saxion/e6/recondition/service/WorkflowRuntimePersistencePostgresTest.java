@@ -30,12 +30,12 @@ import org.junit.jupiter.api.Test;
 class WorkflowRuntimePersistencePostgresTest {
   private static final String SNAPSHOT = "{\"formatVersion\":1,\"global\":{\"versionId\":\"v1\",\"content\":\"{}\"},\"organization\":null,\"sections\":[]}";
   @Test
-  void migratesLegacyAndProtectsAllWrites() throws Exception {
+  void preservesLegacyJobAndProtectsAllWrites() throws Exception {
     String url = System.getenv("TEST_POSTGRES_URL");
     assumeTrue(url != null && !url.isBlank(), "TEST_POSTGRES_URL not configured");
     try (var db = new PostgresTestDatabase(url)) {
       var source = db.source();
-      Flyway.configure().dataSource(source).target("4").load().migrate();
+      Flyway.configure().dataSource(source).load().migrate();
       UUID id = UUID.randomUUID();
       try (var c = source.getConnection(); var s = c.createStatement()) {
         s.execute("INSERT INTO organization(id, code, display_name, email_domain, managed_id, status, record_version) VALUES (987651, 'one', 'One', 'one.test', 'one', 'ACTIVE', 0)");
@@ -46,7 +46,6 @@ class WorkflowRuntimePersistencePostgresTest {
         s.execute("INSERT INTO configuration_payload(id, payload, schema_version, checksum, record_version, created_at, created_by) VALUES (987651, '{}', '1', 'runtime-test', 0, now(), 987651)");
         s.execute("INSERT INTO job(id, organization_id, device_id, operator_id, configuration_payload_id, status, cursor, action_revision, created_at) VALUES ('" + id + "', 987651, 987651, 987651, 987651, 'IN_PROGRESS', 'legacy', 3, now())");
       }
-      Flyway.configure().dataSource(source).load().migrate();
       try (var c = source.getConnection(); var s = c.createStatement(); var rs = s.executeQuery("SELECT cursor, action_revision, record_version, workflow_write_count FROM job WHERE id = '" + id + "'")) {
         assertTrue(rs.next());
         assertEquals("legacy", rs.getString(1));

@@ -151,7 +151,7 @@ class ConfigurationSetPostgresTest {
     flyway("0").migrate();
     fixtures();
     insert(10, 900000, "NULL", "GLOBAL");
-    assertEquals(9, flyway(null).migrate().migrationsExecuted);
+    assertEquals(4, flyway(null).migrate().migrationsExecuted);
     assertEquals(0, flyway(null).migrate().migrationsExecuted);
     try (Connection connection = source.getConnection();
         var statement = connection.createStatement();

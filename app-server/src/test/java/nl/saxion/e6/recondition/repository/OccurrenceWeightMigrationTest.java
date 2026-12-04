@@ -2,33 +2,35 @@ package nl.saxion.e6.recondition.repository;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-import java.nio.charset.StandardCharsets;
-import java.sql.DriverManager;
+import nl.saxion.e6.recondition.PostgresTestDatabase;
+import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 
 class OccurrenceWeightMigrationTest {
   @Test
-  void leavesLegacyWeightsUntouchedAndOccurrencesUnconfigured() throws Exception {
-    try (var connection = DriverManager.getConnection("jdbc:h2:mem:occurrence_weight;DB_CLOSE_DELAY=-1");
-        var statement = connection.createStatement();
-        var migration = getClass().getResourceAsStream("/db/migration/V006__occurrence_score_weight.sql")) {
-      statement.execute("CREATE TABLE public.rule (id bigint PRIMARY KEY, score_weight numeric)");
-      statement.execute("CREATE TABLE public.config_section_rule (rule_id bigint)");
-      statement.execute("INSERT INTO public.rule VALUES (1, 7)");
-      statement.execute("INSERT INTO public.config_section_rule VALUES (1), (1)");
-      statement.execute(new String(migration.readAllBytes(), StandardCharsets.UTF_8));
-      try (var rows = statement.executeQuery("SELECT score_weight FROM public.rule WHERE id = 1")) {
-        rows.next();
-        assertEquals(0, rows.getBigDecimal(1).compareTo(new java.math.BigDecimal("7")));
-      }
-      try (var rows = statement.executeQuery("SELECT score_weight FROM public.config_section_rule")) {
-        int count = 0;
-        while (rows.next()) {
-          assertNull(rows.getBigDecimal(1));
-          count++;
+  void baselineDefinesNullableLegacyAndOccurrenceWeights() throws Exception {
+    String url = System.getenv("TEST_POSTGRES_URL");
+    assumeTrue(url != null && !url.isBlank(), "TEST_POSTGRES_URL not configured");
+    try (var database = new PostgresTestDatabase(url)) {
+      var source = database.source();
+      Flyway.configure().dataSource(source).target("0").load().migrate();
+      try (var connection = source.getConnection();
+          var statement = connection.createStatement();
+          var rows = statement.executeQuery(
+              "SELECT table_name, data_type, is_nullable, column_default FROM information_schema.columns "
+                  + "WHERE table_schema = 'public' AND column_name = 'score_weight' "
+                  + "AND table_name IN ('rule', 'config_section_rule') ORDER BY table_name")) {
+        for (String table : new String[] {"config_section_rule", "rule"}) {
+          assertTrue(rows.next());
+          assertEquals(table, rows.getString(1));
+          assertEquals("numeric", rows.getString(2));
+          assertEquals("YES", rows.getString(3));
+          assertNull(rows.getString(4));
         }
-        assertEquals(2, count);
+        assertTrue(!rows.next());
       }
     }
   }

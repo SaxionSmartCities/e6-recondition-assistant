@@ -81,7 +81,7 @@ Domain entities and projections live in `domain/`; MapStruct mappers in `mapping
 - Follow the existing package and code style; prefer records for suitable immutable data carriers, and use JPA entities for persisted domain objects.
 - Update the OpenAPI specification when changing the API contract, then regenerate rather than hand-editing generated interfaces or models.
 - Add or update Flyway migrations for schema changes. Preserve existing migration history and review deployment implications.
-- During development, the database is cleaned and recreated at startup. Existing Flyway migration files may be edited directly; do not create new migrations solely for backward compatibility unless explicitly requested.
+- During development, the database is cleaned and recreated at startup. As long as `MigratingPersistenceProvider` calls `flyway.clean()`, `V000__baseline.sql` may be modified. Existing Flyway migration files may be edited directly; do not create new migrations solely for backward compatibility unless explicitly requested.
 - Keep authentication and authorization consistent across backend and frontend. Do not rely on frontend checks as the security boundary.
 - Test success and failure cases at the appropriate layer: mock collaborators in unit tests and use database-backed tests where persistence or transactions matter. Frontend tests use Vitest.
 - Use Google Java Format and the existing Checkstyle and SpotBugs configuration. The root build defines an 80% per-class JaCoCo verification rule; consult the build configuration for task scope.
