@@ -15,9 +15,16 @@ public record SectionWriteRequest(
         BigDecimal scoreLowerCutoff,
         BigDecimal scoreUpperCutoff,
         Boolean scrapOnAllScoredRulesFail,
-        List<SectionRuleWrite> ruleLinks) {
+        List<SectionRuleWrite> ruleLinks,
+        Boolean resetScoreCutoffs) {
     public SectionWriteRequest(String key, OverrideModeType mode, Boolean required, Integer order,
             List<Long> ids, Integer version) {
-        this(key, mode, required, order, ids, version, null, null, null, null);
+        this(key, mode, required, order, ids, version, null, null, null, null, null);
+    }
+
+    public SectionWriteRequest(String key, OverrideModeType mode, Boolean required, Integer order,
+            List<Long> ids, Integer version, BigDecimal lower, BigDecimal upper, Boolean scrap,
+            List<SectionRuleWrite> links) {
+        this(key, mode, required, order, ids, version, lower, upper, scrap, links, null);
     }
 }

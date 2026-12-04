@@ -1569,6 +1569,7 @@ components:
             minimum: 1
     UpdateSectionRequest:
       type: object
+      description: Omitted scoring settings retain their existing values.
       additionalProperties: false
       required: [sectionDefinitionKey, overrideMode, required, sortOrder, recordVersion]
       properties:
@@ -1581,8 +1582,9 @@ components:
           type: boolean
         sortOrder:
           type: integer
-        scoreLowerCutoff: {type: number, minimum: 0, maximum: 10}
-        scoreUpperCutoff: {type: number, minimum: 0, maximum: 10}
+        scoreLowerCutoff: {type: number, minimum: 0, maximum: 10, description: Supply both cutoffs to replace them.}
+        scoreUpperCutoff: {type: number, minimum: 0, maximum: 10, description: Supply both cutoffs to replace them.}
+        resetScoreCutoffs: {type: boolean, description: Clear both cutoffs; cannot be combined with cutoff values.}
         scrapOnAllScoredRulesFail: {type: boolean}
         ruleLinks:
           type: array

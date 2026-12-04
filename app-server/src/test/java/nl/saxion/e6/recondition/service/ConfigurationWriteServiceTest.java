@@ -432,6 +432,34 @@ class ConfigurationWriteServiceTest {
     }
 
     @Test
+    void updateCanRetainOrClearCutoffsAndRejectsConflictingValues() {
+        admin();
+        var draft = sectionDraft();
+        var definition = new ConfigSectionDefinition();
+        definition.setSectionKey("a");
+        definition.setPhaseType(WorkflowPhaseType.INSPECTION);
+        var section = new ConfigurationSection();
+        section.setConfigurationVersion(draft);
+        section.setSectionDefinition(definition);
+        section.setScoreLowerCutoff(BigDecimal.ONE);
+        section.setScoreUpperCutoff(BigDecimal.TEN);
+        when(definitions.find("a")).thenReturn(Optional.of(definition));
+        when(sections.find(1L)).thenReturn(Optional.of(section));
+        when(sections.incrementVersion(section, 0)).thenReturn(true);
+        service.updateSection(7L, 1L, sectionRequest(List.of(), 0));
+        assertEquals(BigDecimal.ONE, section.getScoreLowerCutoff());
+        assertEquals(BigDecimal.TEN, section.getScoreUpperCutoff());
+        var clear = new SectionWriteRequest("a", OverrideModeType.MERGE, true, 0, List.of(), 0,
+                null, null, null, null, true);
+        service.updateSection(7L, 1L, clear);
+        assertNull(section.getScoreLowerCutoff());
+        assertNull(section.getScoreUpperCutoff());
+        var conflict = new SectionWriteRequest("a", OverrideModeType.MERGE, true, 0, List.of(), 0,
+                BigDecimal.ONE, BigDecimal.TEN, null, null, true);
+        assertThrows(BadRequestException.class, () -> service.updateSection(7L, 1L, conflict));
+    }
+
+    @Test
     void supervisorCanCopyEditOwnRuleWithGlobalApplicability() {
         var draft = sectionDraft();
         User user = activeUser();

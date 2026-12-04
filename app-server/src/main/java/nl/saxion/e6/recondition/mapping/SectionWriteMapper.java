@@ -11,6 +11,7 @@ import org.mapstruct.Mapping;
 @Mapper
 public interface SectionWriteMapper {
   @Mapping(target = "recordVersion", ignore = true)
+  @Mapping(target = "resetScoreCutoffs", ignore = true)
   SectionWriteRequest map(CreateSectionRequest source);
 
   SectionWriteRequest map(UpdateSectionRequest source);

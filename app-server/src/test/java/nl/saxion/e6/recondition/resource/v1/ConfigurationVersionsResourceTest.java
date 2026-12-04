@@ -90,6 +90,16 @@ class ConfigurationVersionsResourceTest {
     }
 
     @Test
+    void updateMapsCutoffReset() {
+        var request = updateRequest(2);
+        request.setResetScoreCutoffs(true);
+        var mapped = mapper.map(request);
+        assertEquals(true, mapped.resetScoreCutoffs());
+        when(service.updateSection(1L, 7L, mapped)).thenReturn(new SectionWriteResult(7L, 3));
+        assertEquals(200, resource.updateSection(1L, 7L, request).getStatus());
+    }
+
+    @Test
     void updatePassesTokenAndEmptyRules() {
         var expected = new SectionWriteRequest("safety", OverrideModeType.APPEND, false, 4, List.of(), 2);
         when(service.updateSection(1L, 7L, expected)).thenReturn(new SectionWriteResult(7L, 3));

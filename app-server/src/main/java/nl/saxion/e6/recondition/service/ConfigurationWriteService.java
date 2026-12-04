@@ -413,7 +413,8 @@ public class ConfigurationWriteService {
         }
         BigDecimal lower = request.scoreLowerCutoff();
         BigDecimal upper = request.scoreUpperCutoff();
-        if ((lower == null) != (upper == null) || (lower != null
+        if ((Boolean.TRUE.equals(request.resetScoreCutoffs()) && (lower != null || upper != null))
+                || (lower == null) != (upper == null) || (lower != null
                 && (!validScore(lower) || !validScore(upper) || lower.compareTo(upper) > 0))) {
             throw new BadRequestException("Invalid section cutoffs");
         }
@@ -486,7 +487,10 @@ public class ConfigurationWriteService {
         section.setOverrideMode(request.overrideMode());
         section.setRequired(request.required());
         section.setSortOrder(request.sortOrder());
-        if (request.scoreLowerCutoff() != null) {
+        if (Boolean.TRUE.equals(request.resetScoreCutoffs())) {
+            section.setScoreLowerCutoff(null);
+            section.setScoreUpperCutoff(null);
+        } else if (request.scoreLowerCutoff() != null) {
             section.setScoreLowerCutoff(request.scoreLowerCutoff());
             section.setScoreUpperCutoff(request.scoreUpperCutoff());
         }
