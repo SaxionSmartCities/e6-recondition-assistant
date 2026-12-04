@@ -1,7 +1,9 @@
 package nl.saxion.e6.recondition.repository;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
+import jakarta.persistence.EntityManager;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -19,6 +21,28 @@ import org.junit.jupiter.api.Test;
 
 class WorkflowRuntimeDaoTest {
   @Test
+  void upsertLocksJobBeforeAccessingStateEvenWhenJobIsMissing() throws Exception {
+    var states = new JobWorkflowStateDao();
+    var jobs = mock(JobDao.class);
+    var em = mock(EntityManager.class);
+    var jobsField = JobWorkflowStateDao.class.getDeclaredField("jobs");
+    jobsField.setAccessible(true);
+    jobsField.set(states, jobs);
+    var emField = JobWorkflowStateDao.class.getDeclaredField("em");
+    emField.setAccessible(true);
+    emField.set(states, em);
+    var job = UUID.randomUUID();
+    when(jobs.lock(job)).thenReturn(java.util.Optional.empty());
+
+    states.upsert(job, "snapshot", WorkflowLifecycle.IN_PROGRESS, null);
+
+    var order = inOrder(jobs, em);
+    order.verify(jobs).lock(job);
+    order.verify(em).find(JobWorkflowState.class, job);
+    order.verify(em).persist(any(JobWorkflowState.class));
+  }
+
+  @Test
   void persistsAndReadsStateAndOrderedEntries() throws Exception {
     var registry = new StandardServiceRegistryBuilder()
         .applySetting("hibernate.connection.driver_class", "org.h2.Driver")
@@ -29,14 +53,18 @@ class WorkflowRuntimeDaoTest {
         .addAnnotatedClass(JobWorkflowInvalidation.class).buildMetadata().buildSessionFactory();
          var em = factory.createEntityManager()) {
       var states = new JobWorkflowStateDao();
+      var jobs = new JobDao();
       var events = new JobWorkflowEventDao();
       var outcomes = new JobWorkflowRuleAnswerDao();
       var invalidations = new JobWorkflowInvalidationDao();
-      for (var dao : List.of(states, events, outcomes, invalidations)) {
+      for (var dao : List.of(states, jobs, events, outcomes, invalidations)) {
         var field = dao.getClass().getDeclaredField("em");
         field.setAccessible(true);
         field.set(dao, em);
       }
+      var jobsField = JobWorkflowStateDao.class.getDeclaredField("jobs");
+      jobsField.setAccessible(true);
+      jobsField.set(states, jobs);
       var job = UUID.randomUUID();
       var first = new WorkflowCursor("a", "z");
       var second = new WorkflowCursor("b", "a");

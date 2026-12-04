@@ -415,16 +415,13 @@ class JobWorkflowApplicationServicePostgresTest {
     var resource = new nl.saxion.e6.recondition.resource.v1.WorkflowJobsResource();
     var startRequest = new nl.saxion.e6.recondition.api.v1.model.WorkflowStartRequest()
         .deviceTypeId(101L).deviceIdentifier("resource-test").idempotencyToken("resource-test");
-    assertThrows(jakarta.ws.rs.NotFoundException.class, () -> resource.startWorkflowJob(startRequest));
-    assertThrows(jakarta.ws.rs.NotFoundException.class, () -> resource.getWorkflowJob("invalid"));
-    assertThrows(jakarta.ws.rs.NotFoundException.class, () -> resource.answerWorkflowJob("invalid", null));
-
-    inject(resource, "enabled", true);
     em.clear();
     em.getTransaction().begin();
     var application = service(em, 101, false);
     inject(resource, "service", application);
     inject(resource, "answers", inject(new JobWorkflowAnswerOrchestrator(), "service", application));
+    assertThrows(jakarta.ws.rs.BadRequestException.class, () -> resource.getWorkflowJob("invalid"));
+    assertThrows(jakarta.ws.rs.BadRequestException.class, () -> resource.answerWorkflowJob("invalid", null));
     var response = resource.startWorkflowJob(startRequest);
     assertEquals(201, response.getStatus());
     var started = (nl.saxion.e6.recondition.api.v1.model.WorkflowJobState) response.getEntity();
@@ -540,8 +537,9 @@ class JobWorkflowApplicationServicePostgresTest {
 
   private static JobWorkflowPersistence runtime(EntityManager em) throws Exception {
     var runtime = new JobWorkflowPersistence();
-    inject(runtime, "jobs", inject(new JobDao(), "em", em));
-    inject(runtime, "states", inject(new JobWorkflowStateDao(), "em", em));
+    var jobs = inject(new JobDao(), "em", em);
+    inject(runtime, "jobs", jobs);
+    inject(runtime, "states", inject(inject(new JobWorkflowStateDao(), "em", em), "jobs", jobs));
     inject(runtime, "events", inject(new JobWorkflowEventDao(), "em", em));
     inject(runtime, "eventOutcomes", inject(new JobWorkflowRuleAnswerDao(), "em", em));
     inject(runtime, "invalidations", inject(new JobWorkflowInvalidationDao(), "em", em));

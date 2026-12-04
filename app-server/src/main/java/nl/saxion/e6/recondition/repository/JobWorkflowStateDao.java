@@ -3,10 +3,8 @@ package nl.saxion.e6.recondition.repository;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.LockModeType;
 import java.util.Optional;
 import java.util.UUID;
-import nl.saxion.e6.recondition.domain.entity.Job;
 import nl.saxion.e6.recondition.domain.entity.JobWorkflowState;
 import nl.saxion.e6.recondition.domain.projection.WorkflowRuntimeStateSummary;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowCursor;
@@ -15,6 +13,7 @@ import nl.saxion.e6.recondition.domain.workflow.WorkflowLifecycle;
 @ApplicationScoped
 public class JobWorkflowStateDao {
   @Inject private EntityManager em;
+  @Inject private JobDao jobs;
 
   public Optional<WorkflowRuntimeStateSummary> find(UUID jobId, long organizationId) {
     var rows = em.createQuery("select s, j.version from JobWorkflowState s, Job j "
@@ -31,7 +30,7 @@ public class JobWorkflowStateDao {
   }
 
   public void upsert(UUID jobId, String snapshot, WorkflowLifecycle lifecycle, WorkflowCursor cursor) {
-    em.find(Job.class, jobId, LockModeType.PESSIMISTIC_WRITE);
+    jobs.lock(jobId);
     var state = em.find(JobWorkflowState.class, jobId);
     if (state == null) {
       em.persist(new JobWorkflowState(jobId, snapshot, lifecycle, cursor));

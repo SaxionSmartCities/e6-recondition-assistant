@@ -165,6 +165,7 @@ class JobWorkflowPersistencePostgresTest {
     var outcomes = new JobWorkflowRuleAnswerDao();
     var invalidations = new JobWorkflowInvalidationDao();
     for (var dao : List.of(states, events, outcomes, invalidations)) inject(dao, "em", em);
+    inject(states, "jobs", jobs);
     inject(writer, "states", states);
     inject(writer, "events", events);
     inject(writer, "eventOutcomes", outcomes);
