@@ -2,7 +2,6 @@ package nl.saxion.e6.recondition.service;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
-import jakarta.persistence.EntityManager;
 import jakarta.transaction.Transactional;
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.ClientErrorException;
@@ -13,12 +12,13 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
 import nl.saxion.e6.recondition.domain.entity.User;
+import nl.saxion.e6.recondition.repository.JobEvidenceDao;
 
 @ApplicationScoped
 public class JobEvidenceService {
   public static final int MAX_BYTES = 5 * 1024 * 1024;
   @Inject JobAuthorization authorization;
-  @Inject EntityManager em;
+  @Inject JobEvidenceDao evidenceDao;
 
   public record Metadata(String evidenceId, String jobId, Long organizationId,
                          String contentType, String sha256, int size) {}
@@ -34,10 +34,7 @@ public class JobEvidenceService {
     authorization.requireLegacyJob(job);
     long organizationId = job.getOrganizationId();
     String sha = sha256(bytes);
-    em.createNativeQuery("insert into job_evidence (evidence_id, job_id, organization_id, created_by, content_type, content_sha256, content_bytes) values (:id, :job, :org, :actor, :type, :sha, :bytes) on conflict (evidence_id) do nothing")
-        .setParameter("id", id).setParameter("job", jobId).setParameter("org", organizationId)
-        .setParameter("actor", user.getId()).setParameter("type", contentType)
-        .setParameter("sha", sha).setParameter("bytes", bytes).executeUpdate();
+    evidenceDao.insertIfAbsent(id, jobId, organizationId, user.getId(), contentType, sha, bytes);
     Evidence existing = load(id);
     if (!existing.metadata().jobId().equals(jobId)
         || !existing.metadata().organizationId().equals(organizationId)
@@ -73,13 +70,10 @@ public class JobEvidenceService {
   }
 
   private Evidence load(String id) {
-    List<?> rows = em.createNativeQuery("select job_id, organization_id, content_type, content_sha256, content_bytes from job_evidence where evidence_id = :id")
-        .setParameter("id", id).getResultList();
-    if (rows.isEmpty()) throw new NotFoundException("Evidence not found");
-    Object[] row = (Object[]) rows.get(0);
-    byte[] bytes = (byte[]) row[4];
-    return new Evidence(new Metadata(id, (String) row[0], ((Number) row[1]).longValue(),
-        (String) row[2], (String) row[3], bytes.length), bytes);
+    var stored = evidenceDao.find(id).orElseThrow(() -> new NotFoundException("Evidence not found"));
+    byte[] bytes = stored.bytes();
+    return new Evidence(new Metadata(id, stored.jobId(), stored.organizationId(),
+        stored.contentType(), stored.sha256(), bytes.length), bytes);
   }
 
   private static String canonicalId(String value) {

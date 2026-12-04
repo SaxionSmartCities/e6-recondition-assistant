@@ -3,7 +3,6 @@ package nl.saxion.e6.recondition.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
-import jakarta.persistence.EntityManager;
 import jakarta.transaction.Transactional;
 import java.io.PrintWriter;
 import java.io.StringWriter;
@@ -12,7 +11,6 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.logging.Logger;
 import nl.saxion.e6.recondition.domain.entity.JobAudit;
-import nl.saxion.e6.recondition.domain.entity.ConfigurationPayload;
 import nl.saxion.e6.recondition.domain.entity.Job;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowInvalidation;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowLifecycle;
@@ -20,6 +18,7 @@ import nl.saxion.e6.recondition.domain.workflow.WorkflowRehydration;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowSnapshot;
 import nl.saxion.e6.recondition.repository.JobAuditDao;
 import nl.saxion.e6.recondition.repository.JobDao;
+import nl.saxion.e6.recondition.repository.ConfigurationPayloadDao;
 
 @ApplicationScoped
 public class WorkflowFailureRecorder {
@@ -27,7 +26,7 @@ public class WorkflowFailureRecorder {
   @Inject JobDao jobs;
   @Inject JobAuditDao audits;
   @Inject WorkflowRuntimePersistence runtime;
-  @Inject EntityManager em;
+  @Inject ConfigurationPayloadDao payloads;
   @Inject ObjectMapper json;
 
   @Transactional(value = Transactional.TxType.REQUIRES_NEW, rollbackOn = Exception.class)
@@ -63,14 +62,14 @@ public class WorkflowFailureRecorder {
     var event = new JobAudit(jobId.toString(), UUID.randomUUID().toString(), organizationId,
         "WORKFLOW_FAILURE", detail, issuer, subject);
     if (!audits.insertIfAbsent(event)) throw new IllegalStateException("Duplicate failure audit event");
-    em.flush();
+    jobs.flush();
     if (changed) LOG.severe("ALERT: workflow changed before failure recording for job " + jobId);
   }
 
   private WorkflowRuntimePersistence.State synchronizedState(Job job, WorkflowLifecycle lifecycle) {
     var state = runtime.readState(job.getId(), job.getOrganizationId())
         .orElseThrow(() -> new IllegalStateException("Workflow state missing"));
-    var payload = em.find(ConfigurationPayload.class, job.getConfigurationPayloadId());
+    var payload = payloads.find(job.getConfigurationPayloadId()).orElse(null);
     if (state.lifecycle() != lifecycle || payload == null
         || !WorkflowSnapshotResolver.SNAPSHOT_SCHEMA.equals(payload.getSchemaVersion())
         || !Objects.equals(state.snapshot(), payload.getPayload()))

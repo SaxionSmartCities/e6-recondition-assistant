@@ -4,7 +4,6 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
-import jakarta.persistence.EntityManager;
 import jakarta.persistence.OptimisticLockException;
 import jakarta.transaction.Transactional;
 import jakarta.ws.rs.ForbiddenException;
@@ -28,6 +27,7 @@ import nl.saxion.e6.recondition.repository.DeviceDao;
 import nl.saxion.e6.recondition.repository.ConfigurationPayloadDao;
 import nl.saxion.e6.recondition.repository.JobDao;
 import nl.saxion.e6.recondition.repository.UserDao;
+import nl.saxion.e6.recondition.repository.WorkflowStartIdempotencyDao;
 import nl.saxion.e6.recondition.security.KeycloakJwtUserMapper;
 import nl.saxion.e6.recondition.security.SecurityIdentity;
 
@@ -40,11 +40,11 @@ public class WorkflowApplicationService {
   @Inject DeviceService deviceService;
   @Inject DeviceDao devices;
   @Inject JobDao jobs;
+  @Inject WorkflowStartIdempotencyDao startIdempotency;
   @Inject WorkflowSnapshotResolver resolver;
   @Inject WorkflowAvailabilityResolver availabilityResolver;
   @Inject WorkflowRuntimePersistence runtime;
   @Inject ConfigurationPayloadDao payloads;
-  @Inject EntityManager em;
   @Inject JobAuditService audit;
   @Inject ObjectMapper json;
 
@@ -87,17 +87,11 @@ public class WorkflowApplicationService {
         || token == null || !token.matches("[A-Za-z0-9._~-]{1,128}"))
       throw new IllegalArgumentException("Device type, identifier and valid idempotency token required");
     UUID jobId = UUID.randomUUID();
-    int inserted = em.createNativeQuery("insert into workflow_start_idempotency (organization_id, actor_id, token, device_type_id, device_identifier, job_id) values (:org, :actor, :token, :type, :identifier, :job) on conflict (organization_id, actor_id, token) do nothing")
-        .setParameter("org", actor.getOrganization().getId()).setParameter("actor", actor.getId())
-        .setParameter("token", token).setParameter("type", deviceTypeId)
-        .setParameter("identifier", deviceIdentifier).setParameter("job", jobId).executeUpdate();
-    if (inserted == 0) {
-      Object[] row = (Object[]) em.createNativeQuery("select device_type_id, device_identifier, job_id from workflow_start_idempotency where organization_id = :org and actor_id = :actor and token = :token")
-          .setParameter("org", actor.getOrganization().getId()).setParameter("actor", actor.getId())
-          .setParameter("token", token).getSingleResult();
-      if (((Number) row[0]).longValue() != deviceTypeId || !deviceIdentifier.equals(row[1]))
+    if (!startIdempotency.insert(actor.getOrganization().getId(), actor.getId(), token, deviceTypeId, deviceIdentifier, jobId)) {
+      var existingStart = startIdempotency.find(actor.getOrganization().getId(), actor.getId(), token);
+      if (existingStart.deviceTypeId() != deviceTypeId || !deviceIdentifier.equals(existingStart.deviceIdentifier()))
         throw new StartConflict("Idempotency token already used with different start parameters");
-      var existing = jobs.lock((UUID) row[2], actor.getOrganization().getId())
+      var existing = jobs.lock(existingStart.jobId(), actor.getOrganization().getId())
           .orElseThrow(() -> new IllegalStateException("Idempotent workflow job missing"));
       if (existing.getOperatorId() != actor.getId()) throw new ForbiddenException("Assigned operator required");
       return result(existing);
@@ -170,7 +164,7 @@ public class WorkflowApplicationService {
     runtime.write(jobId, job.getOrganizationId(), revision, state.snapshot(), WorkflowLifecycle.valueOf(next.status().name()),
         adapter.identity(next.cursor()), "ANSWER", List.of(new WorkflowOutcome(cursor, answer)), new WorkflowInvalidation(List.of()));
     sync(job, adapter, next);
-    em.flush();
+    jobs.flush();
     audit.appendHuman(job, actor, "WORKFLOW_ANSWERED", write(new Transition(previous.status().name(), next.status().name(),
         cursor, adapter.identity(next.cursor()), next.priority() == null ? null : next.priority().name())));
     return result(job);

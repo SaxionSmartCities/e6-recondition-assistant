@@ -5,7 +5,6 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import jakarta.persistence.EntityManager;
 import jakarta.persistence.OptimisticLockException;
 import jakarta.ws.rs.ForbiddenException;
 import java.time.OffsetDateTime;
@@ -27,6 +26,7 @@ import nl.saxion.e6.recondition.domain.workflow.WorkflowOutcome;
 import nl.saxion.e6.recondition.repository.ConfigurationPayloadDao;
 import nl.saxion.e6.recondition.repository.JobDao;
 import nl.saxion.e6.recondition.repository.UserDao;
+import nl.saxion.e6.recondition.repository.WorkflowStartIdempotencyDao;
 import nl.saxion.e6.recondition.security.KeycloakJwtUserMapper;
 import nl.saxion.e6.recondition.security.SecurityIdentity;
 import org.eclipse.microprofile.jwt.JsonWebToken;
@@ -48,13 +48,13 @@ class WorkflowApplicationServiceTest {
     service.tokenMapper = mock(KeycloakJwtUserMapper.class);
     service.users = mock(UserDao.class);
     service.jobs = mock(JobDao.class);
+    service.startIdempotency = mock(WorkflowStartIdempotencyDao.class);
     service.runtime = mock(WorkflowRuntimePersistence.class);
     service.payloads = mock(ConfigurationPayloadDao.class);
     service.audit = mock(JobAuditService.class);
     service.deviceService = mock(DeviceService.class);
     service.resolver = mock(WorkflowSnapshotResolver.class);
     service.availabilityResolver = mock(WorkflowAvailabilityResolver.class);
-    service.em = mock(EntityManager.class);
     service.json = new ObjectMapper();
     var org = new Organization(); org.setId(1L); org.setManagedId("org"); org.setStatus(OrgStatusType.ACTIVE);
     user = new User(); user.setId(2L); user.setIssuer("issuer"); user.setSubject("subject");
@@ -75,11 +75,24 @@ class WorkflowApplicationServiceTest {
   }
 
   @Test
+  void retriesUsePersistedStartAndRejectChangedParameters() throws Exception {
+    when(service.startIdempotency.find(1L, 2L, "token"))
+        .thenReturn(new WorkflowStartIdempotencyDao.Start(101L, "serial", id));
+    assertEquals(id, service.start(101L, "serial", "token").jobId());
+    verify(service.startIdempotency).insert(eq(1L), eq(2L), eq("token"), eq(101L), eq("serial"), any(UUID.class));
+    assertThrows(WorkflowApplicationService.StartConflict.class, () -> service.start(102L, "serial", "token"));
+    assertThrows(WorkflowApplicationService.StartConflict.class, () -> service.start(101L, "other", "token"));
+    job.setOperatorId(99);
+    assertThrows(ForbiddenException.class, () -> service.start(101L, "serial", "token"));
+    verifyNoInteractions(service.deviceService, service.resolver);
+  }
+
+  @Test
   void availabilityUsesVerifiedActorAndNonPersistingResolution() throws Exception {
     when(service.availabilityResolver.available(1L, 1L)).thenReturn(true);
     assertTrue(service.available(1L));
     verify(service.availabilityResolver).available(1L, 1L);
-    verifyNoInteractions(service.em, service.audit);
+    verifyNoInteractions(service.jobs, service.audit);
     assertFalse(service.available(null));
     assertFalse(service.available(-1L));
     assertFalse(service.available(2L));
@@ -99,6 +112,7 @@ class WorkflowApplicationServiceTest {
     assertEquals("COMPLETED", job.getStatus());
     verify(service.runtime).write(eq(id), eq(1L), eq(0L), eq(snapshot), eq(WorkflowLifecycle.COMPLETED), eq(cursor),
         eq("ANSWER"), eq(List.of(new WorkflowOutcome(cursor, WorkflowOutcome.Answer.PASS))), any());
+    verify(service.jobs).flush();
     verify(service.audit).appendHuman(eq(job), eq(user), eq("WORKFLOW_ANSWERED"), anyString());
   }
 

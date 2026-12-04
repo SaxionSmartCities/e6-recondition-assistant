@@ -12,7 +12,6 @@ import jakarta.enterprise.inject.Produces;
 import jakarta.interceptor.AroundInvoke;
 import jakarta.interceptor.Interceptor;
 import jakarta.interceptor.InvocationContext;
-import jakarta.persistence.EntityManager;
 import jakarta.transaction.Status;
 import jakarta.transaction.Transactional;
 import java.util.List;
@@ -24,6 +23,7 @@ import nl.saxion.e6.recondition.domain.entity.DeviceType;
 import nl.saxion.e6.recondition.domain.entity.Organization;
 import nl.saxion.e6.recondition.repository.ConfigurationPayloadDao;
 import nl.saxion.e6.recondition.repository.ConfigurationVersionDao;
+import nl.saxion.e6.recondition.repository.OrganizationDao;
 import org.jboss.weld.environment.se.Weld;
 import org.junit.jupiter.api.Test;
 
@@ -31,7 +31,7 @@ class WorkflowAvailabilityTransactionTest {
   @ApplicationScoped
   public static class Dependencies {
     @Produces static DeviceService devices = mock(DeviceService.class);
-    @Produces static EntityManager em = mock(EntityManager.class);
+    @Produces static OrganizationDao organizations = mock(OrganizationDao.class);
     @Produces static ConfigurationVersionDao versions = mock(ConfigurationVersionDao.class);
     @Produces static ConfigurationPayloadDao payloads = mock(ConfigurationPayloadDao.class);
     @Produces static ObjectMapper mapper = new ObjectMapper();
@@ -76,7 +76,7 @@ class WorkflowAvailabilityTransactionTest {
       var type = new DeviceType();
       var org = new Organization();
       when(Dependencies.devices.findDeviceType(1L)).thenReturn(Optional.of(type));
-      when(Dependencies.em.find(Organization.class, 1L)).thenReturn(org);
+      when(Dependencies.organizations.find(1L)).thenReturn(Optional.of(org));
       var version = new ConfigurationVersion();
       version.setConfigurationSet(new ConfigurationSet());
       when(Dependencies.versions.findPublished(type, null, ConfigSetScopeType.GLOBAL)).thenReturn(List.of(version));

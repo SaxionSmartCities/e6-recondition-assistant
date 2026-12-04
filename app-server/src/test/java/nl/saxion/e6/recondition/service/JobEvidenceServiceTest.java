@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Set;
 import nl.saxion.e6.recondition.domain.entity.Organization;
 import nl.saxion.e6.recondition.domain.entity.User;
+import nl.saxion.e6.recondition.repository.JobEvidenceDao;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -27,9 +28,13 @@ class JobEvidenceServiceTest {
   private static final byte[] JPEG = {(byte) 255, (byte) 216, (byte) 255, 1};
   @Mock JobAuthorization authorization;
   @Mock EntityManager em;
-  @InjectMocks JobEvidenceService service;
+  @InjectMocks JobEvidenceDao evidenceDao;
+  JobEvidenceService service;
 
   @BeforeEach void setup() {
+    service = new JobEvidenceService();
+    service.authorization = authorization;
+    service.evidenceDao = evidenceDao;
     User user = new User();
     user.setId(7L);
     user.setRoles(Set.of("operator"));
@@ -97,6 +102,14 @@ class JobEvidenceServiceTest {
     when(select.getResultList()).thenReturn(Collections.singletonList(new Object[] {"job", 10L, "image/jpeg", sha, JPEG}));
     assertEquals(ID, service.upload("job", ID, "image/jpeg", JPEG).evidenceId());
     assertEquals(ID, service.upload("job", ID, "image/jpeg", JPEG).evidenceId());
+    verify(insert, times(2)).setParameter("id", ID);
+    verify(insert, times(2)).setParameter("job", "job");
+    verify(insert, times(2)).setParameter("org", 10L);
+    verify(insert, times(2)).setParameter("actor", 7L);
+    verify(insert, times(2)).setParameter("type", "image/jpeg");
+    verify(insert, times(2)).setParameter("sha", sha);
+    verify(insert, times(2)).setParameter("bytes", JPEG);
+    verify(select, times(2)).setParameter("id", ID);
     when(select.getResultList()).thenReturn(Collections.singletonList(new Object[] {"other", 10L, "image/jpeg", sha, JPEG}));
     assertEquals(409, assertThrows(ClientErrorException.class,
         () -> service.upload("job", ID, "image/jpeg", JPEG)).getResponse().getStatus());

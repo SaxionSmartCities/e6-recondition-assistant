@@ -540,14 +540,17 @@ class WorkflowApplicationServicePostgresTest {
 
   private static WorkflowRuntimePersistence runtime(EntityManager em) throws Exception {
     var runtime = new WorkflowRuntimePersistence();
-    inject(runtime, "em", em);
     inject(runtime, "jobs", inject(new JobDao(), "em", em));
+    inject(runtime, "states", inject(new nl.saxion.e6.recondition.repository.WorkflowRuntimeStateDao(), "em", em));
+    inject(runtime, "events", inject(new nl.saxion.e6.recondition.repository.WorkflowRuntimeEventDao(), "em", em));
+    inject(runtime, "eventOutcomes", inject(new nl.saxion.e6.recondition.repository.WorkflowRuntimeOutcomeDao(), "em", em));
+    inject(runtime, "invalidations", inject(new nl.saxion.e6.recondition.repository.WorkflowRuntimeInvalidationDao(), "em", em));
     return runtime;
   }
 
   private static WorkflowFailureRecorder recorder(EntityManager em) throws Exception {
     var recorder = new WorkflowFailureRecorder();
-    recorder.em = em;
+    recorder.payloads = inject(new ConfigurationPayloadDao(), "em", em);
     recorder.jobs = inject(new JobDao(), "em", em);
     recorder.audits = inject(new JobAuditDao(), "em", em);
     recorder.runtime = runtime(em);
@@ -608,16 +611,17 @@ class WorkflowApplicationServicePostgresTest {
     resolver.versions = inject(new ConfigurationVersionDao(), "em", em);
     resolver.payloads = payloads;
     resolver.objectMapper = new ObjectMapper();
-    var runtime = inject(inject(new WorkflowRuntimePersistence(), "em", em), "jobs", jobs);
+    var runtime = runtime(em);
     var deviceService = mock(DeviceService.class);
     when(deviceService.findDeviceType(101L)).thenReturn(Optional.of(em.find(DeviceType.class, 101L)));
     var audit = failAudit ? mock(JobAuditService.class) : inject(new JobAuditService(), "auditDao", inject(new JobAuditDao(), "em", em));
     if (failAudit) doThrow(new IllegalStateException("injected failure")).when(audit).appendHuman(any(), any(), anyString(), anyString());
     var service = new WorkflowApplicationService();
     service.identity = identity; service.tokenMapper = mapper; service.users = inject(new UserDao(), "em", em);
-    service.jobs = jobs; service.devices = inject(new DeviceDao(), "em", em); service.deviceService = deviceService;
+    service.jobs = jobs; service.startIdempotency = inject(new nl.saxion.e6.recondition.repository.WorkflowStartIdempotencyDao(), "em", em);
+    service.devices = inject(new DeviceDao(), "em", em); service.deviceService = deviceService;
     service.resolver = resolver; service.runtime = runtime; service.payloads = payloads;
-    service.em = em; service.audit = audit; service.json = new ObjectMapper();
+    service.audit = audit; service.json = new ObjectMapper();
     return service;
   }
 

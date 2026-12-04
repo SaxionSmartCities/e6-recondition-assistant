@@ -72,6 +72,8 @@ The usual request path is **Resource → Service → Repository**:
 2. **Service** (`service/`): coordinate application operations, enforce business rules and authorization, and manage transactional boundaries. Services are CDI beans and use repositories for persistence.
 3. **Repository** (`repository/`): encapsulate JPA queries and entity persistence using `EntityManager`; expose data access operations to services rather than HTTP endpoints.
 
+Keep database access in table-focused DAOs in `repository/`, consolidating each table's queries there instead of accessing the database directly from services. Services retain business rules and transaction boundaries.
+
 Domain entities and projections live in `domain/`; MapStruct mappers in `mapping/` translate between domain objects and API models. For example, `OrganizationService` validates and coordinates organization operations through `OrganizationDao`. Follow existing patterns for exceptions, transactions and security; exception mappers in `jaxrs/` translate failures to HTTP responses.
 
 ## Development Standards

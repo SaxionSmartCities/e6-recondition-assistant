@@ -20,6 +20,10 @@ import nl.saxion.e6.recondition.domain.workflow.WorkflowInvalidation;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowLifecycle;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowOutcome;
 import nl.saxion.e6.recondition.repository.JobDao;
+import nl.saxion.e6.recondition.repository.WorkflowRuntimeEventDao;
+import nl.saxion.e6.recondition.repository.WorkflowRuntimeInvalidationDao;
+import nl.saxion.e6.recondition.repository.WorkflowRuntimeOutcomeDao;
+import nl.saxion.e6.recondition.repository.WorkflowRuntimeStateDao;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 
@@ -55,9 +59,7 @@ class WorkflowRuntimePersistencePostgresTest {
         try {
           var dao = new JobDao();
           inject(dao, "em", em);
-          var writer = new WorkflowRuntimePersistence();
-          inject(writer, "em", em);
-          inject(writer, "jobs", dao);
+          var writer = writer(em, dao);
           var cursor = new WorkflowCursor("occurrence-1", "rule-1");
           var outcome = new WorkflowOutcome(cursor, WorkflowOutcome.Answer.FAIL);
           var invalidation = new WorkflowInvalidation(List.of(cursor));
@@ -100,9 +102,7 @@ class WorkflowRuntimePersistencePostgresTest {
               try {
                 var otherDao = new JobDao();
                 inject(otherDao, "em", other);
-                var otherWriter = new WorkflowRuntimePersistence();
-                inject(otherWriter, "em", other);
-                inject(otherWriter, "jobs", otherDao);
+                var otherWriter = writer(other, otherDao);
                 other.getTransaction().begin();
                 backend.complete(((Number) other.createNativeQuery("select pg_backend_pid()").getSingleResult()).intValue());
                 started.countDown();
@@ -153,6 +153,21 @@ class WorkflowRuntimePersistencePostgresTest {
         }
       }
     }
+  }
+
+  private static WorkflowRuntimePersistence writer(EntityManager em, JobDao jobs) throws Exception {
+    var writer = new WorkflowRuntimePersistence();
+    inject(writer, "jobs", jobs);
+    var states = new WorkflowRuntimeStateDao();
+    var events = new WorkflowRuntimeEventDao();
+    var outcomes = new WorkflowRuntimeOutcomeDao();
+    var invalidations = new WorkflowRuntimeInvalidationDao();
+    for (var dao : List.of(states, events, outcomes, invalidations)) inject(dao, "em", em);
+    inject(writer, "states", states);
+    inject(writer, "events", events);
+    inject(writer, "eventOutcomes", outcomes);
+    inject(writer, "invalidations", invalidations);
+    return writer;
   }
 
   private static void inject(Object target, String name, Object value) throws Exception {

@@ -20,6 +20,8 @@ public class JobDao {
 
   public Job save(Job job) { em.persist(job); return job; }
 
+  public void flush() { em.flush(); }
+
   public Optional<Job> find(UUID id) { return Optional.ofNullable(em.find(Job.class, id)); }
 
   public Optional<Job> lock(UUID id) {
