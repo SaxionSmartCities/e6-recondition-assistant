@@ -43,9 +43,11 @@ The application delegates authentication to an external Identity and Access Mana
 Connect (OIDC)**. All roles are also bound to the organization of the person that has the role.
 This association does not limit the Administrator's system-wide authority.
 
-Every user, including an Administrator, belongs to exactly one organization. Access shall be denied when that membership cannot be verified; it shall not be inferred from a requested job. Membership assignment is outside the MVP. Users may change organization, and access shall reflect their verified current membership.
+Every user, including an Administrator, belongs to exactly one organization. Access shall be denied when that membership cannot be verified; it shall not be inferred from a requested job. Membership assignment is outside the MVP. Users may change organization; access shall reflect the membership and roles in the verified token used for the request.
 
-A job remains owned by its creation-time organization if its assigned operator changes organization. The former operator may no longer act on the job or view it, except that an Administrator retains system-wide read-only access. Reassignment is not automatic: the original organization arranges handover outside the application, and an authorized technician and operator use the existing state-dependent workflow to hand over the job. For an `IN_PROGRESS` job, the technician places it `ON_HOLD` and an operator in the job's organization resumes it and takes assignment.
+Membership and role changes take effect for a request when it uses a token containing the updated claims. Previously issued tokens can continue to grant their former access until expiry, subject to the verifier's allowed clock skew; immediate revocation is not required for the MVP. Configure short access-token lifetimes (for example, five minutes), ensure the IAM provider supplies updated claims on refresh, and validate token expiration. An older valid token may temporarily restore older locally reconciled identity data; each request must authorize against its own verified token claims.
+
+A job remains owned by its creation-time organization if its assigned operator changes organization. With a token reflecting the change, the former operator may no longer act on the job or view it, except that an Administrator retains system-wide read-only access. Reassignment is not automatic: the original organization arranges handover outside the application, and an authorized technician and operator use the existing state-dependent workflow to hand over the job. For an `IN_PROGRESS` job, the technician places it `ON_HOLD` and an operator in the job's organization resumes it and takes assignment.
 
 ### 2.1 Operator (Non-Technical)
 - Executes guided workflows

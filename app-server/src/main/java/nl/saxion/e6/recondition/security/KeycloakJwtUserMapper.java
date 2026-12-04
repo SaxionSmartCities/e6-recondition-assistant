@@ -28,12 +28,24 @@ public class KeycloakJwtUserMapper {
             return null;
         }
 
+        try {
+            return mapClaims(token);
+        } catch (ClassCastException e) {
+            throw new InvalidTokenClaimsException("Malformed token claim type");
+        }
+    }
+
+    private User mapClaims(JsonWebToken token) {
+
         User user = new User();
         if (token.getIssuer() == null || token.getIssuer().isBlank()) {
             throw new InvalidTokenClaimsException("Missing or blank issuer claim");
         }
         user.setIssuer(token.getIssuer());
-        user.setSubject(token.getSubject() != null ? token.getSubject() : "anonymous");
+        if (token.getSubject() == null || token.getSubject().isBlank()) {
+            throw new InvalidTokenClaimsException("Missing or blank subject claim");
+        }
+        user.setSubject(token.getSubject());
 
         String email = token.getClaim("email");
         if (email == null || email.isBlank()) {
@@ -63,9 +75,21 @@ public class KeycloakJwtUserMapper {
             throw new InvalidTokenClaimsException("Cannot extract organization, token is null");
         }
 
+        try {
+            return extractOrganizationClaims(token);
+        } catch (ClassCastException e) {
+            throw new InvalidTokenClaimsException("Malformed organization claim type");
+        }
+    }
+
+    private Organization extractOrganizationClaims(JsonWebToken token) {
         JsonObject orgClaim = token.getClaim("organization");
+        JsonObject orgsClaim = token.getClaim("organizations");
+        if (orgClaim != null && orgsClaim != null && !orgClaim.equals(orgsClaim)) {
+            throw new InvalidTokenClaimsException("Conflicting organization claims in token");
+        }
         if (orgClaim == null) {
-            orgClaim = token.getClaim("organizations");
+            orgClaim = orgsClaim;
         }
 
         if (orgClaim == null || orgClaim.isEmpty()) {

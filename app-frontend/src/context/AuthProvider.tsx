@@ -8,73 +8,48 @@ import { OidcOrganizationData } from '../models/oidc-organization';
 import { authConfig } from '../config/auth.config';
 import { jobsService } from '../services/jobs.service';
 
-interface RawOrganizationClaim {
-  [orgName: string]: {
-    id: string;
-    domain: string;
-    attributes?: Record<string, string[]>;
-  };
+function isObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-function extractOrganizationData(
-  claim?: RawOrganizationClaim | null,
-): OidcOrganizationData | null {
-  if (!claim || typeof claim !== 'object') {
-    return null;
+function claimsEqual(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return a.length === b.length && a.every((value, index) => claimsEqual(value, b[index]));
   }
+  if (isObject(a) && isObject(b)) {
+    const keys = Object.keys(a);
+    return keys.length === Object.keys(b).length &&
+      keys.every(key => Object.hasOwn(b, key) && claimsEqual(a[key], b[key]));
+  }
+  return false;
+}
 
+function extractOrganizationData(claims: Record<string, unknown>): OidcOrganizationData | null {
+  const primary = claims.organization;
+  const secondary = claims.organizations;
+  if (primary != null && secondary != null && !claimsEqual(primary, secondary)) return null;
+  const claim = primary ?? secondary;
+  if (!isObject(claim)) return null;
   const entries = Object.entries(claim);
-  if (entries.length === 0) {
+  if (entries.length !== 1) return null;
+  const [name, details] = entries[0];
+  if (!name.trim() || !isObject(details)) return null;
+  const { id, domain, displayName } = details;
+  if (typeof id !== 'string' || !id.trim() || typeof domain !== 'string' || !domain.trim() ||
+      !Array.isArray(displayName) || typeof displayName[0] !== 'string' || !displayName[0].trim()) {
     return null;
   }
-
-  // Extract the first organization (or active organization)
-  const [name, orgDetails] = entries[0];
-
-  return {
-    name,
-    managedId: orgDetails?.id ?? null,
-    domain: orgDetails?.domain ?? null,
-    displayName: orgDetails?.attributes?.displayName?.[0] ?? null,
-  };
-}
-
-interface RawRealmAccessClaim {
-  roles?: string[];
-}
-
-interface RawResourceAccessClaim {
-  [resource: string]: {
-    roles?: string[];
-  };
+  return { name, managedId: id, domain, displayName: displayName[0] };
 }
 
 const ROLES: string[] = ['operator', 'technician', 'supervisor', 'administrator'];
 
-function extractRealmRoles(claim?: RawRealmAccessClaim | null): string[] {
-  if (!claim || typeof claim !== 'object' || !Array.isArray(claim.roles)) {
-    return [];
-  }
-  return claim.roles
-    .filter((role): role is string => typeof role === 'string')
-    .filter(role => ROLES.includes(role));
-}
-
-function extractResourceRoles(claim?: RawResourceAccessClaim | null): string[] {
-  if (!claim || typeof claim !== 'object') {
-    return [];
-  }
-  const extractedRoles: string[] = [];
-  for (const resource of Object.values(claim)) {
-    if (resource && typeof resource === 'object' && Array.isArray(resource.roles)) {
-      for (const role of resource.roles) {
-        if (typeof role === 'string' && ROLES.includes(role) && !extractedRoles.includes(role)) {
-          extractedRoles.push(role);
-        }
-      }
-    }
-  }
-  return extractedRoles;
+function extractGroupsRoles(claims: Record<string, unknown>): string[] {
+  const groups = claims.groups;
+  if (!Array.isArray(groups)) return [];
+  return Array.from(new Set(groups.filter((role): role is string =>
+    typeof role === 'string' && ROLES.includes(role.toLowerCase())).map(role => role.toLowerCase())));
 }
 
 export interface AuthProviderProps {
@@ -91,11 +66,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
     if (!kc.authenticated || !kc.tokenParsed) return null;
     const claims = kc.tokenParsed as Record<string, unknown>;
 
-    const realmAccessClaim = claims.realm_access as RawRealmAccessClaim | undefined;
-    const resourceAccessClaim = claims.resource_access as RawResourceAccessClaim | undefined;
-    const realmRoles = extractRealmRoles(realmAccessClaim);
-    const resourceRoles = extractResourceRoles(resourceAccessClaim);
-    const roles = Array.from(new Set([...realmRoles, ...resourceRoles]));
+    const orgData = extractOrganizationData(claims);
+    if (!orgData) return null;
+    const roles = extractGroupsRoles(claims);
 
     const userData: OidcUserData = {
       managedId: claims.sub as string,
@@ -103,11 +76,6 @@ export function AuthProvider({ children }: AuthProviderProps) {
       name: claims.name as string | null,
       roles,
     };
-    const orgClaim = (claims.organization || claims.organizations) as
-      | RawOrganizationClaim
-      | undefined;
-    const orgData: OidcOrganizationData = extractOrganizationData(orgClaim) ?? {};
-
     return {userData, orgData };
   }, []);
 
@@ -244,5 +212,5 @@ export function AuthProvider({ children }: AuthProviderProps) {
   return <AuthContext value={contextValue}>{children}</AuthContext>;
 }
 
-export { extractOrganizationData, extractRealmRoles, extractResourceRoles };
+export { extractOrganizationData, extractGroupsRoles };
 export default AuthProvider;

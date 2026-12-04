@@ -73,3 +73,21 @@ deferred constraint trigger that fails at transaction commit and expects the
 recorder to persist `FAILED` after rollback. It removes its
 local public key and staged SQL; remove the disposable container and database
 afterward. The public key inside the container disappears with the container.
+
+The HTTP checks also expect 401 for a token expired one hour ago, a token signed
+with another RSA key, and a token with a wrong issuer. A second valid token for
+the same subject changes its organization and has a five-minute lifetime. The
+test alternates it with the original still-valid token: the changed token cannot
+read or answer the original organization's job, while the old token can read it.
+An administrator in the other organization can read that job but cannot answer it;
+the job state remains unchanged. The one-hour expiration margin avoids relying
+on a particular small clock-skew allowance; it does not measure that allowance.
+These are locally signed synthetic tokens, not an OIDC login or refresh test, and
+do not establish the identity provider's actual token lifetime or refreshed claims.
+
+Validation on 2026-12-04: `node --check app-server\src\test\wildfly\http-test.cjs`
+passed, and the IDE project build reported success. The HTTP integration script
+was not run: Docker was available, but no WildFly/PostgreSQL pair was established
+as exclusively disposable for this run. Existing containers were left untouched.
+Consequently the new HTTP assertions and real JWT validation remain unverified
+until the script is run with the isolated setup above.

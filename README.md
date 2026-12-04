@@ -19,6 +19,8 @@ frontend. Jobs are managed by the application and persisted in PostgreSQL; start
 
 These instructions describe the intended deployment; verify the build, datasource, identity provider, role mapping and end-to-end operation in your environment.
 
+For identity changes, configure a short access-token lifetime (for example, five minutes) and verify that the provider issues updated organization and role claims on refresh. Confirm that the deployed verifier rejects expired tokens and note its allowed clock skew: previously issued tokens can retain their former access until expiry plus that skew. Test both old and refreshed tokens after a membership change; immediate revocation is not an MVP guarantee. The backend expects exactly one organization in the verified token and application roles in its `groups` claim. Configure and verify the intended audience validation for the deployment; the checked-in worker audience setting alone does not establish human-token audience validation.
+
 ## Jobs and data
 
 A job pins a committed configuration snapshot. The application stores its current state, step attempts, escalation history, idempotency results and audit entries in the database; it processes submissions and escalation resolutions through application services. Snapshot creation can commit before job creation, leaving an unused snapshot if job creation fails. Back up PostgreSQL and plan its capacity and recovery accordingly.

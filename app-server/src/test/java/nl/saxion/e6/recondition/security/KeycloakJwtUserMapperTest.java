@@ -201,11 +201,88 @@ class KeycloakJwtUserMapperTest {
   void testMapToUser_NullGroups_ReturnsEmptyRoles() {
     JsonWebToken token = mock(JsonWebToken.class);
     when(token.getIssuer()).thenReturn("issuer");
+    when(token.getSubject()).thenReturn("subject");
     when(token.getClaim("email")).thenReturn("user@example.com");
     when(token.getClaim("organization")).thenReturn(validOrganization());
     when(token.getGroups()).thenReturn(null);
 
     assertTrue(mapper.mapToUser(token).getRoles().isEmpty());
+  }
+
+  @Test
+  void rejectsMissingOrBlankSubject() {
+    JsonWebToken token = validToken();
+    for (String subject : new String[] {null, "", "  "}) {
+      when(token.getSubject()).thenReturn(subject);
+      assertThrows(InvalidTokenClaimsException.class, () -> mapper.mapToUser(token));
+    }
+  }
+
+  @Test
+  void rejectsMalformedIdentityClaims() {
+    for (String claim : new String[] {"email", "name", "organization", "organizations"}) {
+      JsonWebToken token = validToken();
+      when(token.getClaim(claim)).thenReturn(123);
+      assertThrows(InvalidTokenClaimsException.class, () -> mapper.mapToUser(token), claim);
+    }
+  }
+
+  @Test
+  void rejectsMalformedOrganizationFields() {
+    for (String field : new String[] {"id", "domain", "displayName"}) {
+      JsonObject details = Json.createObjectBuilder()
+          .add("id", "org-id")
+          .add("domain", "example.com")
+          .add("displayName", Json.createArrayBuilder().add("Organization"))
+          .add(field, 123)
+          .build();
+      JsonWebToken token = validToken();
+      when(token.getClaim("organization"))
+          .thenReturn(Json.createObjectBuilder().add("org", details).build());
+      assertThrows(InvalidTokenClaimsException.class, () -> mapper.extractOrganization(token), field);
+    }
+    JsonWebToken token = validToken();
+    when(token.getClaim("organization")).thenReturn(Json.createObjectBuilder()
+        .add("org", Json.createObjectBuilder().add("id", "id").add("domain", "example.com")
+            .add("displayName", Json.createArrayBuilder().add(123))).build());
+    assertThrows(InvalidTokenClaimsException.class, () -> mapper.extractOrganization(token));
+  }
+
+  @Test
+  void rejectsConflictingOrganizationClaimsButAcceptsMatchingClaims() {
+    JsonWebToken token = validToken();
+    when(token.getClaim("organizations")).thenReturn(validOrganization());
+    assertEquals("org", mapper.extractOrganization(token).getCode());
+    when(token.getClaim("organizations")).thenReturn(Json.createObjectBuilder()
+        .add("other", Json.createObjectBuilder().add("id", "other-id")
+            .add("domain", "other.com")
+            .add("displayName", Json.createArrayBuilder().add("Other"))).build());
+    assertThrows(InvalidTokenClaimsException.class, () -> mapper.extractOrganization(token));
+  }
+
+  @Test
+  void acceptsPluralOrganizationClaimAlone() {
+    JsonWebToken token = validToken();
+    when(token.getClaim("organization")).thenReturn(null);
+    when(token.getClaim("organizations")).thenReturn(validOrganization());
+    assertEquals("org", mapper.mapToUser(token).getOrganization().getCode());
+  }
+
+  @Test
+  @SuppressWarnings({"rawtypes", "unchecked"})
+  void rejectsMalformedGroupEntries() {
+    JsonWebToken token = validToken();
+    when(token.getGroups()).thenReturn((Set) Set.of(123));
+    assertThrows(InvalidTokenClaimsException.class, () -> mapper.mapToUser(token));
+  }
+
+  private JsonWebToken validToken() {
+    JsonWebToken token = mock(JsonWebToken.class);
+    when(token.getIssuer()).thenReturn("issuer");
+    when(token.getSubject()).thenReturn("subject");
+    when(token.getClaim("email")).thenReturn("user@example.com");
+    when(token.getClaim("organization")).thenReturn(validOrganization());
+    return token;
   }
 
 }
