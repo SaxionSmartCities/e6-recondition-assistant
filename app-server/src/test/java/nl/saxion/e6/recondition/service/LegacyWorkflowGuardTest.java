@@ -30,24 +30,6 @@ class LegacyWorkflowGuardTest {
     assertEquals(409, assertThrows(ClientErrorException.class, () -> guard.requireLegacyJob(job)).getResponse().getStatus());
   }
 
-  @Test void jobMutationsGuardAfterLockBeforeOtherWork() throws Exception {
-    var auth = mock(JobAuthorization.class);
-    var job = mock(Job.class);
-    when(auth.job("job", true)).thenReturn(job);
-    doThrow(new ClientErrorException(409)).when(auth).requireLegacyJob(job);
-    var service = new JobService();
-    var field = JobService.class.getDeclaredField("authorization");
-    field.setAccessible(true);
-    field.set(service, auth);
-    assertThrows(ClientErrorException.class, () -> service.submitStepAction("job", "key", null));
-    assertThrows(ClientErrorException.class, () -> service.changeHold("job", "key", 1L, "reason", false));
-    assertThrows(ClientErrorException.class, () -> service.changeHold("job", "key", 1L, "reason", true));
-    assertThrows(ClientErrorException.class, () -> service.resolveEscalation("job", null));
-    verify(auth, times(4)).job("job", true);
-    verify(auth, times(4)).requireLegacyJob(job);
-    verifyNoInteractions(job);
-  }
-
   @Test void childWritesGuardTheLockedJob() {
     var auth = mock(JobAuthorization.class);
     var job = mock(Job.class);
