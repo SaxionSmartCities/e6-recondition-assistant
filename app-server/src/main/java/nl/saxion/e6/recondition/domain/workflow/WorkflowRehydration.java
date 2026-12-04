@@ -5,7 +5,7 @@ import java.util.Objects;
 
 /** Identity-aware adapter for the evidence-free, linear execution path. */
 public final class WorkflowRehydration {
-    public sealed interface Event permits AnswerEvent, CommandEvent {
+    public sealed interface Event permits AnswerEvent, CommandEvent, DecisionEvent {
         WorkflowCursor cursor();
     }
 
@@ -24,6 +24,20 @@ public final class WorkflowRehydration {
         public CommandEvent {
             Objects.requireNonNull(cursor);
             Objects.requireNonNull(command);
+        }
+    }
+
+    public record DecisionEvent(WorkflowCursor cursor, WorkflowExecution.Decision decision,
+                                WorkflowExecution.Priority priority, String actor, String justification,
+                                WorkflowInvalidation invalidation) implements Event {
+        public DecisionEvent {
+            Objects.requireNonNull(cursor);
+            Objects.requireNonNull(decision);
+            Objects.requireNonNull(priority);
+            Objects.requireNonNull(invalidation);
+            if (actor == null || actor.isBlank() || justification == null || justification.isBlank()) {
+                throw new IllegalArgumentException("Actor and justification are required");
+            }
         }
     }
 
@@ -91,7 +105,7 @@ public final class WorkflowRehydration {
                 invalidations, lifecycle, cursor);
     }
 
-    /** Replays ordered answers and assistance commands; other lifecycle events and evidence are unsupported. */
+    /** Replays ordered answers, assistance commands and review decisions; evidence is unsupported. */
     public WorkflowExecution.State rehydrateEvents(List<? extends Event> events,
                                                     List<WorkflowInvalidation> invalidations,
                                                     WorkflowLifecycle lifecycle, WorkflowCursor cursor) {
@@ -101,20 +115,38 @@ public final class WorkflowRehydration {
             throw new IllegalArgumentException("Invalidations are not supported");
         }
         if (lifecycle != WorkflowLifecycle.IN_PROGRESS && lifecycle != WorkflowLifecycle.ESCALATED
-                && lifecycle != WorkflowLifecycle.COMPLETED && lifecycle != WorkflowLifecycle.SCRAPPED) {
+                && lifecycle != WorkflowLifecycle.COMPLETED && lifecycle != WorkflowLifecycle.SCRAPPED
+                && lifecycle != WorkflowLifecycle.ON_HOLD && lifecycle != WorkflowLifecycle.IN_REPAIR
+                && lifecycle != WorkflowLifecycle.TERMINATED) {
             throw new IllegalArgumentException("Unsupported lifecycle");
         }
         var state = start();
         for (var event : List.copyOf(events)) {
-            if (state.status() != WorkflowExecution.Status.IN_PROGRESS
-                    || !identity(state.cursor()).equals(event.cursor())) {
+            if (!identity(state.cursor()).equals(event.cursor())) {
                 throw new IllegalArgumentException("Inconsistent event history");
             }
             if (event instanceof AnswerEvent answer) {
+                if (state.status() != WorkflowExecution.Status.IN_PROGRESS) {
+                    throw new IllegalArgumentException("Inconsistent event history");
+                }
                 state = WorkflowExecution.answer(state, state.cursor(),
                         WorkflowExecution.Outcome.valueOf(answer.outcome().answer().name()), false);
             } else if (event instanceof CommandEvent command) {
+                if (state.status() != WorkflowExecution.Status.IN_PROGRESS) {
+                    throw new IllegalArgumentException("Inconsistent event history");
+                }
                 state = WorkflowExecution.command(state, state.cursor(), command.command());
+            } else if (event instanceof DecisionEvent decision) {
+                if (state.status() != WorkflowExecution.Status.ESCALATED || state.priority() != decision.priority()) {
+                    throw new IllegalArgumentException("Inconsistent escalation");
+                }
+                var active = state.outcomes().get(state.cursor().section());
+                var expected = decision.decision() == WorkflowExecution.Decision.RESUME
+                        && active.size() > state.cursor().rule() ? List.of(event.cursor()) : List.<WorkflowCursor>of();
+                if (!decision.invalidation().rules().equals(expected)) {
+                    throw new IllegalArgumentException("Inconsistent decision invalidation");
+                }
+                state = WorkflowExecution.review(state, state.cursor(), decision.decision(), decision.justification());
             }
         }
         if (!state.status().name().equals(lifecycle.name()) || !identity(state.cursor()).equals(cursor)) {

@@ -152,6 +152,32 @@ paths:
         '403': {description: Access denied.}
         '404': {description: Workflow job not found.}
         '409': {description: 'Stale revision or cursor, or rejected command.'}
+  '/workflow-jobs/{jobId}/review-decisions':
+    parameters:
+      - name: jobId
+        in: path
+        required: true
+        schema: {type: string}
+    post:
+      tags: [WorkflowJobs]
+      operationId: reviewWorkflowJob
+      summary: Resolve an active escalation
+      description: Requires a same-organization technician, supervisor or administrator. Reload to reconcile an uncertain submission; retrying an old revision is rejected.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/WorkflowReviewRequest'}
+      responses:
+        '200':
+          description: Persisted workflow state.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WorkflowJobState'}
+        '400': {description: Invalid request.}
+        '403': {description: Access denied.}
+        '404': {description: Workflow job not found.}
+        '409': {description: Stale revision or rejected decision.}
   /risk-characteristics:
     get:
       tags: [RiskManagement]
@@ -1160,6 +1186,23 @@ components:
         revision: {type: integer, format: int64, minimum: 0}
         cursor: {$ref: '#/components/schemas/WorkflowRuleCursor'}
         command: {type: string, enum: [HELP, TECH_REVIEW]}
+    WorkflowReviewRequest:
+      type: object
+      required: [revision, decision, justification]
+      properties:
+        revision: {type: integer, format: int64, minimum: 0}
+        decision: {type: string, enum: [RESUME, REPAIR, SCRAP_DEVICE, TERMINATE]}
+        justification: {type: string, minLength: 1, pattern: '\S', description: Nonblank justification.}
+    WorkflowReviewHistory:
+      type: object
+      required: [cursor, decision, priority, issuer, subject, justification]
+      properties:
+        cursor: {$ref: '#/components/schemas/WorkflowRuleCursor'}
+        decision: {type: string, enum: [RESUME, REPAIR, SCRAP_DEVICE, TERMINATE]}
+        priority: {type: string, enum: [NORMAL, URGENT]}
+        issuer: {type: string}
+        subject: {type: string}
+        justification: {type: string}
     WorkflowJobState:
       type: object
       required: [jobId, revision, lifecycle, snapshot, history]
@@ -1191,6 +1234,8 @@ components:
         outcomes:
           type: array
           items: {$ref: '#/components/schemas/WorkflowJobOutcome'}
+        review:
+          $ref: '#/components/schemas/WorkflowReviewHistory'
     WorkflowJobOutcome:
       type: object
       required: [cursor, answer]

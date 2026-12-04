@@ -59,6 +59,15 @@ public class JobWorkflowAnswerOrchestrator {
     return execute(jobId, revision, attempt, () -> service.command(jobId, revision, cursor, command, attempt));
   }
 
+  @Transactional(Transactional.TxType.NOT_SUPPORTED)
+  public JobWorkflowApplicationService.Result review(UUID jobId, long revision, WorkflowExecution.Decision decision,
+      String justification) {
+    if (jobId == null || revision < 0 || decision == null || justification == null || justification.isBlank())
+      throw new Rejected("Job, non-negative revision, decision and justification required");
+    var attempt = new Attempt();
+    return execute(jobId, revision, attempt, () -> service.review(jobId, revision, decision, justification, attempt));
+  }
+
   private JobWorkflowApplicationService.Result execute(UUID jobId, long revision, Attempt attempt,
       java.util.function.Supplier<JobWorkflowApplicationService.Result> operation) {
     try {

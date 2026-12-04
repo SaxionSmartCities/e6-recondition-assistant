@@ -83,6 +83,47 @@ class JobWorkflowAnswerOrchestratorTest {
   }
 
   @Test
+  void malformedReviewIsRejectedBeforeServiceOrFailureRecording() {
+    var orchestrator = new JobWorkflowAnswerOrchestrator();
+    orchestrator.service = mock(JobWorkflowApplicationService.class);
+    orchestrator.recorder = mock(JobWorkflowFailureRecorder.class);
+    var id = UUID.randomUUID();
+    assertThrows(JobWorkflowAnswerOrchestrator.Rejected.class,
+        () -> orchestrator.review(null, 0, WorkflowExecution.Decision.RESUME, "reason"));
+    assertThrows(JobWorkflowAnswerOrchestrator.Rejected.class,
+        () -> orchestrator.review(id, -1, WorkflowExecution.Decision.RESUME, "reason"));
+    assertThrows(JobWorkflowAnswerOrchestrator.Rejected.class,
+        () -> orchestrator.review(id, 0, null, "reason"));
+    assertThrows(JobWorkflowAnswerOrchestrator.Rejected.class,
+        () -> orchestrator.review(id, 0, WorkflowExecution.Decision.RESUME, null));
+    assertThrows(JobWorkflowAnswerOrchestrator.Rejected.class,
+        () -> orchestrator.review(id, 0, WorkflowExecution.Decision.RESUME, "  "));
+    verifyNoInteractions(orchestrator.service, orchestrator.recorder);
+  }
+
+  @Test
+  void reviewRecordsUnexpectedFailuresButNotRejectedDecisions() throws Exception {
+    var orchestrator = new JobWorkflowAnswerOrchestrator();
+    orchestrator.service = mock(JobWorkflowApplicationService.class);
+    orchestrator.recorder = mock(JobWorkflowFailureRecorder.class);
+    var id = UUID.randomUUID();
+    var failure = new IllegalStateException("failure");
+    when(orchestrator.service.review(any(), anyLong(), any(), any(), any())).thenAnswer(call -> {
+      ((JobWorkflowAnswerOrchestrator.Attempt) call.getArgument(4)).authorized(7, "issuer", "subject");
+      throw failure;
+    });
+    assertSame(failure, assertThrows(IllegalStateException.class,
+        () -> orchestrator.review(id, 4, WorkflowExecution.Decision.RESUME, "reason")));
+    verify(orchestrator.recorder).record(id, 7, 4, "issuer", "subject", failure);
+    reset(orchestrator.recorder);
+    doThrow(new JobWorkflowAnswerOrchestrator.Rejected("closed"))
+        .when(orchestrator.service).review(any(), anyLong(), any(), any(), any());
+    assertThrows(JobWorkflowAnswerOrchestrator.Rejected.class,
+        () -> orchestrator.review(id, 4, WorkflowExecution.Decision.RESUME, "reason"));
+    verifyNoInteractions(orchestrator.recorder);
+  }
+
+  @Test
   void commandRecordsOnlyAuthorizedUnexpectedFailures() throws Exception {
     var orchestrator = new JobWorkflowAnswerOrchestrator();
     orchestrator.service = mock(JobWorkflowApplicationService.class);

@@ -13,13 +13,21 @@ public class JobWorkflowEventDao {
   @Inject private EntityManager em;
 
   public List<WorkflowRuntimeEventSummary> findByJob(UUID jobId) {
-    return em.createQuery("select new nl.saxion.e6.recondition.domain.projection.WorkflowRuntimeEventSummary(e.id, e.eventType) "
+    return em.createQuery("select new nl.saxion.e6.recondition.domain.projection.WorkflowRuntimeEventSummary(e.id, e.eventType, "
+            + "e.decision, e.priority, e.cursorOccurrenceId, e.cursorRuleId, e.actorIssuer, e.actorSubject, e.justification) "
             + "from JobWorkflowEvent e where e.jobId = :job order by e.id", WorkflowRuntimeEventSummary.class)
         .setParameter("job", jobId).getResultList();
   }
 
   public long append(UUID jobId, String type) {
     var event = new JobWorkflowEvent(jobId, type);
+    em.persist(event);
+    return event.getId();
+  }
+
+  public long appendReview(UUID jobId, String decision, String priority, String occurrence, String rule,
+      String issuer, String subject, String justification) {
+    var event = new JobWorkflowEvent(jobId, decision, priority, occurrence, rule, issuer, subject, justification);
     em.persist(event);
     return event.getId();
   }

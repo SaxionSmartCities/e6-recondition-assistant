@@ -39,6 +39,39 @@ class WorkflowExecutionTest {
     }
 
     @Test
+    void reviewDecisionsCloseBothPrioritiesAndRejectInvalidRequests() {
+        var config = List.of(section(List.of(rule(RuleType.INSPECTION_POINT, "1")), "0", "0", false));
+        State start = WorkflowExecution.start(config);
+        for (var command : WorkflowExecution.Command.values()) {
+            State escalated = WorkflowExecution.command(start, start.cursor(), command);
+            for (var decision : WorkflowExecution.Decision.values()) {
+                State reviewed = WorkflowExecution.review(escalated, escalated.cursor(), decision, "reason");
+                assertEquals(switch (decision) {
+                    case RESUME -> Status.ON_HOLD;
+                    case REPAIR -> Status.IN_REPAIR;
+                    case SCRAP_DEVICE -> Status.SCRAPPED;
+                    case TERMINATE -> Status.TERMINATED;
+                }, reviewed.status());
+                assertEquals(escalated.cursor(), reviewed.cursor());
+                assertNull(reviewed.priority());
+                assertEquals(escalated.outcomes(), reviewed.outcomes());
+                assertThrows(IllegalStateException.class,
+                        () -> WorkflowExecution.review(reviewed, reviewed.cursor(), decision, "reason"));
+            }
+            assertThrows(IllegalArgumentException.class,
+                    () -> WorkflowExecution.review(escalated, escalated.cursor(), WorkflowExecution.Decision.RESUME, "  "));
+            assertThrows(IllegalStateException.class,
+                    () -> WorkflowExecution.review(escalated, new Cursor(1, 0), WorkflowExecution.Decision.RESUME, "reason"));
+        }
+        State escalated = answer(start, Outcome.FAIL);
+        State resumed = WorkflowExecution.review(escalated, escalated.cursor(), WorkflowExecution.Decision.RESUME, "reason");
+        assertEquals(List.of(), resumed.outcomes().get(0));
+        assertNull(resumed.scores().get(0));
+        assertEquals(List.of(Outcome.FAIL), escalated.outcomes().get(0));
+        assertNotNull(escalated.scores().get(0));
+    }
+
+    @Test
     void assistanceCommandsPreserveProgressAndRejectStaleOrBlockedRequests() {
         Section first = section(List.of(rule(RuleType.INSPECTION_POINT, "1")), "0", "0", true);
         Section second = section(List.of(rule(RuleType.SAFETY_GATE, "0")), null, null, true);

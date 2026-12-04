@@ -79,6 +79,72 @@ class JobWorkflowApplicationServiceTest {
   }
 
   @Test
+  void reviewerDecisionsRequireRoleOrganizationRevisionAndEscalation() {
+    var orchestrator = new JobWorkflowAnswerOrchestrator();
+    orchestrator.service = service;
+    orchestrator.recorder = mock(JobWorkflowFailureRecorder.class);
+    assertThrows(ForbiddenException.class, () -> orchestrator.review(id, 0, WorkflowExecution.Decision.RESUME, "reason"));
+    user.setRoles(Set.of("technician"));
+    assertThrows(JobWorkflowAnswerOrchestrator.Rejected.class,
+        () -> orchestrator.review(id, 0, WorkflowExecution.Decision.RESUME, " "));
+    assertThrows(OptimisticLockException.class, () -> orchestrator.review(id, 1, WorkflowExecution.Decision.RESUME, "reason"));
+    assertThrows(JobWorkflowAnswerOrchestrator.Rejected.class,
+        () -> orchestrator.review(id, 0, WorkflowExecution.Decision.RESUME, "reason"));
+    user.getOrganization().setId(2L);
+    user.setRoles(Set.of("administrator"));
+    assertThrows(ForbiddenException.class, () -> orchestrator.review(id, 0, WorkflowExecution.Decision.RESUME, "reason"));
+    verifyNoInteractions(orchestrator.recorder);
+    verify(service.runtime, never()).write(any(), anyLong(), anyLong(), any(), any(), any(), any(), any(), any(), any());
+  }
+
+  @Test
+  void reviewPersistsDecisionAndReplaysInvalidation() {
+    user.setRoles(Set.of("technician"));
+    job.setStatus("ESCALATED");
+    job.setEscalationContext("URGENT");
+    var state = new JobWorkflowPersistence.State(snapshot, WorkflowLifecycle.ESCALATED, cursor, 0);
+    var command = new JobWorkflowPersistence.Event(2, "HELP", List.of(), new WorkflowInvalidation(List.of()));
+    when(service.runtime.readState(id, 1)).thenReturn(Optional.of(state));
+    when(service.runtime.readEvents(id, 1)).thenReturn(List.of(start, command));
+    var orchestrator = new JobWorkflowAnswerOrchestrator();
+    orchestrator.service = service;
+    orchestrator.recorder = mock(JobWorkflowFailureRecorder.class);
+    orchestrator.review(id, 0, WorkflowExecution.Decision.RESUME, "checked");
+    var review = new JobWorkflowPersistence.Review(cursor, WorkflowExecution.Decision.RESUME,
+        WorkflowExecution.Priority.URGENT, "issuer", "subject", "checked");
+    verify(service.runtime).write(id, 1, 0, snapshot, WorkflowLifecycle.ON_HOLD, cursor, "REVIEW",
+        List.of(), new WorkflowInvalidation(List.of()), review);
+    verify(service.audit).appendHuman(eq(job), eq(user), eq("WORKFLOW_REVIEWED"), contains("checked"));
+    assertEquals("ON_HOLD", job.getStatus());
+    assertNull(job.getEscalationContext());
+    var history = List.of(start, command, new JobWorkflowPersistence.Event(3, "REVIEW", List.of(),
+        new WorkflowInvalidation(List.of()), review));
+    var adapter = new nl.saxion.e6.recondition.domain.workflow.WorkflowRehydration(
+        assertDoesNotThrow(() -> service.json.readValue(snapshot, nl.saxion.e6.recondition.domain.workflow.WorkflowSnapshot.class)));
+    assertEquals(WorkflowExecution.Status.ON_HOLD, JobWorkflowPersistence.replay(adapter, history,
+        new JobWorkflowPersistence.State(snapshot, WorkflowLifecycle.ON_HOLD, cursor, 1)).status());
+  }
+
+  @Test
+  void replayRetainsFailedAnswerAndAppliesDecisionInvalidation() throws Exception {
+    String safetySnapshot = snapshot.replace("INSPECTION_POINT", "SAFETY_GATE")
+        .replace("\"weight\":0", "\"weight\":0,\"hazardousAnswer\":\"YES\"");
+    var adapter = new nl.saxion.e6.recondition.domain.workflow.WorkflowRehydration(
+        service.json.readValue(safetySnapshot, nl.saxion.e6.recondition.domain.workflow.WorkflowSnapshot.class));
+    var failed = new JobWorkflowPersistence.Event(2, "ANSWER", List.of(new WorkflowOutcome(cursor, WorkflowOutcome.Answer.FAIL)),
+        new WorkflowInvalidation(List.of()));
+    var review = new JobWorkflowPersistence.Review(cursor, WorkflowExecution.Decision.RESUME,
+        WorkflowExecution.Priority.NORMAL, "issuer", "subject", "checked");
+    var decision = new JobWorkflowPersistence.Event(3, "REVIEW", List.of(), new WorkflowInvalidation(List.of(cursor)), review);
+    var state = new JobWorkflowPersistence.State(safetySnapshot, WorkflowLifecycle.ON_HOLD, cursor, 1);
+    var replay = JobWorkflowPersistence.replay(adapter, List.of(start, failed, decision), state);
+    assertTrue(replay.outcomes().getFirst().isEmpty());
+    assertEquals(WorkflowOutcome.Answer.FAIL, failed.outcomes().getFirst().answer());
+    var bad = new JobWorkflowPersistence.Event(3, "REVIEW", List.of(), new WorkflowInvalidation(List.of()), review);
+    assertThrows(IllegalStateException.class, () -> JobWorkflowPersistence.replay(adapter, List.of(start, failed, bad), state));
+  }
+
+  @Test
   void retriesUsePersistedStartAndRejectChangedParameters() throws Exception {
     when(service.startIdempotency.find(1L, 2L, "token"))
         .thenReturn(new JobStartRequestDetails(101L, "serial", id));

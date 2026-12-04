@@ -17,6 +17,13 @@ public class JobWorkflowEvent {
   @Id @GeneratedValue(strategy = GenerationType.IDENTITY) private Long id;
   @Column(name = "job_id", nullable = false) private UUID jobId;
   @Column(name = "event_type", nullable = false) private String eventType;
+  private String decision;
+  private String priority;
+  @Column(name = "cursor_occurrence_id") private String cursorOccurrenceId;
+  @Column(name = "cursor_rule_id") private String cursorRuleId;
+  @Column(name = "actor_issuer") private String actorIssuer;
+  @Column(name = "actor_subject") private String actorSubject;
+  private String justification;
   @Column(name = "recorded_at", insertable = false, updatable = false) private OffsetDateTime recordedAt;
 
   protected JobWorkflowEvent() {}
@@ -24,6 +31,18 @@ public class JobWorkflowEvent {
   public JobWorkflowEvent(UUID jobId, String eventType) {
     this.jobId = jobId;
     this.eventType = eventType;
+  }
+
+  public JobWorkflowEvent(UUID jobId, String decision, String priority, String occurrence, String rule,
+      String issuer, String subject, String justification) {
+    this(jobId, "REVIEW");
+    this.decision = decision;
+    this.priority = priority;
+    this.cursorOccurrenceId = occurrence;
+    this.cursorRuleId = rule;
+    this.actorIssuer = issuer;
+    this.actorSubject = subject;
+    this.justification = justification;
   }
 
   public Long getId() { return id; }

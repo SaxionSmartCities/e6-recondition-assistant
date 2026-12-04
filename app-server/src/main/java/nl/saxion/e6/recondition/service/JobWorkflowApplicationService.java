@@ -200,6 +200,43 @@ public class JobWorkflowApplicationService {
     return result(job);
   }
 
+  @Transactional(rollbackOn = Exception.class)
+  public Result review(UUID jobId, long revision, WorkflowExecution.Decision decision, String justification,
+      JobWorkflowAnswerOrchestrator.Attempt attempt) {
+    Objects.requireNonNull(attempt, "Orchestrator attempt required");
+    if (jobId == null || revision < 0 || decision == null || justification == null || justification.isBlank())
+      throw new JobWorkflowAnswerOrchestrator.Rejected("Job, non-negative revision, decision and justification required");
+    User actor = authorization.access(true);
+    var job = revisions.lock(jobId, actor.getOrganization().getId())
+        .orElseThrow(() -> new ForbiddenException("Job access denied"));
+    authorization.authorizeMutation(actor, job);
+    revisions.requireRevision(job, revision);
+    attempt.authorized(job.getOrganizationId(), actor.getIssuer(), actor.getSubject());
+    var state = runtime.readState(jobId, job.getOrganizationId()).orElseThrow(() -> new IllegalStateException("Workflow not initialized"));
+    if (state.lifecycle() != WorkflowLifecycle.ESCALATED)
+      throw new JobWorkflowAnswerOrchestrator.Rejected("Job is not escalated");
+    var payload = payloads.find(job.getConfigurationPayloadId()).orElseThrow(() -> new IllegalStateException("Pinned snapshot missing"));
+    if (!WorkflowSnapshotResolver.SNAPSHOT_SCHEMA.equals(payload.getSchemaVersion())
+        || !state.snapshot().equals(payload.getPayload())) throw new IllegalStateException("Pinned snapshot mismatch");
+    var adapter = new WorkflowRehydration(snapshot(state.snapshot()));
+    var previous = JobWorkflowPersistence.replay(adapter, runtime.readEvents(jobId, job.getOrganizationId()), state);
+    if (!job.getStatus().equals(state.lifecycle().name()) || !Objects.equals(job.getCursor(), write(state.cursor()))
+        || !Objects.equals(job.getEscalationContext(), previous.priority().name()))
+      throw new IllegalStateException("Inconsistent job state");
+    var active = previous.outcomes().get(previous.cursor().section());
+    var invalidation = new WorkflowInvalidation(decision == WorkflowExecution.Decision.RESUME
+        && active.size() > previous.cursor().rule() ? List.of(state.cursor()) : List.of());
+    var next = WorkflowExecution.review(previous, previous.cursor(), decision, justification);
+    var review = new JobWorkflowPersistence.Review(state.cursor(), decision, previous.priority(),
+        actor.getIssuer(), actor.getSubject(), justification);
+    runtime.write(jobId, job.getOrganizationId(), revision, state.snapshot(), WorkflowLifecycle.valueOf(next.status().name()),
+        adapter.identity(next.cursor()), "REVIEW", List.of(), invalidation, review);
+    sync(job, adapter, next);
+    jobs.flush();
+    audit.appendHuman(job, actor, "WORKFLOW_REVIEWED", write(review));
+    return result(job);
+  }
+
   private void sync(Job job, WorkflowRehydration adapter, WorkflowExecution.State state) {
     job.setStatus(state.status().name());
     job.setCursor(write(adapter.identity(state.cursor())));

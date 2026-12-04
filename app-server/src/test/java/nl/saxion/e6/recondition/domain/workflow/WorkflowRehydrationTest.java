@@ -48,6 +48,78 @@ class WorkflowRehydrationTest {
     }
 
     @Test
+    void replaysReviewDecisionsWithOrderedOccurrenceSpecificInvalidations() {
+        var adapter = adapter();
+        var first = new WorkflowRehydration.AnswerEvent(outcome("first", "same", WorkflowOutcome.Answer.PASS));
+        var second = new WorkflowRehydration.AnswerEvent(outcome("second", "same", WorkflowOutcome.Answer.PASS));
+        var last = new WorkflowRehydration.AnswerEvent(outcome("second", "next", WorkflowOutcome.Answer.FAIL));
+        var current = cursor("second", "next");
+        for (var decision : WorkflowExecution.Decision.values()) {
+            var invalidation = new WorkflowInvalidation(decision == WorkflowExecution.Decision.RESUME
+                    ? List.of(current) : List.of());
+            var review = new WorkflowRehydration.DecisionEvent(current, decision, WorkflowExecution.Priority.NORMAL,
+                    "reviewer", "reason", invalidation);
+            var status = switch (decision) {
+                case RESUME -> WorkflowLifecycle.ON_HOLD;
+                case REPAIR -> WorkflowLifecycle.IN_REPAIR;
+                case SCRAP_DEVICE -> WorkflowLifecycle.SCRAPPED;
+                case TERMINATE -> WorkflowLifecycle.TERMINATED;
+            };
+            var state = adapter.rehydrateEvents(List.of(first, second, last, review), List.of(), status, current);
+            assertNull(state.priority());
+            assertEquals(List.of(WorkflowExecution.Outcome.PASS), state.outcomes().get(1));
+            assertEquals(decision == WorkflowExecution.Decision.RESUME ? List.of(WorkflowExecution.Outcome.PASS)
+                    : List.of(WorkflowExecution.Outcome.PASS, WorkflowExecution.Outcome.FAIL), state.outcomes().get(3));
+            if (decision == WorkflowExecution.Decision.RESUME) {
+                assertNull(state.scores().get(3));
+            }
+            assertThrows(IllegalArgumentException.class,
+                    () -> adapter.rehydrateEvents(List.of(first, second, last, review, review), List.of(), status, current));
+        }
+        var invalid = new WorkflowRehydration.DecisionEvent(current, WorkflowExecution.Decision.RESUME,
+                WorkflowExecution.Priority.NORMAL, "reviewer", "reason", new WorkflowInvalidation(List.of(cursor("first", "same"))));
+        assertThrows(IllegalArgumentException.class, () -> adapter.rehydrateEvents(List.of(first, second, last, invalid),
+                List.of(), WorkflowLifecycle.ON_HOLD, current));
+    }
+
+    @Test
+    void replaysUrgentSafetyAndUnansweredCommandDecisions() {
+        var adapter = adapter();
+        var current = cursor("first", "same");
+        var safety = new WorkflowRehydration.AnswerEvent(outcome("first", "same", WorkflowOutcome.Answer.FAIL));
+        for (var decision : WorkflowExecution.Decision.values()) {
+            var event = new WorkflowRehydration.DecisionEvent(current, decision, WorkflowExecution.Priority.URGENT,
+                    "reviewer", "reason", new WorkflowInvalidation(decision == WorkflowExecution.Decision.RESUME
+                    ? List.of(current) : List.of()));
+            var lifecycle = switch (decision) {
+                case RESUME -> WorkflowLifecycle.ON_HOLD;
+                case REPAIR -> WorkflowLifecycle.IN_REPAIR;
+                case SCRAP_DEVICE -> WorkflowLifecycle.SCRAPPED;
+                case TERMINATE -> WorkflowLifecycle.TERMINATED;
+            };
+            assertNull(adapter.rehydrateEvents(List.of(safety, event), List.of(), lifecycle, current).priority());
+        }
+        var review = new WorkflowRehydration.DecisionEvent(current, WorkflowExecution.Decision.RESUME,
+                WorkflowExecution.Priority.URGENT, "reviewer", "reason", new WorkflowInvalidation(List.of(current)));
+        var state = adapter.rehydrateEvents(List.of(safety, review), List.of(), WorkflowLifecycle.ON_HOLD, current);
+        assertEquals(List.of(), state.outcomes().get(1));
+        var command = new WorkflowRehydration.CommandEvent(current, WorkflowExecution.Command.HELP);
+        var unanswered = new WorkflowRehydration.DecisionEvent(current, WorkflowExecution.Decision.RESUME,
+                WorkflowExecution.Priority.URGENT, "reviewer", "reason", new WorkflowInvalidation(List.of()));
+        assertEquals(state.outcomes(), adapter.rehydrateEvents(List.of(command, unanswered), List.of(),
+                WorkflowLifecycle.ON_HOLD, current).outcomes());
+        assertThrows(IllegalArgumentException.class, () -> adapter.rehydrateEvents(List.of(command, review), List.of(),
+                WorkflowLifecycle.ON_HOLD, current));
+        var wrongPriority = new WorkflowRehydration.DecisionEvent(current, WorkflowExecution.Decision.RESUME,
+                WorkflowExecution.Priority.NORMAL, "reviewer", "reason", new WorkflowInvalidation(List.of()));
+        assertThrows(IllegalArgumentException.class, () -> adapter.rehydrateEvents(List.of(command, wrongPriority),
+                List.of(), WorkflowLifecycle.ON_HOLD, current));
+        assertThrows(IllegalArgumentException.class, () -> new WorkflowRehydration.DecisionEvent(current,
+                WorkflowExecution.Decision.RESUME, WorkflowExecution.Priority.URGENT, "reviewer", " ",
+                new WorkflowInvalidation(List.of())));
+    }
+
+    @Test
     void replaysOrderedAssistanceAndRejectsInvalidEvents() {
         var adapter = adapter();
         var first = new WorkflowRehydration.AnswerEvent(outcome("first", "same", WorkflowOutcome.Answer.PASS));

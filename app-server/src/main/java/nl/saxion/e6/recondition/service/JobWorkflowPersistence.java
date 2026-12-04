@@ -38,7 +38,14 @@ public class JobWorkflowPersistence {
 
   public record State(String snapshot, WorkflowLifecycle lifecycle, WorkflowCursor cursor, long revision) {}
 
-  public record Event(long id, String type, List<WorkflowOutcome> outcomes, WorkflowInvalidation invalidation) {}
+  public record Review(WorkflowCursor cursor, WorkflowExecution.Decision decision, WorkflowExecution.Priority priority,
+      String issuer, String subject, String justification) {}
+
+  public record Event(long id, String type, List<WorkflowOutcome> outcomes, WorkflowInvalidation invalidation, Review review) {
+    public Event(long id, String type, List<WorkflowOutcome> outcomes, WorkflowInvalidation invalidation) {
+      this(id, type, outcomes, invalidation, null);
+    }
+  }
 
   static WorkflowExecution.State replay(WorkflowRehydration adapter, List<Event> events, State state) {
     if (events.isEmpty() || !events.getFirst().type().equals("START")
@@ -46,8 +53,13 @@ public class JobWorkflowPersistence {
       throw new IllegalStateException("Inconsistent workflow history");
     var ordered = new java.util.ArrayList<WorkflowRehydration.Event>();
     for (var event : events.subList(1, events.size())) {
-      if (!event.invalidation().rules().isEmpty()) throw new IllegalStateException("Inconsistent workflow history");
-      if (event.type().equals("ANSWER") && event.outcomes().size() == 1) {
+      if (event.type().equals("REVIEW") && event.review() != null && event.outcomes().isEmpty()) {
+        var review = event.review();
+        ordered.add(new WorkflowRehydration.DecisionEvent(review.cursor(), review.decision(), review.priority(),
+            review.issuer() + ":" + review.subject(), review.justification(), event.invalidation()));
+      } else if (!event.invalidation().rules().isEmpty() || event.review() != null) {
+        throw new IllegalStateException("Inconsistent workflow history");
+      } else if (event.type().equals("ANSWER") && event.outcomes().size() == 1) {
         ordered.add(new WorkflowRehydration.AnswerEvent(event.outcomes().getFirst()));
       } else if ((event.type().equals("HELP") || event.type().equals("TECH_REVIEW")) && event.outcomes().isEmpty()) {
         ordered.add(new WorkflowRehydration.CommandEvent(state.cursor(), WorkflowExecution.Command.valueOf(event.type())));
@@ -56,7 +68,7 @@ public class JobWorkflowPersistence {
       }
     }
     try {
-      return adapter.rehydrateEvents(ordered, events.stream().map(Event::invalidation).toList(), state.lifecycle(), state.cursor());
+      return adapter.rehydrateEvents(ordered, List.of(), state.lifecycle(), state.cursor());
     } catch (IllegalArgumentException | IllegalStateException e) {
       throw new IllegalStateException("Inconsistent workflow replay", e);
     }
@@ -70,13 +82,23 @@ public class JobWorkflowPersistence {
   public List<Event> readEvents(UUID jobId, long organizationId) {
     if (jobs.find(jobId, organizationId).isEmpty()) throw new IllegalArgumentException("Job not found");
     return events.findByJob(jobId).stream().map(event -> new Event(event.id(), event.type(),
-        eventOutcomes.findByEvent(event.id()), new WorkflowInvalidation(invalidations.findByEvent(event.id())))).toList();
+        eventOutcomes.findByEvent(event.id()), new WorkflowInvalidation(invalidations.findByEvent(event.id())),
+        event.decision() == null ? null : new Review(new WorkflowCursor(event.occurrence(), event.rule()),
+            WorkflowExecution.Decision.valueOf(event.decision()), WorkflowExecution.Priority.valueOf(event.priority()),
+            event.issuer(), event.subject(), event.justification()))).toList();
   }
 
   @Transactional(rollbackOn = Exception.class)
   public long write(UUID jobId, long organizationId, long expectedVersion, String snapshot,
       WorkflowLifecycle lifecycle, WorkflowCursor cursor, String eventType,
       List<WorkflowOutcome> outcomes, WorkflowInvalidation invalidation) {
+    return write(jobId, organizationId, expectedVersion, snapshot, lifecycle, cursor, eventType, outcomes, invalidation, null);
+  }
+
+  @Transactional(rollbackOn = Exception.class)
+  public long write(UUID jobId, long organizationId, long expectedVersion, String snapshot,
+      WorkflowLifecycle lifecycle, WorkflowCursor cursor, String eventType,
+      List<WorkflowOutcome> outcomes, WorkflowInvalidation invalidation, Review review) {
     validateSnapshot(snapshot);
     Objects.requireNonNull(lifecycle, "lifecycle");
     if (eventType == null || eventType.isBlank()) throw new IllegalArgumentException("eventType required");
@@ -90,7 +112,9 @@ public class JobWorkflowPersistence {
       throw new IllegalArgumentException("Workflow snapshot cannot change");
     }
     states.upsert(jobId, snapshot, lifecycle, cursor);
-    long event = events.append(jobId, eventType);
+    long event = review == null ? events.append(jobId, eventType)
+        : events.appendReview(jobId, review.decision().name(), review.priority().name(), review.cursor().occurrenceId(),
+            review.cursor().ruleId(), review.issuer(), review.subject(), review.justification());
     for (var outcome : outcomes) {
       eventOutcomes.append(event, jobId, outcome);
     }

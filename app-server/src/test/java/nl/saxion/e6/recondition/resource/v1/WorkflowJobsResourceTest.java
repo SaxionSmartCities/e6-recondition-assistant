@@ -12,6 +12,7 @@ import nl.saxion.e6.recondition.api.v1.model.WorkflowAnswerRequest;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowAvailability;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowCommandRequest;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowJobState;
+import nl.saxion.e6.recondition.api.v1.model.WorkflowReviewRequest;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowRuleCursor;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowStartRequest;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowCursor;
@@ -137,5 +138,55 @@ class WorkflowJobsResourceTest {
     assertEquals(409, resource.commandWorkflowJob(id.toString(), valid).getStatus());
     assertEquals(409, resource.commandWorkflowJob(id.toString(), valid).getStatus());
     assertThrows(ForbiddenException.class, () -> resource.commandWorkflowJob(id.toString(), valid));
+  }
+
+  @Test
+  void reviewDelegatesAllDecisionsAndExposesHistoryOnSubmissionAndReload() {
+    UUID id = UUID.randomUUID();
+    var cursor = new WorkflowCursor("section", "rule");
+    for (var decision : WorkflowReviewRequest.DecisionEnum.values()) {
+      var review = new JobWorkflowPersistence.Review(cursor, WorkflowExecution.Decision.valueOf(decision.name()),
+          WorkflowExecution.Priority.URGENT, "issuer", "subject", "reason");
+      var result = new JobWorkflowApplicationService.Result(id,
+          new JobWorkflowPersistence.State("snapshot", WorkflowLifecycle.ON_HOLD, cursor, 5),
+          List.of(new JobWorkflowPersistence.Event(7, "REVIEW", List.of(), new WorkflowInvalidation(List.of()), review)), null);
+      when(answers.review(id, 4, review.decision(), "reason")).thenReturn(result);
+      when(service.read(id)).thenReturn(result);
+      var request = new WorkflowReviewRequest().revision(4L).decision(decision).justification("reason");
+      var response = resource.reviewWorkflowJob(id.toString(), request);
+      assertEquals(200, response.getStatus());
+      for (var state : List.of((WorkflowJobState) response.getEntity(),
+          (WorkflowJobState) resource.getWorkflowJob(id.toString()).getEntity())) {
+        var history = state.getHistory().getFirst().getReview();
+        assertEquals(decision.name(), history.getDecision().name());
+        assertEquals("URGENT", history.getPriority().name());
+        assertEquals("section", history.getCursor().getOccurrenceId());
+        assertEquals("rule", history.getCursor().getRuleId());
+        assertEquals("issuer", history.getIssuer());
+        assertEquals("subject", history.getSubject());
+        assertEquals("reason", history.getJustification());
+      }
+    }
+  }
+
+  @Test
+  void reviewValidationConflictsAndAuthorization() {
+    UUID id = UUID.randomUUID();
+    var valid = new WorkflowReviewRequest().revision(4L).decision(WorkflowReviewRequest.DecisionEnum.RESUME)
+        .justification("reason");
+    assertThrows(BadRequestException.class, () -> resource.reviewWorkflowJob("bad", valid));
+    assertThrows(BadRequestException.class, () -> resource.reviewWorkflowJob(id.toString(), null));
+    assertThrows(BadRequestException.class, () -> resource.reviewWorkflowJob(id.toString(), new WorkflowReviewRequest()));
+    assertThrows(BadRequestException.class, () -> resource.reviewWorkflowJob(id.toString(),
+        new WorkflowReviewRequest().revision(-1L).decision(WorkflowReviewRequest.DecisionEnum.RESUME).justification("reason")));
+    assertThrows(BadRequestException.class, () -> resource.reviewWorkflowJob(id.toString(),
+        new WorkflowReviewRequest().revision(4L).decision(WorkflowReviewRequest.DecisionEnum.RESUME).justification(" \t")));
+    verifyNoInteractions(answers);
+    when(answers.review(id, 4, WorkflowExecution.Decision.RESUME, "reason"))
+        .thenThrow(new OptimisticLockException()).thenThrow(new JobWorkflowAnswerOrchestrator.Rejected("invalid state"))
+        .thenThrow(new ForbiddenException());
+    assertEquals(409, resource.reviewWorkflowJob(id.toString(), valid).getStatus());
+    assertEquals(409, resource.reviewWorkflowJob(id.toString(), valid).getStatus());
+    assertThrows(ForbiddenException.class, () -> resource.reviewWorkflowJob(id.toString(), valid));
   }
 }

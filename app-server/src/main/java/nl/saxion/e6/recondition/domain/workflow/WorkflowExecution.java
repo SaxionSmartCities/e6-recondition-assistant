@@ -19,7 +19,9 @@ public final class WorkflowExecution {
 
     public enum Priority {NORMAL, URGENT}
 
-    public enum Status {IN_PROGRESS, ESCALATED, PENDING_EVIDENCE, COMPLETED, SCRAPPED}
+    public enum Decision {RESUME, REPAIR, SCRAP_DEVICE, TERMINATE}
+
+    public enum Status {IN_PROGRESS, ESCALATED, ON_HOLD, IN_REPAIR, PENDING_EVIDENCE, COMPLETED, SCRAPPED, TERMINATED}
 
     public record Rule(RuleType type, BigDecimal weight, Priority safetyPriority) {
         public Rule {
@@ -139,6 +141,35 @@ public final class WorkflowExecution {
         };
         return new State(state.sections, state.cursor, Status.ESCALATED, priority, null,
                 state.outcomes, state.scores);
+    }
+
+    public static State review(State state, Cursor expectedCursor, Decision decision, String justification) {
+        Objects.requireNonNull(state);
+        Objects.requireNonNull(decision);
+        if (justification == null || justification.isBlank()) {
+            throw new IllegalArgumentException("Justification is required");
+        }
+        if (state.status != Status.ESCALATED || !state.cursor.equals(expectedCursor)) {
+            throw new IllegalStateException("Not the current escalation");
+        }
+        List<List<Outcome>> outcomes = new ArrayList<>(state.outcomes);
+        List<Score> scores = new ArrayList<>(state.scores);
+        Status status = switch (decision) {
+            case RESUME -> Status.ON_HOLD;
+            case REPAIR -> Status.IN_REPAIR;
+            case SCRAP_DEVICE -> Status.SCRAPPED;
+            case TERMINATE -> Status.TERMINATED;
+        };
+        if (decision == Decision.RESUME) {
+            int section = state.cursor.section();
+            List<Outcome> active = new ArrayList<>(outcomes.get(section));
+            if (active.size() > state.cursor.rule()) {
+                active.remove(state.cursor.rule());
+            }
+            outcomes.set(section, active);
+            scores.set(section, null);
+        }
+        return new State(state.sections, state.cursor, status, null, null, outcomes, scores);
     }
 
     /**

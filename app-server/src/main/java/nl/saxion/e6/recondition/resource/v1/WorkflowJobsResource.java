@@ -16,6 +16,8 @@ import nl.saxion.e6.recondition.api.v1.model.WorkflowJobEvent;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowJobOutcome;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowJobState;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowJobSummary;
+import nl.saxion.e6.recondition.api.v1.model.WorkflowReviewHistory;
+import nl.saxion.e6.recondition.api.v1.model.WorkflowReviewRequest;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowRuleCursor;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowStartRequest;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowCursor;
@@ -104,6 +106,21 @@ public class WorkflowJobsResource implements WorkflowJobsApi {
     }
   }
 
+  @Override
+  @RolesAllowed({"technician", "supervisor", "administrator"})
+  public Response reviewWorkflowJob(String jobId, WorkflowReviewRequest request) {
+    UUID id = id(jobId);
+    if (request == null || request.getRevision() == null || request.getRevision() < 0
+        || request.getDecision() == null || request.getJustification() == null || request.getJustification().isBlank())
+      throw new BadRequestException("Revision, decision and nonblank justification required");
+    try {
+      return Response.ok(map(answers.review(id, request.getRevision(),
+          WorkflowExecution.Decision.valueOf(request.getDecision().name()), request.getJustification()))).build();
+    } catch (OptimisticLockException | JobWorkflowAnswerOrchestrator.Rejected e) {
+      return Response.status(Response.Status.CONFLICT).entity(e.getMessage()).build();
+    }
+  }
+
   private UUID id(String value) {
     try { return UUID.fromString(value); }
     catch (IllegalArgumentException | NullPointerException e) { throw new BadRequestException("Invalid job ID"); }
@@ -118,7 +135,12 @@ public class WorkflowJobsResource implements WorkflowJobsApi {
     var history = result.history().stream().map(event -> new WorkflowJobEvent().id(event.id()).type(event.type())
         .outcomes(event.outcomes().stream().map(outcome -> new WorkflowJobOutcome()
             .cursor(cursor(outcome.cursor())).answer(WorkflowJobOutcome.AnswerEnum.valueOf(outcome.answer().name())))
-            .toList())).toList();
+            .toList()).review(event.review() == null ? null : new WorkflowReviewHistory()
+                .cursor(cursor(event.review().cursor()))
+                .decision(WorkflowReviewHistory.DecisionEnum.valueOf(event.review().decision().name()))
+                .priority(WorkflowReviewHistory.PriorityEnum.valueOf(event.review().priority().name()))
+                .issuer(event.review().issuer()).subject(event.review().subject())
+                .justification(event.review().justification()))).toList();
     return new WorkflowJobState().jobId(result.jobId()).revision(state.revision()).lifecycle(state.lifecycle().name())
         .cursor(cursor(state.cursor())).snapshot(state.snapshot()).history(history)
         .escalationPriority(result.escalationPriority() == null ? null
