@@ -15,10 +15,10 @@ import java.util.UUID;
 import nl.saxion.e6.recondition.domain.OrgStatusType;
 import nl.saxion.e6.recondition.domain.UserStatusType;
 import nl.saxion.e6.recondition.domain.entity.ConfigurationPayload;
-import nl.saxion.e6.recondition.domain.entity.DeviceType;
 import nl.saxion.e6.recondition.domain.entity.Job;
 import nl.saxion.e6.recondition.domain.entity.Organization;
 import nl.saxion.e6.recondition.domain.entity.User;
+import nl.saxion.e6.recondition.domain.projection.JobStartRequestDetails;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowCursor;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowInvalidation;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowLifecycle;
@@ -26,7 +26,7 @@ import nl.saxion.e6.recondition.domain.workflow.WorkflowOutcome;
 import nl.saxion.e6.recondition.repository.ConfigurationPayloadDao;
 import nl.saxion.e6.recondition.repository.JobDao;
 import nl.saxion.e6.recondition.repository.UserDao;
-import nl.saxion.e6.recondition.repository.WorkflowStartIdempotencyDao;
+import nl.saxion.e6.recondition.repository.JobStartRequestDao;
 import nl.saxion.e6.recondition.security.KeycloakJwtUserMapper;
 import nl.saxion.e6.recondition.security.SecurityIdentity;
 import org.eclipse.microprofile.jwt.JsonWebToken;
@@ -48,7 +48,7 @@ class WorkflowApplicationServiceTest {
     service.tokenMapper = mock(KeycloakJwtUserMapper.class);
     service.users = mock(UserDao.class);
     service.jobs = mock(JobDao.class);
-    service.startIdempotency = mock(WorkflowStartIdempotencyDao.class);
+    service.startIdempotency = mock(JobStartRequestDao.class);
     service.runtime = mock(WorkflowRuntimePersistence.class);
     service.payloads = mock(ConfigurationPayloadDao.class);
     service.audit = mock(JobAuditService.class);
@@ -77,7 +77,7 @@ class WorkflowApplicationServiceTest {
   @Test
   void retriesUsePersistedStartAndRejectChangedParameters() throws Exception {
     when(service.startIdempotency.find(1L, 2L, "token"))
-        .thenReturn(new nl.saxion.e6.recondition.domain.projection.WorkflowStart(101L, "serial", id));
+        .thenReturn(new JobStartRequestDetails(101L, "serial", id));
     assertEquals(id, service.start(101L, "serial", "token").jobId());
     verify(service.startIdempotency).insert(eq(1L), eq(2L), eq("token"), eq(101L), eq("serial"), any(UUID.class));
     assertThrows(WorkflowApplicationService.StartConflict.class, () -> service.start(102L, "serial", "token"));

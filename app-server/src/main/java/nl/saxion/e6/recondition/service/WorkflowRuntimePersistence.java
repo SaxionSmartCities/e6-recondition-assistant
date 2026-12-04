@@ -17,10 +17,10 @@ import nl.saxion.e6.recondition.domain.workflow.WorkflowLifecycle;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowOutcome;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowSnapshot;
 import nl.saxion.e6.recondition.repository.JobDao;
-import nl.saxion.e6.recondition.repository.WorkflowRuntimeEventDao;
-import nl.saxion.e6.recondition.repository.WorkflowRuntimeInvalidationDao;
-import nl.saxion.e6.recondition.repository.WorkflowRuntimeOutcomeDao;
-import nl.saxion.e6.recondition.repository.WorkflowRuntimeStateDao;
+import nl.saxion.e6.recondition.repository.JobWorkflowEventDao;
+import nl.saxion.e6.recondition.repository.JobWorkflowInvalidationDao;
+import nl.saxion.e6.recondition.repository.JobWorkflowRuleAnswerDao;
+import nl.saxion.e6.recondition.repository.JobWorkflowStateDao;
 
 /** Persistence boundary for the independent workflow model; callers must authorize the job. */
 @ApplicationScoped
@@ -29,10 +29,10 @@ public class WorkflowRuntimePersistence {
       .enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
       .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
   @Inject private JobDao jobs;
-  @Inject private WorkflowRuntimeStateDao states;
-  @Inject private WorkflowRuntimeEventDao events;
-  @Inject private WorkflowRuntimeOutcomeDao eventOutcomes;
-  @Inject private WorkflowRuntimeInvalidationDao invalidations;
+  @Inject private JobWorkflowStateDao states;
+  @Inject private JobWorkflowEventDao events;
+  @Inject private JobWorkflowRuleAnswerDao eventOutcomes;
+  @Inject private JobWorkflowInvalidationDao invalidations;
 
   public record State(String snapshot, WorkflowLifecycle lifecycle, WorkflowCursor cursor, long revision) {}
 

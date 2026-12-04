@@ -11,16 +11,16 @@ import nl.saxion.e6.recondition.domain.workflow.WorkflowCursor;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowOutcome;
 
 @Entity
-@Table(name = "workflow_runtime_outcome")
-public class WorkflowRuntimeOutcome {
-  @EmbeddedId private WorkflowRuntimeEntryId id;
+@Table(name = "job_workflow_rule_answer")
+public class JobWorkflowRuleAnswer {
+  @EmbeddedId private JobWorkflowEventRuleId id;
   @Column(name = "job_id", nullable = false, updatable = false) private UUID jobId;
   @Enumerated(EnumType.STRING) @Column(nullable = false, updatable = false) private WorkflowOutcome.Answer answer;
 
-  protected WorkflowRuntimeOutcome() {}
+  protected JobWorkflowRuleAnswer() {}
 
-  public WorkflowRuntimeOutcome(long eventId, UUID jobId, WorkflowOutcome outcome) {
-    id = new WorkflowRuntimeEntryId(eventId, outcome.cursor().occurrenceId(), outcome.cursor().ruleId());
+  public JobWorkflowRuleAnswer(long eventId, UUID jobId, WorkflowOutcome outcome) {
+    id = new JobWorkflowEventRuleId(eventId, outcome.cursor().occurrenceId(), outcome.cursor().ruleId());
     this.jobId = jobId;
     answer = outcome.answer();
   }

@@ -11,17 +11,17 @@ import nl.saxion.e6.recondition.domain.workflow.WorkflowCursor;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowLifecycle;
 
 @Entity
-@Table(name = "workflow_runtime_state")
-public class WorkflowRuntimeState {
+@Table(name = "job_workflow_state")
+public class JobWorkflowState {
   @Id @Column(name = "job_id") private UUID jobId;
   @Column(nullable = false, updatable = false, columnDefinition = "text") private String snapshot;
   @Enumerated(EnumType.STRING) @Column(nullable = false) private WorkflowLifecycle lifecycle;
   @Column(name = "cursor_occurrence_id") private String cursorOccurrenceId;
   @Column(name = "cursor_rule_id") private String cursorRuleId;
 
-  protected WorkflowRuntimeState() {}
+  protected JobWorkflowState() {}
 
-  public WorkflowRuntimeState(UUID jobId, String snapshot, WorkflowLifecycle lifecycle, WorkflowCursor cursor) {
+  public JobWorkflowState(UUID jobId, String snapshot, WorkflowLifecycle lifecycle, WorkflowCursor cursor) {
     this.jobId = jobId;
     this.snapshot = snapshot;
     update(lifecycle, cursor);

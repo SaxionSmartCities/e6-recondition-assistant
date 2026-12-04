@@ -12,16 +12,16 @@ import org.hibernate.annotations.Immutable;
 
 @Entity
 @Immutable
-@Table(name = "workflow_runtime_event")
-public class WorkflowRuntimeEvent {
+@Table(name = "job_workflow_event")
+public class JobWorkflowEvent {
   @Id @GeneratedValue(strategy = GenerationType.IDENTITY) private Long id;
   @Column(name = "job_id", nullable = false) private UUID jobId;
   @Column(name = "event_type", nullable = false) private String eventType;
   @Column(name = "recorded_at", insertable = false, updatable = false) private OffsetDateTime recordedAt;
 
-  protected WorkflowRuntimeEvent() {}
+  protected JobWorkflowEvent() {}
 
-  public WorkflowRuntimeEvent(UUID jobId, String eventType) {
+  public JobWorkflowEvent(UUID jobId, String eventType) {
     this.jobId = jobId;
     this.eventType = eventType;
   }

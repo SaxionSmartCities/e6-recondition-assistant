@@ -72,7 +72,7 @@ async function request(path, method = 'GET', body) {
     assert.deepEqual(after.body.cursor, success.body.cursor);
     assert.deepEqual(after.body.history.map(e => e.type), ['START', 'ANSWER', 'FAILURE']);
     assert.deepEqual(after.body.history[1].outcomes, success.body.history[1].outcomes);
-    const counts = execFileSync('docker', ['exec', postgres, 'psql', '-U', 'postgres', '-d', database, '-tAc', 'SELECT count(*) FROM workflow_runtime_outcome']).toString().trim();
+    const counts = execFileSync('docker', ['exec', postgres, 'psql', '-U', 'postgres', '-d', database, '-tAc', 'SELECT count(*) FROM job_workflow_rule_answer']).toString().trim();
     assert.equal(counts, '1');
     docker('exec', postgres, 'psql', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '-d', database, '-c', 'DROP TRIGGER harness_fail_answer ON job_audit_event; CREATE CONSTRAINT TRIGGER harness_fail_answer_deferred AFTER INSERT ON job_audit_event DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION harness_fail_answer()');
     const commitStart = await request('/workflow-jobs', 'POST', { ...startBody, deviceIdentifier: 'commit-failure-device', idempotencyToken: 'commit-failure-token' });
@@ -86,7 +86,7 @@ async function request(path, method = 'GET', body) {
     assert.deepEqual(commitReload.body.cursor, commitStart.body.cursor);
     assert.deepEqual(commitReload.body.history.map(e => e.type), ['START', 'FAILURE']);
     assert.deepEqual(commitReload.body.history.flatMap(e => e.outcomes ?? []), []);
-    const finalCounts = execFileSync('docker', ['exec', postgres, 'psql', '-U', 'postgres', '-d', database, '-tAc', 'SELECT count(*) FROM workflow_runtime_outcome']).toString().trim();
+    const finalCounts = execFileSync('docker', ['exec', postgres, 'psql', '-U', 'postgres', '-d', database, '-tAc', 'SELECT count(*) FROM job_workflow_rule_answer']).toString().trim();
     assert.equal(finalCounts, '1');
     console.log('HTTP WORKFLOW PASS');
   } finally {

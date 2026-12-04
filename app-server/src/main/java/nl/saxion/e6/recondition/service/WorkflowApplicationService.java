@@ -27,7 +27,7 @@ import nl.saxion.e6.recondition.repository.DeviceDao;
 import nl.saxion.e6.recondition.repository.ConfigurationPayloadDao;
 import nl.saxion.e6.recondition.repository.JobDao;
 import nl.saxion.e6.recondition.repository.UserDao;
-import nl.saxion.e6.recondition.repository.WorkflowStartIdempotencyDao;
+import nl.saxion.e6.recondition.repository.JobStartRequestDao;
 import nl.saxion.e6.recondition.security.KeycloakJwtUserMapper;
 import nl.saxion.e6.recondition.security.SecurityIdentity;
 
@@ -40,7 +40,8 @@ public class WorkflowApplicationService {
   @Inject DeviceService deviceService;
   @Inject DeviceDao devices;
   @Inject JobDao jobs;
-  @Inject WorkflowStartIdempotencyDao startIdempotency;
+  @Inject
+  JobStartRequestDao startIdempotency;
   @Inject WorkflowSnapshotResolver resolver;
   @Inject WorkflowAvailabilityResolver availabilityResolver;
   @Inject WorkflowRuntimePersistence runtime;

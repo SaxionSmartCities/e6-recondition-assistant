@@ -20,10 +20,10 @@ import nl.saxion.e6.recondition.domain.workflow.WorkflowInvalidation;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowLifecycle;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowOutcome;
 import nl.saxion.e6.recondition.repository.JobDao;
-import nl.saxion.e6.recondition.repository.WorkflowRuntimeEventDao;
-import nl.saxion.e6.recondition.repository.WorkflowRuntimeInvalidationDao;
-import nl.saxion.e6.recondition.repository.WorkflowRuntimeOutcomeDao;
-import nl.saxion.e6.recondition.repository.WorkflowRuntimeStateDao;
+import nl.saxion.e6.recondition.repository.JobWorkflowEventDao;
+import nl.saxion.e6.recondition.repository.JobWorkflowInvalidationDao;
+import nl.saxion.e6.recondition.repository.JobWorkflowRuleAnswerDao;
+import nl.saxion.e6.recondition.repository.JobWorkflowStateDao;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 
@@ -139,7 +139,7 @@ class WorkflowRuntimePersistencePostgresTest {
           em.close();
         }
       }
-      try (var c = source.getConnection(); var s = c.createStatement(); var rs = s.executeQuery("SELECT (SELECT count(*) FROM workflow_runtime_event), (SELECT count(*) FROM workflow_runtime_outcome), (SELECT count(*) FROM workflow_runtime_invalidation), (SELECT lifecycle FROM workflow_runtime_state), (SELECT record_version FROM job WHERE id = '" + id + "')")) {
+      try (var c = source.getConnection(); var s = c.createStatement(); var rs = s.executeQuery("SELECT (SELECT count(*) FROM job_workflow_event), (SELECT count(*) FROM job_workflow_rule_answer), (SELECT count(*) FROM job_workflow_invalidation), (SELECT lifecycle FROM job_workflow_state), (SELECT record_version FROM job WHERE id = '" + id + "')")) {
         assertTrue(rs.next());
         assertEquals(3, rs.getInt(1));
         assertEquals(2, rs.getInt(2));
@@ -147,7 +147,7 @@ class WorkflowRuntimePersistencePostgresTest {
         assertEquals("ON_HOLD", rs.getString(4));
         assertEquals(3, rs.getLong(5));
       }
-      for (String table : List.of("workflow_runtime_event", "workflow_runtime_outcome", "workflow_runtime_invalidation")) {
+      for (String table : List.of("job_workflow_event", "job_workflow_rule_answer", "job_workflow_invalidation")) {
         for (String action : List.of("UPDATE " + table + " SET job_id = job_id", "DELETE FROM " + table)) {
           try (var c = source.getConnection(); var s = c.createStatement()) {
             assertThrows(java.sql.SQLException.class, () -> s.executeUpdate(action));
@@ -160,10 +160,10 @@ class WorkflowRuntimePersistencePostgresTest {
   private static WorkflowRuntimePersistence writer(EntityManager em, JobDao jobs) throws Exception {
     var writer = new WorkflowRuntimePersistence();
     inject(writer, "jobs", jobs);
-    var states = new WorkflowRuntimeStateDao();
-    var events = new WorkflowRuntimeEventDao();
-    var outcomes = new WorkflowRuntimeOutcomeDao();
-    var invalidations = new WorkflowRuntimeInvalidationDao();
+    var states = new JobWorkflowStateDao();
+    var events = new JobWorkflowEventDao();
+    var outcomes = new JobWorkflowRuleAnswerDao();
+    var invalidations = new JobWorkflowInvalidationDao();
     for (var dao : List.of(states, events, outcomes, invalidations)) inject(dao, "em", em);
     inject(writer, "states", states);
     inject(writer, "events", events);

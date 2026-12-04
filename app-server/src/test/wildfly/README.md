@@ -17,8 +17,8 @@ clean) and `fixture.sql` destroy data: use a newly created disposable database o
    wait for deployment and Flyway migrations to finish.
 4. Run `fixture.sql` with `psql -v ON_ERROR_STOP=1` against that database.
    POST to `/ra/workflow-test-harness`. A successful response begins `PASS`.
-   Independently verify that `workflow_runtime_event` contains `START` and
-   `FAILURE` only, `workflow_runtime_outcome` is empty, and `job_audit_event`
+   Independently verify that `job_workflow_event` contains `START` and
+   `FAILURE` only, `job_workflow_rule_answer` is empty, and `job_audit_event`
    contains `WORKFLOW_STARTED` and `WORKFLOW_FAILURE` only. The servlet checks
    the injected trigger error, unchanged cursor, and committed `FAILED` state.
  5. Remove the test container, database, and any staged fixture files. Never copy

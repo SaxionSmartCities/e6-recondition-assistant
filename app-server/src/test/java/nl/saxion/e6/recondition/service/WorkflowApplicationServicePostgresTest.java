@@ -63,7 +63,7 @@ class WorkflowApplicationServicePostgresTest {
           assertNotNull(start.state().cursor());
           assertEquals("START", start.history().getFirst().type());
           assertEquals(1, count(source, "job"));
-          assertEquals(1, count(source, "workflow_runtime_event"));
+          assertEquals(1, count(source, "job_workflow_event"));
           try (var c = source.getConnection(); var s = c.createStatement();
               var rows = s.executeQuery("SELECT p.payload FROM job j JOIN configuration_payload p ON p.id = j.configuration_payload_id")) {
             assertTrue(rows.next());
@@ -112,7 +112,7 @@ class WorkflowApplicationServicePostgresTest {
           assertEquals(0, count(source, "device"));
           assertEquals(0, count(source, "job"));
           assertEquals(0, count(source, "configuration_payload"));
-          assertEquals(0, count(source, "workflow_runtime_event"));
+          assertEquals(0, count(source, "job_workflow_event"));
           assertEquals(0, count(source, "job_audit_event"));
 
           em.clear();
@@ -151,7 +151,7 @@ class WorkflowApplicationServicePostgresTest {
           var secondLegacy = (nl.saxion.e6.recondition.domain.entity.Job) dao.queue(filter, new nl.saxion.e6.recondition.utils.Cursor(1, 1), false).getFirst()[0];
           assertEquals(Set.of(legacy1, legacy2), Set.of(firstLegacy.getId(), secondLegacy.getId()));
           assertEquals(Set.of(start.jobId(), workflow2), Set.of(queueService.list(0, 1).getFirst().getId(), queueService.list(1, 1).getFirst().getId()));
-          em.createNativeQuery("delete from workflow_runtime_state where job_id = :id").setParameter("id", start.jobId()).executeUpdate();
+          em.createNativeQuery("delete from job_workflow_state where job_id = :id").setParameter("id", start.jobId()).executeUpdate();
           em.createNativeQuery("update job set workflow_write_count = 0 where id = :id").setParameter("id", start.jobId()).executeUpdate();
           em.clear();
           assertEquals(2, dao.countQueue(filter, false));
@@ -178,8 +178,8 @@ class WorkflowApplicationServicePostgresTest {
           em.getTransaction().begin();
           assertThrows(IllegalStateException.class, () -> service(em, 101, true).answer(start.jobId(), start.state().revision(), start.state().cursor(), WorkflowOutcome.Answer.PASS));
           em.getTransaction().rollback();
-          assertEquals(1, count(source, "workflow_runtime_event"));
-          assertEquals(0, count(source, "workflow_runtime_outcome"));
+          assertEquals(1, count(source, "job_workflow_event"));
+          assertEquals(0, count(source, "job_workflow_rule_answer"));
           assertEquals(1, count(source, "job_audit_event"));
 
           em.clear();
@@ -255,7 +255,7 @@ class WorkflowApplicationServicePostgresTest {
             assertEquals(result.history().getLast().outcomes(), replayed.history().get(1).outcomes());
             assertEquals(nl.saxion.e6.recondition.domain.workflow.WorkflowLifecycle.COMPLETED, replayed.state().lifecycle());
             assertEquals(start.state().snapshot(), replayed.state().snapshot());
-            assertEquals(2, count(source, "workflow_runtime_outcome"));
+            assertEquals(2, count(source, "job_workflow_rule_answer"));
             assertEquals(3, count(source, "job_audit_event"));
           } finally {
             if (restarted.getTransaction().isActive()) restarted.getTransaction().rollback();
@@ -278,9 +278,9 @@ class WorkflowApplicationServicePostgresTest {
 
           em.clear();
           em.getTransaction().begin();
-          em.createNativeQuery("delete from workflow_runtime_state where job_id = :job")
+          em.createNativeQuery("delete from job_workflow_state where job_id = :job")
               .setParameter("job", missing.jobId()).executeUpdate();
-          em.createNativeQuery("insert into workflow_runtime_event (job_id, event_type) values (:job, 'ANSWER')")
+          em.createNativeQuery("insert into job_workflow_event (job_id, event_type) values (:job, 'ANSWER')")
               .setParameter("job", corrupt.jobId()).executeUpdate();
           em.getTransaction().commit();
           for (var broken : java.util.List.of(missing, corrupt)) {
@@ -362,7 +362,7 @@ class WorkflowApplicationServicePostgresTest {
     assertThrows(IllegalStateException.class, () -> service(em, 101, true).start(101, "retry-device", "retry-token"));
     em.getTransaction().rollback();
     int jobsBefore = count(source, "job");
-    int eventsBefore = count(source, "workflow_runtime_event");
+    int eventsBefore = count(source, "job_workflow_event");
     int auditsBefore = count(source, "job_audit_event");
     em.clear();
     em.getTransaction().begin();
@@ -389,7 +389,7 @@ class WorkflowApplicationServicePostgresTest {
       assertEquals(started, retry.get(20, TimeUnit.SECONDS));
     }
     assertEquals(jobsBefore + 1, count(source, "job"));
-    assertEquals(eventsBefore + 1, count(source, "workflow_runtime_event"));
+    assertEquals(eventsBefore + 1, count(source, "job_workflow_event"));
     assertEquals(auditsBefore + 1, count(source, "job_audit_event"));
     em.clear();
     em.getTransaction().begin();
@@ -406,7 +406,7 @@ class WorkflowApplicationServicePostgresTest {
       assertNotEquals(started.jobId(), other.jobId());
       em.getTransaction().commit();
     }
-    try (var c = source.getConnection(); var s = c.prepareStatement("select count(*) from workflow_start_idempotency where organization_id = 101 and actor_id = 101 and token = 'retry-token'")) {
+    try (var c = source.getConnection(); var s = c.prepareStatement("select count(*) from job_start_request where organization_id = 101 and actor_id = 101 and token = 'retry-token'")) {
       try (var rows = s.executeQuery()) { rows.next(); assertEquals(1, rows.getInt(1)); }
     }
   }
@@ -541,10 +541,10 @@ class WorkflowApplicationServicePostgresTest {
   private static WorkflowRuntimePersistence runtime(EntityManager em) throws Exception {
     var runtime = new WorkflowRuntimePersistence();
     inject(runtime, "jobs", inject(new JobDao(), "em", em));
-    inject(runtime, "states", inject(new nl.saxion.e6.recondition.repository.WorkflowRuntimeStateDao(), "em", em));
-    inject(runtime, "events", inject(new nl.saxion.e6.recondition.repository.WorkflowRuntimeEventDao(), "em", em));
-    inject(runtime, "eventOutcomes", inject(new nl.saxion.e6.recondition.repository.WorkflowRuntimeOutcomeDao(), "em", em));
-    inject(runtime, "invalidations", inject(new nl.saxion.e6.recondition.repository.WorkflowRuntimeInvalidationDao(), "em", em));
+    inject(runtime, "states", inject(new JobWorkflowStateDao(), "em", em));
+    inject(runtime, "events", inject(new JobWorkflowEventDao(), "em", em));
+    inject(runtime, "eventOutcomes", inject(new JobWorkflowRuleAnswerDao(), "em", em));
+    inject(runtime, "invalidations", inject(new JobWorkflowInvalidationDao(), "em", em));
     return runtime;
   }
 
@@ -618,7 +618,7 @@ class WorkflowApplicationServicePostgresTest {
     if (failAudit) doThrow(new IllegalStateException("injected failure")).when(audit).appendHuman(any(), any(), anyString(), anyString());
     var service = new WorkflowApplicationService();
     service.identity = identity; service.tokenMapper = mapper; service.users = inject(new UserDao(), "em", em);
-    service.jobs = jobs; service.startIdempotency = inject(new nl.saxion.e6.recondition.repository.WorkflowStartIdempotencyDao(), "em", em);
+    service.jobs = jobs; service.startIdempotency = inject(new JobStartRequestDao(), "em", em);
     service.devices = inject(new DeviceDao(), "em", em); service.deviceService = deviceService;
     service.resolver = resolver; service.runtime = runtime; service.payloads = payloads;
     service.audit = audit; service.json = new ObjectMapper();

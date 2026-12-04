@@ -6,14 +6,14 @@ import java.io.Serializable;
 import java.util.Objects;
 
 @Embeddable
-public class WorkflowRuntimeEntryId implements Serializable {
+public class JobWorkflowEventRuleId implements Serializable {
   @Column(name = "event_id") private long eventId;
   @Column(name = "occurrence_id") private String occurrenceId;
   @Column(name = "rule_id") private String ruleId;
 
-  protected WorkflowRuntimeEntryId() {}
+  protected JobWorkflowEventRuleId() {}
 
-  public WorkflowRuntimeEntryId(long eventId, String occurrenceId, String ruleId) {
+  public JobWorkflowEventRuleId(long eventId, String occurrenceId, String ruleId) {
     this.eventId = eventId;
     this.occurrenceId = occurrenceId;
     this.ruleId = ruleId;
@@ -24,7 +24,7 @@ public class WorkflowRuntimeEntryId implements Serializable {
 
   @Override public boolean equals(Object other) {
     if (this == other) return true;
-    if (!(other instanceof WorkflowRuntimeEntryId id)) return false;
+    if (!(other instanceof JobWorkflowEventRuleId id)) return false;
     return eventId == id.eventId && Objects.equals(occurrenceId, id.occurrenceId)
         && Objects.equals(ruleId, id.ruleId);
   }
