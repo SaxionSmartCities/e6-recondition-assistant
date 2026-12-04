@@ -6,4 +6,10 @@ gradle.projectsEvaluated {
     destinationDirectory = p.layout.buildDirectory.dir('wildfly-harness/WEB-INF/classes')
     options.release = 21
   }
+  p.tasks.register('compileIdentityTransactionHarness', JavaCompile) {
+    source = p.files('src/test/wildfly/IdentityTransactionHarnessServlet.java')
+    classpath = p.sourceSets.main.output + p.sourceSets.test.compileClasspath
+    destinationDirectory = p.layout.buildDirectory.dir('identity-wildfly/WEB-INF/classes')
+    options.release = 21
+  }
 }

@@ -68,21 +68,25 @@ public class UserService {
         organizationService.reconcileTokenOrganization(tokenUser.getOrganization());
     var existing = getUserByIssuerSubject(User.USER_ORGANIZATION, tokenUser.getIssuer(), tokenUser.getSubject());
     try {
+      User result;
       if (existing.isEmpty()) {
         tokenUser.setOrganization(organization);
         tokenUser.setStatus(UserStatusType.ACTIVE);
-        return createUser(tokenUser);
+        result = createUser(tokenUser);
+      } else {
+        User user = existing.get();
+        boolean changed = !Objects.equals(user.getOrganization(), organization)
+            || !Objects.equals(user.getDisplayName(), tokenUser.getDisplayName())
+            || !Objects.equals(user.getEmail(), tokenUser.getEmail())
+            || !Objects.equals(user.getRoles(), tokenUser.getRoles());
+        user.setOrganization(organization);
+        user.setDisplayName(tokenUser.getDisplayName());
+        user.setEmail(tokenUser.getEmail());
+        user.setRoles(tokenUser.getRoles());
+        result = changed ? updateUser(user) : user;
       }
-      User user = existing.get();
-      boolean changed = !Objects.equals(user.getOrganization(), organization)
-          || !Objects.equals(user.getDisplayName(), tokenUser.getDisplayName())
-          || !Objects.equals(user.getEmail(), tokenUser.getEmail())
-          || !Objects.equals(user.getRoles(), tokenUser.getRoles());
-      user.setOrganization(organization);
-      user.setDisplayName(tokenUser.getDisplayName());
-      user.setEmail(tokenUser.getEmail());
-      user.setRoles(tokenUser.getRoles());
-      return changed ? updateUser(user) : user;
+      userDao.flush();
+      return result;
     } catch (BadRequestException | NotFoundException e) {
       throw new IllegalStateException("Cannot synchronize token user", e);
     }

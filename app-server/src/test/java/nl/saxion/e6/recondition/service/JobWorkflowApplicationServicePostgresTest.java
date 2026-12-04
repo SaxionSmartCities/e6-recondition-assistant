@@ -565,7 +565,8 @@ class JobWorkflowApplicationServicePostgresTest {
     var identity = mock(SecurityIdentity.class);
     when(identity.isWorker()).thenReturn(true);
     when(identity.getToken()).thenReturn(token);
-    var audit = inject(new JobAuditService(), "identity", identity);
+    authorization.identity = identity;
+    var audit = new JobAuditService();
     inject(audit, "authorization", authorization);
     return inject(audit, "auditDao", inject(new JobAuditDao(), "em", em));
   }
@@ -615,7 +616,9 @@ class JobWorkflowApplicationServicePostgresTest {
     var audit = failAudit ? mock(JobAuditService.class) : inject(new JobAuditService(), "auditDao", inject(new JobAuditDao(), "em", em));
     if (failAudit) doThrow(new IllegalStateException("injected failure")).when(audit).appendHuman(any(), any(), anyString(), anyString());
     var service = new JobWorkflowApplicationService();
-    service.identity = identity; service.tokenMapper = mapper; service.users = inject(new UserDao(), "em", em);
+    service.authorization = new JobAuthorization();
+    service.authorization.identity = identity; service.authorization.tokenMapper = mapper;
+    service.authorization.users = inject(new UserDao(), "em", em);
     service.jobs = jobs; service.startIdempotency = inject(new JobStartRequestDao(), "em", em);
     service.devices = inject(new DeviceDao(), "em", em); service.deviceService = deviceService;
     service.resolver = resolver; service.runtime = runtime; service.payloads = payloads;

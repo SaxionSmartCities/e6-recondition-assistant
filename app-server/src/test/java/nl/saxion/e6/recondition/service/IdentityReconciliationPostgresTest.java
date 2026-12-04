@@ -115,6 +115,23 @@ class IdentityReconciliationPostgresTest {
         assertEquals(1, count("organization"));
     }
 
+    @Test
+    void userConstraintFailureRollsBackNewOrganization() throws Exception {
+        sql("INSERT INTO organization(id, code, display_name, email_domain, managed_id, status, record_version) VALUES (10, 'existing', 'Existing', 'org.test', 'existing', 'ACTIVE', 0)");
+        sql("INSERT INTO app_user(id, organization_id, email, issuer, subject, display_name, status) VALUES (10, 10, 'one@org.test', 'issuer', 'other', 'other', 'ACTIVE')");
+
+        Throwable failure = capture(() -> reconcile("one", null, null));
+
+        assertTrue(uniqueViolation(failure), String.valueOf(failure));
+        assertEquals(1, count("organization"));
+        assertEquals(1, count("app_user"));
+        try (Connection connection = source.getConnection(); var statement = connection.createStatement();
+             var rows = statement.executeQuery("SELECT count(*) FROM organization WHERE managed_id = 'managed'")) {
+            assertTrue(rows.next());
+            assertEquals(0, rows.getLong(1));
+        }
+    }
+
     private void reconcile(String subject, CyclicBarrier organizationBarrier, CyclicBarrier userBarrier)
             throws Exception {
         EntityManager em = factory.createEntityManager();

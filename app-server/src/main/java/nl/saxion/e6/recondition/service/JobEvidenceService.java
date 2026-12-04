@@ -30,7 +30,7 @@ public class JobEvidenceService {
     String id = canonicalId(evidenceId);
     validate(contentType, bytes);
     var job = authorization.job(jobId, true);
-    authorization.authorizeOwner(user, job);
+    authorization.authorizeEvidence(user, job);
     authorization.requireLegacyJob(job);
     long organizationId = job.getOrganizationId();
     String sha = sha256(bytes);

@@ -5,16 +5,13 @@ import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.ClientErrorException;
-import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.core.Response;
 import java.util.List;
 import nl.saxion.e6.recondition.domain.entity.JobAudit;
 import nl.saxion.e6.recondition.repository.JobAuditDao;
-import nl.saxion.e6.recondition.security.SecurityIdentity;
 
 @ApplicationScoped
 public class JobAuditService {
-  @Inject private SecurityIdentity identity;
   @Inject private JobAuthorization authorization;
   @Inject private JobAuditDao auditDao;
 
@@ -25,14 +22,9 @@ public class JobAuditService {
 
   @Transactional
   public void append(String jobId, EventInput input) {
-    if (identity.isAnonymous() || !identity.isWorker() || identity.getToken() == null) {
-      throw new ForbiddenException("Authenticated worker required");
-    }
-    String issuer = identity.getToken().getIssuer();
-    String subject = identity.getToken().getSubject();
-    if (blank(issuer) || issuer.length() > 512 || blank(subject) || subject.length() > 255) {
-      throw new ForbiddenException("Worker issuer and subject required");
-    }
+    var token = authorization.worker();
+    String issuer = token.getIssuer();
+    String subject = token.getSubject();
     if (blank(jobId) || jobId.length() > 255 || input == null || blank(input.eventId())
         || input.eventId().length() > 255 || blank(input.eventType())
         || input.eventType().length() > 100 || input.detail() == null) {

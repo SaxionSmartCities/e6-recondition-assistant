@@ -28,6 +28,10 @@ public class UserDao extends AbstractDao<User, Long> {
     return em;
   }
 
+  public void flush() {
+    em.flush();
+  }
+
   public Optional<User> findByIssuerSubject(String graphName, String issuer, String subject) {
     var q = "select u from User u where u.issuer = :issuer and u.subject = :subject";
     var tq = em.createQuery(q, User.class);

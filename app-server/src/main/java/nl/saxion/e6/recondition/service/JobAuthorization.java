@@ -7,59 +7,37 @@ import java.util.Objects;
 import nl.saxion.e6.recondition.domain.entity.User;
 import nl.saxion.e6.recondition.domain.UserStatusType;
 import nl.saxion.e6.recondition.domain.OrgStatusType;
-import nl.saxion.e6.recondition.domain.entity.Organization;
-import nl.saxion.e6.recondition.repository.OrganizationDao;
-import nl.saxion.e6.recondition.filter.JobFilter;
+import nl.saxion.e6.recondition.repository.UserDao;
+import nl.saxion.e6.recondition.security.KeycloakJwtUserMapper;
 import nl.saxion.e6.recondition.security.SecurityIdentity;
 
 @ApplicationScoped
 public class JobAuthorization {
-  @Inject private SecurityIdentity identity;
-  @Inject private OrganizationDao organizations;
+  @Inject SecurityIdentity identity;
+  @Inject KeycloakJwtUserMapper tokenMapper;
+  @Inject UserDao users;
   @Inject private nl.saxion.e6.recondition.repository.JobDao jobs;
 
   User access(boolean technician) {
-    User user = identity.getRealUser();
-    if (identity.isAnonymous() || identity.isWorker() || user == null || user.getId() == null
-        || user.getStatus() != UserStatusType.ACTIVE || user.getRoles() == null) {
+    if (identity.isAnonymous() || identity.isWorker() || identity.getToken() == null || identity.getRealUser() == null) {
       throw new ForbiddenException("Authenticated active user required");
     }
-    boolean admin = hasRole(user, "administrator");
-    boolean elevated = admin || hasRole(user, "supervisor") || hasRole(user, "technician");
-    if ((!elevated && (technician || !hasRole(user, "operator")))
-        || (!admin && (user.getOrganization() == null || user.getOrganization().getId() == null))) {
+    var token = tokenMapper.mapToUser(identity.getToken());
+    if (token == null || token.getOrganization() == null || token.getRoles() == null)
+      throw new ForbiddenException("Current organization and role required");
+    User user = users.findByIssuerSubject(User.USER_ORGANIZATION, token.getIssuer(), token.getSubject())
+        .orElseThrow(() -> new ForbiddenException("User not found"));
+    if (user.getId() == null || !Objects.equals(user.getId(), identity.getRealUser().getId())
+        || user.getStatus() != UserStatusType.ACTIVE || user.getRoles() == null
+        || user.getOrganization() == null || user.getOrganization().getId() == null
+        || user.getOrganization().getStatus() != OrgStatusType.ACTIVE
+        || token.getOrganization().getManagedId() == null
+        || !Objects.equals(user.getOrganization().getManagedId(), token.getOrganization().getManagedId())
+        || !(hasVerifiedRole(user, "administrator") || hasVerifiedRole(user, "supervisor")
+            || hasVerifiedRole(user, "technician") || (!technician && hasVerifiedRole(user, "operator")))) {
       throw new ForbiddenException("Insufficient job permissions");
     }
     return user;
-  }
-
-  void scope(JobFilter filter, boolean technician) {
-    User user = access(technician);
-    if (!hasRole(user, "administrator")) {
-      Long organizationId = user.getOrganization().getId();
-      if (filter.getOrganizationId() != null && !organizationId.equals(filter.getOrganizationId())) {
-        throw new ForbiddenException("Organization access denied");
-      }
-      filter.setOrganizationId(organizationId);
-    }
-  }
-
-  Organization startOrganization(User user, Long selectedId) {
-    boolean admin = hasRole(user, "administrator");
-    if (admin && selectedId == null) {
-      throw new jakarta.ws.rs.BadRequestException("Administrators must select an organization");
-    }
-    Long ownId = user.getOrganization() == null ? null : user.getOrganization().getId();
-    if (!admin && selectedId != null && !selectedId.equals(ownId)) {
-      throw new ForbiddenException("Organization access denied");
-    }
-    Long targetId = admin ? selectedId : ownId;
-    Organization target = organizations.find(targetId)
-        .orElseThrow(() -> new jakarta.ws.rs.NotFoundException("Organization not found"));
-    if (target.getStatus() != OrgStatusType.ACTIVE) {
-      throw new jakarta.ws.rs.BadRequestException("Organization is not active");
-    }
-    return target;
   }
 
   User authorizeJob(String jobId, boolean technician) {
@@ -82,10 +60,38 @@ public class JobAuthorization {
   }
 
   void authorizeOwner(User user, nl.saxion.e6.recondition.domain.entity.Job job) {
-    if (!hasRole(user, "administrator")
+    if (!hasVerifiedRole(user, "administrator")
         && !Objects.equals(job.getOrganizationId(), user.getOrganization().getId())) {
       throw new ForbiddenException("Job access denied");
     }
+  }
+
+  void authorizeMutation(User user, nl.saxion.e6.recondition.domain.entity.Job job) {
+    if (!Objects.equals(job.getOrganizationId(), user.getOrganization().getId()))
+      throw new ForbiddenException("Job access denied");
+  }
+
+  void authorizeAssigned(User user, nl.saxion.e6.recondition.domain.entity.Job job) {
+    authorizeMutation(user, job);
+    if (!Objects.equals(job.getOperatorId(), user.getId()))
+      throw new ForbiddenException("Assigned operator required");
+  }
+
+  void authorizeEvidence(User user, nl.saxion.e6.recondition.domain.entity.Job job) {
+    authorizeMutation(user, job);
+    if (!Objects.equals(job.getOperatorId(), user.getId())
+        && !hasVerifiedRole(user, "technician") && !hasVerifiedRole(user, "supervisor")
+        && !hasVerifiedRole(user, "administrator"))
+      throw new ForbiddenException("Assigned operator or technician required");
+  }
+
+  org.eclipse.microprofile.jwt.JsonWebToken worker() {
+    var token = identity.getToken();
+    if (identity.isAnonymous() || !identity.isWorker() || token == null
+        || token.getIssuer() == null || token.getIssuer().isBlank() || token.getIssuer().length() > 512
+        || token.getSubject() == null || token.getSubject().isBlank() || token.getSubject().length() > 255)
+      throw new ForbiddenException("Authenticated worker issuer and subject required");
+    return token;
   }
 
   void requireLegacyJob(nl.saxion.e6.recondition.domain.entity.Job job) {
@@ -94,7 +100,10 @@ public class JobAuthorization {
     }
   }
 
-  private boolean hasRole(User user, String role) {
-    return user.getRoles().stream().anyMatch(role::equalsIgnoreCase);
+  private boolean hasVerifiedRole(User user, String role) {
+    var token = tokenMapper.mapToUser(identity.getToken());
+    return user.getRoles() != null && token != null && token.getRoles() != null
+        && user.getRoles().stream().anyMatch(role::equalsIgnoreCase)
+        && token.getRoles().stream().anyMatch(role::equalsIgnoreCase);
   }
 }

@@ -44,9 +44,10 @@ class JobWorkflowApplicationServiceTest {
 
   @BeforeEach
   void setUp() throws Exception {
-    service.identity = mock(SecurityIdentity.class);
-    service.tokenMapper = mock(KeycloakJwtUserMapper.class);
-    service.users = mock(UserDao.class);
+    service.authorization = new JobAuthorization();
+    service.authorization.identity = mock(SecurityIdentity.class);
+    service.authorization.tokenMapper = mock(KeycloakJwtUserMapper.class);
+    service.authorization.users = mock(UserDao.class);
     service.jobs = mock(JobDao.class);
     service.startIdempotency = mock(JobStartRequestDao.class);
     service.runtime = mock(JobWorkflowPersistence.class);
@@ -60,10 +61,10 @@ class JobWorkflowApplicationServiceTest {
     user = new User(); user.setId(2L); user.setIssuer("issuer"); user.setSubject("subject");
     user.setOrganization(org); user.setStatus(UserStatusType.ACTIVE); user.setRoles(Set.of("operator"));
     var token = mock(JsonWebToken.class);
-    when(service.identity.getToken()).thenReturn(token);
-    when(service.identity.getRealUser()).thenReturn(user);
-    when(service.tokenMapper.mapToUser(token)).thenReturn(user);
-    when(service.users.findByIssuerSubject(anyString(), anyString(), anyString())).thenReturn(Optional.of(user));
+    when(service.authorization.identity.getToken()).thenReturn(token);
+    when(service.authorization.identity.getRealUser()).thenReturn(user);
+    when(service.authorization.tokenMapper.mapToUser(token)).thenReturn(user);
+    when(service.authorization.users.findByIssuerSubject(anyString(), anyString(), anyString())).thenReturn(Optional.of(user));
     job = new Job(id, 1, 3, 2, 4, "IN_PROGRESS", OffsetDateTime.now());
     job.setCursor(service.json.writeValueAsString(cursor));
     when(service.jobs.lock(id, 1)).thenReturn(Optional.of(job));
@@ -102,8 +103,29 @@ class JobWorkflowApplicationServiceTest {
     assertFalse(service.available(1L));
     doThrow(new IllegalStateException("unexpected")).when(service.availabilityResolver).available(1L, 1L);
     assertThrows(IllegalStateException.class, () -> service.available(1L));
-    when(service.identity.isAnonymous()).thenReturn(true);
+    when(service.authorization.identity.isAnonymous()).thenReturn(true);
     assertThrows(ForbiddenException.class, () -> service.available(1L));
+  }
+
+  @Test
+  void readsOrganizationJobsAndAllowsAdministratorsCrossOrganizationReadOnly() {
+    job.setOperatorId(99);
+    when(service.jobs.find(id)).thenReturn(Optional.of(job));
+    assertEquals(id, service.read(id).jobId());
+
+    var other = new Organization(); other.setId(5L); other.setManagedId("other"); other.setStatus(OrgStatusType.ACTIVE);
+    user.setOrganization(other);
+    assertThrows(ForbiddenException.class, () -> service.read(id));
+    user.setRoles(Set.of("administrator"));
+    assertEquals(id, service.read(id).jobId());
+    assertThrows(ForbiddenException.class, () -> service.answer(id, 0, cursor, WorkflowOutcome.Answer.PASS));
+    var tokenUser = new User(); tokenUser.setIssuer("issuer"); tokenUser.setSubject("subject");
+    tokenUser.setOrganization(other); tokenUser.setRoles(Set.of("operator"));
+    user.setRoles(Set.of("administrator", "operator"));
+    when(service.authorization.tokenMapper.mapToUser(service.authorization.identity.getToken())).thenReturn(tokenUser);
+    assertThrows(ForbiddenException.class, () -> service.read(id));
+    user.setOrganization(null);
+    assertThrows(ForbiddenException.class, () -> service.read(id));
   }
 
   @Test
@@ -131,7 +153,7 @@ class JobWorkflowApplicationServiceTest {
     var foreign = new Organization(); foreign.setManagedId("foreign");
     var tokenUser = new User(); tokenUser.setIssuer("issuer"); tokenUser.setSubject("subject");
     tokenUser.setOrganization(foreign); tokenUser.setRoles(Set.of("operator"));
-    when(service.tokenMapper.mapToUser(service.identity.getToken())).thenReturn(tokenUser);
+    when(service.authorization.tokenMapper.mapToUser(service.authorization.identity.getToken())).thenReturn(tokenUser);
     assertThrows(ForbiddenException.class, () -> service.answer(id, 0, cursor, WorkflowOutcome.Answer.PASS));
     verify(service.runtime, never()).write(any(), anyLong(), anyLong(), any(), any(), any(), any(), anyList(), any());
   }

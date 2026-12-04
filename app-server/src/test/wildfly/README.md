@@ -21,8 +21,27 @@ clean) and `fixture.sql` destroy data: use a newly created disposable database o
    `FAILURE` only, `job_workflow_rule_answer` is empty, and `job_audit_event`
    contains `WORKFLOW_STARTED` and `WORKFLOW_FAILURE` only. The servlet checks
    the injected trigger error, unchanged cursor, and committed `FAILED` state.
- 5. Remove the test container, database, and any staged fixture files. Never copy
-    the modified WAR over a production deployment.
+  5. Remove the test container, database, and any staged fixture files. Never copy
+     the modified WAR over a production deployment.
+
+### Identity reconciliation transaction integration
+
+Use the isolated WildFly and disposable PostgreSQL setup above. For each run,
+start with a fresh database so an identity from an earlier run cannot produce a
+false positive. Compile with `gradlew.bat -I app-server\src\test\wildfly\harness-init.gradle :app-server:war :app-server:compileIdentityTransactionHarness`,
+and add the classes under `app-server/build/identity-wildfly/WEB-INF/classes` to
+a separate copy of the WAR. Deploy that copy as `ra.war`; do not load `fixture.sql`.
+POST to `/ra/identity-transaction-test` and require HTTP 200 and all six `PASS`
+lines. The servlet verifies outer rollback preserves the committed reconciliation,
+an unrelated email uniqueness conflict rolls back a new organization without a
+retry, and two synchronized calls for the same new user and organization converge
+after competing inserts. It also checks races for the same new user in an existing
+organization and different new users in a new shared organization, and checks that
+a persistent optimistic conflict stops after three attempts. PostgreSQL triggers,
+sequences and advisory locks synchronize and count the attempts; the database role
+must be able to create and drop these objects. The servlet reports individual
+failures and returns HTTP 500 if any case fails. Remove the disposable server and
+database after use.
 
 ### HTTP API integration
 

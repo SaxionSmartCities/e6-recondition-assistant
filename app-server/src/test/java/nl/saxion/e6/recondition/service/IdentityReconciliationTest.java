@@ -74,6 +74,7 @@ class IdentityReconciliationTest {
         assertEquals(token.getRoles(), result.getRoles());
         assertSame(managedOrganization, result.getOrganization());
         verify(userDao, never()).save(any());
+        verify(userDao).flush();
     }
 
     @Test
@@ -96,6 +97,7 @@ class IdentityReconciliationTest {
         assertEquals(token.getEmail(), result.getEmail());
         assertEquals(token.getRoles(), result.getRoles());
         verify(userDao).save(result);
+        verify(userDao).flush();
     }
 
     @Test

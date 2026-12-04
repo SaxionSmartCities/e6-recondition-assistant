@@ -11,8 +11,6 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
-import nl.saxion.e6.recondition.domain.OrgStatusType;
-import nl.saxion.e6.recondition.domain.UserStatusType;
 import nl.saxion.e6.recondition.domain.entity.Job;
 import nl.saxion.e6.recondition.domain.entity.User;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowCursor;
@@ -26,17 +24,12 @@ import nl.saxion.e6.recondition.exceptions.NotFoundException;
 import nl.saxion.e6.recondition.repository.DeviceDao;
 import nl.saxion.e6.recondition.repository.ConfigurationPayloadDao;
 import nl.saxion.e6.recondition.repository.JobDao;
-import nl.saxion.e6.recondition.repository.UserDao;
 import nl.saxion.e6.recondition.repository.JobStartRequestDao;
-import nl.saxion.e6.recondition.security.KeycloakJwtUserMapper;
-import nl.saxion.e6.recondition.security.SecurityIdentity;
 
 /** Transactional application boundary for the evidence-free linear workflow. */
 @ApplicationScoped
 public class JobWorkflowApplicationService {
-  @Inject SecurityIdentity identity;
-  @Inject KeycloakJwtUserMapper tokenMapper;
-  @Inject UserDao users;
+  @Inject JobAuthorization authorization;
   @Inject DeviceService deviceService;
   @Inject DeviceDao devices;
   @Inject JobDao jobs;
@@ -56,7 +49,7 @@ public class JobWorkflowApplicationService {
 
   @Transactional
   public boolean available(Long deviceTypeId) {
-    User actor = actor();
+    User actor = authorization.access(false);
     if (deviceTypeId == null || deviceTypeId <= 0) return false;
     try {
       return availabilityResolver.available(deviceTypeId, actor.getOrganization().getId());
@@ -68,16 +61,16 @@ public class JobWorkflowApplicationService {
   @Transactional
   public List<Job> list(int offset, int limit) {
     if (offset < 0 || limit < 1 || limit > 100) throw new IllegalArgumentException("Invalid pagination");
-    User actor = actor();
+    User actor = authorization.access(false);
     return jobs.workflowQueue(actor.getOrganization().getId(), actor.getId(), offset, limit);
   }
 
   @Transactional
   public Result read(UUID jobId) {
-    User actor = actor();
-    var job = jobs.lock(jobId, actor.getOrganization().getId())
+    User actor = authorization.access(false);
+    var job = jobs.find(jobId)
         .orElseThrow(() -> new ForbiddenException("Job access denied"));
-    if (job.getOperatorId() != actor.getId()) throw new ForbiddenException("Assigned operator required");
+    authorization.authorizeOwner(actor, job);
     if (runtime.readState(jobId, job.getOrganizationId()).isEmpty())
       throw new jakarta.ws.rs.NotFoundException("Workflow not found");
     return result(job);
@@ -85,7 +78,7 @@ public class JobWorkflowApplicationService {
 
   @Transactional(rollbackOn = Exception.class)
   public Result start(long deviceTypeId, String deviceIdentifier, String token) throws NotFoundException {
-    User actor = actor();
+    User actor = authorization.access(false);
     if (deviceTypeId <= 0 || deviceIdentifier == null || deviceIdentifier.isBlank()
         || token == null || !token.matches("[A-Za-z0-9._~-]{1,128}"))
       throw new IllegalArgumentException("Device type, identifier and valid idempotency token required");
@@ -96,7 +89,7 @@ public class JobWorkflowApplicationService {
         throw new StartConflict("Idempotency token already used with different start parameters");
       var existing = jobs.lock(existingStart.jobId(), actor.getOrganization().getId())
           .orElseThrow(() -> new IllegalStateException("Idempotent workflow job missing"));
-      if (existing.getOperatorId() != actor.getId()) throw new ForbiddenException("Assigned operator required");
+      authorization.authorizeAssigned(actor, existing);
       return result(existing);
     }
     var type = deviceService.findDeviceType(deviceTypeId)
@@ -138,10 +131,10 @@ public class JobWorkflowApplicationService {
       JobWorkflowAnswerOrchestrator.Attempt attempt) {
     if (jobId == null || revision < 0 || cursor == null || answer == null)
       throw new JobWorkflowAnswerOrchestrator.Rejected("Job, non-negative revision, cursor and answer required");
-    User actor = actor();
+    User actor = authorization.access(false);
     var job = jobs.lock(Objects.requireNonNull(jobId), actor.getOrganization().getId())
         .orElseThrow(() -> new ForbiddenException("Job access denied"));
-    if (job.getOperatorId() != actor.getId()) throw new ForbiddenException("Assigned operator required");
+    authorization.authorizeAssigned(actor, job);
     if (job.getVersion() != revision) throw new OptimisticLockException("Stale job revision");
     if (cursor == null || answer == null) throw new JobWorkflowAnswerOrchestrator.Rejected("Answer and cursor required");
     if (attempt != null) attempt.authorized(job.getOrganizationId(), actor.getIssuer(), actor.getSubject());
@@ -171,22 +164,6 @@ public class JobWorkflowApplicationService {
     audit.appendHuman(job, actor, "WORKFLOW_ANSWERED", write(new Transition(previous.status().name(), next.status().name(),
         cursor, adapter.identity(next.cursor()), next.priority() == null ? null : next.priority().name())));
     return result(job);
-  }
-
-  private User actor() {
-    if (identity.isAnonymous() || identity.isWorker() || identity.getToken() == null || identity.getRealUser() == null)
-      throw new ForbiddenException("Authenticated user required");
-    var token = tokenMapper.mapToUser(identity.getToken());
-    var user = users.findByIssuerSubject(User.USER_ORGANIZATION, token.getIssuer(), token.getSubject())
-        .orElseThrow(() -> new ForbiddenException("User not found"));
-    if (!Objects.equals(user.getId(), identity.getRealUser().getId()) || user.getStatus() != UserStatusType.ACTIVE
-        || user.getOrganization() == null || user.getOrganization().getId() == null
-        || user.getOrganization().getStatus() != OrgStatusType.ACTIVE
-        || !Objects.equals(user.getOrganization().getManagedId(), token.getOrganization().getManagedId())
-        || user.getRoles().stream().noneMatch(r -> token.getRoles().contains(r)
-            && List.of("operator", "technician", "supervisor", "administrator").contains(r.toLowerCase(java.util.Locale.ROOT))))
-      throw new ForbiddenException("Current organization and role required");
-    return user;
   }
 
   private void sync(Job job, WorkflowRehydration adapter, WorkflowExecution.State state) {

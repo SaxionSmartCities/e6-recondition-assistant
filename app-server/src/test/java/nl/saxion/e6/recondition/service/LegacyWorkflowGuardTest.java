@@ -40,10 +40,8 @@ class LegacyWorkflowGuardTest {
     var evidence = new JobEvidenceService();
     evidence.authorization = auth;
     assertThrows(ClientErrorException.class, () -> evidence.upload("job", UUID.randomUUID().toString(), "image/jpeg", new byte[] {(byte) 255, (byte) 216, (byte) 255}));
-    var identity = mock(SecurityIdentity.class);
     var token = mock(JsonWebToken.class);
-    when(identity.isWorker()).thenReturn(true);
-    when(identity.getToken()).thenReturn(token);
+    when(auth.worker()).thenReturn(token);
     when(token.getIssuer()).thenReturn("issuer");
     when(token.getSubject()).thenReturn("subject");
     var audit = new JobAuditService();
@@ -51,9 +49,6 @@ class LegacyWorkflowGuardTest {
       var authField = JobAuditService.class.getDeclaredField("authorization");
       authField.setAccessible(true);
       authField.set(audit, auth);
-      var identityField = JobAuditService.class.getDeclaredField("identity");
-      identityField.setAccessible(true);
-      identityField.set(audit, identity);
     } catch (ReflectiveOperationException e) {
       throw new AssertionError(e);
     }

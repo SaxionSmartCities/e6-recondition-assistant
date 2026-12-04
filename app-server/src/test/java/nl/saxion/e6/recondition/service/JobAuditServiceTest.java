@@ -28,20 +28,15 @@ class JobAuditServiceTest {
   @Test
   void rejectsUntrustedWorkerAndMissingSubjectBeforeWriting() {
     var event = new JobAuditService.EventInput("event", "STEP", "detail");
+    when(authorization.worker()).thenThrow(new ForbiddenException());
     assertThrows(ForbiddenException.class, () -> service.append("job", event));
-    when(identity.isWorker()).thenReturn(true);
-    var token = mock(JsonWebToken.class);
-    when(identity.getToken()).thenReturn(token);
-    when(token.getIssuer()).thenReturn("issuer");
-    assertThrows(ForbiddenException.class, () -> service.append("job", event));
-    verifyNoInteractions(auditDao, authorization);
+    verifyNoInteractions(auditDao);
   }
 
   @Test
   void retriesAreAcceptedOnlyForIdenticalActorAndPayload() {
-    when(identity.isWorker()).thenReturn(true);
     var token = mock(JsonWebToken.class);
-    when(identity.getToken()).thenReturn(token);
+    when(authorization.worker()).thenReturn(token);
     when(token.getIssuer()).thenReturn("issuer");
     when(token.getSubject()).thenReturn("worker");
     var job = mock(Job.class);
@@ -60,9 +55,8 @@ class JobAuditServiceTest {
 
   @Test
   void missingJobIsNotWritten() {
-    when(identity.isWorker()).thenReturn(true);
     var token = mock(JsonWebToken.class);
-    when(identity.getToken()).thenReturn(token);
+    when(authorization.worker()).thenReturn(token);
     when(token.getIssuer()).thenReturn("issuer");
     when(token.getSubject()).thenReturn("worker");
     when(authorization.job("missing", true)).thenThrow(new NotFoundException());
