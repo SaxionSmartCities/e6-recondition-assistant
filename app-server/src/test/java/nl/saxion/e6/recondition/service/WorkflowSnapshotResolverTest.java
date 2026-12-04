@@ -299,6 +299,67 @@ class WorkflowSnapshotResolverTest {
   }
 
   @Test
+  void validatesEffectiveScoringAndDefaultsAcrossLayers() {
+    var base = executableSection(1, "inspection");
+    var safety = base.getRules().getFirst();
+    var scored = link("action", "Action", 1);
+    scored.getRule().setId(2L);
+    scored.getRule().setRuleType(RuleType.APPROVED_ACTION);
+    scored.setId(new ConfigSectionRuleId(1L, 2L));
+    scored.setScoreWeight(BigDecimal.ZERO);
+    base.setRules(List.of(safety, scored));
+    var global = version(1, base, section(3, "empty"));
+    var override = section(2, "inspection");
+    override.setOverrideMode(OverrideModeType.MERGE);
+    override.setScrapOnAllScoredRulesFail(false);
+    var org = version(2, override);
+
+    var unscored = resolver.resolveVersions(global, org).sections().getFirst();
+    assertEquals(false, unscored.scrapOnAllScoredRulesFail());
+    assertNull(unscored.scrapCutoff());
+    assertEquals(WorkflowSnapshot.EscalationPriority.NORMAL, unscored.rules().getFirst().safetyPriority());
+    safety.getRule().setSafetyPriority(WorkflowSnapshot.EscalationPriority.URGENT);
+    assertEquals(WorkflowSnapshot.EscalationPriority.URGENT,
+        resolver.resolveVersions(global, org).sections().getFirst().rules().getFirst().safetyPriority());
+
+    scored.setScoreWeight(new BigDecimal("0.1"));
+    assertThrows(IllegalArgumentException.class, () -> resolver.resolveVersions(global, org));
+    override.setScoreLowerCutoff(BigDecimal.ZERO);
+    override.setScoreUpperCutoff(BigDecimal.TEN);
+    var effective = resolver.resolveVersions(global, org).sections().getFirst();
+    assertEquals(new BigDecimal("0.1"), effective.rules().getLast().weight());
+    assertEquals(BigDecimal.ZERO, effective.scrapCutoff());
+    assertEquals(BigDecimal.TEN, effective.escalationCutoff());
+    override.setScoreLowerCutoff(new BigDecimal("10.1"));
+    assertThrows(IllegalArgumentException.class, () -> resolver.resolveVersions(global, org));
+    override.setScoreLowerCutoff(BigDecimal.ONE);
+    override.setScoreUpperCutoff(BigDecimal.ZERO);
+    assertThrows(IllegalArgumentException.class, () -> resolver.resolveVersions(global, org));
+    override.setScoreUpperCutoff(null);
+    assertThrows(IllegalArgumentException.class, () -> resolver.resolveVersions(global, org));
+  }
+
+  @Test
+  void validatesWeightsAndUnscoredCutoffPairsAndRejectsEmptyWorkflow() {
+    var section = executableSection(1, "inspection");
+    var safety = section.getRules().getFirst();
+    var source = version(1, section);
+    safety.setScoreWeight(new BigDecimal("-0.1"));
+    assertThrows(IllegalArgumentException.class, () -> resolver.resolveVersions(source, null));
+    safety.setScoreWeight(new BigDecimal("10.1"));
+    assertThrows(IllegalArgumentException.class, () -> resolver.resolveVersions(source, null));
+    safety.setScoreWeight(BigDecimal.TEN);
+    section.setScoreLowerCutoff(BigDecimal.ONE);
+    assertThrows(IllegalArgumentException.class, () -> resolver.resolveVersions(source, null));
+    section.setScoreUpperCutoff(BigDecimal.ONE);
+    assertTrue(resolver.resolveVersions(source, null).sections().getFirst().scrapOnAllScoredRulesFail());
+    section.setScoreLowerCutoff(new BigDecimal("-0.1"));
+    assertThrows(IllegalArgumentException.class, () -> resolver.resolveVersions(source, null));
+    assertThrows(IllegalArgumentException.class,
+        () -> resolver.resolveVersions(version(2, section(2, "empty"), section(3, "also-empty")), null));
+  }
+
+  @Test
   void capturesRiskCharacteristicContentsAndKeepsOriginalSnapshot() throws Exception {
     var section = executableSection(1, "inspection");
     var risk = new RiskCharacteristic();
