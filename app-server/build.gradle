@@ -84,6 +84,18 @@ tasks.named('war') {
     archiveFileName = 'ra.war'
 }
 
+tasks.register('compileMigrationWildflyHarness', JavaCompile) {
+    source = files('src/test/wildfly/MigrationHarnessServlet.java')
+    classpath = sourceSets.test.compileClasspath
+    destinationDirectory = layout.buildDirectory.dir('migration-wildfly/WEB-INF/classes')
+    options.release = 21
+}
+
+tasks.register('stageMigrationWildflyDriver', Copy) {
+    from configurations.testRuntimeClasspath.filter { it.name.startsWith('postgresql-') }
+    into layout.buildDirectory.dir('migration-wildfly/driver')
+}
+
 // Task to clean and compile (runs annotation processors)
 tasks.register('rebuild') {
     group = 'build'

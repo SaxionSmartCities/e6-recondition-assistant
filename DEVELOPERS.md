@@ -81,6 +81,25 @@ The backend uses **[JUnit 5](https://junit.org/junit5/)** and Mockito. Database-
 
 See [JUnit 5 User Guide](https://junit.org/junit5/docs/current/user-guide/) for the full list of testing features.
 
+### PostgreSQL and WildFly migration verification
+
+Startup currently cleans and recreates the schema. Use **only disposable databases** for these checks. The original migrations explicitly target `public`; separate databases isolate them, not arbitrary named schemas.
+
+For the PostgreSQL tests, provide `TEST_POSTGRES_URL` as a JDBC URL to a disposable PostgreSQL 17 server, plus `TEST_POSTGRES_USER` and `TEST_POSTGRES_PASSWORD`. The user must be able to create and drop databases and create objects owned by `ra` (the test environment can use `ra` as a privileged database user). Each full-chain test creates and drops its own database. Check the XML reports for zero skipped tests: without `TEST_POSTGRES_URL` these tests skip rather than verify anything.
+
+```powershell
+.\gradlew.bat :app-server:test --tests '*FullMigrationPostgresTest' --tests '*SeedSequencePostgresTest' --rerun-tasks
+```
+
+The WildFly integration harness requires Docker, Node.js 18 or later, Java 21 with `jar` on `PATH` or `JAVA_HOME`, and access to `postgres:17` and `quay.io/wildfly/wildfly:40.0.0.Final-jdk21`. From the repository root:
+
+```powershell
+.\gradlew.bat :app-server:war :app-server:compileMigrationWildflyHarness :app-server:stageMigrationWildflyDriver
+node app-server\src\test\wildfly\migration-test.cjs
+```
+
+The harness adds its probe only to a staged WAR copy, starts isolated containers and removes them afterward. It verifies the packaged chain, JTA commit and rollback through separate database connections, restart clean/reseed, and a deliberately failing migration before Hibernate bootstrap. It never uses an existing datasource.
+
 ## Data Serialization
 
 The application serializes job state and submissions using Jackson. API models are generated from `app-server/src/main/api-spec/reconditioner-api-v1.yaml`; validate inputs at the application boundary.

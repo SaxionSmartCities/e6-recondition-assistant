@@ -10,9 +10,11 @@ This document outlines the technical tasks required to implement the Guided Reco
 ## Current checklist — draft for product-owner review
 
 ### Iteration 1: Walking Skeleton & Foundation
-- [ ] **Current 1.1c: Consolidate service database access** — Move service database access into table-focused repository DAOs while preserving transactional behavior. *Link: [DP 1.1], [US-11.1]*
 - [x] **Current 1.1a: Migration bootstrap** — Run Flyway before JPA initialization and fail deployment on migration failure. *Link: [DP 1.1], [US-11.1]*
-- [ ] **Current 1.1b: Infrastructure verification** — Verify PostgreSQL, WildFly and transactional persistence, including the consolidated baseline and seed migrations in isolated schemas. *Link: [DP 1.1], [US-11.1]*
+- [ ] **Current 1.1b: Infrastructure verification** — Verify PostgreSQL, WildFly and transactional persistence, 
+  including the consolidated baseline and seed migrations in isolated schemas. *Link: [DP 1.1], [US-11.1]*
+  - Evidence: PostgreSQL 17 full-chain and sequence tests passed (2 tests, 0 skipped); WildFly 40 harness passed migration, JTA commit/rollback, restart reseeding and failed-migration checks. These use disposable databases with `public` schemas, not arbitrary isolated schemas. The isolation wording requires explicit resolution before completion. *Link: [DP 1.1], [US-11.1]*
+- [ ] **Current 1.1c: Consolidate service database access** — Move service database access into table-focused repository DAOs while preserving transactional behavior. *Link: [DP 1.1], [US-11.1]*
 - [ ] **Current 1.2: Identity and security foundation** — Verify OIDC/JWT, role mapping and exactly one verified organization per user, including administrators; deny access when membership cannot be verified without inferring it from a requested job. Membership assignment is outside the MVP; enforce current membership and creation-time job ownership after a change, including the administrator's cross-organization read-only exception. *Link: [DP 1.2], [DP 1.3], [US-1.1], [US-1.2]*
 - [x] **Current 1.2a: JWT identity foundation** — Configure OIDC/JWT and reconcile identities using verified organization claims and application roles. *Link: [DP 1.2], [US-1.1], [US-1.2]*
 - [ ] **Current 1.2b: Identity transaction verification** — Exercise concurrent identity reconciliation and rollback through CDI and PostgreSQL. *Link: [DP 1.2], [US-1.1]*

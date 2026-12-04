@@ -13,7 +13,7 @@ frontend. Jobs are managed by the application and persisted in PostgreSQL; start
 ## Build and launch
 
 1. Build the backend WAR with `./gradlew :app-server:war` (on Windows, `gradlew.bat :app-server:war`) and deploy `app-server/build/libs/ra.war` to WildFly. Configure the datasource before deployment. Flyway applies packaged migrations before the persistence unit starts; migration errors fail deployment.
-2. For an existing non-empty database without Flyway history, back up data and review schema compatibility before deliberately baselining. Automatic baseline and clean are disabled. Existing Temporal executions and their data are not migrated by this deployment.
+2. **Development only: startup runs Flyway clean and destroys the configured database schema before recreating and seeding it.** Use only a disposable database; never point this deployment at data you need to keep. Automatic baseline is disabled. Existing Temporal executions and their data are not migrated by this deployment.
 3. Build the frontend with `./gradlew :app-frontend:npmBuild`, or generate its API client with `./gradlew :app-frontend:openApiGenerate`, install dependencies in `app-frontend` with `npm install`, and run `npm run dev` there. Vite defaults to port 3020 and proxies `/api` to `http://localhost:8080/ra`; set `BACKEND_PROXY_TARGET` to change the backend origin.
 4. Configure `VITE_KEYCLOAK_URL`, `VITE_KEYCLOAK_REALM` and `VITE_KEYCLOAK_CLIENT_ID` for the identity provider. Configure its client redirects and roles, and ensure the backend issuer and signing keys match. `VITE_BACKEND_API_URL` or `VITE_API_BASE_URL` can override the frontend API location; see [frontend configuration](app-frontend/README.md).
 
