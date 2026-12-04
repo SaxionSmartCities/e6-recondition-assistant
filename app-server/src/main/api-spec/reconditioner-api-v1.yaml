@@ -894,6 +894,30 @@ paths:
           description: Caller is inactive, has no organization, or cannot select an organization.
         '404':
           description: Organization or device type not found, or no published configuration available.
+  '/device-types/{deviceTypeId}/preview-snapshots':
+    post:
+      tags: [DeviceTypes]
+      operationId: createPreviewSnapshot
+      summary: Create a pinned preview snapshot
+      description: >-
+        Selects a preview for the authenticated supervisor or administrator's organization.
+        The stored snapshot contains the exact global and organization source provenance.
+        This operation does not create a job.
+      parameters:
+        - name: deviceTypeId
+          in: path
+          required: true
+          schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The stored preview snapshot and its provenance.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PreviewSnapshot'}
+        '401': {description: Authentication required.}
+        '403': {description: Caller is not an active supervisor or administrator with an organization.}
+        '404': {description: Device type or applicable configuration not found.}
+        '422': {description: The selected configuration cannot be resolved into a valid snapshot.}
   /organizations:
     get:
       tags: [Organizations]
@@ -1798,6 +1822,15 @@ components:
         publishedAt:
           format: date-time
           type: string
+    PreviewSnapshot:
+      type: object
+      required: [preview, snapshotId, schemaVersion, checksum, snapshot]
+      properties:
+        preview: {type: boolean, enum: [true]}
+        snapshotId: {type: integer, format: int64}
+        schemaVersion: {type: string}
+        checksum: {type: string, description: Base64 SHA-256 checksum of the stored JSON.}
+        snapshot: {$ref: '#/components/schemas/ResolvedWorkflowSnapshot'}
     ResolvedWorkflowSnapshot:
       type: object
       required: [formatVersion, global, organization, sections]

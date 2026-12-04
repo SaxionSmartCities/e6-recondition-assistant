@@ -118,6 +118,111 @@ class WorkflowSnapshotResolverTest {
   }
 
   @Test
+  void previewSelectsEachLayerIndependentlyAndRetainsSelectedSourceContents() throws Exception {
+    var device = new DeviceType();
+    var org = new Organization();
+    org.setId(1L);
+    var globalPublished = version(10, executableSection(10, "global-published"));
+    var globalDraft = version(11, executableSection(11, "global-draft"));
+    var orgPublished = version(20, executableSection(20, "org-published"));
+    var orgDraft = version(21, executableSection(21, "org-draft"));
+    when(resolver.versions.findPublished(device, null, ConfigSetScopeType.GLOBAL)).thenReturn(List.of(globalPublished));
+    when(resolver.versions.findDrafts(device, null, ConfigSetScopeType.GLOBAL)).thenReturn(List.of(globalDraft));
+    when(resolver.versions.findPublished(device, org, ConfigSetScopeType.ORGANIZATION)).thenReturn(List.of(orgPublished));
+    when(resolver.versions.findDrafts(device, org, ConfigSetScopeType.ORGANIZATION)).thenReturn(List.of(orgDraft));
+
+    when(resolver.authorization.access()).thenReturn(new ConfigurationAuthorization.Access(false, 1L));
+    var supervisor = resolver.preview(device, org);
+    assertEquals("10", supervisor.global().versionId());
+    assertEquals("21", supervisor.organization().versionId());
+    assertTrue(supervisor.global().content().contains("global-published"));
+    assertTrue(supervisor.organization().content().contains("org-draft"));
+    assertEquals(List.of("global-published", "org-draft"),
+        supervisor.sections().stream().map(s -> s.displayName()).toList());
+    verify(resolver.versions, never()).findDrafts(device, null, ConfigSetScopeType.GLOBAL);
+
+    when(resolver.authorization.access()).thenReturn(new ConfigurationAuthorization.Access(true, 1L));
+    var admin = resolver.preview(device, org);
+    assertEquals("11", admin.global().versionId());
+    assertEquals("21", admin.organization().versionId());
+    assertTrue(admin.global().content().contains("global-draft"));
+    assertTrue(admin.organization().content().contains("org-draft"));
+    globalDraft.getConfigurationSections().getFirst().getSectionDefinition().setDisplayName("changed");
+    orgDraft.getConfigurationSections().getFirst().getSectionDefinition().setDisplayName("changed");
+    assertTrue(admin.global().content().contains("global-draft"));
+    assertTrue(admin.organization().content().contains("org-draft"));
+
+    var published = resolver.resolve(device, org);
+    assertEquals("10", published.global().versionId());
+    assertEquals("20", published.organization().versionId());
+    assertEquals(List.of("global-published", "org-published"),
+        published.sections().stream().map(s -> s.displayName()).toList());
+  }
+
+  @Test
+  void adminPreviewAppliesTypePrecedenceAndVersionOrderingSeparatelyPerLayer() throws Exception {
+    var device = new DeviceType();
+    var family = new DeviceFamily();
+    device.setDeviceFamily(family);
+    var org = new Organization();
+    org.setId(1L);
+    when(resolver.authorization.access()).thenReturn(new ConfigurationAuthorization.Access(true, 1L));
+    var globalFamilyDraft = version(1, executableSection(1, "family-draft"));
+    globalFamilyDraft.getConfigurationSet().setDeviceFamily(family);
+    var globalTypePublished = version(2, executableSection(2, "type-published"));
+    globalTypePublished.getConfigurationSet().setDeviceType(device);
+    var orgFamilyPublished = version(3, executableSection(3, "family-published"));
+    orgFamilyPublished.getConfigurationSet().setDeviceFamily(family);
+    var orgTypeDraftOld = version(4, executableSection(4, "type-draft-old"));
+    var orgTypeDraftNew = version(5, executableSection(5, "type-draft-new"));
+    var orgTypeDraftTie = version(6, executableSection(6, "type-draft-tie"));
+    for (var draft : List.of(orgTypeDraftOld, orgTypeDraftNew, orgTypeDraftTie)) {
+      draft.getConfigurationSet().setDeviceType(device);
+    }
+    orgTypeDraftOld.setVersionNumber(1);
+    orgTypeDraftNew.setVersionNumber(2);
+    orgTypeDraftTie.setVersionNumber(2);
+    when(resolver.versions.findDrafts(device, null, ConfigSetScopeType.GLOBAL)).thenReturn(List.of(globalFamilyDraft));
+    when(resolver.versions.findPublished(device, null, ConfigSetScopeType.GLOBAL)).thenReturn(List.of(globalTypePublished));
+    when(resolver.versions.findDrafts(device, org, ConfigSetScopeType.ORGANIZATION))
+        .thenReturn(List.of(orgTypeDraftTie, orgTypeDraftOld, orgTypeDraftNew));
+    when(resolver.versions.findPublished(device, org, ConfigSetScopeType.ORGANIZATION)).thenReturn(List.of(orgFamilyPublished));
+    var snapshot = resolver.preview(device, org);
+    assertEquals("2", snapshot.global().versionId());
+    assertEquals("6", snapshot.organization().versionId());
+    assertEquals(List.of("type-published", "type-draft-tie"),
+        snapshot.sections().stream().map(s -> s.displayName()).toList());
+  }
+
+  @Test
+  void previewHandlesMissingLayersAndRejectsInvalidSelectedMergeWithoutFallback() throws Exception {
+    var device = new DeviceType();
+    var org = new Organization();
+    org.setId(1L);
+    when(resolver.authorization.access()).thenReturn(new ConfigurationAuthorization.Access(true, 1L));
+    assertThrows(NotFoundException.class, () -> resolver.preview(device, org));
+    var global = version(1, executableSection(1, "global"));
+    when(resolver.versions.findPublished(device, null, ConfigSetScopeType.GLOBAL)).thenReturn(List.of(global));
+    var globalOnly = resolver.preview(device, org);
+    assertEquals("1", globalOnly.global().versionId());
+    assertNull(globalOnly.organization());
+
+    when(resolver.versions.findPublished(device, null, ConfigSetScopeType.GLOBAL)).thenReturn(List.of());
+    var organization = version(2, executableSection(2, "organization"));
+    when(resolver.versions.findPublished(device, org, ConfigSetScopeType.ORGANIZATION)).thenReturn(List.of(organization));
+    var orgOnly = resolver.preview(device, org);
+    assertNull(orgOnly.global());
+    assertEquals("2", orgOnly.organization().versionId());
+    var invalid = executableSection(3, "unmatched");
+    invalid.setOverrideMode(OverrideModeType.MERGE);
+    when(resolver.versions.findDrafts(device, org, ConfigSetScopeType.ORGANIZATION)).thenReturn(List.of(version(3, invalid)));
+    assertThrows(IllegalArgumentException.class, () -> resolver.preview(device, org));
+    when(resolver.versions.findPublished(device, null, ConfigSetScopeType.GLOBAL)).thenReturn(List.of(global));
+    assertThrows(IllegalArgumentException.class, () -> resolver.preview(device, org));
+    verifyNoInteractions(resolver.payloads);
+  }
+
+  @Test
   void resolvesOrganizationOnlyWithImmutableProvenance() throws Exception {
     var device = new DeviceType();
     var org = new Organization();

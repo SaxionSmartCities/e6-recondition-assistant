@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.mockito.Mockito.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.enterprise.inject.Instance;
+import jakarta.enterprise.inject.spi.CDI;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.Persistence;
@@ -17,18 +19,219 @@ import java.util.concurrent.TimeUnit;
 import javax.sql.DataSource;
 import nl.saxion.e6.recondition.PostgresTestDatabase;
 import nl.saxion.e6.recondition.domain.UserStatusType;
+import nl.saxion.e6.recondition.domain.OverrideModeType;
 import nl.saxion.e6.recondition.domain.entity.DeviceType;
 import nl.saxion.e6.recondition.domain.entity.Organization;
 import nl.saxion.e6.recondition.domain.entity.User;
 import nl.saxion.e6.recondition.repository.ConfigurationPayloadDao;
 import nl.saxion.e6.recondition.repository.ConfigurationSetDao;
 import nl.saxion.e6.recondition.repository.ConfigurationVersionDao;
+import nl.saxion.e6.recondition.repository.ConfigurationSectionDao;
+import nl.saxion.e6.recondition.repository.ConfigSectionDefinitionDao;
+import nl.saxion.e6.recondition.repository.ConfigSectionRuleDao;
+import nl.saxion.e6.recondition.repository.RuleDao;
 import nl.saxion.e6.recondition.security.SecurityIdentity;
+import nl.saxion.e6.recondition.service.dto.SectionWriteRequest;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 
 /** Real PostgreSQL repositories and caller-managed transactions, without CDI interception. */
 class WorkflowSnapshotResolverPostgresTest {
+  enum Mutation { CREATE, EDIT, PUBLISH }
+
+  @Test
+  void previewSerializesWithAuthoringAndRollback() throws Exception {
+    for (var mutation : Mutation.values()) {
+      for (boolean writerFirst : List.of(true, false)) {
+        for (boolean rollback : List.of(true, false)) {
+          exercisePreview(mutation, writerFirst, rollback);
+        }
+      }
+    }
+  }
+
+  private void exercisePreview(Mutation mutation, boolean writerFirst, boolean rollback) throws Exception {
+    String url = System.getenv("TEST_POSTGRES_URL");
+    assumeTrue(url != null && !url.isBlank(), "TEST_POSTGRES_URL not configured");
+    try (var database = new PostgresTestDatabase(url)) {
+      var source = database.source();
+      Flyway.configure().dataSource(source).locations("classpath:db/migration").load().migrate();
+      database.clearSeedData();
+      try (var connection = source.getConnection(); var s = connection.createStatement()) {
+        s.execute("INSERT INTO device_family(id) VALUES (1)");
+        s.execute("INSERT INTO device_type(id, device_family) VALUES (1, 1)");
+        s.execute("INSERT INTO organization(id, code, display_name, email_domain, managed_id, status, record_version) VALUES (1, 'org', 'Org', 'org.test', 'org', 'ACTIVE', 0)");
+        s.execute("INSERT INTO app_user(id, organization_id, email, issuer, subject, status) VALUES (1, 1, 'a@b', 'i', 's', 'ACTIVE')");
+        s.execute("INSERT INTO configuration_set(id, device_type_id, scope_type, display_name, created_at, created_by) VALUES (1, 1, 'GLOBAL', 'test', now(), 1)");
+        s.execute("INSERT INTO configuration_version(id, configuration_set_id, version_number, status, record_version, schema_version, intake_photo_required, final_photo_required, created_at, created_by) VALUES (1, 1, 1, 'PUBLISHED', 0, '1.0.0', false, false, now(), 1)");
+        if (mutation != Mutation.CREATE) s.execute("INSERT INTO configuration_version(id, configuration_set_id, version_number, status, record_version, schema_version, intake_photo_required, final_photo_required, created_at, created_by) VALUES (2, 1, 2, 'DRAFT', 0, '1.0.0', false, false, now(), 1)");
+        s.execute("INSERT INTO config_section_definition(section_key, display_name, phase_type, record_version, created_at, created_by) VALUES ('check', 'Check', 'SAFETY_CHECK', 0, now(), 1)");
+        s.execute("INSERT INTO rule(id, display_name, rule_key, rule_type, photo_required, hazardous_answer, record_version, created_at, created_by, global) VALUES (1, 'Old', 'old', 'SAFETY_GATE', 'NO', 'YES', 0, now(), 1, true), (2, 'New', 'new', 'SAFETY_GATE', 'NO', 'YES', 0, now(), 1, true)");
+        s.execute("INSERT INTO configuration_section(id, configuration_version_id, section_definition, override_mode, sort_order, record_version, created_at, created_by) VALUES (1, 1, 'check', 'MERGE', 1, 0, now(), 1)");
+        s.execute("INSERT INTO config_section_rule(configuration_section_id, rule_id, sort_order) VALUES (1, 1, 1)");
+        if (mutation != Mutation.CREATE) {
+          s.execute("INSERT INTO configuration_section(id, configuration_version_id, section_definition, override_mode, sort_order, record_version, created_at, created_by) VALUES (2, 2, 'check', 'MERGE', 1, 0, now(), 1)");
+          s.execute("INSERT INTO config_section_rule(configuration_section_id, rule_id, sort_order) VALUES (2, 1, 1)");
+        }
+        s.execute("SELECT setval(pg_get_serial_sequence('configuration_version', 'id'), 10)");
+        s.execute("SELECT setval(pg_get_serial_sequence('configuration_section', 'id'), 10)");
+      }
+      try (var factory = Persistence.createEntityManagerFactory("migration-metadata", Map.of("jakarta.persistence.nonJtaDataSource", source));
+          var executor = Executors.newSingleThreadExecutor()) {
+        var first = factory.createEntityManager();
+        try (var cdi = auditCdi(first)) {
+          first.getTransaction().begin();
+          long firstPayload = writerFirst ? mutate(first, mutation) : preview(first);
+          String firstPinned = writerFirst ? null : (String) first.createNativeQuery(
+              "select payload from configuration_payload where id = :id")
+              .setParameter("id", firstPayload).getSingleResult();
+          int firstPid = pid(first);
+          var waitingPid = new CompletableFuture<Integer>();
+          var waiting = executor.submit(() -> {
+            var second = factory.createEntityManager();
+            try (var secondCdi = auditCdi(second)) {
+              second.getTransaction().begin();
+              waitingPid.complete(pid(second));
+              long result = writerFirst ? preview(second) : mutate(second, mutation);
+              second.getTransaction().commit();
+              return result;
+            } finally {
+              if (second.getTransaction().isActive()) second.getTransaction().rollback();
+              second.close();
+            }
+          });
+          try {
+            assertBlockedBy(source, waitingPid.get(10, TimeUnit.SECONDS), firstPid);
+            assertFalse(waiting.isDone());
+          } finally {
+            if (rollback) first.getTransaction().rollback();
+            else first.getTransaction().commit();
+          }
+          long secondResult = waiting.get(10, TimeUnit.SECONDS);
+          long observed = writerFirst ? secondResult : firstPayload;
+          long draftId = mutation == Mutation.CREATE ? (writerFirst ? firstPayload : secondResult) : 2;
+          String beforeVersion = mutation == Mutation.CREATE ? "1" : "2";
+          String afterVersion = mutation == Mutation.CREATE ? Long.toString(draftId) : "2";
+          String beforeStatus = mutation == Mutation.CREATE ? "PUBLISHED" : "DRAFT";
+          String afterStatus = mutation == Mutation.PUBLISH ? "PUBLISHED" : "DRAFT";
+          boolean observedAfter = writerFirst && !rollback;
+          String pinned = null;
+          if (writerFirst || !rollback) {
+            verifyPreview(source, observed, observedAfter ? afterVersion : beforeVersion,
+                observedAfter && mutation == Mutation.EDIT ? "new" : "old",
+                observedAfter ? afterStatus : beforeStatus);
+            pinned = writerFirst ? payload(source, observed) : firstPinned;
+          } else {
+            assertPayloadAbsent(source, observed);
+          }
+          first.clear();
+          first.getTransaction().begin();
+          long after = preview(first);
+          first.getTransaction().commit();
+          boolean mutationCommitted = !writerFirst || !rollback;
+          verifyPreview(source, after, mutationCommitted ? afterVersion : beforeVersion,
+              mutationCommitted && mutation == Mutation.EDIT ? "new" : "old",
+              mutationCommitted ? afterStatus : beforeStatus);
+          if (writerFirst || !rollback) {
+            assertEquals(pinned, payload(source, observed));
+            verifyPreview(source, observed, observedAfter ? afterVersion : beforeVersion,
+                observedAfter && mutation == Mutation.EDIT ? "new" : "old",
+                observedAfter ? afterStatus : beforeStatus);
+          }
+        } finally {
+          if (first.getTransaction().isActive()) first.getTransaction().rollback();
+          first.close();
+        }
+      }
+    }
+  }
+
+  private static org.mockito.MockedStatic<CDI> auditCdi(EntityManager em) {
+    var identity = identity(em);
+    CDI<Object> container = mock(CDI.class);
+    Instance<SecurityIdentity> identities = mock(Instance.class);
+    when(identities.isResolvable()).thenReturn(true);
+    when(identities.get()).thenReturn(identity);
+    doReturn(identities).when(container).select(SecurityIdentity.class);
+    var cdi = mockStatic(CDI.class);
+    cdi.when(CDI::current).thenReturn(container);
+    return cdi;
+  }
+
+  private static SecurityIdentity identity(EntityManager em) {
+    var user = em.find(User.class, 1L);
+    user.setRoles(Set.of("ADMINISTRATOR"));
+    var identity = mock(SecurityIdentity.class);
+    when(identity.getRealUser()).thenReturn(user);
+    return identity;
+  }
+
+  private static long preview(EntityManager em) throws Exception {
+    var identity = identity(em);
+    var resolver = new WorkflowSnapshotResolver();
+    resolver.versions = inject(new ConfigurationVersionDao(), "em", em);
+    resolver.payloads = inject(inject(new ConfigurationPayloadDao(), "em", em), "identity", identity);
+    resolver.authorization = inject(new ConfigurationAuthorization(), "identity", identity);
+    resolver.objectMapper = new ObjectMapper();
+    return resolver.previewAndPersist(em.find(DeviceType.class, 1L), em.find(Organization.class, 1L)).getId();
+  }
+
+  private static long mutate(EntityManager em, Mutation mutation) throws Exception {
+    var service = new ConfigurationWriteService();
+    inject(service, "sets", inject(new ConfigurationSetDao(), "em", em));
+    inject(service, "versions", inject(new ConfigurationVersionDao(), "em", em));
+    inject(service, "sections", inject(new ConfigurationSectionDao(), "em", em));
+    inject(service, "definitions", inject(new ConfigSectionDefinitionDao(), "em", em));
+    inject(service, "links", inject(new ConfigSectionRuleDao(), "em", em));
+    inject(service, "ruleDao", inject(new RuleDao(), "em", em));
+    inject(service, "authorization", inject(new ConfigurationAuthorization(), "identity", identity(em)));
+    return switch (mutation) {
+      case CREATE -> service.createDraft(1L, 1L).id();
+      case EDIT -> {
+        service.updateSection(2L, 2L, new SectionWriteRequest("check", OverrideModeType.MERGE, true, 1, List.of(2L), 0));
+        yield 2L;
+      }
+      case PUBLISH -> {
+        service.publish(1L, 2L, 0);
+        yield 2L;
+      }
+    };
+  }
+
+  private static void verifyPreview(DataSource source, long id, String version, String rule, String status) throws Exception {
+    try (var connection = source.getConnection(); var statement = connection.prepareStatement("select payload from configuration_payload where id = ?")) {
+      statement.setLong(1, id);
+      try (var rows = statement.executeQuery()) {
+        assertTrue(rows.next(), "preview must be committed");
+        var json = new ObjectMapper().readTree(rows.getString(1));
+        var global = json.path("global");
+        var content = new ObjectMapper().readTree(global.path("content").asText());
+        assertEquals(version, global.path("versionId").asText());
+        assertEquals(version, content.path("id").asText());
+        assertEquals(status, content.path("status").asText());
+        assertEquals(rule, content.path("sections").get(0).path("rules").get(0).path("key").asText());
+        assertEquals(rule, json.path("sections").get(0).path("rules").get(0).path("ruleId").asText());
+        assertTrue(json.path("organization").isNull());
+      }
+    }
+  }
+
+  private static void assertPayloadAbsent(DataSource source, long id) throws Exception {
+    try (var connection = source.getConnection(); var statement = connection.prepareStatement("select 1 from configuration_payload where id = ?")) {
+      statement.setLong(1, id);
+      try (var rows = statement.executeQuery()) { assertFalse(rows.next()); }
+    }
+  }
+
+  private static String payload(DataSource source, long id) throws Exception {
+    try (var connection = source.getConnection(); var statement = connection.prepareStatement("select payload from configuration_payload where id = ?")) {
+      statement.setLong(1, id);
+      try (var rows = statement.executeQuery()) {
+        assertTrue(rows.next());
+        return rows.getString(1);
+      }
+    }
+  }
   @Test
   void resolvesAndPersistsOrganizationOnlyWithRealSelectionAndValidation() throws Exception {
     String url = System.getenv("TEST_POSTGRES_URL");

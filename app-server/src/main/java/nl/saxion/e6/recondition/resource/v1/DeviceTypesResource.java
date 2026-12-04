@@ -1,5 +1,6 @@
 package nl.saxion.e6.recondition.resource.v1;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.security.PermitAll;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.enterprise.context.RequestScoped;
@@ -10,6 +11,7 @@ import nl.saxion.e6.recondition.api.v1.DeviceTypesApi;
 import nl.saxion.e6.recondition.domain.entity.DeviceFamily;
 import nl.saxion.e6.recondition.domain.entity.DeviceType;
 import nl.saxion.e6.recondition.domain.UserStatusType;
+import nl.saxion.e6.recondition.domain.workflow.WorkflowSnapshot;
 import nl.saxion.e6.recondition.exceptions.NotFoundException;
 import nl.saxion.e6.recondition.filter.DeviceTypeFilter;
 import nl.saxion.e6.recondition.mapping.DeviceTypeMapper;
@@ -33,7 +35,50 @@ public class DeviceTypesResource implements DeviceTypesApi {
   @Inject private DeviceTypeMapper deviceTypeMapper;
   @Inject private WorkflowSnapshotResolver workflowSnapshotResolver;
   @Inject private SecurityIdentity securityIdentity;
+  @Inject private ObjectMapper objectMapper;
   @Inject private Logger logger;
+
+  public record PreviewSnapshotResponse(
+      boolean preview, Long snapshotId, String schemaVersion, String checksum, WorkflowSnapshot snapshot) {}
+
+  @RolesAllowed({"supervisor", "administrator"})
+  @Override
+  public Response createPreviewSnapshot(Long deviceTypeId) {
+    if (securityIdentity.isAnonymous()) {
+      return Response.status(Status.UNAUTHORIZED).build();
+    }
+    if (securityIdentity.isWorker()) {
+      return Response.status(Status.FORBIDDEN).build();
+    }
+    var user = securityIdentity.getRealUser();
+    if (user == null) {
+      return Response.status(Status.UNAUTHORIZED).build();
+    }
+    if (user.getStatus() != UserStatusType.ACTIVE || user.getOrganization() == null
+        || user.getOrganization().getId() == null || user.getRoles() == null
+        || user.getRoles().stream().noneMatch(role -> "SUPERVISOR".equalsIgnoreCase(role)
+            || "ADMINISTRATOR".equalsIgnoreCase(role))) {
+      return Response.status(Status.FORBIDDEN).build();
+    }
+    try {
+      var device = deviceTypeDao.find(deviceTypeId)
+          .orElseThrow(() -> new NotFoundException("Device type not found"));
+      var stored = workflowSnapshotResolver.previewAndPersist(device, user.getOrganization());
+      var snapshot = objectMapper.readValue(stored.getPayload(), WorkflowSnapshot.class);
+      return Response.ok(new PreviewSnapshotResponse(true, stored.getId(), stored.getSchemaVersion(),
+          stored.getChecksum(), snapshot)).build();
+    } catch (jakarta.ws.rs.ForbiddenException e) {
+      return Response.status(Status.FORBIDDEN).build();
+    } catch (NotFoundException e) {
+      return Response.status(Status.NOT_FOUND).build();
+    } catch (IllegalArgumentException e) {
+      logger.warn("Invalid preview configuration: {}", e.getMessage());
+      return Response.status(422).build();
+    } catch (Exception e) {
+      logger.error("Error creating preview snapshot", e);
+      return Response.status(Status.INTERNAL_SERVER_ERROR).build();
+    }
+  }
 
   @PermitAll
   @Override
