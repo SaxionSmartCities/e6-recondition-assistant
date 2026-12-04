@@ -13,16 +13,16 @@ import nl.saxion.e6.recondition.domain.entity.ConfigurationVersion;
 import nl.saxion.e6.recondition.domain.entity.Rule;
 import org.junit.jupiter.api.Test;
 
-class WorkflowEvidencePolicyTest {
+class WorkflowEvidenceFreeValidatorTest {
   @Test
   void checksOrganizationWithoutGlobal() {
     var org = new ConfigurationVersion();
     org.setIntakePhotoRequired(false);
     org.setFinalPhotoRequired(false);
-    assertDoesNotThrow(() -> WorkflowEvidencePolicy.requireEvidenceFree(null, org, List.of()));
+    assertDoesNotThrow(() -> WorkflowEvidenceFreeValidator.requireEvidenceFree(null, org, List.of()));
     org.setIntakePhotoRequired(null);
     assertThrows(IllegalArgumentException.class,
-        () -> WorkflowEvidencePolicy.requireEvidenceFree(null, org, List.of()));
+        () -> WorkflowEvidenceFreeValidator.requireEvidenceFree(null, org, List.of()));
   }
 
   @Test
@@ -39,23 +39,23 @@ class WorkflowEvidencePolicyTest {
     when(section.getRules()).thenReturn(List.of(link));
     when(link.getRule()).thenReturn(rule);
     when(rule.getPhotoRequired()).thenReturn(PhotoRequiredType.NO);
-    assertDoesNotThrow(() -> WorkflowEvidencePolicy.requireEvidenceFree(global, org, List.of(section)));
+    assertDoesNotThrow(() -> WorkflowEvidenceFreeValidator.requireEvidenceFree(global, org, List.of(section)));
     org.setFinalPhotoRequired(true);
     assertThrows(IllegalArgumentException.class,
-        () -> WorkflowEvidencePolicy.requireEvidenceFree(global, org, List.of(section)));
+        () -> WorkflowEvidenceFreeValidator.requireEvidenceFree(global, org, List.of(section)));
     org.setFinalPhotoRequired(false);
     global.setIntakePhotoRequired(null);
     assertThrows(IllegalArgumentException.class,
-        () -> WorkflowEvidencePolicy.requireEvidenceFree(global, org, List.of(section)));
+        () -> WorkflowEvidenceFreeValidator.requireEvidenceFree(global, org, List.of(section)));
     org.setIntakePhotoRequired(false);
     assertThrows(IllegalArgumentException.class,
-        () -> WorkflowEvidencePolicy.requireEvidenceFree(global, org, List.of(section)));
+        () -> WorkflowEvidenceFreeValidator.requireEvidenceFree(global, org, List.of(section)));
     global.setIntakePhotoRequired(false);
     when(rule.getPhotoRequired()).thenReturn(PhotoRequiredType.ON_UNACCEPTABLE_OUTCOME);
     assertThrows(IllegalArgumentException.class,
-        () -> WorkflowEvidencePolicy.requireEvidenceFree(global, org, List.of(section)));
+        () -> WorkflowEvidenceFreeValidator.requireEvidenceFree(global, org, List.of(section)));
     when(rule.getPhotoRequired()).thenReturn(null);
     assertThrows(IllegalArgumentException.class,
-        () -> WorkflowEvidencePolicy.requireEvidenceFree(global, org, List.of(section)));
+        () -> WorkflowEvidenceFreeValidator.requireEvidenceFree(global, org, List.of(section)));
   }
 }

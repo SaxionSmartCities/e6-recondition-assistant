@@ -71,7 +71,7 @@ class WorkflowAvailabilityTransactionTest {
   @Test
   void invalidResolverDoesNotMarkCallerTransactionRollbackOnly() throws Exception {
     try (var container = new Weld().disableDiscovery().addBeanClasses(Dependencies.class,
-        WorkflowAvailabilityResolver.class, WorkflowSnapshotResolver.class, TransactionInterceptor.class,
+        WorkflowAvailabilityChecker.class, WorkflowSnapshotResolver.class, TransactionInterceptor.class,
         NewTransactionInterceptor.class).initialize()) {
       var type = new DeviceType();
       var org = new Organization();
@@ -80,7 +80,7 @@ class WorkflowAvailabilityTransactionTest {
       var version = new ConfigurationVersion();
       version.setConfigurationSet(new ConfigurationSet());
       when(Dependencies.versions.findPublished(type, null, ConfigSetScopeType.GLOBAL)).thenReturn(List.of(version));
-      var resolver = container.select(WorkflowAvailabilityResolver.class).get();
+      var resolver = container.select(WorkflowAvailabilityChecker.class).get();
       var manager = TransactionManager.transactionManager();
       manager.begin();
       try {

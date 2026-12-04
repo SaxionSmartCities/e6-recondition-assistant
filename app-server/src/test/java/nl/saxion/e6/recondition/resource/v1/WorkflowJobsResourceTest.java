@@ -16,22 +16,22 @@ import nl.saxion.e6.recondition.domain.workflow.WorkflowCursor;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowInvalidation;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowLifecycle;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowOutcome;
-import nl.saxion.e6.recondition.service.WorkflowAnswerOrchestrator;
-import nl.saxion.e6.recondition.service.WorkflowApplicationService;
-import nl.saxion.e6.recondition.service.WorkflowRuntimePersistence;
+import nl.saxion.e6.recondition.service.JobWorkflowAnswerOrchestrator;
+import nl.saxion.e6.recondition.service.JobWorkflowApplicationService;
+import nl.saxion.e6.recondition.service.JobWorkflowPersistence;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class WorkflowJobsResourceTest {
   WorkflowJobsResource resource;
-  WorkflowApplicationService service;
-  WorkflowAnswerOrchestrator answers;
+  JobWorkflowApplicationService service;
+  JobWorkflowAnswerOrchestrator answers;
 
   @BeforeEach
   void setup() {
     resource = new WorkflowJobsResource();
-    resource.service = service = mock(WorkflowApplicationService.class);
-    resource.answers = answers = mock(WorkflowAnswerOrchestrator.class);
+    resource.service = service = mock(JobWorkflowApplicationService.class);
+    resource.answers = answers = mock(JobWorkflowAnswerOrchestrator.class);
   }
 
   @Test
@@ -67,9 +67,9 @@ class WorkflowJobsResourceTest {
   void mapsPersistedStateAndHistoryAndReportsStaleRevision() throws Exception {
     UUID id = UUID.randomUUID();
     var cursor = new WorkflowCursor("section", "rule");
-    var result = new WorkflowApplicationService.Result(id,
-        new WorkflowRuntimePersistence.State("snapshot", WorkflowLifecycle.IN_PROGRESS, cursor, 4),
-        List.of(new WorkflowRuntimePersistence.Event(7, "ANSWER", List.of(new WorkflowOutcome(cursor, WorkflowOutcome.Answer.PASS)),
+    var result = new JobWorkflowApplicationService.Result(id,
+        new JobWorkflowPersistence.State("snapshot", WorkflowLifecycle.IN_PROGRESS, cursor, 4),
+        List.of(new JobWorkflowPersistence.Event(7, "ANSWER", List.of(new WorkflowOutcome(cursor, WorkflowOutcome.Answer.PASS)),
             new WorkflowInvalidation(List.of()))), null);
     when(service.read(id)).thenReturn(result);
     when(service.start(1L, "serial", "token")).thenReturn(result);

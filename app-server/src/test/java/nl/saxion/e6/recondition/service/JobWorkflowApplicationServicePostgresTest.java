@@ -32,7 +32,7 @@ import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 
 /** Real PostgreSQL DAOs with caller-managed transactions; CDI interceptors are not active. */
-class WorkflowApplicationServicePostgresTest {
+class JobWorkflowApplicationServicePostgresTest {
   @Test
   void startsAndPersistsOrganizationOnlyWorkflow() throws Exception {
     String url = System.getenv("TEST_POSTGRES_URL");
@@ -342,7 +342,7 @@ class WorkflowApplicationServicePostgresTest {
           assertEquals(nl.saxion.e6.recondition.domain.workflow.WorkflowLifecycle.FAILED, state.lifecycle());
           assertEquals(fresh.state().cursor(), state.cursor());
           assertTrue(state.revision() > fresh.state().revision());
-          assertEquals(java.util.List.of("START", "FAILURE"), runtime(em).readEvents(fresh.jobId(), 101).stream().map(WorkflowRuntimePersistence.Event::type).toList());
+          assertEquals(java.util.List.of("START", "FAILURE"), runtime(em).readEvents(fresh.jobId(), 101).stream().map(JobWorkflowPersistence.Event::type).toList());
           assertTrue(inject(new JobAuditDao(), "em", em).list(fresh.jobId().toString(), 101).stream().anyMatch(a -> a.getDetail().contains("original failure")));
           em.getTransaction().commit();
           idempotentStarts(factory, em, source);
@@ -394,9 +394,9 @@ class WorkflowApplicationServicePostgresTest {
     em.clear();
     em.getTransaction().begin();
     assertEquals(started, service(em, 101, false).start(101, "retry-device", "retry-token"));
-    assertThrows(WorkflowApplicationService.StartConflict.class,
+    assertThrows(JobWorkflowApplicationService.StartConflict.class,
         () -> service(em, 101, false).start(101, "different", "retry-token"));
-    assertThrows(WorkflowApplicationService.StartConflict.class,
+    assertThrows(JobWorkflowApplicationService.StartConflict.class,
         () -> service(em, 101, false).start(102, "retry-device", "retry-token"));
     em.getTransaction().rollback();
     for (long actor : new long[] {102, 103}) {
@@ -424,7 +424,7 @@ class WorkflowApplicationServicePostgresTest {
     em.getTransaction().begin();
     var application = service(em, 101, false);
     inject(resource, "service", application);
-    inject(resource, "answers", inject(new WorkflowAnswerOrchestrator(), "service", application));
+    inject(resource, "answers", inject(new JobWorkflowAnswerOrchestrator(), "service", application));
     var response = resource.startWorkflowJob(startRequest);
     assertEquals(201, response.getStatus());
     var started = (nl.saxion.e6.recondition.api.v1.model.WorkflowJobState) response.getEntity();
@@ -435,7 +435,7 @@ class WorkflowApplicationServicePostgresTest {
     em.getTransaction().begin();
     application = service(em, 101, false);
     inject(resource, "service", application);
-    inject(resource, "answers", inject(new WorkflowAnswerOrchestrator(), "service", application));
+    inject(resource, "answers", inject(new JobWorkflowAnswerOrchestrator(), "service", application));
     var reloaded = (nl.saxion.e6.recondition.api.v1.model.WorkflowJobState) resource.getWorkflowJob(started.getJobId().toString()).getEntity();
     assertEquals(started, reloaded);
     var answer = new nl.saxion.e6.recondition.api.v1.model.WorkflowAnswerRequest()
@@ -448,7 +448,7 @@ class WorkflowApplicationServicePostgresTest {
     em.getTransaction().begin();
     application = service(em, 101, false);
     inject(resource, "service", application);
-    inject(resource, "answers", inject(new WorkflowAnswerOrchestrator(), "service", application));
+    inject(resource, "answers", inject(new JobWorkflowAnswerOrchestrator(), "service", application));
     var persisted = (nl.saxion.e6.recondition.api.v1.model.WorkflowJobState) resource.getWorkflowJob(started.getJobId().toString()).getEntity();
     assertEquals(answered, persisted);
     var retried = resource.startWorkflowJob(startRequest);
@@ -466,7 +466,7 @@ class WorkflowApplicationServicePostgresTest {
       em.getTransaction().begin();
       application = service(em, actor, false);
       inject(resource, "service", application);
-      inject(resource, "answers", inject(new WorkflowAnswerOrchestrator(), "service", application));
+      inject(resource, "answers", inject(new JobWorkflowAnswerOrchestrator(), "service", application));
       assertThrows(ForbiddenException.class, () -> resource.getWorkflowJob(started.getJobId().toString()));
       assertThrows(ForbiddenException.class, () -> resource.answerWorkflowJob(started.getJobId().toString(), answer));
       em.getTransaction().rollback();
@@ -482,7 +482,7 @@ class WorkflowApplicationServicePostgresTest {
       em.getTransaction().begin();
       application = service(em, 101, false);
       inject(resource, "service", application);
-      inject(resource, "answers", inject(new WorkflowAnswerOrchestrator(), "service", application));
+      inject(resource, "answers", inject(new JobWorkflowAnswerOrchestrator(), "service", application));
       var safetyStart = (nl.saxion.e6.recondition.api.v1.model.WorkflowJobState) resource.startWorkflowJob(
           new nl.saxion.e6.recondition.api.v1.model.WorkflowStartRequest().deviceTypeId(101L)
               .deviceIdentifier("safety-" + priority).idempotencyToken("safety-" + priority)).getEntity();
@@ -497,7 +497,7 @@ class WorkflowApplicationServicePostgresTest {
       em.getTransaction().begin();
       application = service(em, 101, false);
       inject(resource, "service", application);
-      inject(resource, "answers", inject(new WorkflowAnswerOrchestrator(), "service", application));
+      inject(resource, "answers", inject(new JobWorkflowAnswerOrchestrator(), "service", application));
       var failure = new nl.saxion.e6.recondition.api.v1.model.WorkflowAnswerRequest()
           .revision(safetyStart.getRevision()).cursor(safetyStart.getCursor())
           .answer(nl.saxion.e6.recondition.api.v1.model.WorkflowAnswerRequest.AnswerEnum.FAIL);
@@ -538,8 +538,8 @@ class WorkflowApplicationServicePostgresTest {
     }
   }
 
-  private static WorkflowRuntimePersistence runtime(EntityManager em) throws Exception {
-    var runtime = new WorkflowRuntimePersistence();
+  private static JobWorkflowPersistence runtime(EntityManager em) throws Exception {
+    var runtime = new JobWorkflowPersistence();
     inject(runtime, "jobs", inject(new JobDao(), "em", em));
     inject(runtime, "states", inject(new JobWorkflowStateDao(), "em", em));
     inject(runtime, "events", inject(new JobWorkflowEventDao(), "em", em));
@@ -548,8 +548,8 @@ class WorkflowApplicationServicePostgresTest {
     return runtime;
   }
 
-  private static WorkflowFailureRecorder recorder(EntityManager em) throws Exception {
-    var recorder = new WorkflowFailureRecorder();
+  private static JobWorkflowFailureRecorder recorder(EntityManager em) throws Exception {
+    var recorder = new JobWorkflowFailureRecorder();
     recorder.payloads = inject(new ConfigurationPayloadDao(), "em", em);
     recorder.jobs = inject(new JobDao(), "em", em);
     recorder.audits = inject(new JobAuditDao(), "em", em);
@@ -593,7 +593,7 @@ class WorkflowApplicationServicePostgresTest {
     fail("transaction did not block on the job lock");
   }
 
-  private static WorkflowApplicationService service(EntityManager em, long actorId, boolean failAudit) throws Exception {
+  private static JobWorkflowApplicationService service(EntityManager em, long actorId, boolean failAudit) throws Exception {
     var actor = em.find(User.class, actorId);
     var tokenUser = new User();
     tokenUser.setIssuer(actor.getIssuer()); tokenUser.setSubject(actor.getSubject());
@@ -616,7 +616,7 @@ class WorkflowApplicationServicePostgresTest {
     when(deviceService.findDeviceType(101L)).thenReturn(Optional.of(em.find(DeviceType.class, 101L)));
     var audit = failAudit ? mock(JobAuditService.class) : inject(new JobAuditService(), "auditDao", inject(new JobAuditDao(), "em", em));
     if (failAudit) doThrow(new IllegalStateException("injected failure")).when(audit).appendHuman(any(), any(), anyString(), anyString());
-    var service = new WorkflowApplicationService();
+    var service = new JobWorkflowApplicationService();
     service.identity = identity; service.tokenMapper = mapper; service.users = inject(new UserDao(), "em", em);
     service.jobs = jobs; service.startIdempotency = inject(new JobStartRequestDao(), "em", em);
     service.devices = inject(new DeviceDao(), "em", em); service.deviceService = deviceService;

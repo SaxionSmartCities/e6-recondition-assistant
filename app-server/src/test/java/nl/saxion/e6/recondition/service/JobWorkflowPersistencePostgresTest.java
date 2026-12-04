@@ -27,7 +27,7 @@ import nl.saxion.e6.recondition.repository.JobWorkflowStateDao;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 
-class WorkflowRuntimePersistencePostgresTest {
+class JobWorkflowPersistencePostgresTest {
   private static final String SNAPSHOT = "{\"formatVersion\":1,\"global\":{\"versionId\":\"v1\",\"content\":\"{}\"},\"organization\":null,\"sections\":[]}";
   @Test
   void preservesLegacyJobAndProtectsAllWrites() throws Exception {
@@ -78,7 +78,7 @@ class WorkflowRuntimePersistencePostgresTest {
           em.getTransaction().begin();
           assertEquals(cursor, writer.readState(id, 987651).orElseThrow().cursor());
           var events = writer.readEvents(id, 987651);
-          assertEquals(List.of("ANSWER", "NOTE"), events.stream().map(WorkflowRuntimePersistence.Event::type).toList());
+          assertEquals(List.of("ANSWER", "NOTE"), events.stream().map(JobWorkflowPersistence.Event::type).toList());
           assertTrue(events.getFirst().id() < events.getLast().id());
           assertEquals(List.of(outcome), writer.readEvents(id, 987651).getFirst().outcomes());
           assertEquals(invalidation, writer.readEvents(id, 987651).getFirst().invalidation());
@@ -157,8 +157,8 @@ class WorkflowRuntimePersistencePostgresTest {
     }
   }
 
-  private static WorkflowRuntimePersistence writer(EntityManager em, JobDao jobs) throws Exception {
-    var writer = new WorkflowRuntimePersistence();
+  private static JobWorkflowPersistence writer(EntityManager em, JobDao jobs) throws Exception {
+    var writer = new JobWorkflowPersistence();
     inject(writer, "jobs", jobs);
     var states = new JobWorkflowStateDao();
     var events = new JobWorkflowEventDao();

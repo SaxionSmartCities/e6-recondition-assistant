@@ -24,7 +24,7 @@ import nl.saxion.e6.recondition.repository.JobWorkflowStateDao;
 
 /** Persistence boundary for the independent workflow model; callers must authorize the job. */
 @ApplicationScoped
-public class WorkflowRuntimePersistence {
+public class JobWorkflowPersistence {
   private static final ObjectMapper SNAPSHOT_MAPPER = new ObjectMapper()
       .enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
       .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);

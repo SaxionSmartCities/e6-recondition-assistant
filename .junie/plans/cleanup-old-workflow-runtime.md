@@ -14,7 +14,7 @@ Assistance, review, hold, evidence, linked media and other unsupported lifecycle
 # Technical Design
 
 ### Current implementation and approach
-`JobsResource`, `JobService` and `ReconditionerTransitions` implement the old operations; `WorkflowJobsResource`, `WorkflowApplicationService`, `WorkflowExecution` and `WorkflowRuntimePersistence` provide the restricted replacement. Inventory all callers, generated contract references and shared entity, repository, history, configuration and evidence dependencies before removing old-only code. Preserve infrastructure used by the new runtime or needed by independently retained features; do not treat legacy operations as new-model capabilities.
+`JobsResource`, `JobService` and `ReconditionerTransitions` implement the old operations; `WorkflowJobsResource`, `JobWorkflowApplicationService`, `WorkflowExecution` and `JobWorkflowPersistence` provide the restricted replacement. Inventory all callers, generated contract references and shared entity, repository, history, configuration and evidence dependencies before removing old-only code. Preserve infrastructure used by the new runtime or needed by independently retained features; do not treat legacy operations as new-model capabilities.
 
 `App.tsx` routes both `/workflow/:jobId` and `/workflow-jobs`; replace the old route and its callers with the restricted flow. `jobs.service.ts` uses old dashboard endpoints and fabricated fallbacks. Adapt `LandingPage` and its components to the supported new-workflow list, honoring its actual authorization and response contract; clearly disable or label unsupported queues and metrics. Do not add a new dashboard subsystem or infer organization-wide reviewer access.
 

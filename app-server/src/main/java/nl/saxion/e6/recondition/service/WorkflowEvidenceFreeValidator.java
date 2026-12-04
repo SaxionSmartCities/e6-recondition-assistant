@@ -6,8 +6,8 @@ import nl.saxion.e6.recondition.domain.entity.ConfigurationSection;
 import nl.saxion.e6.recondition.domain.entity.ConfigurationVersion;
 
 /** Fail-closed evidence eligibility for the initial workflow slice. */
-final class WorkflowEvidencePolicy {
-  private WorkflowEvidencePolicy() {}
+final class WorkflowEvidenceFreeValidator {
+  private WorkflowEvidenceFreeValidator() {}
 
   static void requireEvidenceFree(
       ConfigurationVersion global, ConfigurationVersion organization, List<ConfigurationSection> sections) {

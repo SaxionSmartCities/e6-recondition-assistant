@@ -19,14 +19,16 @@ import nl.saxion.e6.recondition.api.v1.model.WorkflowRuleCursor;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowStartRequest;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowCursor;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowOutcome;
-import nl.saxion.e6.recondition.service.WorkflowAnswerOrchestrator;
-import nl.saxion.e6.recondition.service.WorkflowApplicationService;
+import nl.saxion.e6.recondition.service.JobWorkflowAnswerOrchestrator;
+import nl.saxion.e6.recondition.service.JobWorkflowApplicationService;
 
 @RequestScoped
 @RolesAllowed({"operator", "technician", "supervisor", "administrator"})
 public class WorkflowJobsResource implements WorkflowJobsApi {
-  @Inject WorkflowApplicationService service;
-  @Inject WorkflowAnswerOrchestrator answers;
+  @Inject
+  JobWorkflowApplicationService service;
+  @Inject
+  JobWorkflowAnswerOrchestrator answers;
 
   @Override
   public Response getWorkflowAvailability(Long deviceTypeId) {
@@ -51,7 +53,7 @@ public class WorkflowJobsResource implements WorkflowJobsApi {
     try {
       return Response.status(Response.Status.CREATED)
           .entity(map(service.start(request.getDeviceTypeId(), request.getDeviceIdentifier(), request.getIdempotencyToken()))).build();
-    } catch (WorkflowApplicationService.StartConflict e) {
+    } catch (JobWorkflowApplicationService.StartConflict e) {
       return Response.status(Response.Status.CONFLICT).entity(e.getMessage()).build();
     } catch (nl.saxion.e6.recondition.exceptions.NotFoundException e) {
       throw new NotFoundException(e.getMessage());
@@ -77,7 +79,7 @@ public class WorkflowJobsResource implements WorkflowJobsApi {
     try {
       return Response.ok(map(answers.answer(id, request.getRevision(), cursor,
           WorkflowOutcome.Answer.valueOf(request.getAnswer().name())))).build();
-    } catch (OptimisticLockException | WorkflowAnswerOrchestrator.Rejected e) {
+    } catch (OptimisticLockException | JobWorkflowAnswerOrchestrator.Rejected e) {
       return Response.status(Response.Status.CONFLICT).entity(e.getMessage()).build();
     }
   }
@@ -92,7 +94,7 @@ public class WorkflowJobsResource implements WorkflowJobsApi {
     return value == null ? null : new WorkflowRuleCursor().occurrenceId(value.occurrenceId()).ruleId(value.ruleId());
   }
 
-  private WorkflowJobState map(WorkflowApplicationService.Result result) {
+  private WorkflowJobState map(JobWorkflowApplicationService.Result result) {
     var state = result.state();
     var history = result.history().stream().map(event -> new WorkflowJobEvent().id(event.id()).type(event.type())
         .outcomes(event.outcomes().stream().map(outcome -> new WorkflowJobOutcome()

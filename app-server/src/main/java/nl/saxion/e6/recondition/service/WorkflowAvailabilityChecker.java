@@ -8,7 +8,7 @@ import nl.saxion.e6.recondition.exceptions.NotFoundException;
 import nl.saxion.e6.recondition.repository.OrganizationDao;
 
 @ApplicationScoped
-public class WorkflowAvailabilityResolver {
+public class WorkflowAvailabilityChecker {
   @Inject DeviceService devices;
   @Inject WorkflowSnapshotResolver resolver;
   @Inject OrganizationDao organizations;

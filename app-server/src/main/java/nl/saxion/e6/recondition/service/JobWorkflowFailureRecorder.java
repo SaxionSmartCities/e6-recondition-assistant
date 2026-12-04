@@ -21,11 +21,12 @@ import nl.saxion.e6.recondition.repository.JobDao;
 import nl.saxion.e6.recondition.repository.ConfigurationPayloadDao;
 
 @ApplicationScoped
-public class WorkflowFailureRecorder {
-  private static final Logger LOG = Logger.getLogger(WorkflowFailureRecorder.class.getName());
+public class JobWorkflowFailureRecorder {
+  private static final Logger LOG = Logger.getLogger(JobWorkflowFailureRecorder.class.getName());
   @Inject JobDao jobs;
   @Inject JobAuditDao audits;
-  @Inject WorkflowRuntimePersistence runtime;
+  @Inject
+  JobWorkflowPersistence runtime;
   @Inject ConfigurationPayloadDao payloads;
   @Inject ObjectMapper json;
 
@@ -38,7 +39,7 @@ public class WorkflowFailureRecorder {
     boolean transition = !changed && !lifecycle.isTerminal();
     var trace = new StringWriter();
     failure.printStackTrace(new PrintWriter(trace));
-    WorkflowRuntimePersistence.State state = null;
+    JobWorkflowPersistence.State state = null;
     if (transition) {
       try {
         state = synchronizedState(job, lifecycle);
@@ -66,7 +67,7 @@ public class WorkflowFailureRecorder {
     if (changed) LOG.severe("ALERT: workflow changed before failure recording for job " + jobId);
   }
 
-  private WorkflowRuntimePersistence.State synchronizedState(Job job, WorkflowLifecycle lifecycle) {
+  private JobWorkflowPersistence.State synchronizedState(Job job, WorkflowLifecycle lifecycle) {
     var state = runtime.readState(job.getId(), job.getOrganizationId())
         .orElseThrow(() -> new IllegalStateException("Workflow state missing"));
     var payload = payloads.find(job.getConfigurationPayloadId()).orElse(null);
@@ -74,7 +75,7 @@ public class WorkflowFailureRecorder {
         || !WorkflowSnapshotResolver.SNAPSHOT_SCHEMA.equals(payload.getSchemaVersion())
         || !Objects.equals(state.snapshot(), payload.getPayload()))
       throw new IllegalStateException("Inconsistent workflow state or snapshot");
-    WorkflowRuntimePersistence.validateSnapshot(state.snapshot());
+    JobWorkflowPersistence.validateSnapshot(state.snapshot());
     try {
       if (!Objects.equals(job.getCursor(), json.writeValueAsString(state.cursor())))
         throw new IllegalStateException("Inconsistent job cursor");
@@ -87,7 +88,7 @@ public class WorkflowFailureRecorder {
       try {
         var adapter = new WorkflowRehydration(json.readValue(state.snapshot(), WorkflowSnapshot.class));
         adapter.rehydrate(events.stream().flatMap(e -> e.outcomes().stream()).toList(),
-            events.stream().map(WorkflowRuntimePersistence.Event::invalidation).toList(), lifecycle, state.cursor());
+            events.stream().map(JobWorkflowPersistence.Event::invalidation).toList(), lifecycle, state.cursor());
       } catch (RuntimeException e) {
         throw new IllegalStateException("Inconsistent workflow replay", e);
       }

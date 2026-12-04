@@ -15,10 +15,12 @@ import nl.saxion.e6.recondition.domain.workflow.WorkflowOutcome;
 
 /** Nontransactional boundary: the answer transaction must finish before recording its failure. */
 @ApplicationScoped
-public class WorkflowAnswerOrchestrator {
-  private static final Logger LOG = Logger.getLogger(WorkflowAnswerOrchestrator.class.getName());
-  @Inject WorkflowApplicationService service;
-  @Inject WorkflowFailureRecorder recorder;
+public class JobWorkflowAnswerOrchestrator {
+  private static final Logger LOG = Logger.getLogger(JobWorkflowAnswerOrchestrator.class.getName());
+  @Inject
+  JobWorkflowApplicationService service;
+  @Inject
+  JobWorkflowFailureRecorder recorder;
 
   public static final class Attempt {
     private Attempt() {}
@@ -38,8 +40,8 @@ public class WorkflowAnswerOrchestrator {
   }
 
   @Transactional(Transactional.TxType.NOT_SUPPORTED)
-  public WorkflowApplicationService.Result answer(UUID jobId, long revision, WorkflowCursor cursor,
-      WorkflowOutcome.Answer answer) {
+  public JobWorkflowApplicationService.Result answer(UUID jobId, long revision, WorkflowCursor cursor,
+                                                     WorkflowOutcome.Answer answer) {
     if (jobId == null || cursor == null || answer == null || revision < 0) {
       throw new Rejected("Job, non-negative revision, cursor and answer required");
     }

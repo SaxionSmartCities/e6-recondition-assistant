@@ -33,7 +33,7 @@ import nl.saxion.e6.recondition.security.SecurityIdentity;
 
 /** Transactional application boundary for the evidence-free linear workflow. */
 @ApplicationScoped
-public class WorkflowApplicationService {
+public class JobWorkflowApplicationService {
   @Inject SecurityIdentity identity;
   @Inject KeycloakJwtUserMapper tokenMapper;
   @Inject UserDao users;
@@ -43,14 +43,16 @@ public class WorkflowApplicationService {
   @Inject
   JobStartRequestDao startIdempotency;
   @Inject WorkflowSnapshotResolver resolver;
-  @Inject WorkflowAvailabilityResolver availabilityResolver;
-  @Inject WorkflowRuntimePersistence runtime;
+  @Inject
+  WorkflowAvailabilityChecker availabilityResolver;
+  @Inject
+  JobWorkflowPersistence runtime;
   @Inject ConfigurationPayloadDao payloads;
   @Inject JobAuditService audit;
   @Inject ObjectMapper json;
 
-  public record Result(UUID jobId, WorkflowRuntimePersistence.State state,
-      List<WorkflowRuntimePersistence.Event> history, WorkflowExecution.Priority safetyEscalationPriority) {}
+  public record Result(UUID jobId, JobWorkflowPersistence.State state,
+                       List<JobWorkflowPersistence.Event> history, WorkflowExecution.Priority safetyEscalationPriority) {}
 
   @Transactional
   public boolean available(Long deviceTypeId) {
@@ -127,25 +129,25 @@ public class WorkflowApplicationService {
 
   @Transactional(rollbackOn = Exception.class)
   public Result answer(UUID jobId, long revision, WorkflowCursor cursor, WorkflowOutcome.Answer answer,
-      WorkflowAnswerOrchestrator.Attempt attempt) {
+      JobWorkflowAnswerOrchestrator.Attempt attempt) {
     Objects.requireNonNull(attempt, "Orchestrator attempt required");
     return answerInternal(jobId, revision, cursor, answer, attempt);
   }
 
   private Result answerInternal(UUID jobId, long revision, WorkflowCursor cursor, WorkflowOutcome.Answer answer,
-      WorkflowAnswerOrchestrator.Attempt attempt) {
+      JobWorkflowAnswerOrchestrator.Attempt attempt) {
     if (jobId == null || revision < 0 || cursor == null || answer == null)
-      throw new WorkflowAnswerOrchestrator.Rejected("Job, non-negative revision, cursor and answer required");
+      throw new JobWorkflowAnswerOrchestrator.Rejected("Job, non-negative revision, cursor and answer required");
     User actor = actor();
     var job = jobs.lock(Objects.requireNonNull(jobId), actor.getOrganization().getId())
         .orElseThrow(() -> new ForbiddenException("Job access denied"));
     if (job.getOperatorId() != actor.getId()) throw new ForbiddenException("Assigned operator required");
     if (job.getVersion() != revision) throw new OptimisticLockException("Stale job revision");
-    if (cursor == null || answer == null) throw new WorkflowAnswerOrchestrator.Rejected("Answer and cursor required");
+    if (cursor == null || answer == null) throw new JobWorkflowAnswerOrchestrator.Rejected("Answer and cursor required");
     if (attempt != null) attempt.authorized(job.getOrganizationId(), actor.getIssuer(), actor.getSubject());
     var state = runtime.readState(jobId, job.getOrganizationId()).orElseThrow(() -> new IllegalStateException("Workflow not initialized"));
     if (state.lifecycle() != WorkflowLifecycle.IN_PROGRESS)
-      throw new WorkflowAnswerOrchestrator.Rejected("Job is not in progress");
+      throw new JobWorkflowAnswerOrchestrator.Rejected("Job is not in progress");
     var payload = payloads.find(job.getConfigurationPayloadId()).orElseThrow(() -> new IllegalStateException("Pinned snapshot missing"));
     if (!WorkflowSnapshotResolver.SNAPSHOT_SCHEMA.equals(payload.getSchemaVersion())
         || !state.snapshot().equals(payload.getPayload())) throw new IllegalStateException("Pinned snapshot mismatch");
@@ -156,10 +158,10 @@ public class WorkflowApplicationService {
             || !e.invalidation().rules().isEmpty())) throw new IllegalStateException("Inconsistent workflow history");
     var adapter = new WorkflowRehydration(snapshot(state.snapshot()));
     var previous = adapter.rehydrate(events.stream().flatMap(e -> e.outcomes().stream()).toList(),
-        events.stream().map(WorkflowRuntimePersistence.Event::invalidation).toList(), state.lifecycle(), state.cursor());
+        events.stream().map(JobWorkflowPersistence.Event::invalidation).toList(), state.lifecycle(), state.cursor());
     if (!job.getStatus().equals(state.lifecycle().name()) || !Objects.equals(job.getCursor(), write(state.cursor())))
       throw new IllegalStateException("Inconsistent job state");
-    if (!Objects.equals(cursor, state.cursor())) throw new WorkflowAnswerOrchestrator.Rejected("Not the current rule");
+    if (!Objects.equals(cursor, state.cursor())) throw new JobWorkflowAnswerOrchestrator.Rejected("Not the current rule");
     var next = WorkflowExecution.answer(previous, adapter.position(cursor),
         WorkflowExecution.Outcome.valueOf(Objects.requireNonNull(answer).name()), false);
     runtime.write(jobId, job.getOrganizationId(), revision, state.snapshot(), WorkflowLifecycle.valueOf(next.status().name()),
@@ -201,7 +203,7 @@ public class WorkflowApplicationService {
       var pinned = snapshot(state.snapshot());
       var adapter = new WorkflowRehydration(pinned);
       var replay = adapter.rehydrate(events.stream().flatMap(e -> e.outcomes().stream()).toList(),
-          events.stream().map(WorkflowRuntimePersistence.Event::invalidation).toList(), state.lifecycle(), state.cursor());
+          events.stream().map(JobWorkflowPersistence.Event::invalidation).toList(), state.lifecycle(), state.cursor());
       var position = adapter.position(state.cursor());
       if (pinned.sections().get(position.section()).rules().get(position.rule()).type()
           == nl.saxion.e6.recondition.domain.RuleType.SAFETY_GATE) priority = replay.priority();

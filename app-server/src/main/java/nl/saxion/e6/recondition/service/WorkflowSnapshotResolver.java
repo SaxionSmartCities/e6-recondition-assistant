@@ -130,7 +130,7 @@ public class WorkflowSnapshotResolver {
       }
     }
     result.sort(sectionOrder());
-    WorkflowEvidencePolicy.requireEvidenceFree(global, org, result);
+    WorkflowEvidenceFreeValidator.requireEvidenceFree(global, org, result);
     if (result.stream().allMatch(section -> section.getRules().isEmpty())) {
       throw new IllegalArgumentException("Workflow has no executable rules");
     }

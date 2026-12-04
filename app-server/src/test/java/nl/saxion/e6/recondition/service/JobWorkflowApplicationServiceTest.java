@@ -33,14 +33,14 @@ import org.eclipse.microprofile.jwt.JsonWebToken;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-class WorkflowApplicationServiceTest {
-  private final WorkflowApplicationService service = new WorkflowApplicationService();
+class JobWorkflowApplicationServiceTest {
+  private final JobWorkflowApplicationService service = new JobWorkflowApplicationService();
   private final UUID id = UUID.randomUUID();
   private final WorkflowCursor cursor = new WorkflowCursor("s", "r");
   private final String snapshot = "{\"formatVersion\":1,\"global\":{\"versionId\":\"1\",\"content\":\"{}\"},\"sections\":[{\"occurrenceId\":\"s\",\"sectionKey\":\"s\",\"displayName\":\"S\",\"phase\":\"INSPECTION\",\"rules\":[{\"ruleId\":\"r\",\"type\":\"INSPECTION_POINT\",\"displayName\":\"R\",\"weight\":0}]}]}";
   private Job job;
   private User user;
-  private WorkflowRuntimePersistence.Event start;
+  private JobWorkflowPersistence.Event start;
 
   @BeforeEach
   void setUp() throws Exception {
@@ -49,12 +49,12 @@ class WorkflowApplicationServiceTest {
     service.users = mock(UserDao.class);
     service.jobs = mock(JobDao.class);
     service.startIdempotency = mock(JobStartRequestDao.class);
-    service.runtime = mock(WorkflowRuntimePersistence.class);
+    service.runtime = mock(JobWorkflowPersistence.class);
     service.payloads = mock(ConfigurationPayloadDao.class);
     service.audit = mock(JobAuditService.class);
     service.deviceService = mock(DeviceService.class);
     service.resolver = mock(WorkflowSnapshotResolver.class);
-    service.availabilityResolver = mock(WorkflowAvailabilityResolver.class);
+    service.availabilityResolver = mock(WorkflowAvailabilityChecker.class);
     service.json = new ObjectMapper();
     var org = new Organization(); org.setId(1L); org.setManagedId("org"); org.setStatus(OrgStatusType.ACTIVE);
     user = new User(); user.setId(2L); user.setIssuer("issuer"); user.setSubject("subject");
@@ -69,8 +69,8 @@ class WorkflowApplicationServiceTest {
     when(service.jobs.lock(id, 1)).thenReturn(Optional.of(job));
     var payload = new ConfigurationPayload(); payload.setPayload(snapshot); payload.setSchemaVersion("workflow-snapshot/1");
     when(service.payloads.find(4L)).thenReturn(Optional.of(payload));
-    when(service.runtime.readState(id, 1)).thenReturn(Optional.of(new WorkflowRuntimePersistence.State(snapshot, WorkflowLifecycle.IN_PROGRESS, cursor, 0)));
-    start = new WorkflowRuntimePersistence.Event(1, "START", List.of(), new WorkflowInvalidation(List.of()));
+    when(service.runtime.readState(id, 1)).thenReturn(Optional.of(new JobWorkflowPersistence.State(snapshot, WorkflowLifecycle.IN_PROGRESS, cursor, 0)));
+    start = new JobWorkflowPersistence.Event(1, "START", List.of(), new WorkflowInvalidation(List.of()));
     when(service.runtime.readEvents(id, 1)).thenReturn(List.of(start));
   }
 
@@ -80,8 +80,8 @@ class WorkflowApplicationServiceTest {
         .thenReturn(new JobStartRequestDetails(101L, "serial", id));
     assertEquals(id, service.start(101L, "serial", "token").jobId());
     verify(service.startIdempotency).insert(eq(1L), eq(2L), eq("token"), eq(101L), eq("serial"), any(UUID.class));
-    assertThrows(WorkflowApplicationService.StartConflict.class, () -> service.start(102L, "serial", "token"));
-    assertThrows(WorkflowApplicationService.StartConflict.class, () -> service.start(101L, "other", "token"));
+    assertThrows(JobWorkflowApplicationService.StartConflict.class, () -> service.start(102L, "serial", "token"));
+    assertThrows(JobWorkflowApplicationService.StartConflict.class, () -> service.start(101L, "other", "token"));
     job.setOperatorId(99);
     assertThrows(ForbiddenException.class, () -> service.start(101L, "serial", "token"));
     verifyNoInteractions(service.deviceService, service.resolver);
