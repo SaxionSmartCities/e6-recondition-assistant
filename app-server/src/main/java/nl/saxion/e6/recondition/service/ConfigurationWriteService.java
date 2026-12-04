@@ -159,6 +159,7 @@ public class ConfigurationWriteService {
         if (setId == null || setId <= 0 || (sourceVersionId != null && sourceVersionId <= 0)) {
             throw new BadRequestException("Invalid draft request");
         }
+        versions.lockPublicationGate();
         ConfigurationSet set = sets.findForUpdate(setId)
                 .orElseThrow(() -> new NotFoundException("Configuration set not found"));
         authorization.authorize(set.getScopeType(), set.getOrganization() == null ? null : set.getOrganization().getId());
@@ -415,6 +416,7 @@ public class ConfigurationWriteService {
     }
 
     private ConfigurationVersion draftForUpdate(Long versionId) {
+        versions.lockPublicationGate();
         ConfigurationVersion version = versions.findForUpdate(versionId)
                 .orElseThrow(() -> new NotFoundException("Version not found"));
         ConfigurationSet set = version.getConfigurationSet();

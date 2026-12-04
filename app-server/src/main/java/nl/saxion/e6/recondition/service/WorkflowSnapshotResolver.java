@@ -39,6 +39,8 @@ public class WorkflowSnapshotResolver {
   @Inject ConfigurationPayloadDao payloads;
   static final String SNAPSHOT_SCHEMA = "workflow-snapshot/1";
 
+  @Inject ConfigurationAuthorization authorization;
+
   @Transactional
   public ConfigurationPayload resolveAndPersist(DeviceType device, Organization organization)
       throws NotFoundException {
@@ -74,6 +76,42 @@ public class WorkflowSnapshotResolver {
       throw new NotFoundException("No applicable configuration found");
     }
     return resolveVersions(global, org);
+  }
+
+  @Transactional
+  public ConfigurationPayload previewAndPersist(DeviceType device, Organization organization) throws NotFoundException {
+    return persist(preview(device, organization));
+  }
+
+  @Transactional
+  public WorkflowSnapshot preview(DeviceType device, Organization organization) throws NotFoundException {
+    Objects.requireNonNull(device, "device");
+    Objects.requireNonNull(organization, "organization");
+    var access = authorization.access();
+    if (access.organizationId() == null || !Objects.equals(access.organizationId(), organization.getId())) {
+      throw new jakarta.ws.rs.ForbiddenException();
+    }
+    versions.lockPublicationGate();
+    ConfigurationVersion global = selectPreview(device, null, ConfigSetScopeType.GLOBAL, access.admin()).orElse(null);
+    ConfigurationVersion org = selectPreview(device, organization, ConfigSetScopeType.ORGANIZATION, true).orElse(null);
+    if (global == null && org == null) {
+      throw new NotFoundException("No applicable configuration found");
+    }
+    return resolveVersions(global, org);
+  }
+
+  private Optional<ConfigurationVersion> selectPreview(DeviceType device, Organization org,
+      ConfigSetScopeType scope, boolean includeDraft) {
+    var drafts = includeDraft ? versions.findDrafts(device, org, scope) : List.<ConfigurationVersion>of();
+    var published = versions.findPublished(device, org, scope);
+    boolean useType = java.util.stream.Stream.concat(drafts.stream(), published.stream())
+        .anyMatch(version -> version.getConfigurationSet().getDeviceType() != null);
+    var draft = drafts.stream().filter(version -> (version.getConfigurationSet().getDeviceType() != null) == useType)
+        .max(Comparator.comparing(ConfigurationVersion::getVersionNumber).thenComparing(ConfigurationVersion::getId));
+    return draft.or(() -> published.stream()
+        .filter(version -> (version.getConfigurationSet().getDeviceType() != null) == useType)
+        .max(Comparator.comparing(ConfigurationVersion::getPublishedAt, Comparator.nullsFirst(Comparator.naturalOrder()))
+            .thenComparing(ConfigurationVersion::getId)));
   }
 
   private Optional<ConfigurationVersion> find(DeviceType device, Organization org, ConfigSetScopeType scope) {
@@ -235,7 +273,11 @@ public class WorkflowSnapshotResolver {
         .anyMatch(type -> type.getId() == null || type.getId() <= 0)) {
       throw new IllegalArgumentException("Persisted configuration set and applicability identities are required");
     }
+    var sectionKeys = new HashSet<String>();
     for (ConfigurationSection section : version.getConfigurationSections()) {
+      if (!sectionKeys.add(key(section))) {
+        throw new IllegalArgumentException("Duplicate section key: " + key(section));
+      }
       if (section.getId() == null || section.getId() <= 0 || !sectionIds.add(section.getId())
           || section.getSortOrder() == null) {
         throw new IllegalArgumentException("Unique persisted section identity and order are required");

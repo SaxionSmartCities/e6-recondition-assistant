@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
 
 class OccurrenceAwareValidatorTest {
   @Test
-  void acceptsRepeatedDefinitionsEmptySectionsAndMixedRuleTypes() {
+  void rejectsRepeatedDefinitionsAndAcceptsEmptySectionsAndMixedRuleTypes() {
     var version = mock(ConfigurationVersion.class);
     when(version.getId()).thenReturn(1L);
     when(version.getVersionNumber()).thenReturn(1);
@@ -36,6 +36,12 @@ class OccurrenceAwareValidatorTest {
     when(first.getRules()).thenReturn(List.of(safety, inspection));
     when(second.getRules()).thenReturn(List.of());
     when(version.getConfigurationSections()).thenReturn(List.of(first, second));
+    assertThrows(IllegalArgumentException.class,
+        () -> WorkflowConfigValidator.validateOccurrenceAware(version));
+    var otherDefinition = mock(ConfigSectionDefinition.class);
+    when(otherDefinition.getSectionKey()).thenReturn("action");
+    when(otherDefinition.getPhaseType()).thenReturn(WorkflowPhaseType.ACTION);
+    when(second.getSectionDefinition()).thenReturn(otherDefinition);
     assertDoesNotThrow(() -> WorkflowConfigValidator.validateOccurrenceAware(version));
     when(second.getSortOrder()).thenReturn(0);
     assertThrows(IllegalArgumentException.class,

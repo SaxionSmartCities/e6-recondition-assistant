@@ -34,6 +34,7 @@ class WorkflowAvailabilityTransactionTest {
     @Produces static OrganizationDao organizations = mock(OrganizationDao.class);
     @Produces static ConfigurationVersionDao versions = mock(ConfigurationVersionDao.class);
     @Produces static ConfigurationPayloadDao payloads = mock(ConfigurationPayloadDao.class);
+    @Produces static ConfigurationAuthorization authorization = mock(ConfigurationAuthorization.class);
     @Produces static ObjectMapper mapper = new ObjectMapper();
   }
 

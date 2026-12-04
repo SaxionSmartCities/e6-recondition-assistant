@@ -72,6 +72,7 @@ public final class WorkflowConfigValidator {
     key(version.getSchemaVersion());
     var sections = version.getConfigurationSections();
     if (sections == null || sections.isEmpty()) throw new IllegalArgumentException("Configuration must contain sections");
+    Set<String> keys = new HashSet<>();
     Set<Integer> orders = new HashSet<>();
     for (var section : sections) {
       if (section == null || section.getSectionDefinition() == null
@@ -79,6 +80,7 @@ public final class WorkflowConfigValidator {
         throw new IllegalArgumentException("Invalid section");
       }
       key(section.getSectionDefinition().getSectionKey());
+      if (!keys.add(section.getSectionDefinition().getSectionKey())) throw new IllegalArgumentException("Duplicate section key");
       order(section.getSortOrder(), sections.size(), orders);
       var links = section.getRules();
       if (links == null) throw new IllegalArgumentException("Missing rules");

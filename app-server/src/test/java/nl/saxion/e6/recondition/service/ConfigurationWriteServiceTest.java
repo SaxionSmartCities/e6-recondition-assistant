@@ -249,7 +249,8 @@ class ConfigurationWriteServiceTest {
         ConfigurationSet set = organizationSet();
         when(sets.findForUpdate(5L)).thenReturn(Optional.of(set));
         assertThrows(ForbiddenException.class, () -> service.createDraft(5L, 7L));
-        verifyNoInteractions(versions);
+        verify(versions, org.mockito.Mockito.times(2)).lockPublicationGate();
+        verify(versions, never()).findForUpdate(any());
         admin();
         when(versions.findForUpdate(7L)).thenReturn(Optional.empty());
         assertThrows(NotFoundException.class, () -> service.createDraft(5L, 7L));
@@ -297,6 +298,7 @@ class ConfigurationWriteServiceTest {
         }).when(sections).save(any());
         var result = service.createDraft(5L, 7L);
         var order = org.mockito.Mockito.inOrder(sets, versions);
+        order.verify(versions).lockPublicationGate();
         order.verify(sets).findForUpdate(5L);
         order.verify(versions).findForUpdate(7L);
         order.verify(versions).nextVersionNumber(5L);

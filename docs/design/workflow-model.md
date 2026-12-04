@@ -120,9 +120,10 @@ their meanings are initial interpretations of their names, not specified workflo
 
 Definitions are available phases, not necessarily steps in every job. The seeded global vacuum-cleaner
 configuration uses Safety Gate, Visual Inspection and Corrective Actions, in that order; an organization can
-provide section overrides. A section definition can be repeated in a configuration. Each occurrence has a distinct
-identity and order, even when occurrences share a definition and display name. The cursor, rule outcomes and section
-scores identify the occurrence to which they belong.
+provide section overrides. Within each configuration version, a `sectionKey` may appear at most once. The same key
+may appear once in the global version and once in the organization version, allowing the organization section to
+override the global section. Each section occurrence has a distinct identity and order. The cursor, rule outcomes and
+section scores identify the occurrence to which they belong.
 
 Configure only applicable sections before starting a job. Operators cannot skip a configured section in the MVP;
 empty sections are passed over automatically. If a step is unsafe or uncertain, request assistance or review rather

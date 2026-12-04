@@ -68,6 +68,14 @@ public class ConfigurationVersionDao extends AbstractDao<ConfigurationVersion, L
         .setParameter("family", type.getDeviceFamily()).getResultList();
   }
 
+  /** Call after lockPublicationGate in the same transaction. */
+  public List<ConfigurationVersion> findDrafts(DeviceType type, Organization organization, ConfigSetScopeType scope) {
+    return em.createQuery("select v from ConfigurationVersion v where v.status = :status and v.configurationSet.scopeType = :scope and ((:organization is null and v.configurationSet.organization is null) or v.configurationSet.organization = :organization) and (v.configurationSet.deviceType = :type or (v.configurationSet.deviceType is null and v.configurationSet.deviceFamily = :family)) order by v.configurationSet.id", ConfigurationVersion.class)
+        .setParameter("status", ConfigVersionStateType.DRAFT).setParameter("scope", scope)
+        .setParameter("organization", organization).setParameter("type", type)
+        .setParameter("family", type.getDeviceFamily()).getResultList();
+  }
+
   public int nextVersionNumber(Long setId) {
     Integer max = em.createQuery(
             "select max(v.versionNumber) from ConfigurationVersion v where v.configurationSet.id = :setId",

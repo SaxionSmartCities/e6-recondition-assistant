@@ -334,7 +334,7 @@ can have specific rules while sharing common standards.
 - Visible trace of which configuration layer was used
 - New jobs use the current configuration; each job retains its immutable effective snapshot when configurations change.
 - Administrators publish global versions; supervisors publish their own organization's versions. Publication is manual, immediate and atomic; scheduled activation is deferred beyond the MVP.
-- Normal jobs select the latest applicable published global version and optional organization version, using type-first, family-fallback per layer. Reject missing global or invalid merged configurations with an error.
+- Normal jobs select the latest applicable published version for each available global and organization layer, using type-first, family-fallback per layer. Either layer may be used alone; reject configurations with neither layer or an invalid effective configuration.
 - Supervisors may preview with an organization draft and published global version; administrators acting in their own organization may also preview a global draft. Each permitted draft falls back to the latest published version if absent. See functional requirements §17.4 for selection and authorization details.
 - Previews are labeled simulations of the full workflow, not operational jobs; they do not affect real devices, operational lists, statistics, device history or real escalations. Pin a consistent validated snapshot and source versions, including during concurrent publication.
 

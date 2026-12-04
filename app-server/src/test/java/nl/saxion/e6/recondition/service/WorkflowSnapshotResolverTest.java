@@ -26,6 +26,95 @@ class WorkflowSnapshotResolverTest {
     resolver.objectMapper = new ObjectMapper();
     resolver.versions = mock(ConfigurationVersionDao.class);
     resolver.payloads = mock(ConfigurationPayloadDao.class);
+    resolver.authorization = mock(ConfigurationAuthorization.class);
+  }
+
+  @Test
+  void previewEnforcesOwnOrganizationBeforeReadingConfigurations() {
+    var org = new Organization();
+    org.setId(2L);
+    when(resolver.authorization.access()).thenReturn(new ConfigurationAuthorization.Access(true, 1L));
+    assertThrows(jakarta.ws.rs.ForbiddenException.class, () -> resolver.preview(new DeviceType(), org));
+    verifyNoInteractions(resolver.versions);
+  }
+
+  @Test
+  void previewSelectsTypeBeforeFamilyAndDraftBeforePublishedWithinScope() throws Exception {
+    var device = new DeviceType();
+    var org = new Organization();
+    org.setId(1L);
+    when(resolver.authorization.access()).thenReturn(new ConfigurationAuthorization.Access(false, 1L));
+    var familyDraft = version(1, executableSection(1, "family"));
+    var typePublished = version(2, executableSection(2, "type"));
+    typePublished.getConfigurationSet().setDeviceType(device);
+    when(resolver.versions.findDrafts(device, org, ConfigSetScopeType.ORGANIZATION)).thenReturn(List.of(familyDraft));
+    when(resolver.versions.findPublished(device, org, ConfigSetScopeType.ORGANIZATION)).thenReturn(List.of(typePublished));
+    assertEquals("2", resolver.preview(device, org).organization().versionId());
+    var typeDraft = version(3, executableSection(3, "draft"));
+    typeDraft.getConfigurationSet().setDeviceType(device);
+    when(resolver.versions.findDrafts(device, org, ConfigSetScopeType.ORGANIZATION)).thenReturn(List.of(familyDraft, typeDraft));
+    assertEquals("3", resolver.preview(device, org).organization().versionId());
+    verify(resolver.versions, never()).findDrafts(device, null, ConfigSetScopeType.GLOBAL);
+  }
+
+  @Test
+  void administratorPreviewUsesGlobalDraftAndSnapshotsItsContent() throws Exception {
+    var device = new DeviceType();
+    var org = new Organization();
+    org.setId(1L);
+    when(resolver.authorization.access()).thenReturn(new ConfigurationAuthorization.Access(true, 1L));
+    var section = executableSection(1, "global");
+    var draft = version(1, section);
+    when(resolver.versions.findDrafts(device, null, ConfigSetScopeType.GLOBAL)).thenReturn(List.of(draft));
+    var snapshot = resolver.preview(device, org);
+    assertEquals("1", snapshot.global().versionId());
+    var content = snapshot.global().content();
+    section.getSectionDefinition().setDisplayName("changed");
+    assertEquals(content, snapshot.global().content());
+    var order = inOrder(resolver.versions);
+    order.verify(resolver.versions).lockPublicationGate();
+    order.verify(resolver.versions).findDrafts(device, null, ConfigSetScopeType.GLOBAL);
+  }
+
+  @Test
+  void previewFallsBackToFamilyDraftThenPublishedAndRejectsMissingConfiguration() throws Exception {
+    var device = new DeviceType();
+    var org = new Organization();
+    org.setId(1L);
+    when(resolver.authorization.access()).thenReturn(new ConfigurationAuthorization.Access(false, 1L));
+    assertThrows(NotFoundException.class, () -> resolver.preview(device, org));
+    var published = version(1, executableSection(1, "published"));
+    var draft = version(2, executableSection(2, "draft"));
+    when(resolver.versions.findPublished(device, org, ConfigSetScopeType.ORGANIZATION)).thenReturn(List.of(published));
+    assertEquals("1", resolver.preview(device, org).organization().versionId());
+    when(resolver.versions.findDrafts(device, org, ConfigSetScopeType.ORGANIZATION)).thenReturn(List.of(draft));
+    assertEquals("2", resolver.preview(device, org).organization().versionId());
+  }
+
+  @Test
+  void previewRejectsMissingOrganizationAndAuthorizationFailureBeforeReading() {
+    var org = new Organization();
+    org.setId(1L);
+    when(resolver.authorization.access()).thenReturn(new ConfigurationAuthorization.Access(false, null))
+        .thenThrow(new jakarta.ws.rs.ForbiddenException());
+    assertThrows(jakarta.ws.rs.ForbiddenException.class, () -> resolver.preview(new DeviceType(), org));
+    assertThrows(jakarta.ws.rs.ForbiddenException.class, () -> resolver.preview(new DeviceType(), org));
+    verifyNoInteractions(resolver.versions);
+  }
+
+  @Test
+  void supervisorUsesPublishedGlobalAndCannotPreviewAnotherOrganization() throws Exception {
+    var device = new DeviceType();
+    var org = new Organization();
+    org.setId(1L);
+    when(resolver.authorization.access()).thenReturn(new ConfigurationAuthorization.Access(false, 1L));
+    var published = version(1, executableSection(1, "global"));
+    when(resolver.versions.findPublished(device, null, ConfigSetScopeType.GLOBAL)).thenReturn(List.of(published));
+    assertEquals("1", resolver.preview(device, org).global().versionId());
+    verify(resolver.versions, never()).findDrafts(device, null, ConfigSetScopeType.GLOBAL);
+    var other = new Organization();
+    other.setId(2L);
+    assertThrows(jakarta.ws.rs.ForbiddenException.class, () -> resolver.preview(device, other));
   }
 
   @Test
@@ -98,9 +187,9 @@ class WorkflowSnapshotResolverTest {
   }
 
   @Test
-  void rejectsMediaOnRuleInRepeatedSectionOccurrence() {
+  void rejectsMediaOnRuleInSecondSection() {
     var first = executableSection(1, "inspection");
-    var second = executableSection(2, "inspection");
+    var second = executableSection(2, "other");
     var global = version(1, first, second);
     assertEquals(2, resolver.resolveVersions(global, null).sections().size());
     second.getRules().getFirst().getRule().getMediaReferences().add(new RuleMediaAsset());
@@ -124,21 +213,23 @@ class WorkflowSnapshotResolverTest {
   }
 
   @Test
-  void preservesRepeatedOccurrencesAndDeterministicProvenance() {
-    var global = version(1, section(2, "inspection"), executableSection(1, "inspection"));
+  void preservesDistinctOccurrencesAndDeterministicProvenance() {
+    var global = version(1, section(2, "other"), executableSection(1, "inspection"));
     var snapshot = resolver.resolveVersions(global, null);
     assertEquals(List.of("section:1", "section:2"), snapshot.sections().stream().map(s -> s.occurrenceId()).toList());
-    assertEquals(snapshot, resolver.resolveVersions(version(1, executableSection(1, "inspection"), section(2, "inspection")), null));
+    assertEquals(snapshot, resolver.resolveVersions(version(1, executableSection(1, "inspection"), section(2, "other")), null));
     assertTrue(snapshot.global().content().contains("\"formatVersion\":3"));
   }
 
   @Test
-  void rejectsAmbiguousOverrideAndAllowsRepeatedOrganizationOnlySections() {
+  void rejectsDuplicateKeysWithinEitherSourceButAllowsOverrides() {
     var org = version(2, section(3, "inspection"));
     assertThrows(IllegalArgumentException.class, () -> resolver.resolveVersions(
         version(1, section(1, "inspection"), section(2, "inspection")), org));
-    assertEquals(2, resolver.resolveVersions(version(1),
-        version(2, executableSection(3, "new"), section(4, "new"))).sections().size());
+    assertThrows(IllegalArgumentException.class, () -> resolver.resolveVersions(null,
+        version(2, executableSection(3, "new"), section(4, "new"))));
+    assertNotNull(resolver.resolveVersions(version(1, executableSection(1, "inspection")),
+        version(2, executableSection(3, "inspection"))));
   }
 
   @Test
@@ -228,7 +319,7 @@ class WorkflowSnapshotResolverTest {
   @Test
   void resolvesDifferentWeightsForOccurrencesOfTheSameRule() {
     var first = section(1, "inspection");
-    var second = section(2, "inspection");
+    var second = section(2, "other");
     for (var section : List.of(first, second)) {
       section.setScoreLowerCutoff(BigDecimal.ONE);
       section.setScoreUpperCutoff(BigDecimal.TEN);
