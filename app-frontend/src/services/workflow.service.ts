@@ -1,4 +1,4 @@
-import type { WorkflowAnswerRequest, WorkflowStartRequest } from '@api/model';
+import type { WorkflowAnswerRequest, WorkflowCommandRequest, WorkflowStartRequest } from '@api/model';
 import { appServerApi } from './api';
 
 export const workflowService = {
@@ -18,5 +18,8 @@ export const workflowService = {
   },
   async answer(jobId: string, request: WorkflowAnswerRequest) {
     return (await appServerApi.workflowJobs.answerWorkflowJob(jobId, request)).data;
+  },
+  async command(jobId: string, request: WorkflowCommandRequest) {
+    return (await appServerApi.workflowJobs.commandWorkflowJob(jobId, request)).data;
   },
 };

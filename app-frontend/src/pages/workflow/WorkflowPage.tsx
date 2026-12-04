@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import axios from 'axios';
 import { useTranslation } from 'react-i18next';
-import type { DeviceType, WorkflowJobState, WorkflowStartRequest } from '@api/model';
+import type { DeviceType, WorkflowCommandRequest, WorkflowJobState, WorkflowStartRequest } from '@api/model';
 import { workflowService } from '../../services/workflow.service';
 import { deviceTypesService } from '../../services/device-types.service';
 
@@ -76,11 +76,11 @@ export default function WorkflowPage() {
       const uncertain = saved !== null && next.revision <= Number(saved);
       if (!uncertain) sessionStorage.removeItem(uncertainKey);
       setState(next); setAnswer(''); setBlocked(uncertain);
-      if (uncertain) setError('The previous answer may still be processing. Reload until the revision changes.');
+      if (uncertain) setError(t('workflow.uncertain'));
     }
     catch (e) { setState(null); setError(errorText(e)); setBlocked(true); }
     finally { setBusy(false); }
-  }, [jobId, uncertainKey]);
+  }, [jobId, uncertainKey, t]);
   useEffect(() => { void load(); }, [load]);
 
   useEffect(() => {
@@ -139,13 +139,24 @@ export default function WorkflowPage() {
   };
 
   const submit = async () => {
-    if (!state?.cursor || !answer || flight.current || blocked) return;
+    if (state?.lifecycle !== 'IN_PROGRESS' || !state.cursor || !answer || flight.current || blocked || busy) return;
     const current = currentRule(state);
     if (!current) return;
     const result = current.rule.type === 'SAFETY_GATE' ? (answer === current.rule.hazardousAnswer ? 'FAIL' : 'PASS') : answer;
     if (result !== 'PASS' && result !== 'FAIL') return;
     flight.current = true; setBusy(true); setError('');
     try { setState(await workflowService.answer(state.jobId, { revision: state.revision, cursor: state.cursor, answer: result })); setAnswer(''); }
+    catch (e) {
+      const status = axios.isAxiosError(e) ? e.response?.status : undefined;
+      if (!status || status >= 500) sessionStorage.setItem(uncertainKey, String(state.revision));
+      setError(errorText(e)); setBlocked(true);
+    }
+    finally { flight.current = false; setBusy(false); }
+  };
+  const command = async (value: WorkflowCommandRequest['command']) => {
+    if (state?.lifecycle !== 'IN_PROGRESS' || !state.cursor?.occurrenceId || !state.cursor.ruleId || flight.current || blocked || busy) return;
+    flight.current = true; setBusy(true); setError('');
+    try { setState(await workflowService.command(state.jobId, { revision: state.revision, cursor: state.cursor, command: value })); setAnswer(''); }
     catch (e) {
       const status = axios.isAxiosError(e) ? e.response?.status : undefined;
       if (!status || status >= 500) sessionStorage.setItem(uncertainKey, String(state.revision));
@@ -193,11 +204,17 @@ export default function WorkflowPage() {
       {state && <><p>Status: {state.lifecycle}</p>
         {state.lifecycle !== 'IN_PROGRESS' && <p role="status">Workflow stopped: {state.lifecycle}. No further actions are available here.</p>}
         {state.lifecycle === 'ESCALATED' && state.safetyEscalationPriority && <p>{t('workflow.safetyPriority')}: {t(`workflow.priority.${state.safetyEscalationPriority}`)}</p>}
+        {state.lifecycle === 'ESCALATED' && state.escalationPriority && <><p>{t('workflow.escalationPriority')}: {t(`workflow.priority.${state.escalationPriority}`)}</p>
+          <p>{t(state.escalationPriority === 'URGENT' ? 'workflow.urgentGuidance' : 'workflow.reviewGuidance')}</p></>}
         {state.lifecycle === 'IN_PROGRESS' && !supported && <p role="alert">Unsupported or invalid pinned workflow rule; answering is unavailable.</p>}
         {supported && current && <><h2>{current.section.displayName}</h2><h3>{current.rule.displayName}</h3><p>{current.rule.instructions}</p>
           <fieldset disabled={busy || blocked}><legend>Answer</legend>{labels.map(([value, label]) => <label key={value}><input type="radio" name="answer" checked={answer === value} onChange={() => setAnswer(value)} /> {label} </label>)}</fieldset>
           <button type="button" disabled={busy || blocked || !answer} onClick={() => void submit()}>Submit</button>
         </>}
+        {state.lifecycle === 'IN_PROGRESS' && <div>
+          <button type="button" disabled={busy || blocked || !state.cursor?.occurrenceId || !state.cursor.ruleId} onClick={() => void command('HELP')}>{t('workflow.requestHelp')}</button>{' '}
+          <button type="button" disabled={busy || blocked || !state.cursor?.occurrenceId || !state.cursor.ruleId} onClick={() => void command('TECH_REVIEW')}>{t('workflow.requestReview')}</button>
+        </div>}
       </>}
       <button type="button" disabled={busy} onClick={() => { setError(''); void load(); }}>Reload workflow</button>
     </section>}
