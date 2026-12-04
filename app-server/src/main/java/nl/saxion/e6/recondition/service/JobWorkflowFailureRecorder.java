@@ -81,15 +81,9 @@ public class JobWorkflowFailureRecorder {
       if (!Objects.equals(job.getCursor(), json.writeValueAsString(state.cursor())))
         throw new IllegalStateException("Inconsistent job cursor");
       var events = runtime.readEvents(job.getId(), job.getOrganizationId());
-      if (events.isEmpty() || !events.getFirst().type().equals("START")
-          || !events.getFirst().outcomes().isEmpty() || !events.getFirst().invalidation().rules().isEmpty()
-          || events.stream().skip(1).anyMatch(e -> !e.type().equals("ANSWER") || e.outcomes().size() != 1
-              || !e.invalidation().rules().isEmpty()))
-        throw new IllegalStateException("Inconsistent workflow history");
       try {
         var adapter = new WorkflowRehydration(json.readValue(state.snapshot(), WorkflowSnapshot.class));
-        adapter.rehydrate(events.stream().flatMap(e -> e.outcomes().stream()).toList(),
-            events.stream().map(JobWorkflowPersistence.Event::invalidation).toList(), lifecycle, state.cursor());
+        JobWorkflowPersistence.replay(adapter, events, state);
       } catch (RuntimeException e) {
         throw new IllegalStateException("Inconsistent workflow replay", e);
       }

@@ -126,6 +126,32 @@ paths:
         '403': {description: Access denied.}
         '404': {description: Workflow job not found.}
         '409': {description: Stale revision or rejected answer.}
+  '/workflow-jobs/{jobId}/commands':
+    parameters:
+      - name: jobId
+        in: path
+        required: true
+        schema: {type: string}
+    post:
+      tags: [WorkflowJobs]
+      operationId: commandWorkflowJob
+      summary: Request assistance for the current workflow rule
+      description: Reload the job to reconcile an uncertain submission; retrying an old revision is rejected.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/WorkflowCommandRequest'}
+      responses:
+        '200':
+          description: Persisted workflow state.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WorkflowJobState'}
+        '400': {description: Invalid request.}
+        '403': {description: Access denied.}
+        '404': {description: Workflow job not found.}
+        '409': {description: 'Stale revision or cursor, or rejected command.'}
   /risk-characteristics:
     get:
       tags: [RiskManagement]
@@ -1127,6 +1153,13 @@ components:
         revision: {type: integer, format: int64, minimum: 0}
         cursor: {$ref: '#/components/schemas/WorkflowRuleCursor'}
         answer: {type: string, enum: [PASS, FAIL]}
+    WorkflowCommandRequest:
+      type: object
+      required: [revision, cursor, command]
+      properties:
+        revision: {type: integer, format: int64, minimum: 0}
+        cursor: {$ref: '#/components/schemas/WorkflowRuleCursor'}
+        command: {type: string, enum: [HELP, TECH_REVIEW]}
     WorkflowJobState:
       type: object
       required: [jobId, revision, lifecycle, snapshot, history]
@@ -1135,6 +1168,11 @@ components:
         revision: {type: integer, format: int64}
         lifecycle: {type: string}
         cursor: {$ref: '#/components/schemas/WorkflowRuleCursor'}
+        escalationPriority:
+          type: string
+          enum: [NORMAL, URGENT]
+          nullable: true
+          description: Priority of the active escalation; null or absent otherwise.
         safetyEscalationPriority:
           type: string
           enum: [NORMAL, URGENT]

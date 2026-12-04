@@ -346,6 +346,7 @@ class JobWorkflowApplicationServicePostgresTest {
           assertTrue(inject(new JobAuditDao(), "em", em).list(fresh.jobId().toString(), 101).stream().anyMatch(a -> a.getDetail().contains("original failure")));
           em.getTransaction().commit();
           idempotentStarts(factory, em, source);
+          assistanceRequests(factory, em, source);
           resourceResponses(em);
         } finally {
           if (em.getTransaction().isActive()) em.getTransaction().rollback();
@@ -353,6 +354,83 @@ class JobWorkflowApplicationServicePostgresTest {
         }
       }
     }
+  }
+
+  private static void assistanceRequests(jakarta.persistence.EntityManagerFactory factory, EntityManager em,
+      javax.sql.DataSource source) throws Exception {
+    em.clear();
+    em.getTransaction().begin();
+    var started = service(em, 101, false).start(101, "assistance-device", "assistance-token");
+    em.getTransaction().commit();
+    em.clear();
+    em.getTransaction().begin();
+    var failing = new JobWorkflowAnswerOrchestrator();
+    failing.service = service(em, 101, true);
+    failing.recorder = mock(JobWorkflowFailureRecorder.class);
+    assertThrows(IllegalStateException.class, () -> failing.command(started.jobId(), started.state().revision(),
+        started.state().cursor(), nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.Command.HELP));
+    em.getTransaction().rollback();
+    em.clear();
+    em.getTransaction().begin();
+    assertEquals(started.state(), runtime(em).readState(started.jobId(), 101).orElseThrow());
+    assertEquals(List.of("START"), runtime(em).readEvents(started.jobId(), 101).stream().map(JobWorkflowPersistence.Event::type).toList());
+    var orchestrator = new JobWorkflowAnswerOrchestrator();
+    orchestrator.service = service(em, 101, false);
+    orchestrator.recorder = mock(JobWorkflowFailureRecorder.class);
+    var result = orchestrator.command(started.jobId(), started.state().revision(), started.state().cursor(),
+        nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.Command.TECH_REVIEW);
+    assertEquals(nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.Priority.NORMAL, result.escalationPriority());
+    em.getTransaction().commit();
+    em.clear();
+    em.getTransaction().begin();
+    var reloaded = service(em, 101, false).read(started.jobId());
+    assertEquals(started.state().cursor(), reloaded.state().cursor());
+    assertTrue(reloaded.state().revision() > started.state().revision());
+    assertEquals(List.of("START", "TECH_REVIEW"), reloaded.history().stream().map(JobWorkflowPersistence.Event::type).toList());
+    assertEquals(nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.Priority.NORMAL, reloaded.escalationPriority());
+    assertNull(reloaded.safetyEscalationPriority());
+    assertTrue(inject(new JobAuditDao(), "em", em).list(started.jobId().toString(), 101).stream()
+        .anyMatch(a -> a.getDetail().contains("NORMAL")));
+    em.getTransaction().commit();
+
+    em.clear();
+    em.getTransaction().begin();
+    var competing = service(em, 101, false).start(101, "assistance-race", "assistance-race");
+    em.getTransaction().commit();
+    em.clear();
+    em.getTransaction().begin();
+    var writer = new JobWorkflowAnswerOrchestrator();
+    writer.service = service(em, 101, false);
+    writer.recorder = mock(JobWorkflowFailureRecorder.class);
+    writer.command(competing.jobId(), competing.state().revision(), competing.state().cursor(),
+        nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.Command.HELP);
+    int blocker = pid(em);
+    var waitingPid = new CompletableFuture<Integer>();
+    try (var executor = Executors.newSingleThreadExecutor()) {
+      var answer = executor.submit(() -> {
+        var other = factory.createEntityManager();
+        try {
+          other.getTransaction().begin();
+          var application = service(other, 101, false);
+          waitingPid.complete(pid(other));
+          assertThrows(OptimisticLockException.class, () -> application.answer(competing.jobId(),
+              competing.state().revision(), competing.state().cursor(), WorkflowOutcome.Answer.PASS));
+        } finally {
+          if (other.getTransaction().isActive()) other.getTransaction().rollback();
+          other.close();
+        }
+        return null;
+      });
+      try { assertBlockedBy(source, waitingPid.get(10, TimeUnit.SECONDS), blocker); }
+      finally { em.getTransaction().commit(); }
+      answer.get(20, TimeUnit.SECONDS);
+    }
+    em.clear();
+    em.getTransaction().begin();
+    var raced = service(em, 101, false).read(competing.jobId());
+    assertEquals(List.of("START", "HELP"), raced.history().stream().map(JobWorkflowPersistence.Event::type).toList());
+    assertEquals(nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.Priority.URGENT, raced.escalationPriority());
+    em.getTransaction().commit();
   }
 
   private static void idempotentStarts(jakarta.persistence.EntityManagerFactory factory, EntityManager em,

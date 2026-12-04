@@ -45,7 +45,13 @@ public class JobWorkflowApplicationService {
   @Inject ObjectMapper json;
 
   public record Result(UUID jobId, JobWorkflowPersistence.State state,
-                       List<JobWorkflowPersistence.Event> history, WorkflowExecution.Priority safetyEscalationPriority) {}
+                       List<JobWorkflowPersistence.Event> history, WorkflowExecution.Priority safetyEscalationPriority,
+                       WorkflowExecution.Priority escalationPriority) {
+    public Result(UUID jobId, JobWorkflowPersistence.State state, List<JobWorkflowPersistence.Event> history,
+        WorkflowExecution.Priority safetyEscalationPriority) {
+      this(jobId, state, history, safetyEscalationPriority, safetyEscalationPriority);
+    }
+  }
 
   @Transactional
   public boolean available(Long deviceTypeId) {
@@ -145,13 +151,8 @@ public class JobWorkflowApplicationService {
     if (!WorkflowSnapshotResolver.SNAPSHOT_SCHEMA.equals(payload.getSchemaVersion())
         || !state.snapshot().equals(payload.getPayload())) throw new IllegalStateException("Pinned snapshot mismatch");
     var events = runtime.readEvents(jobId, job.getOrganizationId());
-    if (events.isEmpty() || !events.getFirst().type().equals("START")
-        || !events.getFirst().outcomes().isEmpty() || !events.getFirst().invalidation().rules().isEmpty()
-        || events.stream().skip(1).anyMatch(e -> !e.type().equals("ANSWER") || e.outcomes().size() != 1
-            || !e.invalidation().rules().isEmpty())) throw new IllegalStateException("Inconsistent workflow history");
     var adapter = new WorkflowRehydration(snapshot(state.snapshot()));
-    var previous = adapter.rehydrate(events.stream().flatMap(e -> e.outcomes().stream()).toList(),
-        events.stream().map(JobWorkflowPersistence.Event::invalidation).toList(), state.lifecycle(), state.cursor());
+    var previous = JobWorkflowPersistence.replay(adapter, events, state);
     if (!job.getStatus().equals(state.lifecycle().name()) || !Objects.equals(job.getCursor(), write(state.cursor())))
       throw new IllegalStateException("Inconsistent job state");
     if (!Objects.equals(cursor, state.cursor())) throw new JobWorkflowAnswerOrchestrator.Rejected("Not the current rule");
@@ -166,6 +167,39 @@ public class JobWorkflowApplicationService {
     return result(job);
   }
 
+  @Transactional(rollbackOn = Exception.class)
+  public Result command(UUID jobId, long revision, WorkflowCursor cursor, WorkflowExecution.Command command,
+      JobWorkflowAnswerOrchestrator.Attempt attempt) {
+    Objects.requireNonNull(attempt, "Orchestrator attempt required");
+    if (jobId == null || revision < 0 || cursor == null || command == null)
+      throw new JobWorkflowAnswerOrchestrator.Rejected("Job, non-negative revision, cursor and command required");
+    User actor = authorization.access(false);
+    var job = revisions.lock(jobId, actor.getOrganization().getId())
+        .orElseThrow(() -> new ForbiddenException("Job access denied"));
+    authorization.authorizeAssigned(actor, job);
+    revisions.requireRevision(job, revision);
+    attempt.authorized(job.getOrganizationId(), actor.getIssuer(), actor.getSubject());
+    var state = runtime.readState(jobId, job.getOrganizationId()).orElseThrow(() -> new IllegalStateException("Workflow not initialized"));
+    if (state.lifecycle() != WorkflowLifecycle.IN_PROGRESS)
+      throw new JobWorkflowAnswerOrchestrator.Rejected("Job is not in progress");
+    var payload = payloads.find(job.getConfigurationPayloadId()).orElseThrow(() -> new IllegalStateException("Pinned snapshot missing"));
+    if (!WorkflowSnapshotResolver.SNAPSHOT_SCHEMA.equals(payload.getSchemaVersion())
+        || !state.snapshot().equals(payload.getPayload())) throw new IllegalStateException("Pinned snapshot mismatch");
+    var adapter = new WorkflowRehydration(snapshot(state.snapshot()));
+    var previous = JobWorkflowPersistence.replay(adapter, runtime.readEvents(jobId, job.getOrganizationId()), state);
+    if (!job.getStatus().equals(state.lifecycle().name()) || !Objects.equals(job.getCursor(), write(state.cursor())))
+      throw new IllegalStateException("Inconsistent job state");
+    if (!Objects.equals(cursor, state.cursor())) throw new JobWorkflowAnswerOrchestrator.Rejected("Not the current rule");
+    var next = WorkflowExecution.command(previous, adapter.position(cursor), command);
+    runtime.write(jobId, job.getOrganizationId(), revision, state.snapshot(), WorkflowLifecycle.ESCALATED,
+        cursor, command.name(), List.of(), new WorkflowInvalidation(List.of()));
+    sync(job, adapter, next);
+    jobs.flush();
+    audit.appendHuman(job, actor, "WORKFLOW_" + command.name(), write(new Transition(previous.status().name(),
+        next.status().name(), cursor, cursor, next.priority().name())));
+    return result(job);
+  }
+
   private void sync(Job job, WorkflowRehydration adapter, WorkflowExecution.State state) {
     job.setStatus(state.status().name());
     job.setCursor(write(adapter.identity(state.cursor())));
@@ -176,16 +210,17 @@ public class JobWorkflowApplicationService {
     var state = runtime.readState(job.getId(), job.getOrganizationId()).orElseThrow();
     var events = runtime.readEvents(job.getId(), job.getOrganizationId());
     WorkflowExecution.Priority priority = null;
+    WorkflowExecution.Priority safetyPriority = null;
     if (state.lifecycle() == WorkflowLifecycle.ESCALATED) {
       var pinned = snapshot(state.snapshot());
       var adapter = new WorkflowRehydration(pinned);
-      var replay = adapter.rehydrate(events.stream().flatMap(e -> e.outcomes().stream()).toList(),
-          events.stream().map(JobWorkflowPersistence.Event::invalidation).toList(), state.lifecycle(), state.cursor());
+      var replay = JobWorkflowPersistence.replay(adapter, events, state);
+      priority = replay.priority();
       var position = adapter.position(state.cursor());
-      if (pinned.sections().get(position.section()).rules().get(position.rule()).type()
-          == nl.saxion.e6.recondition.domain.RuleType.SAFETY_GATE) priority = replay.priority();
+      if (events.getLast().type().equals("ANSWER") && pinned.sections().get(position.section()).rules().get(position.rule()).type()
+          == nl.saxion.e6.recondition.domain.RuleType.SAFETY_GATE) safetyPriority = priority;
     }
-    return new Result(job.getId(), state, events, priority);
+    return new Result(job.getId(), state, events, safetyPriority, priority);
   }
 
   private WorkflowSnapshot snapshot(String value) {

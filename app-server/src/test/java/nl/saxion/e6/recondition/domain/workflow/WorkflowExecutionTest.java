@@ -39,6 +39,36 @@ class WorkflowExecutionTest {
     }
 
     @Test
+    void assistanceCommandsPreserveProgressAndRejectStaleOrBlockedRequests() {
+        Section first = section(List.of(rule(RuleType.INSPECTION_POINT, "1")), "0", "0", true);
+        Section second = section(List.of(rule(RuleType.SAFETY_GATE, "0")), null, null, true);
+        State progress = answer(WorkflowExecution.start(List.of(first, second)), Outcome.PASS);
+        for (var command : WorkflowExecution.Command.values()) {
+            State escalated = WorkflowExecution.command(progress, progress.cursor(), command);
+            assertEquals(Status.ESCALATED, escalated.status());
+            assertEquals(command == WorkflowExecution.Command.HELP ? Priority.URGENT : Priority.NORMAL,
+                    escalated.priority());
+            assertEquals(progress.cursor(), escalated.cursor());
+            assertEquals(progress.outcomes(), escalated.outcomes());
+            assertEquals(progress.scores(), escalated.scores());
+            assertNull(escalated.intendedDisposition());
+            assertThrows(IllegalStateException.class,
+                    () -> WorkflowExecution.command(escalated, escalated.cursor(), command));
+            assertThrows(IllegalStateException.class, () -> answer(escalated, Outcome.PASS));
+        }
+        assertThrows(IllegalStateException.class,
+                () -> WorkflowExecution.command(progress, new Cursor(0, 0), WorkflowExecution.Command.HELP));
+        assertThrows(NullPointerException.class, () -> WorkflowExecution.command(progress, progress.cursor(), null));
+        State completed = answer(progress, Outcome.PASS);
+        State pending = WorkflowExecution.answer(progress, progress.cursor(), Outcome.PASS, true);
+        State scrapped = answer(WorkflowExecution.start(List.of(first)), Outcome.FAIL);
+        for (State blocked : List.of(completed, pending, scrapped)) {
+            assertThrows(IllegalStateException.class,
+                    () -> WorkflowExecution.command(blocked, blocked.cursor(), WorkflowExecution.Command.HELP));
+        }
+    }
+
+    @Test
     void skipsEmptyOccurrencesAndKeepsOccurrencesSeparate() {
         Section empty = section(List.of(), null, null, true);
         Section single = section(List.of(rule(RuleType.INSPECTION_POINT, "1")), "0", "0", true);

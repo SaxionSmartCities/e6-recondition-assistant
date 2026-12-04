@@ -48,6 +48,41 @@ class WorkflowRehydrationTest {
     }
 
     @Test
+    void replaysOrderedAssistanceAndRejectsInvalidEvents() {
+        var adapter = adapter();
+        var first = new WorkflowRehydration.AnswerEvent(outcome("first", "same", WorkflowOutcome.Answer.PASS));
+        var current = cursor("second", "same");
+        for (var command : WorkflowExecution.Command.values()) {
+            var request = new WorkflowRehydration.CommandEvent(current, command);
+            var initialCursor = cursor("first", "same");
+            var initial = adapter.rehydrateEvents(List.of(new WorkflowRehydration.CommandEvent(initialCursor, command)),
+                    List.of(), WorkflowLifecycle.ESCALATED, initialCursor);
+            assertEquals(List.of(), initial.outcomes().get(1));
+            assertEquals(initialCursor, adapter.identity(initial.cursor()));
+            var state = adapter.rehydrateEvents(List.of(first, request), List.of(),
+                    WorkflowLifecycle.ESCALATED, current);
+            assertEquals(command == WorkflowExecution.Command.HELP ? WorkflowExecution.Priority.URGENT
+                    : WorkflowExecution.Priority.NORMAL, state.priority());
+            assertEquals(List.of(WorkflowExecution.Outcome.PASS), state.outcomes().get(1));
+            assertEquals(List.of(), state.outcomes().get(3));
+            assertEquals(current, adapter.identity(state.cursor()));
+            assertThrows(IllegalArgumentException.class, () -> adapter.rehydrateEvents(List.of(first, request, request),
+                    List.of(), WorkflowLifecycle.ESCALATED, current));
+            assertThrows(IllegalArgumentException.class, () -> adapter.rehydrateEvents(List.of(first, request,
+                    new WorkflowRehydration.AnswerEvent(outcome("second", "same", WorkflowOutcome.Answer.PASS))),
+                    List.of(), WorkflowLifecycle.ESCALATED, current));
+            assertThrows(IllegalArgumentException.class, () -> adapter.rehydrateEvents(List.of(first, request),
+                    List.of(), WorkflowLifecycle.IN_PROGRESS, current));
+            assertThrows(IllegalArgumentException.class, () -> adapter.rehydrateEvents(List.of(request),
+                    List.of(), WorkflowLifecycle.ESCALATED, current));
+        }
+        assertThrows(NullPointerException.class, () -> new WorkflowRehydration.CommandEvent(current, null));
+        assertThrows(NullPointerException.class, () -> new WorkflowRehydration.CommandEvent(null,
+                WorkflowExecution.Command.HELP));
+        assertThrows(NullPointerException.class, () -> new WorkflowRehydration.AnswerEvent(null));
+    }
+
+    @Test
     void replayPreservesOccurrencesOrderAndExactScore() {
         var adapter = adapter();
         assertEquals(cursor("first", "same"), adapter.identity(adapter.start().cursor()));

@@ -7,6 +7,7 @@ import static org.mockito.Mockito.*;
 import jakarta.persistence.OptimisticLockException;
 import java.util.UUID;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowCursor;
+import nl.saxion.e6.recondition.domain.workflow.WorkflowExecution;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowOutcome;
 import org.junit.jupiter.api.Test;
 
@@ -79,5 +80,22 @@ class JobWorkflowAnswerOrchestratorTest {
     assertThrows(OptimisticLockException.class, () -> orchestrator.answer(UUID.randomUUID(), 1,
         new WorkflowCursor("section", "rule"), WorkflowOutcome.Answer.PASS));
     verifyNoInteractions(recorder);
+  }
+
+  @Test
+  void commandRecordsOnlyAuthorizedUnexpectedFailures() throws Exception {
+    var orchestrator = new JobWorkflowAnswerOrchestrator();
+    orchestrator.service = mock(JobWorkflowApplicationService.class);
+    orchestrator.recorder = mock(JobWorkflowFailureRecorder.class);
+    var id = UUID.randomUUID();
+    var cursor = new WorkflowCursor("section", "rule");
+    var failure = new IllegalStateException("failure");
+    when(orchestrator.service.command(any(), anyLong(), any(), any(), any())).thenAnswer(call -> {
+      ((JobWorkflowAnswerOrchestrator.Attempt) call.getArgument(4)).authorized(7, "issuer", "subject");
+      throw failure;
+    });
+    assertSame(failure, assertThrows(IllegalStateException.class,
+        () -> orchestrator.command(id, 4, cursor, WorkflowExecution.Command.TECH_REVIEW)));
+    verify(orchestrator.recorder).record(id, 7, 4, "issuer", "subject", failure);
   }
 }

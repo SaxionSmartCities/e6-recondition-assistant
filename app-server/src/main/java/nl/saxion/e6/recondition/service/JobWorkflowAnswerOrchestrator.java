@@ -11,6 +11,7 @@ import java.util.UUID;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowCursor;
+import nl.saxion.e6.recondition.domain.workflow.WorkflowExecution;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowOutcome;
 
 /** Nontransactional boundary: the answer transaction must finish before recording its failure. */
@@ -46,8 +47,22 @@ public class JobWorkflowAnswerOrchestrator {
       throw new Rejected("Job, non-negative revision, cursor and answer required");
     }
     var attempt = new Attempt();
+    return execute(jobId, revision, attempt, () -> service.answer(jobId, revision, cursor, answer, attempt));
+  }
+
+  @Transactional(Transactional.TxType.NOT_SUPPORTED)
+  public JobWorkflowApplicationService.Result command(UUID jobId, long revision, WorkflowCursor cursor,
+      WorkflowExecution.Command command) {
+    if (jobId == null || cursor == null || command == null || revision < 0)
+      throw new Rejected("Job, non-negative revision, cursor and command required");
+    var attempt = new Attempt();
+    return execute(jobId, revision, attempt, () -> service.command(jobId, revision, cursor, command, attempt));
+  }
+
+  private JobWorkflowApplicationService.Result execute(UUID jobId, long revision, Attempt attempt,
+      java.util.function.Supplier<JobWorkflowApplicationService.Result> operation) {
     try {
-      return service.answer(jobId, revision, cursor, answer, attempt);
+      return operation.get();
     } catch (Exception failure) {
       if (attempt.organizationId != null && !expected(failure)) {
         try {

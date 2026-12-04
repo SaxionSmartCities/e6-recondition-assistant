@@ -5,6 +5,28 @@ import java.util.Objects;
 
 /** Identity-aware adapter for the evidence-free, linear execution path. */
 public final class WorkflowRehydration {
+    public sealed interface Event permits AnswerEvent, CommandEvent {
+        WorkflowCursor cursor();
+    }
+
+    public record AnswerEvent(WorkflowOutcome outcome) implements Event {
+        public AnswerEvent {
+            Objects.requireNonNull(outcome);
+        }
+
+        @Override
+        public WorkflowCursor cursor() {
+            return outcome.cursor();
+        }
+    }
+
+    public record CommandEvent(WorkflowCursor cursor, WorkflowExecution.Command command) implements Event {
+        public CommandEvent {
+            Objects.requireNonNull(cursor);
+            Objects.requireNonNull(command);
+        }
+    }
+
     private final WorkflowSnapshot snapshot;
     private final List<WorkflowExecution.Section> sections;
 
@@ -62,12 +84,17 @@ public final class WorkflowRehydration {
         return rule.hazardousAnswer() == answer ? WorkflowOutcome.Answer.FAIL : WorkflowOutcome.Answer.PASS;
     }
 
-    /**
-     * Replays answers in execution order. Callers must reject non-answer history events before invoking this method;
-     * invalidations, evidence, and lifecycle commands are not supported by this linear slice.
-     */
+    /** Replays answer-only history; callers must reject other events before invoking this method. */
     public WorkflowExecution.State rehydrate(List<WorkflowOutcome> outcomes, List<WorkflowInvalidation> invalidations,
                                               WorkflowLifecycle lifecycle, WorkflowCursor cursor) {
+        return rehydrateEvents(List.copyOf(outcomes).stream().map(AnswerEvent::new).toList(),
+                invalidations, lifecycle, cursor);
+    }
+
+    /** Replays ordered answers and assistance commands; other lifecycle events and evidence are unsupported. */
+    public WorkflowExecution.State rehydrateEvents(List<? extends Event> events,
+                                                    List<WorkflowInvalidation> invalidations,
+                                                    WorkflowLifecycle lifecycle, WorkflowCursor cursor) {
         Objects.requireNonNull(lifecycle);
         Objects.requireNonNull(cursor);
         if (List.copyOf(invalidations).stream().anyMatch(invalidation -> !invalidation.rules().isEmpty())) {
@@ -78,13 +105,17 @@ public final class WorkflowRehydration {
             throw new IllegalArgumentException("Unsupported lifecycle");
         }
         var state = start();
-        for (var outcome : List.copyOf(outcomes)) {
+        for (var event : List.copyOf(events)) {
             if (state.status() != WorkflowExecution.Status.IN_PROGRESS
-                    || !identity(state.cursor()).equals(outcome.cursor())) {
-                throw new IllegalArgumentException("Inconsistent outcome history");
+                    || !identity(state.cursor()).equals(event.cursor())) {
+                throw new IllegalArgumentException("Inconsistent event history");
             }
-            state = WorkflowExecution.answer(state, state.cursor(),
-                    WorkflowExecution.Outcome.valueOf(outcome.answer().name()), false);
+            if (event instanceof AnswerEvent answer) {
+                state = WorkflowExecution.answer(state, state.cursor(),
+                        WorkflowExecution.Outcome.valueOf(answer.outcome().answer().name()), false);
+            } else if (event instanceof CommandEvent command) {
+                state = WorkflowExecution.command(state, state.cursor(), command.command());
+            }
         }
         if (!state.status().name().equals(lifecycle.name()) || !identity(state.cursor()).equals(cursor)) {
             throw new IllegalArgumentException("Inconsistent lifecycle or cursor");

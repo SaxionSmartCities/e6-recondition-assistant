@@ -15,6 +15,8 @@ import nl.saxion.e6.recondition.domain.workflow.WorkflowInvalidation;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowLifecycle;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowOutcome;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowSnapshot;
+import nl.saxion.e6.recondition.domain.workflow.WorkflowExecution;
+import nl.saxion.e6.recondition.domain.workflow.WorkflowRehydration;
 import nl.saxion.e6.recondition.repository.JobDao;
 import nl.saxion.e6.recondition.repository.JobWorkflowEventDao;
 import nl.saxion.e6.recondition.repository.JobWorkflowInvalidationDao;
@@ -37,6 +39,28 @@ public class JobWorkflowPersistence {
   public record State(String snapshot, WorkflowLifecycle lifecycle, WorkflowCursor cursor, long revision) {}
 
   public record Event(long id, String type, List<WorkflowOutcome> outcomes, WorkflowInvalidation invalidation) {}
+
+  static WorkflowExecution.State replay(WorkflowRehydration adapter, List<Event> events, State state) {
+    if (events.isEmpty() || !events.getFirst().type().equals("START")
+        || !events.getFirst().outcomes().isEmpty() || !events.getFirst().invalidation().rules().isEmpty())
+      throw new IllegalStateException("Inconsistent workflow history");
+    var ordered = new java.util.ArrayList<WorkflowRehydration.Event>();
+    for (var event : events.subList(1, events.size())) {
+      if (!event.invalidation().rules().isEmpty()) throw new IllegalStateException("Inconsistent workflow history");
+      if (event.type().equals("ANSWER") && event.outcomes().size() == 1) {
+        ordered.add(new WorkflowRehydration.AnswerEvent(event.outcomes().getFirst()));
+      } else if ((event.type().equals("HELP") || event.type().equals("TECH_REVIEW")) && event.outcomes().isEmpty()) {
+        ordered.add(new WorkflowRehydration.CommandEvent(state.cursor(), WorkflowExecution.Command.valueOf(event.type())));
+      } else {
+        throw new IllegalStateException("Inconsistent workflow history");
+      }
+    }
+    try {
+      return adapter.rehydrateEvents(ordered, events.stream().map(Event::invalidation).toList(), state.lifecycle(), state.cursor());
+    } catch (IllegalArgumentException | IllegalStateException e) {
+      throw new IllegalStateException("Inconsistent workflow replay", e);
+    }
+  }
 
   public Optional<State> readState(UUID jobId, long organizationId) {
     return states.find(jobId, organizationId)

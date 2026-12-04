@@ -62,7 +62,8 @@ This document outlines the technical tasks required to implement the Guided Reco
 
 ### Iteration 4: Safety and Review
 - [ ] **Current 4.1: Assistance and escalation review** — Implement HELP and TECH_REVIEW with specified priorities; support justified authorized resume to hold, repair, scrap and termination decisions, closing active escalations while retaining history. *Link: [DP 4.1], [DP 4.2], [US-8.1], [US-8.2]*
-- [ ] **Current 4.1a: Operator assistance** — Implement HELP and TECH_REVIEW with their specified priorities. *Link: [DP 4.1], [US-8.1]*
+- [x] **Current 4.1a: Operator assistance** — Implement HELP and TECH_REVIEW with their specified priorities. *Link: [DP 4.1], [US-8.1]*
+  - Verified focused domain, service, resource and contract tests; PostgreSQL workflow integration tests; OpenAPI generation and validation; server WAR and frontend builds. Review decisions and operator controls remain separate tasks.
 - [ ] **Current 4.1b: Escalation decisions** — Implement authorized justified review decisions and close active escalations while retaining history. *Link: [DP 4.2], [US-8.2]*
 - [ ] **Current 4.2: Authorization and review experience** — Enforce role inheritance, organization, assigned-operator and cross-organization administrator read-only access in backend and UI; display status instructions and urgent technician list. *Link: [DP 4.3], [DP 4.4], [US-1.2], [US-8.2]*
 - [ ] **Current 4.2a: Reviewer access** — Enforce organization-wide reviewer reads and cross-organization administrator read-only access consistently across job operations. *Link: [DP 4.3], [US-1.2], [US-8.2]*

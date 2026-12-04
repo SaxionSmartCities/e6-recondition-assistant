@@ -20,6 +20,7 @@ import nl.saxion.e6.recondition.domain.entity.Organization;
 import nl.saxion.e6.recondition.domain.entity.User;
 import nl.saxion.e6.recondition.domain.projection.JobStartRequestDetails;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowCursor;
+import nl.saxion.e6.recondition.domain.workflow.WorkflowExecution;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowInvalidation;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowLifecycle;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowOutcome;
@@ -158,5 +159,42 @@ class JobWorkflowApplicationServiceTest {
     when(service.authorization.tokenMapper.mapToUser(service.authorization.identity.getToken())).thenReturn(tokenUser);
     assertThrows(ForbiddenException.class, () -> service.answer(id, 0, cursor, WorkflowOutcome.Answer.PASS));
     verify(service.runtime, never()).write(any(), anyLong(), anyLong(), any(), any(), any(), any(), anyList(), any());
+  }
+
+  @Test
+  void assistanceWritesAttributedEventAndReloadsBothPriorities() {
+    var orchestrator = new JobWorkflowAnswerOrchestrator();
+    orchestrator.service = service;
+    orchestrator.recorder = mock(JobWorkflowFailureRecorder.class);
+    orchestrator.command(id, 0, cursor, WorkflowExecution.Command.HELP);
+    assertEquals("ESCALATED", job.getStatus());
+    assertEquals("URGENT", job.getEscalationContext());
+    verify(service.runtime).write(eq(id), eq(1L), eq(0L), eq(snapshot), eq(WorkflowLifecycle.ESCALATED),
+        eq(cursor), eq("HELP"), eq(List.of()), any());
+    verify(service.audit).appendHuman(eq(job), eq(user), eq("WORKFLOW_HELP"), contains("URGENT"));
+    when(service.jobs.find(id)).thenReturn(Optional.of(job));
+    when(service.runtime.readState(id, 1)).thenReturn(Optional.of(new JobWorkflowPersistence.State(snapshot, WorkflowLifecycle.ESCALATED, cursor, 1)));
+    when(service.runtime.readEvents(id, 1)).thenReturn(List.of(start,
+        new JobWorkflowPersistence.Event(2, "HELP", List.of(), new WorkflowInvalidation(List.of()))));
+    var reloaded = service.read(id);
+    assertEquals(WorkflowExecution.Priority.URGENT, reloaded.escalationPriority());
+    assertNull(reloaded.safetyEscalationPriority());
+    assertThrows(JobWorkflowAnswerOrchestrator.Rejected.class,
+        () -> orchestrator.command(id, 0, cursor, WorkflowExecution.Command.TECH_REVIEW));
+    verifyNoInteractions(orchestrator.recorder);
+  }
+
+  @Test
+  void assistanceRejectsStaleCursorRevisionAndUnassignedActorWithoutWrites() {
+    var orchestrator = new JobWorkflowAnswerOrchestrator();
+    orchestrator.service = service;
+    orchestrator.recorder = mock(JobWorkflowFailureRecorder.class);
+    assertThrows(OptimisticLockException.class, () -> orchestrator.command(id, 1, cursor, WorkflowExecution.Command.HELP));
+    assertThrows(JobWorkflowAnswerOrchestrator.Rejected.class,
+        () -> orchestrator.command(id, 0, new WorkflowCursor("s", "other"), WorkflowExecution.Command.HELP));
+    job.setOperatorId(99);
+    assertThrows(ForbiddenException.class, () -> orchestrator.command(id, 0, cursor, WorkflowExecution.Command.HELP));
+    verify(service.runtime, never()).write(any(), anyLong(), anyLong(), any(), any(), any(), any(), anyList(), any());
+    verifyNoInteractions(orchestrator.recorder, service.audit);
   }
 }

@@ -11,6 +11,7 @@ import java.util.UUID;
 import nl.saxion.e6.recondition.api.v1.WorkflowJobsApi;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowAnswerRequest;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowAvailability;
+import nl.saxion.e6.recondition.api.v1.model.WorkflowCommandRequest;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowJobEvent;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowJobOutcome;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowJobState;
@@ -18,6 +19,7 @@ import nl.saxion.e6.recondition.api.v1.model.WorkflowJobSummary;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowRuleCursor;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowStartRequest;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowCursor;
+import nl.saxion.e6.recondition.domain.workflow.WorkflowExecution;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowOutcome;
 import nl.saxion.e6.recondition.service.JobWorkflowAnswerOrchestrator;
 import nl.saxion.e6.recondition.service.JobWorkflowApplicationService;
@@ -85,6 +87,23 @@ public class WorkflowJobsResource implements WorkflowJobsApi {
   }
 
 
+  @Override
+  public Response commandWorkflowJob(String jobId, WorkflowCommandRequest request) {
+    UUID id = id(jobId);
+    if (request == null || request.getRevision() == null || request.getRevision() < 0
+        || request.getCommand() == null || request.getCursor() == null
+        || request.getCursor().getOccurrenceId() == null || request.getCursor().getOccurrenceId().isBlank()
+        || request.getCursor().getRuleId() == null || request.getCursor().getRuleId().isBlank())
+      throw new BadRequestException("Revision, cursor and command required");
+    var cursor = new WorkflowCursor(request.getCursor().getOccurrenceId(), request.getCursor().getRuleId());
+    try {
+      return Response.ok(map(answers.command(id, request.getRevision(), cursor,
+          WorkflowExecution.Command.valueOf(request.getCommand().name())))).build();
+    } catch (OptimisticLockException | JobWorkflowAnswerOrchestrator.Rejected e) {
+      return Response.status(Response.Status.CONFLICT).entity(e.getMessage()).build();
+    }
+  }
+
   private UUID id(String value) {
     try { return UUID.fromString(value); }
     catch (IllegalArgumentException | NullPointerException e) { throw new BadRequestException("Invalid job ID"); }
@@ -102,6 +121,8 @@ public class WorkflowJobsResource implements WorkflowJobsApi {
             .toList())).toList();
     return new WorkflowJobState().jobId(result.jobId()).revision(state.revision()).lifecycle(state.lifecycle().name())
         .cursor(cursor(state.cursor())).snapshot(state.snapshot()).history(history)
+        .escalationPriority(result.escalationPriority() == null ? null
+            : WorkflowJobState.EscalationPriorityEnum.valueOf(result.escalationPriority().name()))
         .safetyEscalationPriority(result.safetyEscalationPriority() == null ? null
             : WorkflowJobState.SafetyEscalationPriorityEnum.valueOf(result.safetyEscalationPriority().name()));
   }

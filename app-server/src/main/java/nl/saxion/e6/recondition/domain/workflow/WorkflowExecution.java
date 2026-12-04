@@ -15,6 +15,8 @@ public final class WorkflowExecution {
 
     public enum Outcome {PASS, FAIL}
 
+    public enum Command {HELP, TECH_REVIEW}
+
     public enum Priority {NORMAL, URGENT}
 
     public enum Status {IN_PROGRESS, ESCALATED, PENDING_EVIDENCE, COMPLETED, SCRAPPED}
@@ -123,6 +125,20 @@ public final class WorkflowExecution {
             scores.add(null);
         }
         return new State(sections, first, Status.IN_PROGRESS, null, null, outcomes, scores);
+    }
+
+    public static State command(State state, Cursor expectedCursor, Command command) {
+        Objects.requireNonNull(state);
+        Objects.requireNonNull(command);
+        if (state.status != Status.IN_PROGRESS || !state.cursor.equals(expectedCursor)) {
+            throw new IllegalStateException("Not the current executable rule");
+        }
+        Priority priority = switch (command) {
+            case HELP -> Priority.URGENT;
+            case TECH_REVIEW -> Priority.NORMAL;
+        };
+        return new State(state.sections, state.cursor, Status.ESCALATED, priority, null,
+                state.outcomes, state.scores);
     }
 
     /**
