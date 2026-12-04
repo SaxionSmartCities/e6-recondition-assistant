@@ -4,7 +4,6 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
-import jakarta.persistence.OptimisticLockException;
 import jakarta.transaction.Transactional;
 import jakarta.ws.rs.ForbiddenException;
 import java.time.OffsetDateTime;
@@ -33,6 +32,7 @@ public class JobWorkflowApplicationService {
   @Inject DeviceService deviceService;
   @Inject DeviceDao devices;
   @Inject JobDao jobs;
+  @Inject JobRevisionBoundary revisions;
   @Inject
   JobStartRequestDao startIdempotency;
   @Inject WorkflowSnapshotResolver resolver;
@@ -132,10 +132,10 @@ public class JobWorkflowApplicationService {
     if (jobId == null || revision < 0 || cursor == null || answer == null)
       throw new JobWorkflowAnswerOrchestrator.Rejected("Job, non-negative revision, cursor and answer required");
     User actor = authorization.access(false);
-    var job = jobs.lock(Objects.requireNonNull(jobId), actor.getOrganization().getId())
+    var job = revisions.lock(Objects.requireNonNull(jobId), actor.getOrganization().getId())
         .orElseThrow(() -> new ForbiddenException("Job access denied"));
     authorization.authorizeAssigned(actor, job);
-    if (job.getVersion() != revision) throw new OptimisticLockException("Stale job revision");
+    revisions.requireRevision(job, revision);
     if (cursor == null || answer == null) throw new JobWorkflowAnswerOrchestrator.Rejected("Answer and cursor required");
     if (attempt != null) attempt.authorized(job.getOrganizationId(), actor.getIssuer(), actor.getSubject());
     var state = runtime.readState(jobId, job.getOrganizationId()).orElseThrow(() -> new IllegalStateException("Workflow not initialized"));

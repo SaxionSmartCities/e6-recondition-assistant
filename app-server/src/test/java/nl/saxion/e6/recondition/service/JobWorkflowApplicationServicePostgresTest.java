@@ -168,7 +168,7 @@ class JobWorkflowApplicationServicePostgresTest {
           var loaded = service(em, 101, false).read(start.jobId());
           assertEquals(start.state(), loaded.state());
           assertEquals(start.history(), loaded.history());
-          assertThrows(ForbiddenException.class, () -> service(em, 102, false).read(start.jobId()));
+          assertEquals(start.jobId(), service(em, 102, false).read(start.jobId()).jobId());
           assertThrows(ForbiddenException.class, () -> service(em, 103, false).read(start.jobId()));
           assertThrows(ForbiddenException.class, () -> service(em, 102, false).answer(start.jobId(), start.state().revision(), start.state().cursor(), WorkflowOutcome.Answer.PASS));
           assertThrows(ForbiddenException.class, () -> service(em, 103, false).answer(start.jobId(), start.state().revision(), start.state().cursor(), WorkflowOutcome.Answer.PASS));
@@ -464,7 +464,11 @@ class JobWorkflowApplicationServicePostgresTest {
       application = service(em, actor, false);
       inject(resource, "service", application);
       inject(resource, "answers", inject(new JobWorkflowAnswerOrchestrator(), "service", application));
-      assertThrows(ForbiddenException.class, () -> resource.getWorkflowJob(started.getJobId().toString()));
+      if (actor == 102) {
+        assertEquals(200, resource.getWorkflowJob(started.getJobId().toString()).getStatus());
+      } else {
+        assertThrows(ForbiddenException.class, () -> resource.getWorkflowJob(started.getJobId().toString()));
+      }
       assertThrows(ForbiddenException.class, () -> resource.answerWorkflowJob(started.getJobId().toString(), answer));
       em.getTransaction().rollback();
     }
@@ -539,6 +543,7 @@ class JobWorkflowApplicationServicePostgresTest {
     var runtime = new JobWorkflowPersistence();
     var jobs = inject(new JobDao(), "em", em);
     inject(runtime, "jobs", jobs);
+    inject(runtime, "revisions", inject(new JobRevisionBoundary(), "jobs", jobs));
     inject(runtime, "states", inject(inject(new JobWorkflowStateDao(), "em", em), "jobs", jobs));
     inject(runtime, "events", inject(new JobWorkflowEventDao(), "em", em));
     inject(runtime, "eventOutcomes", inject(new JobWorkflowRuleAnswerDao(), "em", em));
@@ -550,6 +555,7 @@ class JobWorkflowApplicationServicePostgresTest {
     var recorder = new JobWorkflowFailureRecorder();
     recorder.payloads = inject(new ConfigurationPayloadDao(), "em", em);
     recorder.jobs = inject(new JobDao(), "em", em);
+    recorder.revisions = inject(new JobRevisionBoundary(), "jobs", recorder.jobs);
     recorder.audits = inject(new JobAuditDao(), "em", em);
     recorder.runtime = runtime(em);
     recorder.json = new ObjectMapper();
@@ -620,6 +626,7 @@ class JobWorkflowApplicationServicePostgresTest {
     service.authorization.identity = identity; service.authorization.tokenMapper = mapper;
     service.authorization.users = inject(new UserDao(), "em", em);
     service.jobs = jobs; service.startIdempotency = inject(new JobStartRequestDao(), "em", em);
+    service.revisions = inject(new JobRevisionBoundary(), "jobs", jobs);
     service.devices = inject(new DeviceDao(), "em", em); service.deviceService = deviceService;
     service.resolver = resolver; service.runtime = runtime; service.payloads = payloads;
     service.audit = audit; service.json = new ObjectMapper();

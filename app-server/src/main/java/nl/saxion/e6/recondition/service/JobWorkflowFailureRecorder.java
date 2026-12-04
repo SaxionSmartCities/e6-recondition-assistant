@@ -24,6 +24,7 @@ import nl.saxion.e6.recondition.repository.ConfigurationPayloadDao;
 public class JobWorkflowFailureRecorder {
   private static final Logger LOG = Logger.getLogger(JobWorkflowFailureRecorder.class.getName());
   @Inject JobDao jobs;
+  @Inject JobRevisionBoundary revisions;
   @Inject JobAuditDao audits;
   @Inject
   JobWorkflowPersistence runtime;
@@ -33,7 +34,7 @@ public class JobWorkflowFailureRecorder {
   @Transactional(value = Transactional.TxType.REQUIRES_NEW, rollbackOn = Exception.class)
   public void record(UUID jobId, long organizationId, long observedRevision, String issuer,
       String subject, Throwable failure) throws Exception {
-    var job = jobs.lock(jobId, organizationId).orElseThrow(() -> new IllegalStateException("Job missing during failure recording"));
+    var job = revisions.lock(jobId, organizationId).orElseThrow(() -> new IllegalStateException("Job missing during failure recording"));
     var lifecycle = WorkflowLifecycle.valueOf(job.getStatus());
     boolean changed = job.getVersion() != observedRevision;
     boolean transition = !changed && !lifecycle.isTerminal();

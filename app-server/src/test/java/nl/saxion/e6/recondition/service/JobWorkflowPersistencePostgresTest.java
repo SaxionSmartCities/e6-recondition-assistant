@@ -60,8 +60,9 @@ class JobWorkflowPersistencePostgresTest {
           inject(dao, "em", em);
           var writer = writer(em, dao);
           var cursor = new WorkflowCursor("occurrence-1", "rule-1");
+          var otherOccurrence = new WorkflowCursor("occurrence-2", "rule-1");
           var outcome = new WorkflowOutcome(cursor, WorkflowOutcome.Answer.FAIL);
-          var invalidation = new WorkflowInvalidation(List.of(cursor));
+          var invalidation = new WorkflowInvalidation(List.of(otherOccurrence));
           em.getTransaction().begin();
           for (String invalid : List.of("snapshot", "{}", SNAPSHOT + " {}", SNAPSHOT.replace("1,", "\"1\","), SNAPSHOT.replace("1,", "2,"), SNAPSHOT.replace("\"v1\"", "\"\""), "{\"formatVersion\":1,\"sections\":[]}")) {
             assertThrows(IllegalArgumentException.class, () -> writer.write(id, 987651, 0, invalid, WorkflowLifecycle.IN_PROGRESS, cursor, "INVALID", List.of(), invalidation));
@@ -82,6 +83,7 @@ class JobWorkflowPersistencePostgresTest {
           assertTrue(events.getFirst().id() < events.getLast().id());
           assertEquals(List.of(outcome), writer.readEvents(id, 987651).getFirst().outcomes());
           assertEquals(invalidation, writer.readEvents(id, 987651).getFirst().invalidation());
+          assertNotEquals(cursor, writer.readEvents(id, 987651).getFirst().invalidation().rules().getFirst());
           assertTrue(writer.readState(id, 987652).isEmpty());
           assertThrows(IllegalArgumentException.class, () -> writer.write(id, 987651, next, SNAPSHOT.replace("v1", "v2"), WorkflowLifecycle.IN_PROGRESS, cursor, "CHANGE", List.of(), invalidation));
           em.getTransaction().rollback();
@@ -160,6 +162,7 @@ class JobWorkflowPersistencePostgresTest {
   private static JobWorkflowPersistence writer(EntityManager em, JobDao jobs) throws Exception {
     var writer = new JobWorkflowPersistence();
     inject(writer, "jobs", jobs);
+    inject(writer, "revisions", injectBoundary(jobs));
     var states = new JobWorkflowStateDao();
     var events = new JobWorkflowEventDao();
     var outcomes = new JobWorkflowRuleAnswerDao();
@@ -177,5 +180,11 @@ class JobWorkflowPersistencePostgresTest {
     var field = target.getClass().getDeclaredField(name);
     field.setAccessible(true);
     field.set(target, value);
+  }
+
+  private static JobRevisionBoundary injectBoundary(JobDao jobs) {
+    var boundary = new JobRevisionBoundary();
+    boundary.jobs = jobs;
+    return boundary;
   }
 }

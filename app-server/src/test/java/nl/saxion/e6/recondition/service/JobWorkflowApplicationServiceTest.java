@@ -49,6 +49,8 @@ class JobWorkflowApplicationServiceTest {
     service.authorization.tokenMapper = mock(KeycloakJwtUserMapper.class);
     service.authorization.users = mock(UserDao.class);
     service.jobs = mock(JobDao.class);
+    service.revisions = new JobRevisionBoundary();
+    service.revisions.jobs = service.jobs;
     service.startIdempotency = mock(JobStartRequestDao.class);
     service.runtime = mock(JobWorkflowPersistence.class);
     service.payloads = mock(ConfigurationPayloadDao.class);

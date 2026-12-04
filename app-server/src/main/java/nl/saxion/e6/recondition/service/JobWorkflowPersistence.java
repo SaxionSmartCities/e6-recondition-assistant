@@ -5,7 +5,6 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
-import jakarta.persistence.OptimisticLockException;
 import jakarta.transaction.Transactional;
 import java.util.List;
 import java.util.Objects;
@@ -29,6 +28,7 @@ public class JobWorkflowPersistence {
       .enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
       .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
   @Inject private JobDao jobs;
+  @Inject private JobRevisionBoundary revisions;
   @Inject private JobWorkflowStateDao states;
   @Inject private JobWorkflowEventDao events;
   @Inject private JobWorkflowRuleAnswerDao eventOutcomes;
@@ -58,8 +58,8 @@ public class JobWorkflowPersistence {
     if (eventType == null || eventType.isBlank()) throw new IllegalArgumentException("eventType required");
     outcomes = List.copyOf(outcomes);
     Objects.requireNonNull(invalidation, "invalidation");
-    var job = jobs.lock(jobId, organizationId).orElseThrow(() -> new IllegalArgumentException("Job not found"));
-    if (job.getVersion() != expectedVersion) throw new OptimisticLockException("Stale job revision");
+    var job = revisions.lock(jobId, organizationId).orElseThrow(() -> new IllegalArgumentException("Job not found"));
+    revisions.requireRevision(job, expectedVersion);
 
     var existing = states.findSnapshot(jobId);
     if (existing.isPresent() && !snapshot.equals(existing.get())) {
