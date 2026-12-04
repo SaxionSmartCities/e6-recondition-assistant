@@ -252,7 +252,7 @@ class WorkflowSnapshotResolverTest {
   }
 
   @Test
-  void mapsConfiguredScoringAndSafetyWithoutReinterpretingSources() {
+  void mapsConfiguredScoringAndSafetyWithoutReinterpretingSources() throws Exception {
     var section = section(1, "inspection");
     section.setScoreLowerCutoff(BigDecimal.ONE);
     section.setScoreUpperCutoff(BigDecimal.TEN);
@@ -267,11 +267,35 @@ class WorkflowSnapshotResolverTest {
     safety.getRule().setHazardousAnswer(WorkflowSnapshot.HazardousAnswer.YES);
     safety.setId(new ConfigSectionRuleId(1L, 2L));
     section.setRules(List.of(scored, safety));
-    var snapshot = resolver.resolveVersions(version(1, section), null);
+    var snapshot = resolver.resolveVersions(version(1, section, section(3, "empty")), version(2));
     assertEquals(new BigDecimal("2"), snapshot.sections().getFirst().rules().getFirst().weight());
     assertTrue(snapshot.sections().getFirst().scrapOnAllScoredRulesFail());
     assertEquals(WorkflowSnapshot.HazardousAnswer.YES, snapshot.sections().getFirst().rules().getLast().hazardousAnswer());
     assertTrue(snapshot.global().content().contains("hazardousAnswer"));
+    when(resolver.payloads.insertIfAbsent(anyString(), anyString(), anyString())).thenAnswer(invocation -> {
+      var payload = new ConfigurationPayload();
+      payload.setPayload(invocation.getArgument(0));
+      payload.setSchemaVersion(invocation.getArgument(1));
+      payload.setChecksum(invocation.getArgument(2));
+      return payload;
+    });
+    var json = resolver.objectMapper.readTree(resolver.persist(snapshot).getPayload());
+    assertEquals(1, json.path("formatVersion").asInt());
+    assertEquals("1", json.path("global").path("versionId").asText());
+    assertEquals("2", json.path("organization").path("versionId").asText());
+    assertTrue(json.path("global").path("content").asText().contains("hazardousAnswer"));
+    var mixed = json.path("sections").get(0);
+    assertEquals("section:1", mixed.path("occurrenceId").asText());
+    assertEquals("INSPECTION", mixed.path("phase").asText());
+    assertEquals(1, mixed.path("scrapCutoff").asInt());
+    assertEquals(10, mixed.path("escalationCutoff").asInt());
+    assertTrue(mixed.path("scrapOnAllScoredRulesFail").asBoolean());
+    assertEquals("INSPECTION_POINT", mixed.path("rules").get(0).path("type").asText());
+    assertEquals(2, mixed.path("rules").get(0).path("weight").asInt());
+    assertEquals("SAFETY_GATE", mixed.path("rules").get(1).path("type").asText());
+    assertEquals("YES", mixed.path("rules").get(1).path("hazardousAnswer").asText());
+    assertEquals("NORMAL", mixed.path("rules").get(1).path("safetyPriority").asText());
+    assertTrue(json.path("sections").get(1).path("rules").isEmpty());
   }
 
   @Test

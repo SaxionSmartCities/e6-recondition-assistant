@@ -3,7 +3,7 @@ import { Alert, Button, Container, Group, Select, Stack, Text, Title } from '@ma
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 import axios from 'axios';
-import type { EffectiveConfiguration, DeviceType, Organization, User } from '@api/model';
+import type { ResolvedWorkflowSnapshot, DeviceType, Organization, User } from '@api/model';
 import { useAuth } from '../../context/useAuth';
 import { appServerApi } from '../../services/api';
 import { deviceTypesService } from '../../services/device-types.service';
@@ -22,7 +22,7 @@ export default function EffectiveConfigurationPage() {
     organizations: Organization[];
     identity?: User;
   }>();
-  const [result, setResult] = useState<{ key: string; value: EffectiveConfiguration }>();
+  const [result, setResult] = useState<{ key: string; value: ResolvedWorkflowSnapshot }>();
   const [loadingReferences, setLoadingReferences] = useState(false);
   const [loadingResult, setLoadingResult] = useState(false);
   const [referenceError, setReferenceError] = useState<unknown>();
@@ -210,45 +210,29 @@ export default function EffectiveConfigurationPage() {
                 ? selectedOrganization?.displayName
                 : (ownOrganization?.displayName ?? ownOrganization?.id)}
             </Text>
-            <Text>
-              {t('configuration.schema')}: {configuration.workflowConfig.schemaVersion}
-            </Text>
-            {configuration.sourceConfigurations.length > 0 && (
-              <>
-                <Title order={3}>{t('effectiveView.sources')}</Title>
-                {configuration.sourceConfigurations.map((source) => (
-                  <Text key={source.versionId}>
-                    {t('effectiveView.source')}: {source.displayName} — {source.scope} ({source.versionNumber}){source.organizationName && ` — ${source.organizationName}`}
-                  </Text>
-                ))}
-              </>
-            )}
-            {configuration.workflowConfig.sections.length === 0 && (
+            <Title order={3}>{t('effectiveView.sources')}</Title>
+            {configuration.global && <Text>GLOBAL: {configuration.global.versionId}</Text>}
+            {configuration.organization && <Text>ORGANIZATION: {configuration.organization.versionId}</Text>}
+            {configuration.sections.length === 0 && (
               <Text>{t('effectiveView.emptySections')}</Text>
             )}
-            {configuration.workflowConfig.sections.map((section) => (
-              <Stack key={section.sectionKey} gap="xs">
+            {configuration.sections.map((section) => (
+              <Stack key={section.occurrenceId} gap="xs">
                 <Title order={3}>{section.displayName}</Title>
-                <Text>{t('configuration.ruleType')}: {section.ruleType}</Text>
+                <Text>Phase: {section.phase}</Text>
+                {section.scrapCutoff != null && <Text>Scrap cutoff: {section.scrapCutoff}</Text>}
+                {section.escalationCutoff != null && <Text>Escalation cutoff: {section.escalationCutoff}</Text>}
+                <Text>Scrap on all scored rules fail: {String(section.scrapOnAllScoredRulesFail)}</Text>
                 {section.rules.length === 0 && <Text>{t('effectiveView.emptyRules')}</Text>}
                 {section.rules.map((rule) => (
-                  <Stack key={rule.ruleKey} gap={0}>
+                  <Stack key={rule.ruleId} gap={0}>
                     <Text fw={600}>{rule.displayName}</Text>
-                    {rule.ruleKey && (
-                      <Text>
-                        {t('configuration.ruleKey')}: {rule.ruleKey}
-                      </Text>
-                    )}
-                    {rule.ruleType && (
-                      <Text>
-                        {t('configuration.ruleType')}: {rule.ruleType}
-                      </Text>
-                    )}
-                    {rule.description && <Text>{rule.description}</Text>}
-                    {rule.lockJobOnUnacceptableOutcome != null && <Text>lockJobOnUnacceptableOutcome: {String(rule.lockJobOnUnacceptableOutcome)}</Text>}
-                    {rule.fixable != null && <Text>fixable: {String(rule.fixable)}</Text>}
-                    {rule.correctiveAction != null && <Text>correctiveAction: {rule.correctiveAction}</Text>}
-                    {rule.photoRequired != null && <Text>photoRequired: {rule.photoRequired}</Text>}
+                    <Text>{t('configuration.ruleKey')}: {rule.ruleId}</Text>
+                    <Text>{t('configuration.ruleType')}: {rule.type}</Text>
+                    <Text>Weight: {rule.weight}</Text>
+                    {rule.instructions && <Text>{rule.instructions}</Text>}
+                    {rule.hazardousAnswer && <Text>Hazardous answer: {rule.hazardousAnswer}</Text>}
+                    {rule.safetyPriority && <Text>Safety priority: {rule.safetyPriority}</Text>}
                   </Stack>
                 ))}
               </Stack>

@@ -43,6 +43,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.Optional;
+import java.math.BigDecimal;
+import nl.saxion.e6.recondition.service.dto.SectionRuleWrite;
 import java.util.List;
 import java.util.Set;
 
@@ -376,6 +378,60 @@ class ConfigurationWriteServiceTest {
     }
 
     @Test
+    void sectionAcceptsRuleOfDifferentTypeThanItsPhase() {
+        admin();
+        sectionDraft();
+        ConfigSectionDefinition definition = new ConfigSectionDefinition();
+        definition.setSectionKey("a");
+        definition.setPhaseType(WorkflowPhaseType.SAFETY_CHECK);
+        when(definitions.find("a")).thenReturn(Optional.of(definition));
+        Rule rule = new Rule();
+        rule.setId(1L);
+        rule.setGlobal(true);
+        rule.setRuleType(RuleType.INSPECTION_POINT);
+        when(ruleDao.find(1L)).thenReturn(Optional.of(rule));
+        doAnswer(invocation -> { ((ConfigurationSection) invocation.getArgument(0)).setId(3L); return invocation.getArgument(0); })
+                .when(sections).save(any());
+        service.createSection(7L, sectionRequest(List.of(1L), null));
+        verify(links).save(any());
+    }
+
+    @Test
+    void createsWeightedSectionWithExplicitZeroAndFalse() {
+        admin();
+        sectionDraft();
+        ConfigSectionDefinition definition = new ConfigSectionDefinition();
+        definition.setSectionKey("a");
+        definition.setPhaseType(WorkflowPhaseType.INSPECTION);
+        when(definitions.find("a")).thenReturn(Optional.of(definition));
+        Rule first = new Rule();
+        first.setId(1L);
+        first.setGlobal(true);
+        first.setRuleType(RuleType.INSPECTION_POINT);
+        Rule second = new Rule();
+        second.setId(2L);
+        second.setGlobal(true);
+        second.setRuleType(RuleType.SAFETY_GATE);
+        when(ruleDao.find(1L)).thenReturn(Optional.of(first));
+        when(ruleDao.find(2L)).thenReturn(Optional.of(second));
+        doAnswer(invocation -> { ((ConfigurationSection) invocation.getArgument(0)).setId(3L); return null; })
+                .when(sections).save(any());
+        var request = new SectionWriteRequest("a", OverrideModeType.MERGE, true, 0, null, null,
+                BigDecimal.ZERO, BigDecimal.TEN, false,
+                List.of(new SectionRuleWrite(1L, BigDecimal.ZERO), new SectionRuleWrite(2L, BigDecimal.TEN)));
+        service.createSection(7L, request);
+        var section = ArgumentCaptor.forClass(ConfigurationSection.class);
+        verify(sections).save(section.capture());
+        assertEquals(BigDecimal.ZERO, section.getValue().getScoreLowerCutoff());
+        assertEquals(false, section.getValue().getScrapOnAllScoredRulesFail());
+        var savedLinks = ArgumentCaptor.forClass(ConfigSectionRule.class);
+        verify(links, org.mockito.Mockito.times(2)).save(savedLinks.capture());
+        assertEquals(BigDecimal.ZERO, savedLinks.getAllValues().get(0).getScoreWeight());
+        assertEquals(BigDecimal.TEN, savedLinks.getAllValues().get(1).getScoreWeight());
+        assertEquals(1, savedLinks.getAllValues().get(1).getSortOrder());
+    }
+
+    @Test
     void supervisorCanCopyEditOwnRuleWithGlobalApplicability() {
         var draft = sectionDraft();
         User user = activeUser();
@@ -418,6 +474,20 @@ class ConfigurationWriteServiceTest {
     }
 
     @Test
+    void createsRuleWithHazardousAnswerAndPriority() {
+        admin();
+        sectionDraft();
+        var request = new RuleWriteRequest("key", RuleType.SAFETY_GATE, "Name", null, true, null, null,
+                nl.saxion.e6.recondition.domain.workflow.WorkflowSnapshot.HazardousAnswer.NO,
+                nl.saxion.e6.recondition.domain.workflow.WorkflowSnapshot.EscalationPriority.URGENT);
+        service.createRule(7L, request);
+        var saved = ArgumentCaptor.forClass(Rule.class);
+        verify(ruleDao).save(saved.capture());
+        assertEquals(request.hazardousAnswer(), saved.getValue().getHazardousAnswer());
+        assertEquals(request.safetyPriority(), saved.getValue().getSafetyPriority());
+    }
+
+    @Test
     void ruleCreatePersistsExecutionSettings() {
         admin();
         sectionDraft();
@@ -434,7 +504,7 @@ class ConfigurationWriteServiceTest {
     }
 
     @Test
-    void ruleUpdateReplacesAllLinksAndRejectsStaleAndIncompatibleRequests() {
+    void ruleUpdateReplacesAllLinksAndRejectsStaleRequests() {
         admin();
         sectionDraft();
         Rule original = new Rule();
@@ -463,7 +533,6 @@ class ConfigurationWriteServiceTest {
         when(ruleDao.find(1L)).thenReturn(Optional.of(original));
         when(ruleDao.findLinksInVersion(7L, 1L)).thenReturn(List.of(link));
         assertEquals(409, assertThrows(ClientErrorException.class, () -> service.updateRule(7L, 1L, ruleRequest(RuleType.SAFETY_GATE, 1))).getResponse().getStatus());
-        assertThrows(BadRequestException.class, () -> service.updateRule(7L, 1L, ruleRequest(RuleType.INSPECTION_POINT, 0)));
         doAnswer(invocation -> { ((Rule) invocation.getArgument(0)).setId(2L); return null; }).when(ruleDao).save(any());
         when(sections.incrementVersion(section, 0)).thenReturn(true);
         var result = service.updateRule(7L, 1L, ruleRequest(RuleType.SAFETY_GATE, 0));
@@ -495,7 +564,7 @@ class ConfigurationWriteServiceTest {
         original.setGlobal(true);
         original.setRuleType(RuleType.INSPECTION_POINT);
         ConfigSectionDefinition definition = new ConfigSectionDefinition();
-        definition.setPhaseType(nl.saxion.e6.recondition.domain.WorkflowPhaseType.SAFETY_CHECK);
+        definition.setPhaseType(nl.saxion.e6.recondition.domain.WorkflowPhaseType.INSPECTION);
         ConfigurationSection section = new ConfigurationSection();
         section.setId(3L);
         section.setSectionDefinition(definition);
@@ -597,6 +666,17 @@ class ConfigurationWriteServiceTest {
     }
 
     @Test
+    void rejectsInvalidScoringBeforeLocking() {
+        var badWeight = new SectionWriteRequest("a", OverrideModeType.APPEND, false, 0, null, null,
+                BigDecimal.ZERO, BigDecimal.TEN, false, List.of(new SectionRuleWrite(1L, BigDecimal.valueOf(11))));
+        var badCutoffs = new SectionWriteRequest("a", OverrideModeType.APPEND, false, 0, List.of(), null,
+                BigDecimal.TEN, BigDecimal.ZERO, false, null);
+        assertThrows(BadRequestException.class, () -> service.createSection(7L, badWeight));
+        assertThrows(BadRequestException.class, () -> service.createSection(7L, badCutoffs));
+        verifyNoInteractions(versions);
+    }
+
+    @Test
     void sectionEnforcesAuthorizationDraftAndParent() {
         ConfigurationVersion draft = sectionDraft();
         assertThrows(ForbiddenException.class, () -> service.createSection(7L, sectionRequest(List.of(), null)));
@@ -614,7 +694,7 @@ class ConfigurationWriteServiceTest {
     }
 
     @Test
-    void sectionRejectsForeignDefinitionAndWrongRuleType() {
+    void sectionRejectsForeignDefinitionAndAcceptsMixedRuleType() {
         admin();
         sectionDraft();
         ConfigSectionDefinition definition = new ConfigSectionDefinition();
@@ -628,8 +708,8 @@ class ConfigurationWriteServiceTest {
         rule.setRuleType(RuleType.INSPECTION_POINT);
         rule.setGlobal(true);
         when(ruleDao.find(1L)).thenReturn(Optional.of(rule));
-        assertThrows(BadRequestException.class, () -> service.createSection(7L, sectionRequest(List.of(1L), null)));
-        verify(sections, never()).save(any());
+        service.createSection(7L, sectionRequest(List.of(1L), null));
+        verify(sections).save(any());
     }
 
     @Test

@@ -16,8 +16,8 @@ import nl.saxion.e6.recondition.mapping.DeviceTypeMapper;
 import nl.saxion.e6.recondition.repository.DeviceTypeDao;
 import nl.saxion.e6.recondition.repository.OrganizationDao;
 import nl.saxion.e6.recondition.security.SecurityIdentity;
-import nl.saxion.e6.recondition.service.ConfigurationService;
 import nl.saxion.e6.recondition.service.DeviceService;
+import nl.saxion.e6.recondition.service.WorkflowSnapshotResolver;
 import nl.saxion.e6.recondition.utils.Cursor;
 import org.slf4j.Logger;
 
@@ -31,7 +31,7 @@ public class DeviceTypesResource implements DeviceTypesApi {
   @Inject private OrganizationDao organizationDao;
   @Inject private DeviceService deviceService;
   @Inject private DeviceTypeMapper deviceTypeMapper;
-  @Inject private ConfigurationService configurationService;
+  @Inject private WorkflowSnapshotResolver workflowSnapshotResolver;
   @Inject private SecurityIdentity securityIdentity;
   @Inject private Logger logger;
 
@@ -106,7 +106,7 @@ public class DeviceTypesResource implements DeviceTypesApi {
               .orElseThrow(() -> new NotFoundException("Device type not found: " + deviceTypeId));
 
       var domPayload =
-          configurationService.getEffectiveConfigurationPayload(deviceType, organization);
+          workflowSnapshotResolver.resolveAndPersist(deviceType, organization);
       var apiPayload = domPayload.getPayload();
       return Response.ok(apiPayload).build();
     } catch (NotFoundException e) {

@@ -11,9 +11,11 @@ import jakarta.ws.rs.core.Response;
 
 import java.util.Arrays;
 import java.util.List;
+import java.math.BigDecimal;
 import java.util.stream.Stream;
 
 import nl.saxion.e6.recondition.api.v1.model.CreateSectionRequest;
+import nl.saxion.e6.recondition.api.v1.model.ConfigurationSectionRuleWrite;
 import nl.saxion.e6.recondition.api.v1.model.OverrideMode;
 import nl.saxion.e6.recondition.api.v1.model.SectionWriteResponse;
 import nl.saxion.e6.recondition.api.v1.model.UpdateSectionRequest;
@@ -70,6 +72,21 @@ class ConfigurationVersionsResourceTest {
         assertEquals(7L, entity.getId());
         assertEquals(0, entity.getRecordVersion());
         verify(service).createSection(1L, expected);
+    }
+
+    @Test
+    void weightedLinksMapZeroAndFalse() {
+        var request = createRequest(null);
+        request.setRuleLinks(List.of(new ConfigurationSectionRuleWrite().ruleId(9L).scoreWeight(BigDecimal.ZERO)));
+        request.setScoreLowerCutoff(BigDecimal.ZERO);
+        request.setScoreUpperCutoff(BigDecimal.TEN);
+        request.setScrapOnAllScoredRulesFail(false);
+        var mapped = mapper.map(request);
+        assertEquals(BigDecimal.ZERO, mapped.ruleLinks().getFirst().scoreWeight());
+        assertEquals(BigDecimal.ZERO, mapped.scoreLowerCutoff());
+        assertEquals(false, mapped.scrapOnAllScoredRulesFail());
+        when(service.createSection(1L, mapped)).thenReturn(new SectionWriteResult(7L, 0));
+        assertEquals(201, resource.createSection(1L, request).getStatus());
     }
 
     @Test

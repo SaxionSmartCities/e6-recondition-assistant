@@ -125,8 +125,8 @@ public class ConfigurationVersionsResource implements ConfigurationVersionsApi {
                 && request.overrideMode() != null
                 && request.required() != null
                 && request.sortOrder() != null
-                && request.ruleIds() != null
-                && request.ruleIds().stream().allMatch(id -> id != null && id > 0)
-                && new HashSet<>(request.ruleIds()).size() == request.ruleIds().size();
+                && (request.ruleIds() != null || request.ruleLinks() != null)
+                && (request.ruleIds() == null || (request.ruleIds().stream().allMatch(id -> id != null && id > 0)
+                && new HashSet<>(request.ruleIds()).size() == request.ruleIds().size()));
     }
 }

@@ -103,6 +103,8 @@ public class ConfigurationReadService {
         .description(rule.getDescription()).global(rule.isGlobal())
         .lockJobOnUnacceptableOutcome(rule.isLockJobOnUnacceptableOutcome()).fixable(rule.getFixable()).correctiveAction(rule.getCorrectiveAction())
         .safetyRelated(rule.isSafetyRelated())
+        .hazardousAnswer(rule.getHazardousAnswer() == null ? null : nl.saxion.e6.recondition.api.v1.model.HazardousAnswer.valueOf(rule.getHazardousAnswer().name()))
+        .safetyPriority(rule.getSafetyPriority() == null ? null : nl.saxion.e6.recondition.api.v1.model.SafetyPriority.valueOf(rule.getSafetyPriority().name()))
         .lockedOutcomeMessage(rule.getLockedOutcomeMessage())
         .photoRequired(rule.getPhotoRequired() == null ? null : ConfigurationRuleRead.PhotoRequiredEnum.valueOf(rule.getPhotoRequired().name()))
         .organizationId(rule.getOrganization() == null ? null : rule.getOrganization().getId())
@@ -137,11 +139,13 @@ public class ConfigurationReadService {
     }
     var links = section.getRules().stream()
         .sorted(Comparator.comparing(nl.saxion.e6.recondition.domain.entity.ConfigSectionRule::getSortOrder, Comparator.nullsLast(Comparator.naturalOrder())))
-        .map(link -> new ConfigurationSectionRuleRead().sortOrder(link.getSortOrder()).rule(mapRule(link.getRule())))
+        .map(link -> new ConfigurationSectionRuleRead().sortOrder(link.getSortOrder()).scoreWeight(link.getScoreWeight()).rule(mapRule(link.getRule())))
         .toList();
     return new ConfigurationSectionRead().id(section.getId()).recordVersion(section.getVersion())
         .sectionDefinitionKey(section.getSectionDefinition().getSectionKey())
         .overrideMode(OverrideMode.valueOf(section.getOverrideMode().name())).required(section.getRequired())
+        .scoreLowerCutoff(section.getScoreLowerCutoff()).scoreUpperCutoff(section.getScoreUpperCutoff())
+        .scrapOnAllScoredRulesFail(section.getScrapOnAllScoredRulesFail())
         .sortOrder(section.getSortOrder()).rules(links);
   }
 }

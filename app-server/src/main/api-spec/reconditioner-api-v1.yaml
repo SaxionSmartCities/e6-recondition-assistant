@@ -860,8 +860,8 @@ paths:
       tags: [DeviceTypes]
       summary: Get Effective Configuration for a Device Type
       description: >-
-        Retrieves the merged, effective configuration (rules and metadata) for a specific device type,
-        taking into account the global base and any organization-specific overrides.
+        Retrieves the published effective workflow snapshot for a device type, including its
+        exact global and organization source versions and resolved section occurrences.
       operationId: getEffectiveConfiguration
       parameters:
         - name: deviceTypeId
@@ -885,7 +885,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/EffectiveConfiguration'
+                $ref: '#/components/schemas/ResolvedWorkflowSnapshot'
         '400':
           description: Invalid organization ID, or missing organization ID for a worker.
         '401':
@@ -1494,6 +1494,8 @@ components:
         deviceFamilyId: {type: integer, format: int64, minimum: 1}
         lockJobOnUnacceptableOutcome: {type: boolean, description: Defaults to false when omitted.}
         safetyRelated: {type: boolean, description: Defaults to false when omitted.}
+        hazardousAnswer: {$ref: '#/components/schemas/HazardousAnswer'}
+        safetyPriority: {$ref: '#/components/schemas/SafetyPriority'}
         fixable: {type: boolean}
         correctiveAction: {type: string}
         lockedOutcomeMessage: {type: string, nullable: true, description: Optional message for a locked unacceptable outcome.}
@@ -1513,11 +1515,19 @@ components:
         recordVersion: {type: integer, format: int32, minimum: 0}
         lockJobOnUnacceptableOutcome: {type: boolean}
         safetyRelated: {type: boolean}
+        hazardousAnswer: {$ref: '#/components/schemas/HazardousAnswer'}
+        safetyPriority: {$ref: '#/components/schemas/SafetyPriority'}
         fixable: {type: boolean}
         correctiveAction: {type: string}
         lockedOutcomeMessage: {type: string, nullable: true, description: Omit or send null to retain the current message.}
         resetLockedOutcomeMessage: {type: boolean, description: Clear the message; cannot be combined with a message.}
         photoRequired: {type: string, enum: ['YES', 'NO', ON_UNACCEPTABLE_OUTCOME]}
+    HazardousAnswer:
+      type: string
+      enum: ['YES', 'NO']
+    SafetyPriority:
+      type: string
+      enum: [NORMAL, URGENT]
     UnacceptableResponse:
       type: string
       enum: [ESCALATE, SCRAP, CORRECT_AND_RETEST, HOLD, REJECT]
@@ -1530,7 +1540,7 @@ components:
     CreateSectionRequest:
       type: object
       additionalProperties: false
-      required: [sectionDefinitionKey, overrideMode, required, sortOrder, ruleIds]
+      required: [sectionDefinitionKey, overrideMode, required, sortOrder]
       properties:
         sectionDefinitionKey:
           type: string
@@ -1541,8 +1551,17 @@ components:
           type: boolean
         sortOrder:
           type: integer
+        scoreLowerCutoff: {type: number, minimum: 0, maximum: 10}
+        scoreUpperCutoff: {type: number, minimum: 0, maximum: 10}
+        scrapOnAllScoredRulesFail: {type: boolean}
+        ruleLinks:
+          type: array
+          nullable: true
+          description: Ordered weighted links; use instead of ruleIds.
+          items: {$ref: '#/components/schemas/ConfigurationSectionRuleWrite'}
         ruleIds:
           type: array
+          nullable: true
           description: Ordered rule IDs; an empty list removes all rule links.
           items:
             type: integer
@@ -1551,7 +1570,7 @@ components:
     UpdateSectionRequest:
       type: object
       additionalProperties: false
-      required: [sectionDefinitionKey, overrideMode, required, sortOrder, ruleIds, recordVersion]
+      required: [sectionDefinitionKey, overrideMode, required, sortOrder, recordVersion]
       properties:
         sectionDefinitionKey:
           type: string
@@ -1562,8 +1581,17 @@ components:
           type: boolean
         sortOrder:
           type: integer
+        scoreLowerCutoff: {type: number, minimum: 0, maximum: 10}
+        scoreUpperCutoff: {type: number, minimum: 0, maximum: 10}
+        scrapOnAllScoredRulesFail: {type: boolean}
+        ruleLinks:
+          type: array
+          nullable: true
+          description: Ordered weighted links; use instead of ruleIds.
+          items: {$ref: '#/components/schemas/ConfigurationSectionRuleWrite'}
         ruleIds:
           type: array
+          nullable: true
           description: Ordered rule IDs; an empty list removes all rule links.
           items:
             type: integer
@@ -1574,6 +1602,13 @@ components:
           format: int32
           minimum: 0
           description: Concurrency token returned by the latest successful write.
+    ConfigurationSectionRuleWrite:
+      type: object
+      additionalProperties: false
+      required: [ruleId]
+      properties:
+        ruleId: {type: integer, format: int64, minimum: 1}
+        scoreWeight: {type: number, minimum: 0, maximum: 10}
     SectionWriteResponse:
       type: object
       required: [id, recordVersion]
@@ -1618,6 +1653,8 @@ components:
         deviceFamilyId: {type: integer, format: int64}
         lockJobOnUnacceptableOutcome: {type: boolean}
         safetyRelated: {type: boolean}
+        hazardousAnswer: {$ref: '#/components/schemas/HazardousAnswer'}
+        safetyPriority: {$ref: '#/components/schemas/SafetyPriority'}
         fixable: {type: boolean}
         correctiveAction: {type: string}
         lockedOutcomeMessage: {type: string, nullable: true}
@@ -1627,6 +1664,7 @@ components:
       required: [sortOrder, rule]
       properties:
         sortOrder: {type: integer}
+        scoreWeight: {type: number, nullable: true}
         rule: {$ref: '#/components/schemas/ConfigurationRuleRead'}
     ConfigurationSectionRead:
       type: object
@@ -1638,6 +1676,9 @@ components:
         overrideMode: {$ref: '#/components/schemas/OverrideMode'}
         required: {type: boolean}
         sortOrder: {type: integer}
+        scoreLowerCutoff: {type: number, nullable: true}
+        scoreUpperCutoff: {type: number, nullable: true}
+        scrapOnAllScoredRulesFail: {type: boolean, nullable: true}
         rules:
           type: array
           description: Links ordered by their section-specific sort order.
@@ -1755,6 +1796,53 @@ components:
         publishedAt:
           format: date-time
           type: string
+    ResolvedWorkflowSnapshot:
+      type: object
+      required: [formatVersion, global, organization, sections]
+      description: At least one of global and organization is present. Sections and rules are ordered.
+      properties:
+        formatVersion: {type: integer, enum: [1]}
+        global:
+          allOf: [{$ref: '#/components/schemas/ResolvedWorkflowSource'}]
+          nullable: true
+        organization:
+          allOf: [{$ref: '#/components/schemas/ResolvedWorkflowSource'}]
+          nullable: true
+        sections:
+          type: array
+          items: {$ref: '#/components/schemas/ResolvedWorkflowSection'}
+    ResolvedWorkflowSource:
+      type: object
+      required: [versionId, content]
+      properties:
+        versionId: {type: string, description: Source version identity.}
+        content: {type: string, description: Exact serialized source content.}
+    ResolvedWorkflowSection:
+      type: object
+      required: [occurrenceId, sectionKey, displayName, phase, rules, scrapCutoff, escalationCutoff, scrapOnAllScoredRulesFail]
+      properties:
+        occurrenceId: {type: string, description: Unique identity of this section occurrence.}
+        sectionKey: {type: string}
+        displayName: {type: string}
+        phase: {type: string, enum: [SAFETY_CHECK, INSPECTION, ACTION]}
+        rules:
+          type: array
+          description: May be empty and may contain mixed rule types.
+          items: {$ref: '#/components/schemas/ResolvedWorkflowRule'}
+        scrapCutoff: {type: number, nullable: true, minimum: 0, maximum: 10}
+        escalationCutoff: {type: number, nullable: true, minimum: 0, maximum: 10}
+        scrapOnAllScoredRulesFail: {type: boolean, default: true}
+    ResolvedWorkflowRule:
+      type: object
+      required: [ruleId, type, displayName, instructions, weight, hazardousAnswer, safetyPriority]
+      properties:
+        ruleId: {type: string}
+        type: {type: string, enum: [SAFETY_GATE, INSPECTION_POINT, APPROVED_ACTION]}
+        displayName: {type: string}
+        instructions: {type: string, nullable: true}
+        weight: {type: number, minimum: 0, maximum: 10}
+        hazardousAnswer: {type: string, nullable: true, enum: ['YES', 'NO']}
+        safetyPriority: {type: string, nullable: true, enum: [NORMAL, URGENT]}
     EffectiveConfiguration:
       type: object
       required: [workflowConfig, sourceConfigurations]

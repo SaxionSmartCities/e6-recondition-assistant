@@ -8,6 +8,7 @@ import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.ClientErrorException;
 import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.core.Response;
+import java.math.BigDecimal;
 import nl.saxion.e6.recondition.domain.ConfigSetScopeType;
 import nl.saxion.e6.recondition.domain.entity.ConfigSectionDefinition;
 import nl.saxion.e6.recondition.domain.entity.ConfigSectionRule;
@@ -225,12 +226,12 @@ public class ConfigurationWriteService {
         if (sections.definitionExists(versionId, definition.getSectionKey(), null)) {
             throw conflict();
         }
-        List<Rule> rules = resolveRules(version, definition, request.ruleIds());
+        List<Rule> rules = resolveRules(version, definition, sectionRuleIds(request));
         ConfigurationSection section = new ConfigurationSection();
         section.setConfigurationVersion(version);
         applySection(section, definition, request);
         sections.save(section);
-        replaceLinks(section, rules, List.of());
+        replaceLinks(section, rules, List.of(), request);
         sections.flush();
         return new SectionWriteResult(section.getId(), section.getVersion());
     }
@@ -251,10 +252,10 @@ public class ConfigurationWriteService {
         if (sections.definitionExists(versionId, definition.getSectionKey(), sectionId)) {
             throw conflict();
         }
-        List<Rule> rules = resolveRules(version, definition, request.ruleIds());
+        List<Rule> rules = resolveRules(version, definition, sectionRuleIds(request));
         List<ConfigSectionRule> existing = links.findBySection(sectionId);
         applySection(section, definition, request);
-        replaceLinks(section, rules, existing);
+        replaceLinks(section, rules, existing, request);
         try {
             sections.flush();
             if (section.getVersion() == request.recordVersion()
@@ -324,8 +325,7 @@ public class ConfigurationWriteService {
         applyExecutionSettings(copy, settings);
         for (ConfigSectionRule link : existing) {
             checkOrganization(version.getConfigurationSet(), link.getConfigurationSection().getSectionDefinition().getOrganization());
-            if (link.getConfigurationSection().getSectionDefinition().getPhaseType() == null
-                    || link.getConfigurationSection().getSectionDefinition().getPhaseType().getRuleType() != copy.getRuleType()) {
+            if (link.getConfigurationSection().getSectionDefinition().getPhaseType() == null) {
                 throw new BadRequestException("Rule is not applicable to this section");
             }
         }
@@ -398,21 +398,44 @@ public class ConfigurationWriteService {
         rule.setGlobal(request.global());
         rule.setDeviceFamily(family);
         rule.setOrganization(set.getOrganization());
+        if (request.hazardousAnswer() != null) rule.setHazardousAnswer(request.hazardousAnswer());
+        if (request.safetyPriority() != null) rule.setSafetyPriority(request.safetyPriority());
     }
 
     private void validateSectionRequest(Long versionId, Long sectionId, SectionWriteRequest request, boolean update) {
         if (versionId == null || versionId <= 0 || (update && (sectionId == null || sectionId <= 0))
                 || request == null || request.sectionDefinitionKey() == null || request.sectionDefinitionKey().isBlank()
                 || request.overrideMode() == null || request.required() == null || request.sortOrder() == null
-                || request.ruleIds() == null || (update && (request.recordVersion() == null || request.recordVersion() < 0))) {
+                || (request.ruleIds() == null && request.ruleLinks() == null)
+                || (request.ruleIds() != null && request.ruleLinks() != null)
+                || (update && (request.recordVersion() == null || request.recordVersion() < 0))) {
             throw new BadRequestException("Invalid section request");
         }
+        BigDecimal lower = request.scoreLowerCutoff();
+        BigDecimal upper = request.scoreUpperCutoff();
+        if ((lower == null) != (upper == null) || (lower != null
+                && (!validScore(lower) || !validScore(upper) || lower.compareTo(upper) > 0))) {
+            throw new BadRequestException("Invalid section cutoffs");
+        }
+        if (request.ruleLinks() != null && request.ruleLinks().stream().anyMatch(link -> link == null
+                || (link.scoreWeight() != null && !validScore(link.scoreWeight())))) {
+            throw new BadRequestException("Invalid rule weight");
+        }
         var unique = new HashSet<Long>();
-        for (Long id : request.ruleIds()) {
+        for (Long id : sectionRuleIds(request)) {
             if (id == null || id <= 0 || !unique.add(id)) {
                 throw new BadRequestException("Invalid or duplicate rule ID");
             }
         }
+    }
+
+    private boolean validScore(BigDecimal score) {
+        return score.signum() >= 0 && score.compareTo(BigDecimal.TEN) <= 0;
+    }
+
+    private List<Long> sectionRuleIds(SectionWriteRequest request) {
+        return request.ruleLinks() == null ? request.ruleIds()
+                : request.ruleLinks().stream().map(link -> link.ruleId()).toList();
     }
 
     private ConfigurationVersion draftForUpdate(Long versionId) {
@@ -440,7 +463,7 @@ public class ConfigurationWriteService {
         for (Long id : ids) {
             Rule rule = ruleDao.find(id).orElseThrow(() -> new NotFoundException("Rule not found"));
             checkOrganization(set, rule.getOrganization());
-            if (definition.getPhaseType() == null || rule.getRuleType() != definition.getPhaseType().getRuleType()
+            if (definition.getPhaseType() == null || rule.getRuleType() == null
                     || (!rule.isGlobal() && (rule.getDeviceFamily() == null
                     || set.getDeviceType().getDeviceFamily() == null
                     || !Objects.equals(rule.getDeviceFamily().getId(), set.getDeviceType().getDeviceFamily().getId())))) {
@@ -463,9 +486,16 @@ public class ConfigurationWriteService {
         section.setOverrideMode(request.overrideMode());
         section.setRequired(request.required());
         section.setSortOrder(request.sortOrder());
+        if (request.scoreLowerCutoff() != null) {
+            section.setScoreLowerCutoff(request.scoreLowerCutoff());
+            section.setScoreUpperCutoff(request.scoreUpperCutoff());
+        }
+        if (request.scrapOnAllScoredRulesFail() != null) {
+            section.setScrapOnAllScoredRulesFail(request.scrapOnAllScoredRulesFail());
+        }
     }
 
-    private void replaceLinks(ConfigurationSection section, List<Rule> rules, List<ConfigSectionRule> existing) {
+    private void replaceLinks(ConfigurationSection section, List<Rule> rules, List<ConfigSectionRule> existing, SectionWriteRequest request) {
         var remaining = new HashMap<Long, ConfigSectionRule>();
         for (ConfigSectionRule link : existing) {
             remaining.put(link.getRule().getId(), link);
@@ -481,6 +511,7 @@ public class ConfigurationWriteService {
                 links.save(link);
             }
             link.setSortOrder(i);
+            if (request.ruleLinks() != null) link.setScoreWeight(request.ruleLinks().get(i).scoreWeight());
         }
         remaining.values().forEach(links::remove);
     }

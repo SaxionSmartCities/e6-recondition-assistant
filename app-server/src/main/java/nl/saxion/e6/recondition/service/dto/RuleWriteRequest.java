@@ -1,7 +1,15 @@
 package nl.saxion.e6.recondition.service.dto;
 
 import nl.saxion.e6.recondition.domain.RuleType;
+import nl.saxion.e6.recondition.domain.workflow.WorkflowSnapshot;
 
 public record RuleWriteRequest(
         String ruleKey, RuleType ruleType, String displayName, String description,
-        Boolean global, Long deviceFamilyId, Integer recordVersion) {}
+        Boolean global, Long deviceFamilyId, Integer recordVersion,
+        WorkflowSnapshot.HazardousAnswer hazardousAnswer,
+        WorkflowSnapshot.EscalationPriority safetyPriority) {
+    public RuleWriteRequest(String key, RuleType type, String name, String description,
+            Boolean global, Long family, Integer version) {
+        this(key, type, name, description, global, family, version, null, null);
+    }
+}
