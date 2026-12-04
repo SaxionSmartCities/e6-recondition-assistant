@@ -27,6 +27,10 @@
         <class>nl.saxion.e6.recondition.domain.entity.Rule</class>
         <class>nl.saxion.e6.recondition.domain.entity.RuleMediaAsset</class>
         <class>nl.saxion.e6.recondition.domain.entity.User</class>
+        <class>nl.saxion.e6.recondition.domain.entity.WorkflowRuntimeEvent</class>
+        <class>nl.saxion.e6.recondition.domain.entity.WorkflowRuntimeState</class>
+        <class>nl.saxion.e6.recondition.domain.entity.WorkflowRuntimeOutcome</class>
+        <class>nl.saxion.e6.recondition.domain.entity.WorkflowRuntimeInvalidation</class>
         <exclude-unlisted-classes>true</exclude-unlisted-classes>
     </persistence-unit>
     <persistence-unit name="job-persistence-test" transaction-type="RESOURCE_LOCAL">
@@ -40,6 +44,8 @@
         <class>nl.saxion.e6.recondition.domain.entity.JobIdempotencyResult</class>
         <class>nl.saxion.e6.recondition.domain.entity.Organization</class>
         <class>nl.saxion.e6.recondition.domain.entity.User</class>
+        <class>nl.saxion.e6.recondition.domain.entity.WorkflowRuntimeEvent</class>
+        <class>nl.saxion.e6.recondition.domain.entity.WorkflowRuntimeState</class>
         <exclude-unlisted-classes>true</exclude-unlisted-classes>
     </persistence-unit>
 </persistence>

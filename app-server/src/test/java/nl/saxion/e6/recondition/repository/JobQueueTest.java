@@ -10,6 +10,9 @@ import java.util.UUID;
 import nl.saxion.e6.recondition.domain.entity.Device;
 import nl.saxion.e6.recondition.domain.entity.Job;
 import nl.saxion.e6.recondition.domain.entity.JobEscalationHistory;
+import nl.saxion.e6.recondition.domain.entity.WorkflowRuntimeEvent;
+import nl.saxion.e6.recondition.domain.entity.WorkflowRuntimeState;
+import nl.saxion.e6.recondition.domain.workflow.WorkflowLifecycle;
 import nl.saxion.e6.recondition.domain.JobExecutionState;
 import nl.saxion.e6.recondition.filter.JobFilter;
 import nl.saxion.e6.recondition.utils.Cursor;
@@ -23,10 +26,6 @@ class JobQueueTest {
         "jakarta.persistence.jdbc.url", "jdbc:h2:mem:" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1",
         "jakarta.persistence.jdbc.driver", "org.h2.Driver", "hibernate.hbm2ddl.auto", "create-drop"));
          var em = factory.createEntityManager()) {
-      em.getTransaction().begin();
-      em.createNativeQuery("create table workflow_runtime_state (job_id uuid primary key)").executeUpdate();
-      em.createNativeQuery("create table workflow_runtime_event (job_id uuid not null)").executeUpdate();
-      em.getTransaction().commit();
       var dao = new JobDao();
       var field = JobDao.class.getDeclaredField("em");
       field.setAccessible(true);
@@ -76,6 +75,15 @@ class JobQueueTest {
       filter.setExecutionState(JobExecutionState.CLOSED);
       assertEquals(1, dao.countQueue(filter, true));
       assertEquals(now.minusMinutes(3).toInstant(), ((JobEscalationHistory) dao.queue(filter, new Cursor(10, 0), true).get(0)[2]).getRecordedAt().toInstant());
+      em.getTransaction().begin();
+      em.persist(new WorkflowRuntimeState(open.getId(), "snapshot", WorkflowLifecycle.IN_PROGRESS, null));
+      em.persist(new WorkflowRuntimeEvent(closed.getId(), "ANSWER"));
+      em.getTransaction().commit();
+      assertEquals(true, dao.hasWorkflowRuntime(open.getId()));
+      assertEquals(true, dao.hasWorkflowRuntime(closed.getId()));
+      assertEquals(false, dao.hasWorkflowRuntime(rejected.getId()));
+      filter.setExecutionState(JobExecutionState.ALL);
+      assertEquals(1, dao.countQueue(filter, false));
     }
   }
 }

@@ -23,9 +23,10 @@ class JobAuditDaoTest {
   @Test
   void insertAndMatchBindCompleteEvent() {
     Query insert = mock(Query.class);
-    Query lookup = mock(Query.class);
+    @SuppressWarnings("unchecked")
+    TypedQuery<Long> lookup = mock(TypedQuery.class);
     when(em.createNativeQuery(startsWith("insert"))).thenReturn(insert);
-    when(em.createNativeQuery(startsWith("select"))).thenReturn(lookup);
+    when(em.createQuery(startsWith("select"), eq(Long.class))).thenReturn(lookup);
     when(insert.setParameter(anyString(), any())).thenReturn(insert);
     when(lookup.setParameter(anyString(), any())).thenReturn(lookup);
     when(insert.executeUpdate()).thenReturn(1, 0);

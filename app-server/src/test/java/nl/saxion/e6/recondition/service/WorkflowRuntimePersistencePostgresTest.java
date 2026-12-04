@@ -78,6 +78,9 @@ class WorkflowRuntimePersistencePostgresTest {
           em.clear();
           em.getTransaction().begin();
           assertEquals(cursor, writer.readState(id, 987651).orElseThrow().cursor());
+          var events = writer.readEvents(id, 987651);
+          assertEquals(List.of("ANSWER", "NOTE"), events.stream().map(WorkflowRuntimePersistence.Event::type).toList());
+          assertTrue(events.getFirst().id() < events.getLast().id());
           assertEquals(List.of(outcome), writer.readEvents(id, 987651).getFirst().outcomes());
           assertEquals(invalidation, writer.readEvents(id, 987651).getFirst().invalidation());
           assertTrue(writer.readState(id, 987652).isEmpty());

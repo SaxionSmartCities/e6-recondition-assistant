@@ -16,7 +16,7 @@ public class JobAuditDao {
   }
 
   public boolean matches(JobAudit event) {
-    Number count = (Number) parameters(em.createNativeQuery("select count(*) from job_audit_event where job_id = :job and event_id = :event and organization_id = :org and event_type = :type and detail = :detail and actor_issuer = :issuer and actor_subject = :subject"), event).getSingleResult();
+    Number count = (Number) parameters(em.createQuery("select count(a) from JobAudit a where a.id.jobId = :job and a.id.eventId = :event and a.organizationId = :org and a.eventType = :type and a.detail = :detail and a.actorIssuer = :issuer and a.actorSubject = :subject", Long.class), event).getSingleResult();
     return count.longValue() == 1;
   }
 

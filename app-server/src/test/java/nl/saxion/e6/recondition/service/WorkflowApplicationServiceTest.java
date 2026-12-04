@@ -77,7 +77,7 @@ class WorkflowApplicationServiceTest {
   @Test
   void retriesUsePersistedStartAndRejectChangedParameters() throws Exception {
     when(service.startIdempotency.find(1L, 2L, "token"))
-        .thenReturn(new WorkflowStartIdempotencyDao.Start(101L, "serial", id));
+        .thenReturn(new nl.saxion.e6.recondition.domain.projection.WorkflowStart(101L, "serial", id));
     assertEquals(id, service.start(101L, "serial", "token").jobId());
     verify(service.startIdempotency).insert(eq(1L), eq(2L), eq("token"), eq(101L), eq("serial"), any(UUID.class));
     assertThrows(WorkflowApplicationService.StartConflict.class, () -> service.start(102L, "serial", "token"));

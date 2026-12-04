@@ -5,13 +5,12 @@ import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
 import java.util.List;
 import java.util.Optional;
+import nl.saxion.e6.recondition.domain.projection.StoredEvidence;
 
 @ApplicationScoped
 public class JobEvidenceDao {
   @Inject private EntityManager em;
 
-  public record StoredEvidence(String jobId, long organizationId, String contentType,
-                               String sha256, byte[] bytes) {}
 
   public void insertIfAbsent(String id, String jobId, long organizationId, long actorId,
                              String contentType, String sha, byte[] bytes) {

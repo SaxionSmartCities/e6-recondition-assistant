@@ -29,9 +29,9 @@ public class JobDao {
   }
 
   public boolean hasWorkflowRuntime(UUID id) {
-    return !em.createNativeQuery("select 1 from job j where j.id = :job and (j.workflow_write_count > 0 "
-            + "or exists (select 1 from workflow_runtime_state s where s.job_id = j.id) "
-            + "or exists (select 1 from workflow_runtime_event e where e.job_id = j.id))")
+    return !em.createQuery("select j.id from Job j where j.id = :job and (j.workflowWriteCount > 0 "
+            + "or exists (select s.jobId from WorkflowRuntimeState s where s.jobId = j.id) "
+            + "or exists (select e.id from WorkflowRuntimeEvent e where e.jobId = j.id))", UUID.class)
         .setParameter("job", id).getResultList().isEmpty();
   }
 
@@ -49,8 +49,8 @@ public class JobDao {
   private static final List<String> CLOSED = List.of("COMPLETED", "SCRAPPED", "REJECTED", "FAILED");
   private static final String WORKFLOW = "(j.workflowWriteCount > 0 or exists (select p.id from ConfigurationPayload p"
       + " where p.id = j.configurationPayloadId and p.schemaVersion = 'workflow-snapshot/1')"
-      + " or cast(sql('exists (select 1 from workflow_runtime_state s where s.job_id = ?)', j.id) as Boolean) = true"
-      + " or cast(sql('exists (select 1 from workflow_runtime_event e where e.job_id = ?)', j.id) as Boolean) = true)";
+      + " or exists (select s.jobId from WorkflowRuntimeState s where s.jobId = j.id)"
+      + " or exists (select e.id from WorkflowRuntimeEvent e where e.jobId = j.id))";
 
   public long countQueue(JobFilter filter, boolean escalations) {
     var query = em.createQuery("select count(" + (escalations ? "e" : "j") + ")" + fromWhere(filter, escalations), Long.class);
