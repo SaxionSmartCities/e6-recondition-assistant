@@ -1,226 +1,205 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import type { JobTechnician, StepAction, StepRulePrompt, StepSubmission, UnacceptableResponse } from '@api/model';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import axios from 'axios';
-import { jobsService } from '../../services/jobs.service';
-import { sectionLabel, statusLabel } from '../../models/job-display';
+import { useTranslation } from 'react-i18next';
+import type { DeviceType, WorkflowJobState, WorkflowStartRequest } from '@api/model';
+import { workflowService } from '../../services/workflow.service';
+import { deviceTypesService } from '../../services/device-types.service';
+
+const START_PENDING = 'restricted-workflow-start-pending';
+
+function readPendingStart(): WorkflowStartRequest | 'unrecoverable' | null {
+  const saved = localStorage.getItem(START_PENDING);
+  if (saved === null) return null;
+  try {
+    const request = JSON.parse(saved);
+    if (Number.isSafeInteger(request.deviceTypeId) && request.deviceTypeId > 0 &&
+        typeof request.deviceIdentifier === 'string' && request.deviceIdentifier.trim() &&
+        typeof request.idempotencyToken === 'string' && /^[a-zA-Z0-9._~-]{1,128}$/.test(request.idempotencyToken)) return request;
+  } catch { /* Older pending markers do not contain a recoverable request. */ }
+  return 'unrecoverable';
+}
+
+type Rule = { ruleId: string; type: string; displayName: string; instructions?: string | null; hazardousAnswer?: string | null };
+type Section = { occurrenceId: string; displayName: string; rules: Rule[] };
+
+function currentRule(state: WorkflowJobState): { section: Section; rule: Rule } | null {
+  try {
+    const snapshot = JSON.parse(state.snapshot);
+    if (snapshot.formatVersion !== 1 || !Array.isArray(snapshot.sections) || !state.cursor) return null;
+    const section = snapshot.sections.find((item: Section) => item.occurrenceId === state.cursor?.occurrenceId);
+    if (!section || !Array.isArray(section.rules)) return null;
+    const rule = section.rules.find((item: Rule) => item.ruleId === state.cursor?.ruleId);
+    if (!rule || typeof rule.displayName !== 'string' || typeof section.displayName !== 'string') return null;
+    return { section, rule };
+  } catch {
+    return null;
+  }
+}
+
+function errorText(error: unknown): string {
+  if (axios.isAxiosError(error)) {
+    const status = error.response?.status;
+    if (status === 409) return 'Stale workflow state. Reload before answering again.';
+    if (status === 404) return 'Workflow unavailable: the requested resource was not found.';
+    if (status && status >= 400 && status < 500) return `Request rejected (${status}).`;
+  }
+  return 'Server or network error. The result may be uncertain; reload before continuing.';
+}
 
 export default function WorkflowPage() {
-  const { jobId = '' } = useParams();
-  const [action, setAction] = useState<StepAction | null>(null);
-  const [loading, setLoading] = useState(true);
+  const { t } = useTranslation();
+  const { jobId } = useParams();
+  const navigate = useNavigate();
+  const [state, setState] = useState<WorkflowJobState | null>(null);
   const [error, setError] = useState('');
-  const [answer, setAnswer] = useState<boolean | null>(null);
-  const [hazardReported, setHazardReported] = useState(false);
-  const [response, setResponse] = useState<UnacceptableResponse | null>(null);
-  const [holdReason, setHoldReason] = useState('');
   const [busy, setBusy] = useState(false);
-  const [technicians, setTechnicians] = useState<JobTechnician[] | null>(null);
-  const [technicianError, setTechnicianError] = useState(false);
-  const inFlight = useRef(false);
-  const generation = useRef(0);
-  const uncertain = useRef<number | null>(null);
-  const storageKey = `workflow-uncertain:${jobId}`;
-
-  const rememberUncertain = useCallback((revision: number | null) => {
-    uncertain.current = revision;
-    try {
-      if (revision === null) sessionStorage.removeItem(storageKey);
-      else sessionStorage.setItem(storageKey, String(revision));
-    } catch {
-      // The in-memory guard still applies if browser storage is unavailable.
-    }
-  }, [storageKey]);
-
+  const [deviceTypeId, setDeviceTypeId] = useState('');
+  const [deviceIdentifier, setDeviceIdentifier] = useState('');
+  const [search, setSearch] = useState('');
+  const [deviceTypes, setDeviceTypes] = useState<DeviceType[]>([]);
+  const [searchError, setSearchError] = useState('');
+  const [resumeId, setResumeId] = useState('');
+  const [answer, setAnswer] = useState<string>('');
+  const [blocked, setBlocked] = useState(false);
+  const [pendingStart, setPendingStart] = useState(readPendingStart);
+  const [availability, setAvailability] = useState<{ id: string; status: 'pending' | 'available' | 'unavailable' | 'error' } | null>(null);
+  const [availabilityRetry, setAvailabilityRetry] = useState(0);
+  const flight = useRef(false);
+  const uncertainKey = `restricted-workflow-uncertain:${jobId}`;
   const load = useCallback(async () => {
-    const request = ++generation.current;
-    setLoading(true);
-    setAction(null);
+    if (!jobId) return;
+    setBusy(true);
     try {
-      const current = await jobsService.getCurrentAction(jobId);
-      if (request !== generation.current) return;
-      if (uncertain.current !== null && current.actionRevision > uncertain.current) rememberUncertain(null);
-      setAction(current);
-      setAnswer(null);
-      setHazardReported(false);
-      setResponse(null);
-    } catch (e) {
-      if (request !== generation.current) return;
-      setError(`Could not load current action: ${e instanceof Error ? e.message : 'Unknown error'}`);
-    } finally {
-      if (request === generation.current) setLoading(false);
+      const next = await workflowService.get(jobId);
+      const saved = sessionStorage.getItem(uncertainKey);
+      const uncertain = saved !== null && next.revision <= Number(saved);
+      if (!uncertain) sessionStorage.removeItem(uncertainKey);
+      setState(next); setAnswer(''); setBlocked(uncertain);
+      if (uncertain) setError('The previous answer may still be processing. Reload until the revision changes.');
     }
-  }, [jobId, rememberUncertain]);
+    catch (e) { setState(null); setError(errorText(e)); setBlocked(true); }
+    finally { setBusy(false); }
+  }, [jobId, uncertainKey]);
+  useEffect(() => { void load(); }, [load]);
 
   useEffect(() => {
-    try {
-      const saved = sessionStorage.getItem(storageKey);
-      uncertain.current = saved !== null && Number.isSafeInteger(Number(saved)) ? Number(saved) : null;
-    } catch {
-      uncertain.current = null;
-    }
-    void load();
-  }, [load, storageKey]);
-
-  useEffect(() => {
-    if (!action || ['IN_PROGRESS', 'COMPLETED', 'SCRAPPED', 'REJECTED'].includes(action.status)) return;
+    if (jobId || !deviceTypeId || pendingStart) return;
     let active = true;
-    let timer: ReturnType<typeof setTimeout>;
-    const refresh = async () => {
-      const request = generation.current;
-      try {
-        const current = await jobsService.getCurrentAction(jobId);
-        if (active && request === generation.current && !inFlight.current) {
-          if (uncertain.current !== null && current.actionRevision > uncertain.current) rememberUncertain(null);
-          setAction(current);
-        }
-      } catch {
-        // Keep the stopped action visible and try again later.
-      }
-      if (active) timer = setTimeout(refresh, 5000);
-    };
-    timer = setTimeout(refresh, 5000);
-    return () => { active = false; clearTimeout(timer); };
-  }, [action?.status, action?.actionRevision, jobId, rememberUncertain]);
-
-  const stopped = !!action && !['IN_PROGRESS', 'COMPLETED', 'SCRAPPED', 'REJECTED'].includes(action.status);
-  useEffect(() => {
-    if (!stopped) return;
-    let active = true;
-    setTechnicians(null);
-    setTechnicianError(false);
-    void jobsService.getTechnicians(jobId).then((result) => {
-      if (active) setTechnicians(result);
+    setAvailability({ id: deviceTypeId, status: 'pending' });
+    void workflowService.availability(Number(deviceTypeId)).then((result) => {
+      if (active) setAvailability({ id: deviceTypeId, status: result.available ? 'available' : 'unavailable' });
     }).catch(() => {
-      if (active) setTechnicianError(true);
+      if (active) setAvailability({ id: deviceTypeId, status: 'error' });
     });
     return () => { active = false; };
-  }, [jobId, stopped]);
+  }, [deviceTypeId, jobId, pendingStart, availabilityRetry]);
+
+  useEffect(() => {
+    const sync = (event: StorageEvent) => { if (event.key === START_PENDING || event.key === null) setPendingStart(readPendingStart()); };
+    window.addEventListener('storage', sync);
+    return () => window.removeEventListener('storage', sync);
+  }, []);
+
+  const start = async () => {
+    if (flight.current) return;
+    flight.current = true; setBusy(true); setError('');
+    try {
+      if (!navigator.locks || !crypto.randomUUID) throw new Error('Safe start requires browser lock and secure random support.');
+      await navigator.locks.request(START_PENDING, { ifAvailable: true }, async (lock) => {
+        if (!lock) { setError('A start is already running in another tab. Try again shortly.'); return; }
+        let request = readPendingStart();
+        setPendingStart(request);
+        if (request === 'unrecoverable') { setError('The previous start has no recoverable request. Check it independently before clearing browser storage.'); return; }
+        const fresh = request === null;
+        if (!request) {
+          if (!deviceTypes.some((type) => String(type.id) === deviceTypeId) || !deviceIdentifier.trim() || availability?.id !== deviceTypeId || availability.status !== 'available') return;
+          request = { deviceTypeId: Number(deviceTypeId), deviceIdentifier: deviceIdentifier.trim(), idempotencyToken: crypto.randomUUID() };
+          localStorage.setItem(START_PENDING, JSON.stringify(request));
+          setPendingStart(request);
+        }
+        try {
+          const result = await workflowService.start(request);
+          localStorage.removeItem(START_PENDING);
+          setPendingStart(null);
+          navigate(`/workflow-jobs/${result.jobId}`);
+        } catch (e) {
+          const status = axios.isAxiosError(e) ? e.response?.status : undefined;
+          if (fresh && status && [400, 403, 404, 422].includes(status)) {
+            localStorage.removeItem(START_PENDING);
+            setPendingStart(null);
+          }
+          setError(status === 409 ? 'Start token conflict. The saved request has been retained; investigate before clearing browser storage.' : errorText(e));
+        }
+      });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Unable to safely save or coordinate the start request.');
+    }
+    finally { flight.current = false; setBusy(false); }
+  };
 
   const submit = async () => {
-    if (!action || !canSubmit || inFlight.current || uncertain.current !== null) return;
-    const rule = action.rules?.[0];
-    const submission: StepSubmission = {
-      stepKey: action.stepKey,
-      actionRevision: action.actionRevision,
-      ...(!hazardReported && rule ? { answers: { [rule.ruleKey]: answer } } : {}),
-      ...(hazardReported ? { hazardReported: true } : {}),
-      ...(!hazardReported && response && choices.includes(response) ? { unacceptableResponse: response } : {}),
-    };
-    inFlight.current = true;
-    generation.current++;
-    rememberUncertain(action.actionRevision);
-    setBusy(true);
-    setError('');
-    try {
-      const next = await jobsService.submitStepAction(jobId, crypto.randomUUID(), submission);
-      rememberUncertain(null);
-      setAction(next);
-      setAnswer(null);
-      setHazardReported(false);
-      setResponse(null);
-    } catch (e) {
-      const rejected = axios.isAxiosError(e) && [400, 401, 403, 404].includes(e.response?.status ?? 0);
-      if (rejected) rememberUncertain(null);
-      setError(`Submission ${rejected ? 'rejected' : 'failed or its result is uncertain'}: ${e instanceof Error ? e.message : 'Unknown error'}. Reloading the current action.`);
-      await load();
-    } finally {
-      inFlight.current = false;
-      setBusy(false);
+    if (!state?.cursor || !answer || flight.current || blocked) return;
+    const current = currentRule(state);
+    if (!current) return;
+    const result = current.rule.type === 'SAFETY_GATE' ? (answer === current.rule.hazardousAnswer ? 'FAIL' : 'PASS') : answer;
+    if (result !== 'PASS' && result !== 'FAIL') return;
+    flight.current = true; setBusy(true); setError('');
+    try { setState(await workflowService.answer(state.jobId, { revision: state.revision, cursor: state.cursor, answer: result })); setAnswer(''); }
+    catch (e) {
+      const status = axios.isAxiosError(e) ? e.response?.status : undefined;
+      if (!status || status >= 500) sessionStorage.setItem(uncertainKey, String(state.revision));
+      setError(errorText(e)); setBlocked(true);
     }
+    finally { flight.current = false; setBusy(false); }
   };
+  const current = state && state.lifecycle === 'IN_PROGRESS' ? currentRule(state) : null;
+  const supported = current && ['SAFETY_GATE', 'INSPECTION_POINT', 'APPROVED_ACTION'].includes(current.rule.type) &&
+    (current.rule.type !== 'SAFETY_GATE' || ['YES', 'NO'].includes(current.rule.hazardousAnswer ?? ''));
+  const labels = current?.rule.type === 'SAFETY_GATE' ? [['YES', 'Yes'], ['NO', 'No']] :
+    current?.rule.type === 'APPROVED_ACTION' ? [['PASS', 'Done'], ['FAIL', 'Not done']] : [['PASS', 'Pass'], ['FAIL', 'Defect']];
 
-  const changeHold = async (operation: 'PAUSE' | 'RESUME') => {
-    if (!action || inFlight.current || uncertain.current !== null || hazardReported ||
-        (operation === 'PAUSE' ? action.status !== 'IN_PROGRESS' : action.status !== 'ON_HOLD')) return;
-    inFlight.current = true;
-    generation.current++;
-    rememberUncertain(action.actionRevision);
-    setBusy(true);
-    setError('');
-    try {
-      const next = await jobsService.changeJobHold(jobId, crypto.randomUUID(), {
-        operation, actionRevision: action.actionRevision, ...(holdReason.trim() ? { reason: holdReason.trim() } : {}),
-      });
-      rememberUncertain(null);
-      setAction(next);
-      setAnswer(null);
-      setResponse(null);
-      setHoldReason('');
-    } catch (e) {
-      const rejected = axios.isAxiosError(e) && [400, 401, 403, 404].includes(e.response?.status ?? 0);
-      if (rejected) rememberUncertain(null);
-      setError(`Hold command ${rejected ? 'rejected' : 'failed or its result is uncertain'}: ${e instanceof Error ? e.message : 'Unknown error'}. Reloading the current action.`);
-      await load();
-    } finally {
-      inFlight.current = false;
-      setBusy(false);
-    }
-  };
-
-  const rules = action?.rules ?? [];
-  const rule = rules[0] as (StepRulePrompt & { safetyRelated?: boolean }) | undefined;
-  const type = rule?.ruleType?.toUpperCase();
-  const corrective = action?.stepKey === 'corrective-actions' && rule?.ruleKey === 'corrective-fix-confirm';
-  const completed = action?.status === 'COMPLETED' || action?.status === 'SCRAPPED' || action?.status === 'REJECTED';
-  const locked = action && !completed && action.status !== 'IN_PROGRESS';
-  const unsupported = rules.length > 1 || (rule && !['SAFETY_GATE', 'INSPECTION_POINT', 'APPROVED_ACTION'].includes(type ?? ''));
-  const unacceptable = (type === 'SAFETY_GATE' && answer === true) || ((type === 'INSPECTION_POINT' || (type === 'APPROVED_ACTION' && !corrective)) && answer === false);
-  const choices: UnacceptableResponse[] = unacceptable && !unsupported && !hazardReported && !rule?.safetyRelated && !rule?.lockJobOnUnacceptableOutcome
-    ? ['ESCALATE', 'HOLD', 'SCRAP', 'REJECT', ...(type === 'INSPECTION_POINT' && rule?.fixable === true ? ['CORRECT_AND_RETEST' as const] : [])] : [];
-  const unsupportedRisk = !hazardReported && ((type === 'SAFETY_GATE' && answer === true) || (type === 'APPROVED_ACTION' && unacceptable)) &&
-    !rule?.safetyRelated && !rule?.lockJobOnUnacceptableOutcome && !(response && choices.includes(response));
-  const evidenceBlocked = !!action?.photoRequired || (!!unacceptable && rule?.photoRequired === 'ON_UNACCEPTABLE_OUTCOME');
-  const canSubmit = action && !locked && !completed && !unsupported && !unsupportedRisk && !evidenceBlocked &&
-    uncertain.current === null && (hazardReported || !rule || answer !== null);
-
-  return (
-    <div className="mx-auto w-full max-w-3xl p-6 space-y-4">
-      <Link to="/">Back to jobs</Link>
-      <h1 className="text-2xl font-bold">Job {jobId}</h1>
-      {loading && <p role="status">Loading current action…</p>}
-      {error && <p role="alert">{error}</p>}
-      {!loading && !action && <button type="button" onClick={() => { setError(''); void load(); }}>Reload</button>}
-      {!loading && action && <section className="space-y-4 rounded border p-5">
-        <p>Current section: {sectionLabel(action)}</p>
-        <p>Status: {statusLabel(action.status)}</p>
-        <h2 className="text-xl font-semibold">{action.displayName || action.stepKey}</h2>
-        <p>{action.instructionText}</p>
-        {action.reviewHandoff && <div role="status" className="rounded border-2 border-blue-700 bg-blue-50 p-4 text-slate-900">
-          <h3 className="font-bold">Review decision: {statusLabel(action.reviewHandoff.decision)}</h3>
-          {action.reviewHandoff.operatorInstructions && <p className="whitespace-pre-wrap">Instructions for operator: {action.reviewHandoff.operatorInstructions}</p>}
-        </div>}
-        {completed && <p role="status">{action.status === 'COMPLETED' ? 'Completed' : action.status === 'SCRAPPED' ? 'Scrapped' : 'Rejected'}: {action.completionMessage}</p>}
-        {locked && <p role="status">Locked or unavailable: {statusLabel(action.status)}. {rule?.lockedOutcomeMessage || action.completionMessage || 'Await the appropriate resolution.'}</p>}
-        {locked && <section aria-label="Technicians">
-          <h3 className="font-semibold">Organization technicians</h3>
-          <p>These names are for reference; no technician has been assigned or notified by this lookup.</p>
-          {technicianError ? <p role="alert">Technicians could not be loaded.</p> :
-            technicians === null ? <p role="status">Loading technicians…</p> :
-              technicians.length === 0 ? <p>No active technicians found.</p> :
-                <ul>{technicians.map((technician) => <li key={technician.id}>{technician.displayName}</li>)}</ul>}
-        </section>}
-        {!locked && !completed && <>
-          {rule && <><h3>{rule.promptText}</h3><p>{rule.description}</p></>}
-          {rule?.safetyRelated && <p>Safety-related: an unacceptable result stops the job for review.</p>}
-          <label><input type="checkbox" checked={hazardReported} onChange={(e) => { setHazardReported(e.target.checked); setResponse(null); }} /> Report an observed hazard and stop the job</label>
-          {unsupported && <p role="alert">Blocked: unsupported rule action.</p>}
-          {unsupportedRisk && <p role="alert">{type === 'APPROVED_ACTION' ? 'Blocked: select an allowed unacceptable response.' : 'Blocked: unsupported safety risk action.'}</p>}
-          {evidenceBlocked && <p role="alert">Blocked: required photo evidence cannot yet be stored durably. Contact a supervisor.</p>}
-          {uncertain.current !== null && <p role="alert">The previous submission may still be processing. Reload until the action changes; do not submit it again.</p>}
-          {!hazardReported && !unsupported && rule && (!corrective ?
-            <fieldset><legend>Answer</legend><label><input type="radio" name="answer" checked={answer === true} onChange={() => { setAnswer(true); setResponse(null); }} /> {type === 'INSPECTION_POINT' ? 'Pass' : 'Yes'}</label>{' '}<label><input type="radio" name="answer" checked={answer === false} onChange={() => { setAnswer(false); setResponse(null); }} /> {type === 'INSPECTION_POINT' ? 'Defect' : 'No'}</label></fieldset> :
-            <label><input type="checkbox" checked={answer === true} onChange={(e) => setAnswer(e.target.checked ? true : null)} /> Done</label>)}
-          {choices.length > 0 && <fieldset><legend>Unacceptable response (optional)</legend>{choices.map((choice) => <label key={choice}><input type="radio" name="response" checked={response === choice} onChange={() => setResponse(choice)} /> {choice === 'ESCALATE' ? 'Escalate for review' : choice === 'HOLD' ? 'Hold job' : choice === 'SCRAP' ? 'Scrap device' : choice === 'CORRECT_AND_RETEST' ? 'Correct and retest' : 'Reject device'}</label>)}</fieldset>}
-          <button className="rounded bg-blue-700 px-4 py-2 text-white disabled:opacity-50" type="button" disabled={!canSubmit || busy} onClick={() => void submit()}>{busy ? 'Submitting…' : 'Submit'}</button>
+  return <div className="mx-auto w-full max-w-3xl p-6 space-y-4">
+    <Link to="/">Back to jobs</Link>
+    <h1 className="text-2xl font-bold">Workflow</h1>
+    {error && <p role="alert">{error}</p>}
+    {!jobId ? <section className="space-y-4">
+      <label>Search device types <input disabled={!!pendingStart} value={search} onChange={(e) => setSearch(e.target.value)} /></label>{' '}
+      <button type="button" disabled={busy || !!pendingStart} onClick={() => {
+        setDeviceTypeId(''); setAvailability(null); setSearchError(''); setBusy(true);
+        void deviceTypesService.searchDeviceTypes(search.trim()).then(setDeviceTypes).catch(() => {
+          setDeviceTypes([]); setSearchError('Device type search is unavailable. Try again when connected.');
+        }).finally(() => setBusy(false));
+      }}>Search</button>{' '}
+      {searchError && <p role="alert">{searchError}</p>}
+      <label>Device type <select disabled={busy || !!pendingStart} value={deviceTypeId} onChange={(e) => { setAvailability(null); setDeviceTypeId(e.target.value); }}>
+        <option value="">Select device type...</option>
+        {deviceTypes.filter((type) => Number.isSafeInteger(type.id) && type.id! > 0).map((type) => <option key={type.id} value={type.id}>{type.displayName || `Device type ${type.id}`}</option>)}
+      </select></label>{' '}
+      {!pendingStart && deviceTypeId && availability?.id === deviceTypeId && <>
+        {availability.status === 'pending' && <p role="status">Checking workflow availability…</p>}
+        {availability.status === 'unavailable' && <p role="status">No workflow is available for this device type.</p>}
+        {availability.status === 'error' && <p role="alert">Could not check workflow availability. Check your connection and try again.</p>}
+        {(availability.status === 'error' || availability.status === 'unavailable') && <button type="button" onClick={() => { setAvailability({ id: deviceTypeId, status: 'pending' }); setAvailabilityRetry((value) => value + 1); }}>Retry availability</button>}
+      </>}
+      <label>Device identifier <input disabled={!!pendingStart} value={deviceIdentifier} onChange={(e) => setDeviceIdentifier(e.target.value)} /></label>{' '}
+      {pendingStart === 'unrecoverable' ? <p role="alert">An older start has no saved request. Check it independently before clearing browser storage.</p> : pendingStart && <p>The start result may be unknown. Retry the saved request for device {pendingStart.deviceIdentifier} (type {pendingStart.deviceTypeId}); it will reuse the same token.</p>}
+      <button type="button" disabled={busy || pendingStart === 'unrecoverable' || (!pendingStart && (!deviceIdentifier.trim() || !deviceTypes.some((type) => String(type.id) === deviceTypeId) || availability?.id !== deviceTypeId || availability.status !== 'available'))} onClick={() => void start()}>{pendingStart && pendingStart !== 'unrecoverable' ? 'Retry saved start' : 'Start workflow'}</button>
+      <div><label>Resume job ID <input value={resumeId} onChange={(e) => setResumeId(e.target.value)} /></label>{' '}
+        <button type="button" disabled={!resumeId.trim()} onClick={() => navigate(`/workflow-jobs/${encodeURIComponent(resumeId.trim())}`)}>Open workflow</button></div>
+    </section> : <section className="space-y-4">
+      <p>Job {jobId}</p>
+      {busy && <p role="status">Loading…</p>}
+      {state && <><p>Status: {state.lifecycle}</p>
+        {state.lifecycle !== 'IN_PROGRESS' && <p role="status">Workflow stopped: {state.lifecycle}. No further actions are available here.</p>}
+        {state.lifecycle === 'ESCALATED' && state.safetyEscalationPriority && <p>{t('workflow.safetyPriority')}: {t(`workflow.priority.${state.safetyEscalationPriority}`)}</p>}
+        {state.lifecycle === 'IN_PROGRESS' && !supported && <p role="alert">Unsupported or invalid pinned workflow rule; answering is unavailable.</p>}
+        {supported && current && <><h2>{current.section.displayName}</h2><h3>{current.rule.displayName}</h3><p>{current.rule.instructions}</p>
+          <fieldset disabled={busy || blocked}><legend>Answer</legend>{labels.map(([value, label]) => <label key={value}><input type="radio" name="answer" checked={answer === value} onChange={() => setAnswer(value)} /> {label} </label>)}</fieldset>
+          <button type="button" disabled={busy || blocked || !answer} onClick={() => void submit()}>Submit</button>
         </>}
-        {(action.status === 'IN_PROGRESS' || action.status === 'ON_HOLD') && <div>
-          <label>Hold reason (optional) <input value={holdReason} onChange={(e) => setHoldReason(e.target.value)} /></label>{' '}
-          <button type="button" disabled={busy || hazardReported || uncertain.current !== null} onClick={() => void changeHold(action.status === 'IN_PROGRESS' ? 'PAUSE' : 'RESUME')}>{action.status === 'IN_PROGRESS' ? 'Pause job' : 'Resume job'}</button>
-        </div>}
-        {locked && uncertain.current !== null && <p role="alert">The previous submission may still be processing. Reload until the action changes; do not submit it again.</p>}
-        <button className="block underline" type="button" disabled={busy} onClick={() => { setError(''); void load(); }}>Reload current action</button>
-      </section>}
-    </div>
-  );
+      </>}
+      <button type="button" disabled={busy} onClick={() => { setError(''); void load(); }}>Reload workflow</button>
+    </section>}
+  </div>;
 }

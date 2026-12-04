@@ -37,7 +37,6 @@ datasource pointing to a newly created database named `junie_...`. Bind HTTP
 to loopback. Configure these WildFly system properties before running the test:
 
 * `nl.saxion.e6.recondition.security.admins=admin@example.test`
-* `nl.saxion.e6.recondition.workflow.api.enabled=false`
 * `mp.jwt.verify.issuer=i`
 * `mp.jwt.verify.publickey.location=file:/tmp/junie-test-public.pem`
 
@@ -48,7 +47,7 @@ this causes a duplicate deployment on restart. Then run:
 node app-server\src\test\wildfly\http-test.cjs <wildfly-container> <postgres-container> <junie_database> http://127.0.0.1:<port>/ra
 ```
 
-The script generates a temporary signing key, checks disabled and enabled APIs,
+The script generates a temporary signing key, checks the workflow API,
 list pagination and invalid limits, start, identical idempotent retry, conflicting retry, reload, a stale answer, a
 successful answer, and an immediate trigger-injected failure. It also tests a
 deferred constraint trigger that fails at transaction commit and expects the

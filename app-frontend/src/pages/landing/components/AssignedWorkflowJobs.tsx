@@ -13,7 +13,7 @@ export default function AssignedWorkflowJobs() {
   const [offset, setOffset] = useState(0);
   const [attempt, setAttempt] = useState(0);
   const [jobs, setJobs] = useState<WorkflowJobSummary[] | null>(null);
-  const [error, setError] = useState<'disabled' | 'denied' | 'error' | null>(null);
+  const [error, setError] = useState<'unavailable' | 'denied' | 'error' | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -24,7 +24,7 @@ export default function AssignedWorkflowJobs() {
     }).catch((err: unknown) => {
       if (!active) return;
       const status = axios.isAxiosError(err) ? err.response?.status : undefined;
-      setError(status === 404 ? 'disabled' : status === 403 ? 'denied' : 'error');
+      setError(status === 404 ? 'unavailable' : status === 403 ? 'denied' : 'error');
     });
     return () => { active = false; };
   }, [offset, attempt]);

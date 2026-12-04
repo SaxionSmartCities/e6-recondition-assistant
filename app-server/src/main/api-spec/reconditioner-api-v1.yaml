@@ -24,7 +24,7 @@ paths:
     get:
       tags: [WorkflowJobs]
       operationId: getWorkflowAvailability
-      summary: Check restricted workflow availability (disabled by default)
+      summary: Check workflow availability
       description: Advisory only; starting a job independently rechecks the configuration.
       parameters:
         - name: deviceTypeId
@@ -33,17 +33,16 @@ paths:
           schema: {type: integer, format: int64}
       responses:
         '200':
-          description: Whether the selected device type has an executable restricted workflow.
+          description: Whether the selected device type has an executable workflow.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/WorkflowAvailability'}
         '403': {description: Access denied.}
-        '404': {description: Feature disabled.}
   /workflow-jobs:
     get:
       tags: [WorkflowJobs]
       operationId: listWorkflowJobs
-      summary: List workflow jobs assigned to the verified current actor (disabled by default)
+      summary: List workflow jobs assigned to the verified current actor
       description: Ordered by creation time descending and job ID descending. Offset pagination can shift when jobs are added or reassigned. No workflow cursor, snapshot, or history is returned.
       parameters:
         - name: offset
@@ -62,11 +61,10 @@ paths:
                 items: {$ref: '#/components/schemas/WorkflowJobSummary'}
         '400': {description: Invalid pagination.}
         '403': {description: Access denied.}
-        '404': {description: Feature disabled.}
     post:
       tags: [WorkflowJobs]
       operationId: startWorkflowJob
-      summary: Start a restricted workflow job (disabled by default)
+      summary: Start a workflow job
       description: Reuse the same token and identical parameters to reconcile an uncertain start. Tokens are scoped to the current organization and actor. A retry returns the job's current persisted state, not the original response.
       requestBody:
         required: true
@@ -81,7 +79,7 @@ paths:
               schema: {$ref: '#/components/schemas/WorkflowJobState'}
         '400': {description: Invalid request.}
         '403': {description: Access denied.}
-        '404': {description: Feature disabled or device type not found.}
+        '404': {description: Device type not found.}
         '409': {description: Token already used with different start parameters.}
         '422': {description: Unsupported or invalid configuration.}
   '/workflow-jobs/{jobId}':
@@ -102,7 +100,7 @@ paths:
               schema: {$ref: '#/components/schemas/WorkflowJobState'}
         '400': {description: Invalid job ID.}
         '403': {description: Access denied.}
-        '404': {description: Feature disabled.}
+        '404': {description: Workflow job not found.}
   '/workflow-jobs/{jobId}/answers':
     parameters:
       - name: jobId
@@ -126,7 +124,7 @@ paths:
               schema: {$ref: '#/components/schemas/WorkflowJobState'}
         '400': {description: Invalid request.}
         '403': {description: Access denied.}
-        '404': {description: Feature disabled.}
+        '404': {description: Workflow job not found.}
         '409': {description: Stale revision or rejected answer.}
   /risk-characteristics:
     get:
@@ -914,188 +912,6 @@ paths:
           description: Authentication required.
         '403':
           description: Active administrator required.
-  /jobs:
-    post:
-      tags: [Jobs]
-      summary: Start a new reconditioning job
-      description: Initiates a new reconditioning job workflow for a specific device and returns the first step action.
-      operationId: startJob
-      requestBody:
-        description: Device details to start the job.
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/StartJobRequest'
-        required: true
-      responses:
-        '201':
-          description: Job started successfully. Returns the initial step action.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/StepAction'
-        '400':
-          description: Invalid request parameters, missing administrator organization selection, or inactive organization.
-        '403':
-          description: Caller is not authorized for the requested organization.
-        '404':
-          description: Organization, device type or configuration not found. If initialization failed after starting a workflow, a JSON error includes jobId, code, and message; otherwise the response is plain text.
-        '422':
-          description: The pinned configuration is invalid or unsupported. The response includes jobId, code, and message if a workflow was started.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [jobId, code, message]
-                properties:
-                  jobId:
-                    type: string
-                  code:
-                    type: string
-                  message:
-                    type: string
-        '500':
-          description: Initialization failed for a reason other than configuration. If the workflow failed after starting, a JSON error includes jobId, code, and message.
-        '504':
-          description: Start or initialization could not be confirmed. The job may exist; use the returned jobId to check it before retrying.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [jobId, code, message]
-                properties:
-                  jobId:
-                    type: string
-                  code:
-                    type: string
-                  message:
-                    type: string
-    get:
-      tags: [Jobs]
-      summary: List and search reconditioning jobs
-      description: Returns a paginated list of job queue items matching status or operator filters.
-      operationId: listJobs
-      parameters:
-        - name: status
-          in: query
-          required: false
-          description: >-
-            Show only jobs that match any of the indicated Job statuses.
-            Repeat the parameter for multiple values, for example status=INTAKE&status=IN_PROGRESS.
-          style: form
-          explode: true
-          schema:
-            type: array
-            items:
-              $ref: '#/components/schemas/JobStatus'
-        - name: executionState
-          in: query
-          required: false
-          description: >-
-            Filter by domain state, intersected with any status filter. Defaults to ALL.
-          schema:
-            $ref: '#/components/schemas/JobExecutionState'
-        - name: assignedOperator
-          in: query
-          required: false
-          description: >- 
-            Operator ID to filter jobs by. Default:: all operators.
-          schema:
-            type: integer
-            format: int64
-        - name: organizationId
-          in: query
-          required: false
-          description: >-
-            Organization ID to filter jobs by. Default:: all organizations.
-          schema:
-            type: integer
-            format: int64
-        - name: offset
-          in: query
-          required: false
-          description: >-
-            Offset for pagination. Default:: 0
-          schema:
-            type: integer
-        - name: maxResults
-          required: false
-          description: >-
-            Maximum number of results to return. Default:: 100
-          in: query
-          schema:
-            type: integer
-      responses:
-        '200':
-          description: Paginated job list.
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/Page'
-                  - type: object
-                    properties:
-                      data:
-                        type: array
-                        items:
-                          $ref: '#/components/schemas/JobQueueItem'
-  /jobs/escalations:
-    get:
-      tags: [Jobs]
-      summary: List escalated jobs requiring supervisor or technician review.
-      operationId: listEscalations
-      parameters:
-        - name: executionState
-          in: query
-          required: false
-          description: >-
-            Filter escalations by domain state. Defaults to OPEN.
-          schema:
-            $ref: '#/components/schemas/JobExecutionState'
-        - name: assignedOperator
-          in: query
-          required: false
-          description: >-
-            Operator ID to filter jobs by. Default:: all operators.
-          schema:
-            type: integer
-            format: int64
-        - name: organizationId
-          in: query
-          required: false
-          description: >-
-            Organization ID to filter jobs by. Default:: all organizations.
-          schema:
-            type: integer
-            format: int64
-        - name: offset
-          in: query
-          required: false
-          description: >-
-            Offset for pagination. Default:: 0
-          schema:
-            type: integer
-        - name: maxResults
-          required: false
-          description: >-
-            Maximum number of results to return. Default:: 10
-          in: query
-          schema:
-            type: integer
-      responses:
-        '200':
-          description: Paginated escalated job list.
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/Page'
-                  - type: object
-                    properties:
-                      data:
-                        type: array
-                        items:
-                          $ref: '#/components/schemas/EscalationQueueItem'
   '/jobs/{jobId}/audit-events':
     parameters:
       - name: jobId
@@ -1242,181 +1058,6 @@ paths:
           description: Insufficient permissions, organization mismatch, or job ownership unavailable.
         '404':
           description: Job or evidence not found, or evidence belongs to another job or organization.
-  '/jobs/{jobId}/hold':
-    post:
-      tags: [Jobs]
-      summary: Pause or resume a job
-      operationId: changeJobHold
-      parameters:
-        - name: jobId
-          in: path
-          required: true
-          schema:
-            type: string
-        - name: idempotencyKey
-          in: header
-          required: true
-          schema:
-            type: string
-            minLength: 1
-            maxLength: 255
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/JobHoldCommand'
-      responses:
-        '200':
-          description: Current action after the transition, or the original response on retry.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/StepAction'
-        '400':
-          description: Invalid command.
-        '403':
-          description: Access denied.
-        '404':
-          description: Job not found.
-        '409':
-          description: Stale revision, invalid state, or conflicting idempotency key.
-  '/jobs/{jobId}/actions':
-    post:
-      tags: [Jobs]
-      summary: Submit action and advance workflow step
-      description: Submits operator observations, answers, or photo evidence for the current step and returns the computed next action.
-      operationId: submitStepAction
-      parameters:
-        - name: jobId
-          in: path
-          required: true
-          description: Unique identifier of the reconditioning job.
-          schema:
-            type: string
-        - name: idempotencyKey
-          in: header
-          required: true
-          description: Stable key for retries within this workflow execution. Reuse with a different submission is rejected.
-          schema:
-            type: string
-            minLength: 1
-      requestBody:
-        description: Step completion data.
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/StepSubmission'
-        required: true
-      responses:
-        '200':
-          description: Step submitted successfully. Returns the next step action.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/StepAction'
-        '400':
-          description: Invalid submission data.
-        '404':
-          description: Job not found.
-        '409':
-          description: The action is stale, locked, in progress, or the idempotency key was reused with a different submission.
-  '/jobs/{jobId}/current-action':
-    get:
-      tags: [Jobs]
-      summary: Get the current active step action
-      description: Queries the workflow state to retrieve the current step action without mutating state.
-      operationId: getCurrentAction
-      parameters:
-        - name: jobId
-          in: path
-          required: true
-          description: Unique identifier of the reconditioning job.
-          schema:
-            type: string
-      responses:
-        '200':
-          description: Current step action.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/StepAction'
-        '404':
-          description: Job not found.
-  '/jobs/{jobId}/technicians':
-    get:
-      tags: [Jobs]
-      summary: List active technicians in the job organization
-      description: Requires access to the job; this lookup does not send notifications.
-      operationId: listJobTechnicians
-      parameters:
-        - name: jobId
-          in: path
-          required: true
-          schema: {type: string}
-      responses:
-        '200':
-          description: Active technicians in the job organization.
-          content:
-            application/json:
-              schema:
-                type: array
-                items: {$ref: '#/components/schemas/JobTechnician'}
-        '403': {description: Job access denied.}
-        '404': {description: Job not found.}
-  '/jobs/{jobId}/status':
-    get:
-      tags: [Jobs]
-      summary: Get overall job status and progress
-      description: Queries the overall lifecycle status and summary of the reconditioning job.
-      operationId: getJobStatus
-      parameters:
-        - name: jobId
-          in: path
-          required: true
-          description: Unique identifier of the reconditioning job.
-          schema:
-            type: string
-      responses:
-        '200':
-          description: Job status details.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/JobStatusInfo'
-        '404':
-          description: Job not found.
-  '/jobs/{jobId}/escalation/resolve':
-    post:
-      tags: [Jobs]
-      summary: Resolve escalation or safety lock
-      description: Allows a supervisor to provide an override decision (unlock, retry, scrap) with mandatory justification.
-      operationId: resolveEscalation
-      parameters:
-        - name: jobId
-          in: path
-          required: true
-          description: Unique identifier of the reconditioning job.
-          schema:
-            type: string
-      requestBody:
-        description: Supervisor decision and justification.
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/EscalationResolution'
-        required: true
-      responses:
-        '200':
-          description: Escalation resolved successfully. Returns the updated step action.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/StepAction'
-        '400':
-          description: Invalid resolution payload.
-        '404':
-          description: Job not found.
   /dashboard/kpi:
     get:
       tags: [Dashboard]

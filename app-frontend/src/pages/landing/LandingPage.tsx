@@ -196,7 +196,7 @@ export const LandingPage: React.FC = () => {
         <KpiStatsGrid stats={kpiStats} loading={loadingData && !kpiStats} />
 
         {/* 3. Role-Tailored Action Hub */}
-        <a href="/workflow-jobs">Restricted workflow (server verification pending)</a>
+        <a href="/workflow-jobs">Workflow</a>
         <AssignedWorkflowJobs />
         <QuickActionGrid
           perspective={perspective}

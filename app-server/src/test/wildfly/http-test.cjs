@@ -24,7 +24,6 @@ async function request(path, method = 'GET', body) {
   try {
     writeFileSync(publicKeyFile, publicKey.export({ type: 'spki', format: 'pem' }));
     docker('cp', publicKeyFile, wildfly + ':/tmp/junie-test-public.pem');
-    docker('exec', wildfly, '/opt/jboss/wildfly/bin/jboss-cli.sh', '--connect', '--command=/system-property=nl.saxion.e6.recondition.workflow.api.enabled:write-attribute(name=value,value=false)');
     docker('restart', wildfly);
     let ready = false;
     for (let i = 0; i < 60 && !ready; i++) {
@@ -36,9 +35,6 @@ async function request(path, method = 'GET', body) {
     docker('cp', 'app-server/src/test/wildfly/fixture.sql', postgres + ':' + fixture);
     docker('exec', postgres, 'psql', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '-d', database, '-f', fixture);
     const startBody = { deviceTypeId: 101, deviceIdentifier: 'http-test-device', idempotencyToken: 'http-test-token' };
-    assert.equal((await request('/workflow-jobs', 'POST', startBody)).status, 404);
-    assert.equal((await request('/workflow-jobs')).status, 404);
-    docker('exec', wildfly, '/opt/jboss/wildfly/bin/jboss-cli.sh', '--connect', '--command=/system-property=nl.saxion.e6.recondition.workflow.api.enabled:write-attribute(name=value,value=true)');
     assert.deepEqual((await request('/workflow-jobs')).body, []);
     const start = await request('/workflow-jobs', 'POST', startBody);
     assert.equal(start.status, 201);

@@ -21,25 +21,20 @@ import nl.saxion.e6.recondition.domain.workflow.WorkflowCursor;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowOutcome;
 import nl.saxion.e6.recondition.service.WorkflowAnswerOrchestrator;
 import nl.saxion.e6.recondition.service.WorkflowApplicationService;
-import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 @RequestScoped
 @RolesAllowed({"operator", "technician", "supervisor", "administrator"})
 public class WorkflowJobsResource implements WorkflowJobsApi {
-  @Inject @ConfigProperty(name = "nl.saxion.e6.recondition.workflow.api.enabled", defaultValue = "false")
-  boolean enabled;
   @Inject WorkflowApplicationService service;
   @Inject WorkflowAnswerOrchestrator answers;
 
   @Override
   public Response getWorkflowAvailability(Long deviceTypeId) {
-    requireEnabled();
     return Response.ok(new WorkflowAvailability().available(service.available(deviceTypeId))).build();
   }
 
   @Override
   public Response listWorkflowJobs(Integer offset, Integer limit) {
-    requireEnabled();
     int start = offset == null ? 0 : offset;
     int size = limit == null ? 25 : limit;
     if (start < 0 || size < 1 || size > 100) throw new BadRequestException("Invalid pagination");
@@ -49,7 +44,6 @@ public class WorkflowJobsResource implements WorkflowJobsApi {
 
   @Override
   public Response startWorkflowJob(WorkflowStartRequest request) {
-    requireEnabled();
     if (request == null || request.getDeviceTypeId() == null || request.getDeviceTypeId() <= 0
         || request.getDeviceIdentifier() == null || request.getDeviceIdentifier().isBlank()
         || request.getIdempotencyToken() == null || !request.getIdempotencyToken().matches("[A-Za-z0-9._~-]{1,128}"))
@@ -68,13 +62,11 @@ public class WorkflowJobsResource implements WorkflowJobsApi {
 
   @Override
   public Response getWorkflowJob(String jobId) {
-    requireEnabled();
     return Response.ok(map(service.read(id(jobId)))).build();
   }
 
   @Override
   public Response answerWorkflowJob(String jobId, WorkflowAnswerRequest request) {
-    requireEnabled();
     UUID id = id(jobId);
     if (request == null || request.getRevision() == null || request.getRevision() < 0
         || request.getAnswer() == null || request.getCursor() == null
@@ -90,9 +82,6 @@ public class WorkflowJobsResource implements WorkflowJobsApi {
     }
   }
 
-  private void requireEnabled() {
-    if (!enabled) throw new NotFoundException();
-  }
 
   private UUID id(String value) {
     try { return UUID.fromString(value); }

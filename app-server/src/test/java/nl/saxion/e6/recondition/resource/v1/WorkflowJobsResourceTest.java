@@ -5,7 +5,6 @@ import static org.mockito.Mockito.*;
 
 import jakarta.persistence.OptimisticLockException;
 import jakarta.ws.rs.BadRequestException;
-import jakarta.ws.rs.NotFoundException;
 import java.util.List;
 import java.util.UUID;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowAnswerRequest;
@@ -20,7 +19,6 @@ import nl.saxion.e6.recondition.domain.workflow.WorkflowOutcome;
 import nl.saxion.e6.recondition.service.WorkflowAnswerOrchestrator;
 import nl.saxion.e6.recondition.service.WorkflowApplicationService;
 import nl.saxion.e6.recondition.service.WorkflowRuntimePersistence;
-import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -37,34 +35,23 @@ class WorkflowJobsResourceTest {
   }
 
   @Test
-  void disabledGatePrecedesValidationAndAllServices() {
-    assertThrows(NotFoundException.class, () -> resource.listWorkflowJobs(-1, 0));
-    assertThrows(NotFoundException.class, () -> resource.getWorkflowAvailability(null));
-    assertThrows(NotFoundException.class, () -> resource.startWorkflowJob(null));
-    assertThrows(NotFoundException.class, () -> resource.getWorkflowJob("invalid"));
-    assertThrows(NotFoundException.class, () -> resource.answerWorkflowJob("invalid", null));
-    verifyNoInteractions(service, answers);
+  void listsJobsWithoutFeatureConfiguration() {
+    when(service.list(0, 25)).thenReturn(List.of());
+    assertEquals(200, resource.listWorkflowJobs(null, null).getStatus());
+    verify(service).list(0, 25);
   }
 
   @Test
   void availabilityDelegatesAndReturnsBoolean() {
-    resource.enabled = true;
     when(service.available(1L)).thenReturn(true, false);
     assertTrue(((WorkflowAvailability) resource.getWorkflowAvailability(1L).getEntity()).getAvailable());
     assertFalse(((WorkflowAvailability) resource.getWorkflowAvailability(1L).getEntity()).getAvailable());
     verify(service, times(2)).available(1L);
   }
 
-  @Test
-  void flagIsExplicitlyDisabledByDefault() throws Exception {
-    var config = WorkflowJobsResource.class.getDeclaredField("enabled").getAnnotation(ConfigProperty.class);
-    assertEquals("nl.saxion.e6.recondition.workflow.api.enabled", config.name());
-    assertEquals("false", config.defaultValue());
-  }
 
   @Test
   void validatesRequestsBeforeDelegating() {
-    resource.enabled = true;
     assertThrows(BadRequestException.class, () -> resource.listWorkflowJobs(-1, 25));
     assertThrows(BadRequestException.class, () -> resource.listWorkflowJobs(0, 101));
     assertThrows(BadRequestException.class, () -> resource.startWorkflowJob(new WorkflowStartRequest()));
@@ -78,7 +65,6 @@ class WorkflowJobsResourceTest {
 
   @Test
   void mapsPersistedStateAndHistoryAndReportsStaleRevision() throws Exception {
-    resource.enabled = true;
     UUID id = UUID.randomUUID();
     var cursor = new WorkflowCursor("section", "rule");
     var result = new WorkflowApplicationService.Result(id,

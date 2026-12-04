@@ -36,7 +36,7 @@ describe('assigned workflow jobs', () => {
     expect(await screen.findByText('assignedWorkflows.empty')).toBeInTheDocument();
   });
 
-  it.each([[404, 'disabled'], [403, 'denied'], [500, 'error']])('reports server status %s and retries', async (status, key) => {
+  it.each([[404, 'unavailable'], [403, 'denied'], [500, 'error']])('reports server status %s and retries', async (status, key) => {
     const error = new AxiosError('failed', undefined, undefined, undefined, { status, statusText: '', headers: {}, config: { headers: {} as never }, data: {} });
     const list = vi.spyOn(workflowService, 'list').mockRejectedValueOnce(error).mockResolvedValueOnce([]);
     renderList();
