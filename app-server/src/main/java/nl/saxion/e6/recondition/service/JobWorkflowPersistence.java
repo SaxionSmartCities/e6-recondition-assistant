@@ -41,9 +41,13 @@ public class JobWorkflowPersistence {
   public record Review(WorkflowCursor cursor, WorkflowExecution.Decision decision, WorkflowExecution.Priority priority,
       String issuer, String subject, String justification) {}
 
-  public record Event(long id, String type, List<WorkflowOutcome> outcomes, WorkflowInvalidation invalidation, Review review) {
+  public record Event(long id, String type, List<WorkflowOutcome> outcomes, WorkflowInvalidation invalidation, Review review,
+      WorkflowCursor cursor) {
     public Event(long id, String type, List<WorkflowOutcome> outcomes, WorkflowInvalidation invalidation) {
-      this(id, type, outcomes, invalidation, null);
+      this(id, type, outcomes, invalidation, null, null);
+    }
+    public Event(long id, String type, List<WorkflowOutcome> outcomes, WorkflowInvalidation invalidation, Review review) {
+      this(id, type, outcomes, invalidation, review, null);
     }
   }
 
@@ -57,12 +61,13 @@ public class JobWorkflowPersistence {
         var review = event.review();
         ordered.add(new WorkflowRehydration.DecisionEvent(review.cursor(), review.decision(), review.priority(),
             review.issuer() + ":" + review.subject(), review.justification(), event.invalidation()));
-      } else if (!event.invalidation().rules().isEmpty() || event.review() != null) {
-        throw new IllegalStateException("Inconsistent workflow history");
-      } else if (event.type().equals("ANSWER") && event.outcomes().size() == 1) {
+      } else if (event.type().equals("ANSWER") && event.outcomes().size() == 1
+          && event.invalidation().rules().isEmpty() && event.review() == null) {
         ordered.add(new WorkflowRehydration.AnswerEvent(event.outcomes().getFirst()));
-      } else if ((event.type().equals("HELP") || event.type().equals("TECH_REVIEW")) && event.outcomes().isEmpty()) {
-        ordered.add(new WorkflowRehydration.CommandEvent(state.cursor(), WorkflowExecution.Command.valueOf(event.type())));
+      } else if (List.of("HELP", "TECH_REVIEW", "HOLD", "RESUME").contains(event.type())
+          && event.outcomes().isEmpty() && event.review() == null && event.cursor() != null) {
+        ordered.add(new WorkflowRehydration.CommandEvent(event.cursor(), WorkflowExecution.Command.valueOf(event.type()),
+            event.invalidation()));
       } else {
         throw new IllegalStateException("Inconsistent workflow history");
       }
@@ -85,7 +90,8 @@ public class JobWorkflowPersistence {
         eventOutcomes.findByEvent(event.id()), new WorkflowInvalidation(invalidations.findByEvent(event.id())),
         event.decision() == null ? null : new Review(new WorkflowCursor(event.occurrence(), event.rule()),
             WorkflowExecution.Decision.valueOf(event.decision()), WorkflowExecution.Priority.valueOf(event.priority()),
-            event.issuer(), event.subject(), event.justification()))).toList();
+            event.issuer(), event.subject(), event.justification()),
+       event.decision() != null || event.occurrence() == null ? null : new WorkflowCursor(event.occurrence(), event.rule()))).toList();
   }
 
   @Transactional(rollbackOn = Exception.class)
@@ -111,10 +117,14 @@ public class JobWorkflowPersistence {
     if (existing.isPresent() && !snapshot.equals(existing.get())) {
       throw new IllegalArgumentException("Workflow snapshot cannot change");
     }
+    boolean command = List.of("HELP", "TECH_REVIEW", "HOLD", "RESUME").contains(eventType);
+    WorkflowCursor eventCursor = command ? states.find(jobId, organizationId)
+        .orElseThrow(() -> new IllegalStateException("Workflow not initialized")).cursor() : null;
     states.upsert(jobId, snapshot, lifecycle, cursor);
-    long event = review == null ? events.append(jobId, eventType)
-        : events.appendReview(jobId, review.decision().name(), review.priority().name(), review.cursor().occurrenceId(),
-            review.cursor().ruleId(), review.issuer(), review.subject(), review.justification());
+    long event = review != null ? events.appendReview(jobId, review.decision().name(), review.priority().name(), review.cursor().occurrenceId(),
+            review.cursor().ruleId(), review.issuer(), review.subject(), review.justification())
+        : command ? events.appendCommand(jobId, eventType, eventCursor.occurrenceId(), eventCursor.ruleId())
+        : events.append(jobId, eventType);
     for (var outcome : outcomes) {
       eventOutcomes.append(event, jobId, outcome);
     }

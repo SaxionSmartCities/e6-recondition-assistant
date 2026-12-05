@@ -11,6 +11,87 @@ import nl.saxion.e6.recondition.domain.WorkflowPhaseType;
 import org.junit.jupiter.api.Test;
 
 class WorkflowRehydrationTest {
+    @Test
+    void replaysHoldResumeWithExactInvalidationIdentities() {
+        var rules = List.of(rule("one", RuleType.INSPECTION_POINT, "0", null),
+                rule("two", RuleType.SAFETY_GATE, "0", WorkflowSnapshot.HazardousAnswer.YES),
+                rule("three", RuleType.APPROVED_ACTION, "0", null));
+        var safety = new WorkflowSnapshot.Section("safety", "shared", "safety", WorkflowPhaseType.SAFETY_CHECK,
+                rules, null, null, true);
+        var adapter = new WorkflowRehydration(new WorkflowSnapshot(1, new WorkflowSnapshot.Source("v", "{}"),
+                null, List.of(safety)));
+        var one = cursor("safety", "one");
+        var two = cursor("safety", "two");
+        var three = cursor("safety", "three");
+        var a = new WorkflowRehydration.AnswerEvent(new WorkflowOutcome(one, WorkflowOutcome.Answer.PASS));
+        var b = new WorkflowRehydration.AnswerEvent(new WorkflowOutcome(two, WorkflowOutcome.Answer.PASS));
+        var hold = new WorkflowRehydration.CommandEvent(three, WorkflowExecution.Command.HOLD);
+        var resume = new WorkflowRehydration.CommandEvent(three, WorkflowExecution.Command.RESUME,
+                new WorkflowInvalidation(List.of(one, two)));
+        var state = adapter.rehydrateEvents(List.of(a, b, hold, resume, a), List.of(),
+                WorkflowLifecycle.IN_PROGRESS, two);
+        assertEquals(List.of(WorkflowExecution.Outcome.PASS), state.outcomes().get(0));
+        var reordered = new WorkflowRehydration.CommandEvent(three, WorkflowExecution.Command.RESUME,
+                new WorkflowInvalidation(List.of(two, one)));
+        assertEquals(List.of(), adapter.rehydrateEvents(List.of(a, b, hold, reordered),
+                List.of(), WorkflowLifecycle.IN_PROGRESS, one).outcomes().get(0));
+        var wrong = new WorkflowRehydration.CommandEvent(three, WorkflowExecution.Command.RESUME,
+                new WorkflowInvalidation(List.of(two, three)));
+        assertThrows(IllegalArgumentException.class, () -> adapter.rehydrateEvents(List.of(a, b, hold, wrong),
+                List.of(), WorkflowLifecycle.IN_PROGRESS, one));
+        var badHold = new WorkflowRehydration.CommandEvent(three, WorkflowExecution.Command.HOLD,
+                new WorkflowInvalidation(List.of(one)));
+        assertThrows(IllegalArgumentException.class, () -> adapter.rehydrateEvents(List.of(a, b, badHold),
+                List.of(), WorkflowLifecycle.ON_HOLD, three));
+        var missing = new WorkflowRehydration.CommandEvent(three, WorkflowExecution.Command.RESUME,
+                new WorkflowInvalidation(List.of(one)));
+        assertThrows(IllegalArgumentException.class, () -> adapter.rehydrateEvents(List.of(a, b, hold, missing),
+                List.of(), WorkflowLifecycle.IN_PROGRESS, one));
+        assertThrows(IllegalArgumentException.class, () -> adapter.rehydrateEvents(List.of(a, b, resume),
+                List.of(), WorkflowLifecycle.IN_PROGRESS, one));
+    }
+
+    @Test
+    void reviewThenResumeSafetyPhaseInvalidatesOnlyStillActiveAnswers() {
+        var rules = List.of(rule("one", RuleType.INSPECTION_POINT, "0", null),
+                rule("two", RuleType.SAFETY_GATE, "0", WorkflowSnapshot.HazardousAnswer.YES));
+        var section = new WorkflowSnapshot.Section("safety", "shared", "safety", WorkflowPhaseType.SAFETY_CHECK,
+                rules, null, null, true);
+        var adapter = new WorkflowRehydration(new WorkflowSnapshot(1, new WorkflowSnapshot.Source("v", "{}"),
+                null, List.of(section)));
+        var one = cursor("safety", "one");
+        var two = cursor("safety", "two");
+        var first = new WorkflowRehydration.AnswerEvent(new WorkflowOutcome(one, WorkflowOutcome.Answer.PASS));
+        var failure = new WorkflowRehydration.AnswerEvent(new WorkflowOutcome(two, WorkflowOutcome.Answer.FAIL));
+        var review = new WorkflowRehydration.DecisionEvent(two, WorkflowExecution.Decision.RESUME,
+                WorkflowExecution.Priority.URGENT, "reviewer", "reason", new WorkflowInvalidation(List.of(two)));
+        var resume = new WorkflowRehydration.CommandEvent(two, WorkflowExecution.Command.RESUME,
+                new WorkflowInvalidation(List.of(one)));
+        var state = adapter.rehydrateEvents(List.of(first, failure, review, resume), List.of(),
+                WorkflowLifecycle.IN_PROGRESS, one);
+        assertEquals(List.of(), state.outcomes().get(0));
+        var invalid = new WorkflowRehydration.CommandEvent(two, WorkflowExecution.Command.RESUME,
+                new WorkflowInvalidation(List.of(one, two)));
+        assertThrows(IllegalArgumentException.class, () -> adapter.rehydrateEvents(List.of(first, failure, review, invalid),
+                List.of(), WorkflowLifecycle.IN_PROGRESS, one));
+    }
+
+    @Test
+    void nonSafetyResumePreservesProgressAndRejectsInvalidation() {
+        var adapter = adapter();
+        var first = new WorkflowRehydration.AnswerEvent(outcome("first", "same", WorkflowOutcome.Answer.PASS));
+        var next = new WorkflowRehydration.AnswerEvent(outcome("second", "same", WorkflowOutcome.Answer.PASS));
+        var current = cursor("second", "next");
+        var hold = new WorkflowRehydration.CommandEvent(current, WorkflowExecution.Command.HOLD);
+        var resume = new WorkflowRehydration.CommandEvent(current, WorkflowExecution.Command.RESUME);
+        var state = adapter.rehydrateEvents(List.of(first, next, hold, resume), List.of(),
+                WorkflowLifecycle.IN_PROGRESS, current);
+        assertEquals(List.of(WorkflowExecution.Outcome.PASS), state.outcomes().get(3));
+        var invalid = new WorkflowRehydration.CommandEvent(current, WorkflowExecution.Command.RESUME,
+                new WorkflowInvalidation(List.of(cursor("second", "same"))));
+        assertThrows(IllegalArgumentException.class, () -> adapter.rehydrateEvents(List.of(first, next, hold, invalid),
+                List.of(), WorkflowLifecycle.IN_PROGRESS, current));
+    }
     private static WorkflowSnapshot.Rule rule(String id, RuleType type, String weight,
                                                WorkflowSnapshot.HazardousAnswer hazardous) {
         return new WorkflowSnapshot.Rule(id, type, id, null, new BigDecimal(weight), hazardous,
@@ -124,7 +205,7 @@ class WorkflowRehydrationTest {
         var adapter = adapter();
         var first = new WorkflowRehydration.AnswerEvent(outcome("first", "same", WorkflowOutcome.Answer.PASS));
         var current = cursor("second", "same");
-        for (var command : WorkflowExecution.Command.values()) {
+        for (var command : List.of(WorkflowExecution.Command.HELP, WorkflowExecution.Command.TECH_REVIEW)) {
             var request = new WorkflowRehydration.CommandEvent(current, command);
             var initialCursor = cursor("first", "same");
             var initial = adapter.rehydrateEvents(List.of(new WorkflowRehydration.CommandEvent(initialCursor, command)),

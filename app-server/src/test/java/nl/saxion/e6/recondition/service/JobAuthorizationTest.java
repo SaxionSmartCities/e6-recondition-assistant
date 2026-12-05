@@ -141,6 +141,24 @@ class JobAuthorizationTest {
     assertThrows(ForbiddenException.class, () -> authorization.authorizeEvidence(user, job));
   }
 
+  @Test void holdRequiresAssignmentOrVerifiedSameOrganizationTechnician() {
+    when(job.getOperatorId()).thenReturn(8L);
+    assertThrows(ForbiddenException.class, () -> authorization.authorizeHold(user, job));
+    when(job.getOperatorId()).thenReturn(7L);
+    authorization.authorizeHold(user, job);
+    when(job.getOperatorId()).thenReturn(8L);
+    for (String role : Set.of("technician", "supervisor", "administrator")) {
+      user.setRoles(Set.of(role)); tokenUser.setRoles(Set.of(role));
+      authorization.authorizeHold(user, job);
+      tokenUser.setRoles(Set.of("operator"));
+      assertThrows(ForbiddenException.class, () -> authorization.authorizeHold(user, job));
+      tokenUser.setRoles(Set.of(role));
+      when(job.getOrganizationId()).thenReturn(11L);
+      assertThrows(ForbiddenException.class, () -> authorization.authorizeHold(user, job));
+      when(job.getOrganizationId()).thenReturn(10L);
+    }
+  }
+
   @Test void workerRequiresAuthenticatedBoundedIdentity() {
     var token = authorization.identity.getToken();
     assertThrows(ForbiddenException.class, () -> authorization.worker());

@@ -25,6 +25,12 @@ public class JobWorkflowEventDao {
     return event.getId();
   }
 
+  public long appendCommand(UUID jobId, String type, String occurrence, String rule) {
+    var event = new JobWorkflowEvent(jobId, type, occurrence, rule);
+    em.persist(event);
+    return event.getId();
+  }
+
   public long appendReview(UUID jobId, String decision, String priority, String occurrence, String rule,
       String issuer, String subject, String justification) {
     var event = new JobWorkflowEvent(jobId, decision, priority, occurrence, rule, issuer, subject, justification);

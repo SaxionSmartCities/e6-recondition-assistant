@@ -357,12 +357,113 @@ class JobWorkflowApplicationServicePostgresTest {
           idempotentStarts(factory, em, source);
           assistanceRequests(factory, em, source);
           reviewDecisions(factory, em, source);
+          manualHandover(factory, em, source);
           resourceResponses(em);
         } finally {
           if (em.getTransaction().isActive()) em.getTransaction().rollback();
           em.close();
         }
       }
+    }
+  }
+
+  private static void manualHandover(jakarta.persistence.EntityManagerFactory factory, EntityManager em,
+      javax.sql.DataSource source) throws Exception {
+    var hold = nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.Command.HOLD;
+    var resume = nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.Command.RESUME;
+    em.clear();
+    em.getTransaction().begin();
+    var started = service(em, 101, false).start(101, "handover-device", "handover-token");
+    var answered = service(em, 101, false).answer(started.jobId(), started.state().revision(),
+        started.state().cursor(), WorkflowOutcome.Answer.PASS);
+    em.getTransaction().commit();
+
+    em.clear();
+    em.getTransaction().begin();
+    var technician = new JobWorkflowAnswerOrchestrator();
+    technician.service = service(em, 102, false);
+    technician.recorder = mock(JobWorkflowFailureRecorder.class);
+    var held = technician.command(started.jobId(), answered.state().revision(), answered.state().cursor(), hold);
+    em.getTransaction().commit();
+    assertEquals("ON_HOLD", held.state().lifecycle().name());
+    assertEquals(answered.state().cursor(), held.state().cursor());
+
+    int eventsBefore = count(source, "job_workflow_event");
+    int answersBefore = count(source, "job_workflow_rule_answer");
+    int auditsBefore = count(source, "job_audit_event");
+    em.clear();
+    em.getTransaction().begin();
+    var failing = new JobWorkflowAnswerOrchestrator();
+    failing.service = service(em, 102, true);
+    failing.recorder = mock(JobWorkflowFailureRecorder.class);
+    assertThrows(IllegalStateException.class, () -> failing.command(started.jobId(), held.state().revision(),
+        held.state().cursor(), resume));
+    em.getTransaction().rollback();
+    assertEquals(eventsBefore, count(source, "job_workflow_event"));
+    assertEquals(answersBefore, count(source, "job_workflow_rule_answer"));
+    assertEquals(auditsBefore, count(source, "job_audit_event"));
+    em.clear();
+    em.getTransaction().begin();
+    assertEquals(held, service(em, 101, false).read(started.jobId()));
+    assertEquals(101L, em.find(nl.saxion.e6.recondition.domain.entity.Job.class, started.jobId()).getOperatorId());
+    em.getTransaction().commit();
+
+    em.clear();
+    em.getTransaction().begin();
+    var winner = new JobWorkflowAnswerOrchestrator();
+    winner.service = service(em, 102, false);
+    winner.recorder = mock(JobWorkflowFailureRecorder.class);
+    var resumed = winner.command(started.jobId(), held.state().revision(), held.state().cursor(), resume);
+    int blocker = pid(em);
+    var waitingPid = new CompletableFuture<Integer>();
+    try (var executor = Executors.newSingleThreadExecutor()) {
+      var competing = executor.submit(() -> {
+        var other = factory.createEntityManager();
+        try {
+          other.getTransaction().begin();
+          var rival = new JobWorkflowAnswerOrchestrator();
+          rival.service = service(other, 101, false);
+          rival.recorder = mock(JobWorkflowFailureRecorder.class);
+          waitingPid.complete(pid(other));
+          assertThrows(OptimisticLockException.class, () -> rival.command(started.jobId(), held.state().revision(),
+              held.state().cursor(), resume));
+          verifyNoInteractions(rival.recorder);
+        } finally {
+          if (other.getTransaction().isActive()) other.getTransaction().rollback();
+          other.close();
+        }
+        return null;
+      });
+      try { assertBlockedBy(source, waitingPid.get(10, TimeUnit.SECONDS), blocker); }
+      finally { em.getTransaction().commit(); }
+      competing.get(20, TimeUnit.SECONDS);
+    }
+    assertEquals(eventsBefore + 1, count(source, "job_workflow_event"));
+    assertEquals(answersBefore, count(source, "job_workflow_rule_answer"));
+    assertEquals(auditsBefore + 1, count(source, "job_audit_event"));
+
+    var restarted = factory.createEntityManager();
+    try {
+      restarted.getTransaction().begin();
+      var reloaded = service(restarted, 102, false).read(started.jobId());
+      assertEquals(resumed, reloaded);
+      assertEquals("IN_PROGRESS", reloaded.state().lifecycle().name());
+      assertEquals(started.state().cursor(), reloaded.state().cursor());
+      assertEquals(started.state().snapshot(), reloaded.state().snapshot());
+      assertEquals(List.of("START", "ANSWER", "HOLD", "RESUME"),
+          reloaded.history().stream().map(JobWorkflowPersistence.Event::type).toList());
+      assertEquals(List.of(started.state().cursor()), reloaded.history().getLast().invalidation().rules());
+      assertEquals(WorkflowOutcome.Answer.PASS, reloaded.history().get(1).outcomes().getFirst().answer());
+      assertEquals(102L, restarted.find(nl.saxion.e6.recondition.domain.entity.Job.class, started.jobId()).getOperatorId());
+      assertThrows(ForbiddenException.class, () -> service(restarted, 101, false).answer(started.jobId(),
+          reloaded.state().revision(), reloaded.state().cursor(), WorkflowOutcome.Answer.PASS));
+      var repeated = service(restarted, 102, false).answer(started.jobId(), reloaded.state().revision(),
+          reloaded.state().cursor(), WorkflowOutcome.Answer.PASS);
+      restarted.getTransaction().commit();
+      assertEquals(answered.state().cursor(), repeated.state().cursor());
+    } finally {
+      if (restarted.getTransaction().isActive()) restarted.getTransaction().rollback();
+      restarted.close();
     }
   }
 

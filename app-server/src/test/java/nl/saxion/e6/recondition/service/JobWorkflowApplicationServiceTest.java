@@ -86,12 +86,12 @@ class JobWorkflowApplicationServiceTest {
     when(service.runtime.readState(id, 1)).thenReturn(Optional.of(
         new JobWorkflowPersistence.State(snapshot, WorkflowLifecycle.ESCALATED, cursor, 1)));
     when(service.runtime.readEvents(id, 1)).thenReturn(List.of(start,
-        new JobWorkflowPersistence.Event(2, "TECH_REVIEW", List.of(), new WorkflowInvalidation(List.of()))));
+        new JobWorkflowPersistence.Event(2, "TECH_REVIEW", List.of(), new WorkflowInvalidation(List.of()), null, cursor)));
     assertTrue(service.technicians(id).isEmpty());
     verifyNoInteractions(service.users);
 
     when(service.runtime.readEvents(id, 1)).thenReturn(List.of(start,
-        new JobWorkflowPersistence.Event(2, "HELP", List.of(), new WorkflowInvalidation(List.of()))));
+        new JobWorkflowPersistence.Event(2, "HELP", List.of(), new WorkflowInvalidation(List.of()), null, cursor)));
     var technician = new User(); technician.setDisplayName("Technician");
     when(service.users.findActiveTechnicians(1L)).thenReturn(List.of(technician));
     assertEquals(List.of(technician), service.technicians(id));
@@ -206,7 +206,7 @@ class JobWorkflowApplicationServiceTest {
     job.setStatus("ESCALATED");
     job.setEscalationContext("URGENT");
     var state = new JobWorkflowPersistence.State(snapshot, WorkflowLifecycle.ESCALATED, cursor, 0);
-    var command = new JobWorkflowPersistence.Event(2, "HELP", List.of(), new WorkflowInvalidation(List.of()));
+    var command = new JobWorkflowPersistence.Event(2, "HELP", List.of(), new WorkflowInvalidation(List.of()), null, cursor);
     when(service.runtime.readState(id, 1)).thenReturn(Optional.of(state));
     when(service.runtime.readEvents(id, 1)).thenReturn(List.of(start, command));
     var orchestrator = new JobWorkflowAnswerOrchestrator();
@@ -370,7 +370,7 @@ class JobWorkflowApplicationServiceTest {
     var pinned = snapshot.replace("\"sections\":", "\"statusInstructions\":{\"ESCALATED\":\"escalation instructions\"},\"sections\":");
     when(service.runtime.readState(id, 1)).thenReturn(Optional.of(new JobWorkflowPersistence.State(pinned, WorkflowLifecycle.ESCALATED, cursor, 1)));
     when(service.runtime.readEvents(id, 1)).thenReturn(List.of(start,
-        new JobWorkflowPersistence.Event(2, "HELP", List.of(), new WorkflowInvalidation(List.of()))));
+        new JobWorkflowPersistence.Event(2, "HELP", List.of(), new WorkflowInvalidation(List.of()), null, cursor)));
     var reloaded = service.read(id);
     assertEquals(WorkflowExecution.Priority.URGENT, reloaded.escalationPriority());
     assertEquals("escalation instructions", reloaded.statusInstruction());
@@ -390,6 +390,73 @@ class JobWorkflowApplicationServiceTest {
         () -> orchestrator.command(id, 0, new WorkflowCursor("s", "other"), WorkflowExecution.Command.HELP));
     job.setOperatorId(99);
     assertThrows(ForbiddenException.class, () -> orchestrator.command(id, 0, cursor, WorkflowExecution.Command.HELP));
+    verify(service.runtime, never()).write(any(), anyLong(), anyLong(), any(), any(), any(), any(), anyList(), any());
+    verifyNoInteractions(orchestrator.recorder, service.audit);
+  }
+
+  @Test
+  void holdAndResumeUseCorrectLifecycleAndReassignOperator() {
+    var orchestrator = new JobWorkflowAnswerOrchestrator();
+    orchestrator.service = service;
+    orchestrator.recorder = mock(JobWorkflowFailureRecorder.class);
+    orchestrator.command(id, 0, cursor, WorkflowExecution.Command.HOLD);
+    assertEquals("ON_HOLD", job.getStatus());
+    verify(service.runtime).write(id, 1L, 0L, snapshot, WorkflowLifecycle.ON_HOLD, cursor,
+        "HOLD", List.of(), new WorkflowInvalidation(List.of()));
+    verify(service.audit).appendHuman(eq(job), eq(user), eq("WORKFLOW_HOLD"), anyString());
+
+    job.setOperatorId(99);
+    when(service.runtime.readState(id, 1)).thenReturn(Optional.of(new JobWorkflowPersistence.State(snapshot, WorkflowLifecycle.ON_HOLD, cursor, 0)));
+    when(service.runtime.readEvents(id, 1)).thenReturn(List.of(start,
+        new JobWorkflowPersistence.Event(2, "HOLD", List.of(), new WorkflowInvalidation(List.of()), null, cursor)));
+    orchestrator.command(id, 0, cursor, WorkflowExecution.Command.RESUME);
+    assertEquals("IN_PROGRESS", job.getStatus());
+    assertEquals(user.getId(), job.getOperatorId());
+    assertEquals(1L, job.getOrganizationId());
+    verify(service.runtime).write(id, 1L, 0L, snapshot, WorkflowLifecycle.IN_PROGRESS, cursor,
+        "RESUME", List.of(), new WorkflowInvalidation(List.of()));
+    verify(service.audit).appendHuman(eq(job), eq(user), eq("WORKFLOW_RESUME"), anyString());
+    verifyNoInteractions(orchestrator.recorder);
+  }
+
+  @Test
+  void resumeSafetyCheckInvalidatesAnsweredRulesAndResetsCursor() throws Exception {
+    var safetySnapshot = snapshot.replace("INSPECTION\",\"rules\":[", "SAFETY_CHECK\",\"rules\":[{\"ruleId\":\"first\",\"type\":\"INSPECTION_POINT\",\"displayName\":\"First\",\"weight\":0},");
+    var first = new WorkflowCursor("s", "first");
+    var payload = new ConfigurationPayload(); payload.setPayload(safetySnapshot); payload.setSchemaVersion("workflow-snapshot/1");
+    when(service.payloads.find(4L)).thenReturn(Optional.of(payload));
+    job.setStatus("ON_HOLD");
+    when(service.runtime.readState(id, 1)).thenReturn(Optional.of(new JobWorkflowPersistence.State(safetySnapshot, WorkflowLifecycle.ON_HOLD, cursor, 0)));
+    when(service.runtime.readEvents(id, 1)).thenReturn(List.of(start,
+        new JobWorkflowPersistence.Event(2, "ANSWER", List.of(new WorkflowOutcome(first, WorkflowOutcome.Answer.PASS)), new WorkflowInvalidation(List.of())),
+        new JobWorkflowPersistence.Event(3, "HOLD", List.of(), new WorkflowInvalidation(List.of()), null, cursor)));
+    var orchestrator = new JobWorkflowAnswerOrchestrator(); orchestrator.service = service;
+    orchestrator.recorder = mock(JobWorkflowFailureRecorder.class);
+    orchestrator.command(id, 0, cursor, WorkflowExecution.Command.RESUME);
+    assertEquals(service.json.writeValueAsString(first), job.getCursor());
+    verify(service.runtime).write(id, 1L, 0L, safetySnapshot, WorkflowLifecycle.IN_PROGRESS, first,
+        "RESUME", List.of(), new WorkflowInvalidation(List.of(first)));
+    var adapter = new nl.saxion.e6.recondition.domain.workflow.WorkflowRehydration(
+        service.json.readValue(safetySnapshot, nl.saxion.e6.recondition.domain.workflow.WorkflowSnapshot.class));
+    var history = List.of(start,
+        new JobWorkflowPersistence.Event(2, "ANSWER", List.of(new WorkflowOutcome(first, WorkflowOutcome.Answer.PASS)), new WorkflowInvalidation(List.of())),
+        new JobWorkflowPersistence.Event(3, "HOLD", List.of(), new WorkflowInvalidation(List.of()), null, cursor),
+        new JobWorkflowPersistence.Event(4, "RESUME", List.of(), new WorkflowInvalidation(List.of(first)), null, cursor));
+    var replay = JobWorkflowPersistence.replay(adapter, history,
+        new JobWorkflowPersistence.State(safetySnapshot, WorkflowLifecycle.IN_PROGRESS, first, 1));
+    assertTrue(replay.outcomes().getFirst().isEmpty());
+    verifyNoInteractions(orchestrator.recorder);
+  }
+
+  @Test
+  void holdAndResumeRejectStaleAndUnauthorizedRequestsWithoutFailureRecording() {
+    var orchestrator = new JobWorkflowAnswerOrchestrator(); orchestrator.service = service;
+    orchestrator.recorder = mock(JobWorkflowFailureRecorder.class);
+    assertThrows(OptimisticLockException.class, () -> orchestrator.command(id, 1, cursor, WorkflowExecution.Command.HOLD));
+    assertThrows(JobWorkflowAnswerOrchestrator.Rejected.class, () -> orchestrator.command(id, 0, new WorkflowCursor("s", "other"), WorkflowExecution.Command.HOLD));
+    assertThrows(JobWorkflowAnswerOrchestrator.Rejected.class, () -> orchestrator.command(id, 0, cursor, WorkflowExecution.Command.RESUME));
+    job.setOperatorId(99);
+    assertThrows(ForbiddenException.class, () -> orchestrator.command(id, 0, cursor, WorkflowExecution.Command.HOLD));
     verify(service.runtime, never()).write(any(), anyLong(), anyLong(), any(), any(), any(), any(), anyList(), any());
     verifyNoInteractions(orchestrator.recorder, service.audit);
   }

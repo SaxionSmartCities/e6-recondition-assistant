@@ -201,27 +201,41 @@ public class JobWorkflowApplicationService {
     User actor = authorization.access(false);
     var job = revisions.lock(jobId, actor.getOrganization().getId())
         .orElseThrow(() -> new ForbiddenException("Job access denied"));
-    authorization.authorizeAssigned(actor, job);
+    if (command == WorkflowExecution.Command.HOLD) authorization.authorizeHold(actor, job);
+    else if (command == WorkflowExecution.Command.RESUME) authorization.authorizeMutation(actor, job);
+    else authorization.authorizeAssigned(actor, job);
     revisions.requireRevision(job, revision);
     attempt.authorized(job.getOrganizationId(), actor.getIssuer(), actor.getSubject());
     var state = runtime.readState(jobId, job.getOrganizationId()).orElseThrow(() -> new IllegalStateException("Workflow not initialized"));
-    if (state.lifecycle() != WorkflowLifecycle.IN_PROGRESS)
-      throw new JobWorkflowAnswerOrchestrator.Rejected("Job is not in progress");
+    var expectedLifecycle = command == WorkflowExecution.Command.RESUME ? WorkflowLifecycle.ON_HOLD : WorkflowLifecycle.IN_PROGRESS;
+    if (state.lifecycle() != expectedLifecycle)
+      throw new JobWorkflowAnswerOrchestrator.Rejected("Invalid lifecycle for command");
     var payload = payloads.find(job.getConfigurationPayloadId()).orElseThrow(() -> new IllegalStateException("Pinned snapshot missing"));
     if (!WorkflowSnapshotResolver.SNAPSHOT_SCHEMA.equals(payload.getSchemaVersion())
         || !state.snapshot().equals(payload.getPayload())) throw new IllegalStateException("Pinned snapshot mismatch");
-    var adapter = new WorkflowRehydration(snapshot(state.snapshot()));
+    var pinned = snapshot(state.snapshot());
+    var adapter = new WorkflowRehydration(pinned);
     var previous = JobWorkflowPersistence.replay(adapter, runtime.readEvents(jobId, job.getOrganizationId()), state);
     if (!job.getStatus().equals(state.lifecycle().name()) || !Objects.equals(job.getCursor(), write(state.cursor())))
       throw new IllegalStateException("Inconsistent job state");
     if (!Objects.equals(cursor, state.cursor())) throw new JobWorkflowAnswerOrchestrator.Rejected("Not the current rule");
     var next = WorkflowExecution.command(previous, adapter.position(cursor), command);
-    runtime.write(jobId, job.getOrganizationId(), revision, state.snapshot(), WorkflowLifecycle.ESCALATED,
-        cursor, command.name(), List.of(), new WorkflowInvalidation(List.of()));
+    var invalidated = new java.util.ArrayList<WorkflowCursor>();
+    if (command == WorkflowExecution.Command.RESUME
+        && pinned.sections().get(previous.cursor().section()).phase() == nl.saxion.e6.recondition.domain.WorkflowPhaseType.SAFETY_CHECK) {
+      for (int s = previous.cursor().section(); s < previous.outcomes().size(); s++) {
+        for (int r = 0; r < previous.outcomes().get(s).size(); r++)
+          invalidated.add(adapter.identity(new WorkflowExecution.Cursor(s, r)));
+      }
+    }
+    var nextCursor = adapter.identity(next.cursor());
+    runtime.write(jobId, job.getOrganizationId(), revision, state.snapshot(), WorkflowLifecycle.valueOf(next.status().name()),
+        nextCursor, command.name(), List.of(), new WorkflowInvalidation(invalidated));
+    if (command == WorkflowExecution.Command.RESUME) job.setOperatorId(actor.getId());
     sync(job, adapter, next);
     jobs.flush();
     audit.appendHuman(job, actor, "WORKFLOW_" + command.name(), write(new Transition(previous.status().name(),
-        next.status().name(), cursor, cursor, next.priority().name())));
+        next.status().name(), cursor, nextCursor, next.priority() == null ? null : next.priority().name())));
     return result(job);
   }
 

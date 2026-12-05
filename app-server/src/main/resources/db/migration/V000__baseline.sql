@@ -1581,7 +1581,9 @@ CREATE TABLE public.job_workflow_event (
         AND priority IS NOT NULL AND priority IN ('NORMAL', 'URGENT') AND cursor_occurrence_id IS NOT NULL AND cursor_rule_id IS NOT NULL
         AND actor_issuer IS NOT NULL AND actor_subject IS NOT NULL AND justification IS NOT NULL
         AND length(trim(justification)) > 0) OR (event_type <> 'REVIEW' AND decision IS NULL AND priority IS NULL
-        AND cursor_occurrence_id IS NULL AND cursor_rule_id IS NULL AND actor_issuer IS NULL
+        AND ((event_type IN ('HELP', 'TECH_REVIEW', 'HOLD', 'RESUME') AND cursor_occurrence_id IS NOT NULL AND cursor_rule_id IS NOT NULL)
+            OR (event_type NOT IN ('HELP', 'TECH_REVIEW', 'HOLD', 'RESUME') AND cursor_occurrence_id IS NULL AND cursor_rule_id IS NULL))
+        AND actor_issuer IS NULL
         AND actor_subject IS NULL AND justification IS NULL)),
     UNIQUE (id, job_id)
 );

@@ -1,7 +1,9 @@
 package nl.saxion.e6.recondition.domain.workflow;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import nl.saxion.e6.recondition.domain.WorkflowPhaseType;
 
 /** Identity-aware adapter for the evidence-free, linear execution path. */
 public final class WorkflowRehydration {
@@ -20,10 +22,16 @@ public final class WorkflowRehydration {
         }
     }
 
-    public record CommandEvent(WorkflowCursor cursor, WorkflowExecution.Command command) implements Event {
+    public record CommandEvent(WorkflowCursor cursor, WorkflowExecution.Command command,
+                               WorkflowInvalidation invalidation) implements Event {
+        public CommandEvent(WorkflowCursor cursor, WorkflowExecution.Command command) {
+            this(cursor, command, new WorkflowInvalidation(List.of()));
+        }
+
         public CommandEvent {
             Objects.requireNonNull(cursor);
             Objects.requireNonNull(command);
+            Objects.requireNonNull(invalidation);
         }
     }
 
@@ -51,7 +59,8 @@ public final class WorkflowRehydration {
                         WorkflowExecution.RuleType.valueOf(rule.type().name()), rule.weight(),
                         rule.safetyPriority() == null ? null
                                 : WorkflowExecution.Priority.valueOf(rule.safetyPriority().name()))).toList(),
-                section.scrapCutoff(), section.escalationCutoff(), section.scrapOnAllScoredRulesFail())).toList();
+                section.scrapCutoff(), section.escalationCutoff(), section.scrapOnAllScoredRulesFail(),
+                section.phase())).toList();
     }
 
     /** The caller must have rejected evidence-requiring configurations before starting the job. */
@@ -105,7 +114,7 @@ public final class WorkflowRehydration {
                 invalidations, lifecycle, cursor);
     }
 
-    /** Replays ordered answers, assistance commands and review decisions; evidence is unsupported. */
+    /** Replays ordered answers, commands and review decisions; evidence is unsupported. */
     public WorkflowExecution.State rehydrateEvents(List<? extends Event> events,
                                                     List<WorkflowInvalidation> invalidations,
                                                     WorkflowLifecycle lifecycle, WorkflowCursor cursor) {
@@ -132,8 +141,23 @@ public final class WorkflowRehydration {
                 state = WorkflowExecution.answer(state, state.cursor(),
                         WorkflowExecution.Outcome.valueOf(answer.outcome().answer().name()), false);
             } else if (event instanceof CommandEvent command) {
-                if (state.status() != WorkflowExecution.Status.IN_PROGRESS) {
+                if (state.status() != (command.command() == WorkflowExecution.Command.RESUME
+                        ? WorkflowExecution.Status.ON_HOLD : WorkflowExecution.Status.IN_PROGRESS)) {
                     throw new IllegalArgumentException("Inconsistent event history");
+                }
+                List<WorkflowCursor> expected = new ArrayList<>();
+                int currentSection = state.cursor().section();
+                if (command.command() == WorkflowExecution.Command.RESUME
+                        && snapshot.sections().get(currentSection).phase() == WorkflowPhaseType.SAFETY_CHECK) {
+                    for (int s = currentSection; s < state.outcomes().size(); s++) {
+                        for (int r = 0; r < state.outcomes().get(s).size(); r++) {
+                            expected.add(identity(new WorkflowExecution.Cursor(s, r)));
+                        }
+                    }
+                }
+                if (command.invalidation().rules().size() != expected.size()
+                        || !new java.util.HashSet<>(command.invalidation().rules()).equals(new java.util.HashSet<>(expected))) {
+                    throw new IllegalArgumentException("Inconsistent command invalidation");
                 }
                 state = WorkflowExecution.command(state, state.cursor(), command.command());
             } else if (event instanceof DecisionEvent decision) {

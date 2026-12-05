@@ -44,7 +44,7 @@ it.each([null, {}, 'invalid'])('rejects non-array workflow list payload %j', asy
   await expect(workflowService.list(0, 25)).rejects.toThrow('Invalid workflow list response');
 });
 
-it.each(['HELP', 'TECH_REVIEW'] as const)('forwards the %s command and returns its state', async (command) => {
+it.each(['HELP', 'TECH_REVIEW', 'HOLD', 'RESUME'] as const)('forwards the %s command and returns its state', async (command) => {
   const state = { lifecycle: 'ESCALATED', escalationPriority: command === 'HELP' ? 'URGENT' : 'NORMAL' };
   const api = vi.spyOn(appServerApi.workflowJobs, 'commandWorkflowJob').mockResolvedValue({ data: state } as never);
   const request = { revision: 7, cursor: { occurrenceId: 'occurrence', ruleId: 'rule' }, command };

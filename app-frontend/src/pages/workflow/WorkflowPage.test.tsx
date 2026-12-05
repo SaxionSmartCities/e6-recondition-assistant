@@ -9,6 +9,8 @@ import { deviceTypesService } from '../../services/device-types.service';
 import WorkflowPage from './WorkflowPage';
 
 const getTechnicians = vi.hoisted(() => vi.fn<(jobId: string) => Promise<{ displayName: string }[]>>());
+const roles = vi.hoisted(() => ({ value: ['operator'] }));
+vi.mock('../../context/useAuth', () => ({ useAuth: () => ({ user: { roles: roles.value } }) }));
 vi.mock('../../services/workflow.service', async (importOriginal) => {
   const original = await importOriginal<typeof import('../../services/workflow.service')>();
   return { workflowService: { ...original.workflowService, getTechnicians } };
@@ -30,12 +32,62 @@ function httpError(status: number) {
 describe('workflow', () => {
   beforeEach(() => {
     vi.restoreAllMocks(); sessionStorage.clear(); localStorage.clear();
+    roles.value = ['operator'];
     getTechnicians.mockReset().mockResolvedValue([]);
     Object.defineProperty(navigator, 'locks', { configurable: true, value: { request: async (_name: string, _options: unknown, callback: (lock: object) => unknown) => callback({}) } });
     Object.defineProperty(crypto, 'randomUUID', { configurable: true, value: () => 'test-token' });
     vi.spyOn(workflowService, 'availability').mockResolvedValue({ available: true });
   });
   afterEach(() => { cleanup(); void i18n.changeLanguage('en'); });
+  it('holds and resumes with the server cursor and revision, preventing duplicate submissions', async () => {
+    const held = { ...state, revision: 2, lifecycle: 'ON_HOLD', statusInstruction: 'Held guidance' };
+    vi.spyOn(workflowService, 'get').mockResolvedValue(state);
+    let resolve!: (value: WorkflowJobState) => void;
+    const command = vi.spyOn(workflowService, 'command').mockImplementationOnce(() => new Promise((r) => { resolve = r; })).mockResolvedValueOnce({ ...state, revision: 3 });
+    renderPage(); await screen.findByText('Hazard?');
+    fireEvent.click(screen.getByText('Put on hold'));
+    fireEvent.click(screen.getByText('Put on hold'));
+    expect(command).toHaveBeenCalledTimes(1);
+    expect(command).toHaveBeenCalledWith('job-1', { command: 'HOLD', revision: 1, cursor: state.cursor });
+    await act(async () => resolve(held));
+    expect(screen.getByText('Held guidance')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Resume workflow'));
+    await waitFor(() => expect(command).toHaveBeenCalledWith('job-1', { command: 'RESUME', revision: 2, cursor: state.cursor }));
+    expect(await screen.findByText('Hazard?')).toBeInTheDocument();
+  });
+  it('blocks rejected commands until reload and hides controls for users without workflow roles', async () => {
+    vi.spyOn(workflowService, 'get').mockResolvedValue(state);
+    vi.spyOn(workflowService, 'command').mockRejectedValue(httpError(403));
+    renderPage(); await screen.findByText('Hazard?');
+    fireEvent.click(screen.getByText('Put on hold'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Request rejected');
+    expect(screen.getByText('Put on hold')).toBeDisabled();
+    fireEvent.click(screen.getByText('Reload workflow'));
+    await waitFor(() => expect(screen.getByText('Put on hold')).toBeEnabled());
+    cleanup(); roles.value = []; renderPage(); await screen.findByText('Hazard?');
+    expect(screen.queryByText('Put on hold')).not.toBeInTheDocument();
+  });
+  it('localizes the resume control and excludes it from other stopped states', async () => {
+    await i18n.changeLanguage('nl');
+    vi.spyOn(workflowService, 'get').mockResolvedValue({ ...state, lifecycle: 'ON_HOLD' });
+    renderPage(); expect(await screen.findByText('Werkstroom hervatten')).toBeInTheDocument();
+  });
+  it('keeps an uncertain resume blocked across reloads until the revision advances', async () => {
+    const held = { ...state, lifecycle: 'ON_HOLD' };
+    const get = vi.spyOn(workflowService, 'get').mockResolvedValue(held);
+    const command = vi.spyOn(workflowService, 'command').mockRejectedValue(new Error('offline'));
+    renderPage(); await screen.findByText('Resume workflow');
+    fireEvent.click(screen.getByText('Resume workflow'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('uncertain');
+    fireEvent.click(screen.getByText('Reload workflow'));
+    expect(await screen.findByText(/previous action may still be processing/)).toBeInTheDocument();
+    expect(screen.getByText('Resume workflow')).toBeDisabled();
+    expect(command).toHaveBeenCalledTimes(1);
+    get.mockResolvedValue({ ...state, revision: 2 });
+    fireEvent.click(screen.getByText('Reload workflow'));
+    expect(await screen.findByText('Hazard?')).toBeInTheDocument();
+    expect(screen.getByText('Put on hold')).toBeEnabled();
+  });
   it.each([
     ['ON_HOLD', 'This job is on hold.'], ['ESCALATED', 'This job is awaiting review.'],
     ['IN_REPAIR', 'This device is in repair.'], ['COMPLETED', 'This job is complete.'],

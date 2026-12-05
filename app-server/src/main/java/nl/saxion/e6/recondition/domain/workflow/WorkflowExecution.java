@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import nl.saxion.e6.recondition.domain.WorkflowPhaseType;
 
 /**
  * Pure, in-memory execution of the linear answer path of a validated workflow snapshot.
@@ -15,7 +16,7 @@ public final class WorkflowExecution {
 
     public enum Outcome {PASS, FAIL}
 
-    public enum Command {HELP, TECH_REVIEW}
+    public enum Command {HELP, TECH_REVIEW, HOLD, RESUME}
 
     public enum Priority {NORMAL, URGENT}
 
@@ -41,8 +42,14 @@ public final class WorkflowExecution {
     }
 
     public record Section(List<Rule> rules, BigDecimal scrapCutoff, BigDecimal escalationCutoff,
-                          boolean scrapOnAllScoredRulesFail) {
+                          boolean scrapOnAllScoredRulesFail, WorkflowPhaseType phase) {
+        public Section(List<Rule> rules, BigDecimal scrapCutoff, BigDecimal escalationCutoff,
+                       boolean scrapOnAllScoredRulesFail) {
+            this(rules, scrapCutoff, escalationCutoff, scrapOnAllScoredRulesFail, WorkflowPhaseType.INSPECTION);
+        }
+
         public Section {
+            Objects.requireNonNull(phase);
             rules = List.copyOf(rules);
             boolean scored = rules.stream().anyMatch(Rule::scored);
             if ((scrapCutoff == null) != (escalationCutoff == null)
@@ -132,12 +139,31 @@ public final class WorkflowExecution {
     public static State command(State state, Cursor expectedCursor, Command command) {
         Objects.requireNonNull(state);
         Objects.requireNonNull(command);
-        if (state.status != Status.IN_PROGRESS || !state.cursor.equals(expectedCursor)) {
+        if (!state.cursor.equals(expectedCursor)
+                || state.status != (command == Command.RESUME ? Status.ON_HOLD : Status.IN_PROGRESS)) {
             throw new IllegalStateException("Not the current executable rule");
+        }
+        if (command == Command.HOLD) {
+            return new State(state.sections, state.cursor, Status.ON_HOLD, null, null, state.outcomes, state.scores);
+        }
+        if (command == Command.RESUME) {
+            if (state.sections.get(state.cursor.section()).phase() != WorkflowPhaseType.SAFETY_CHECK) {
+                return new State(state.sections, state.cursor, Status.IN_PROGRESS, null, null,
+                        state.outcomes, state.scores);
+            }
+            List<List<Outcome>> outcomes = new ArrayList<>(state.outcomes);
+            List<Score> scores = new ArrayList<>(state.scores);
+            for (int i = state.cursor.section(); i < state.sections.size(); i++) {
+                outcomes.set(i, List.of());
+                scores.set(i, null);
+            }
+            return new State(state.sections, new Cursor(state.cursor.section(), 0), Status.IN_PROGRESS,
+                    null, null, outcomes, scores);
         }
         Priority priority = switch (command) {
             case HELP -> Priority.URGENT;
             case TECH_REVIEW -> Priority.NORMAL;
+            default -> throw new IllegalStateException("Unsupported command");
         };
         return new State(state.sections, state.cursor, Status.ESCALATED, priority, null,
                 state.outcomes, state.scores);

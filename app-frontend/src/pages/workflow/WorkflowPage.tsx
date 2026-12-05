@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import type { DeviceType, WorkflowCommandRequest, WorkflowJobState, WorkflowStartRequest } from '@api/model';
 import { workflowService } from '../../services/workflow.service';
 import { deviceTypesService } from '../../services/device-types.service';
+import { useAuth } from '../../context/useAuth';
 
 const START_PENDING = 'restricted-workflow-start-pending';
 
@@ -54,6 +55,7 @@ function errorText(error: unknown): string {
 
 export default function WorkflowPage() {
   const { t } = useTranslation();
+  const { user } = useAuth();
   const { jobId } = useParams();
   const navigate = useNavigate();
   const [state, setState] = useState<WorkflowJobState | null>(null);
@@ -173,7 +175,7 @@ export default function WorkflowPage() {
     finally { flight.current = false; setBusy(false); }
   };
   const command = async (value: WorkflowCommandRequest['command']) => {
-    if (state?.lifecycle !== 'IN_PROGRESS' || !state.cursor?.occurrenceId || !state.cursor.ruleId || flight.current || blocked || busy) return;
+    if (!state || (value === 'RESUME' ? state.lifecycle !== 'ON_HOLD' : state.lifecycle !== 'IN_PROGRESS') || !state.cursor?.occurrenceId || !state.cursor.ruleId || flight.current || blocked || busy) return;
     flight.current = true; setBusy(true); setError('');
     try { setState(await workflowService.command(state.jobId, { revision: state.revision, cursor: state.cursor, command: value })); setAnswer(''); }
     catch (e) {
@@ -184,6 +186,7 @@ export default function WorkflowPage() {
     finally { flight.current = false; setBusy(false); }
   };
   const current = state && state.lifecycle === 'IN_PROGRESS' ? currentRule(state) : null;
+  const canHandover = user?.roles.some((role) => ['operator', 'technician', 'supervisor', 'administrator'].includes(role)) ?? false;
   const supported = current && ['SAFETY_GATE', 'INSPECTION_POINT', 'APPROVED_ACTION'].includes(current.rule.type) &&
     (current.rule.type !== 'SAFETY_GATE' || ['YES', 'NO'].includes(current.rule.hazardousAnswer ?? ''));
   const labels = current?.rule.type === 'SAFETY_GATE' ? [['YES', 'Yes'], ['NO', 'No']] :
@@ -222,7 +225,7 @@ export default function WorkflowPage() {
       <p>Job {jobId}</p>
       {busy && <p role="status">Loading…</p>}
       {state && <><p>Status: {state.lifecycle}</p>
-        {state.lifecycle !== 'IN_PROGRESS' && <p role="status">Workflow stopped: {state.lifecycle}. No further actions are available here.</p>}
+        {state.lifecycle !== 'IN_PROGRESS' && state.lifecycle !== 'ON_HOLD' && <p role="status">Workflow stopped: {state.lifecycle}. No further actions are available here.</p>}
         {hasInstruction(state.lifecycle) && <p>{!['REPAIRED', 'FAILED', 'TERMINATED'].includes(state.lifecycle) && state.statusInstruction?.trim() ? state.statusInstruction : t(`workflowPresentation.statusInstruction.${state.lifecycle}`)}</p>}
         {state.lifecycle === 'ESCALATED' && state.safetyEscalationPriority && <p>{t('workflow.safetyPriority')}: {t(`workflow.priority.${state.safetyEscalationPriority}`)}</p>}
         {state.lifecycle === 'ESCALATED' && state.escalationPriority && <><p>{t('workflow.escalationPriority')}: {t(`workflow.priority.${state.escalationPriority}`)}</p>
@@ -242,6 +245,7 @@ export default function WorkflowPage() {
           <button type="button" disabled={busy || blocked || !state.cursor?.occurrenceId || !state.cursor.ruleId} onClick={() => void command('HELP')}>{t('workflow.requestHelp')}</button>{' '}
           <button type="button" disabled={busy || blocked || !state.cursor?.occurrenceId || !state.cursor.ruleId} onClick={() => void command('TECH_REVIEW')}>{t('workflow.requestReview')}</button>
         </div>}
+        {canHandover && ['IN_PROGRESS', 'ON_HOLD'].includes(state.lifecycle) && <button type="button" disabled={busy || blocked || !state.cursor?.occurrenceId || !state.cursor.ruleId} onClick={() => void command(state.lifecycle === 'ON_HOLD' ? 'RESUME' : 'HOLD')}>{t(state.lifecycle === 'ON_HOLD' ? 'workflow.resume' : 'workflow.hold')}</button>}
       </>}
       <button type="button" disabled={busy} onClick={() => { setError(''); void load(); }}>Reload workflow</button>
     </section>}

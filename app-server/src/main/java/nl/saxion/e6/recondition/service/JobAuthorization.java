@@ -77,6 +77,14 @@ public class JobAuthorization {
       throw new ForbiddenException("Assigned operator required");
   }
 
+  void authorizeHold(User user, nl.saxion.e6.recondition.domain.entity.Job job) {
+    authorizeMutation(user, job);
+    if (!Objects.equals(job.getOperatorId(), user.getId())
+        && !hasVerifiedRole(user, "technician") && !hasVerifiedRole(user, "supervisor")
+        && !hasVerifiedRole(user, "administrator"))
+      throw new ForbiddenException("Assigned operator or technician required");
+  }
+
   void authorizeEvidence(User user, nl.saxion.e6.recondition.domain.entity.Job job) {
     authorizeMutation(user, job);
     if (!Objects.equals(job.getOperatorId(), user.getId())

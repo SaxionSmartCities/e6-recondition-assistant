@@ -33,6 +33,12 @@ public class JobWorkflowEvent {
     this.eventType = eventType;
   }
 
+  public JobWorkflowEvent(UUID jobId, String eventType, String occurrence, String rule) {
+    this(jobId, eventType);
+    this.cursorOccurrenceId = occurrence;
+    this.cursorRuleId = rule;
+  }
+
   public JobWorkflowEvent(UUID jobId, String decision, String priority, String occurrence, String rule,
       String issuer, String subject, String justification) {
     this(jobId, "REVIEW");

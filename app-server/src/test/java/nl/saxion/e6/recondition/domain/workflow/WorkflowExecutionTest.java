@@ -9,6 +9,7 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 
+import nl.saxion.e6.recondition.domain.WorkflowPhaseType;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.Cursor;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.Outcome;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.Priority;
@@ -21,6 +22,33 @@ import nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.Status;
 import org.junit.jupiter.api.Test;
 
 class WorkflowExecutionTest {
+    @Test
+    void holdResumeUsesPinnedPhaseAndPreservesEarlierScores() {
+        var earlier = section(List.of(rule(RuleType.INSPECTION_POINT, "1")), "0", "0", false);
+        var safety = new Section(List.of(rule(RuleType.INSPECTION_POINT, "1"),
+                rule(RuleType.APPROVED_ACTION, "1")), d("0"), d("0"), false, WorkflowPhaseType.SAFETY_CHECK);
+        State progress = answer(answer(WorkflowExecution.start(List.of(earlier, safety)), Outcome.PASS), Outcome.FAIL);
+        State held = WorkflowExecution.command(progress, progress.cursor(), WorkflowExecution.Command.HOLD);
+        assertEquals(Status.ON_HOLD, held.status());
+        assertEquals(progress.outcomes(), held.outcomes());
+        State resumed = WorkflowExecution.command(held, held.cursor(), WorkflowExecution.Command.RESUME);
+        assertEquals(new Cursor(1, 0), resumed.cursor());
+        assertEquals(List.of(), resumed.outcomes().get(1));
+        assertEquals(progress.scores().get(0), resumed.scores().get(0));
+        assertEquals(List.of(Outcome.FAIL), held.outcomes().get(1));
+        assertThrows(IllegalStateException.class,
+                () -> WorkflowExecution.command(progress, progress.cursor(), WorkflowExecution.Command.RESUME));
+        assertThrows(IllegalStateException.class,
+                () -> WorkflowExecution.command(held, held.cursor(), WorkflowExecution.Command.HOLD));
+        var inspection = new Section(List.of(rule(RuleType.SAFETY_GATE, "0"),
+                rule(RuleType.APPROVED_ACTION, "0")), null, null, false, WorkflowPhaseType.INSPECTION);
+        State other = answer(WorkflowExecution.start(List.of(inspection)), Outcome.PASS);
+        State resumedOther = WorkflowExecution.command(
+                WorkflowExecution.command(other, other.cursor(), WorkflowExecution.Command.HOLD), other.cursor(),
+                WorkflowExecution.Command.RESUME);
+        assertEquals(other.cursor(), resumedOther.cursor());
+        assertEquals(other.outcomes(), resumedOther.outcomes());
+    }
     private static BigDecimal d(String value) {
         return new BigDecimal(value);
     }
@@ -42,7 +70,7 @@ class WorkflowExecutionTest {
     void reviewDecisionsCloseBothPrioritiesAndRejectInvalidRequests() {
         var config = List.of(section(List.of(rule(RuleType.INSPECTION_POINT, "1")), "0", "0", false));
         State start = WorkflowExecution.start(config);
-        for (var command : WorkflowExecution.Command.values()) {
+        for (var command : List.of(WorkflowExecution.Command.HELP, WorkflowExecution.Command.TECH_REVIEW)) {
             State escalated = WorkflowExecution.command(start, start.cursor(), command);
             for (var decision : WorkflowExecution.Decision.values()) {
                 State reviewed = WorkflowExecution.review(escalated, escalated.cursor(), decision, "reason");
@@ -76,7 +104,7 @@ class WorkflowExecutionTest {
         Section first = section(List.of(rule(RuleType.INSPECTION_POINT, "1")), "0", "0", true);
         Section second = section(List.of(rule(RuleType.SAFETY_GATE, "0")), null, null, true);
         State progress = answer(WorkflowExecution.start(List.of(first, second)), Outcome.PASS);
-        for (var command : WorkflowExecution.Command.values()) {
+        for (var command : List.of(WorkflowExecution.Command.HELP, WorkflowExecution.Command.TECH_REVIEW)) {
             State escalated = WorkflowExecution.command(progress, progress.cursor(), command);
             assertEquals(Status.ESCALATED, escalated.status());
             assertEquals(command == WorkflowExecution.Command.HELP ? Priority.URGENT : Priority.NORMAL,
