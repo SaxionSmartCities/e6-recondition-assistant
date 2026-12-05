@@ -168,7 +168,8 @@ export default function WorkflowPage() {
   const supported = current && ['SAFETY_GATE', 'INSPECTION_POINT', 'APPROVED_ACTION'].includes(current.rule.type) &&
     (current.rule.type !== 'SAFETY_GATE' || ['YES', 'NO'].includes(current.rule.hazardousAnswer ?? ''));
   const labels = current?.rule.type === 'SAFETY_GATE' ? [['YES', 'Yes'], ['NO', 'No']] :
-    current?.rule.type === 'APPROVED_ACTION' ? [['PASS', 'Done'], ['FAIL', 'Not done']] : [['PASS', 'Pass'], ['FAIL', 'Defect']];
+    current?.rule.type === 'APPROVED_ACTION' ? [['PASS', t('workflow.issueCorrected')], ['FAIL', t('workflow.issueNotCorrected')]] :
+      [['PASS', t('workflow.noDefectFound')], ['FAIL', t('workflow.defectFound')]];
 
   return <div className="mx-auto w-full max-w-3xl p-6 space-y-4">
     <Link to="/">Back to jobs</Link>

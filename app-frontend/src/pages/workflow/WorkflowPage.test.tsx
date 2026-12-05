@@ -55,7 +55,58 @@ describe('workflow', () => {
     fireEvent.click(screen.getByLabelText('No')); fireEvent.click(screen.getByText('Submit'));
     await screen.findByText('Inspect');
     expect(workflowService.answer).toHaveBeenCalledWith('job-1', { revision: 1, cursor: state.cursor, answer: 'FAIL' });
-    expect(screen.getByLabelText('Defect')).toBeInTheDocument();
+    expect(screen.getByLabelText('No defect found')).toBeInTheDocument();
+    expect(screen.getByLabelText('Defect found')).toBeInTheDocument();
+  });
+  it('renders corrective-action answer labels', async () => {
+    const snapshot = JSON.parse(state.snapshot);
+    snapshot.sections[0].rules[0].type = 'APPROVED_ACTION';
+    vi.spyOn(workflowService, 'get').mockResolvedValue({ ...state, snapshot: JSON.stringify(snapshot) });
+    renderPage(); await screen.findByText('Hazard?');
+    expect(screen.getByLabelText('Issue corrected')).toBeInTheDocument();
+    expect(screen.getByLabelText('Issue not corrected')).toBeInTheDocument();
+  });
+  it.each([
+    ['INSPECTION_POINT', 'No defect found', 'PASS'],
+    ['INSPECTION_POINT', 'Defect found', 'FAIL'],
+    ['APPROVED_ACTION', 'Issue corrected', 'PASS'],
+    ['APPROVED_ACTION', 'Issue not corrected', 'FAIL'],
+  ])('submits %s answer %s as %s', async (type, label, result) => {
+    const snapshot = JSON.parse(state.snapshot);
+    snapshot.sections[0].rules[0].type = type;
+    const current = { ...state, revision: 7, snapshot: JSON.stringify(snapshot) };
+    vi.spyOn(workflowService, 'get').mockResolvedValue(current);
+    const send = vi.spyOn(workflowService, 'answer').mockResolvedValue({ ...current, revision: 8 });
+    renderPage(); await screen.findByText('Hazard?');
+    fireEvent.click(screen.getByLabelText(label)); fireEvent.click(screen.getByText('Submit'));
+    await waitFor(() => expect(send).toHaveBeenCalledWith('job-1', { revision: 7, cursor: current.cursor, answer: result }));
+  });
+  it.each([
+    ['YES', 'Yes', 'FAIL'], ['YES', 'No', 'PASS'],
+    ['NO', 'Yes', 'PASS'], ['NO', 'No', 'FAIL'],
+  ])('maps hazardous %s and answer %s to %s', async (hazardousAnswer, label, result) => {
+    const snapshot = JSON.parse(state.snapshot);
+    snapshot.sections[0].rules[0].hazardousAnswer = hazardousAnswer;
+    const current = { ...state, revision: 3, snapshot: JSON.stringify(snapshot) };
+    vi.spyOn(workflowService, 'get').mockResolvedValue(current);
+    const send = vi.spyOn(workflowService, 'answer').mockResolvedValue({ ...current, revision: 4 });
+    renderPage(); await screen.findByText('Hazard?');
+    fireEvent.click(screen.getByLabelText(label)); fireEvent.click(screen.getByText('Submit'));
+    await waitFor(() => expect(send).toHaveBeenCalledWith('job-1', { revision: 3, cursor: current.cursor, answer: result }));
+  });
+  it.each([
+    ['en', 'INSPECTION_POINT', 'No defect found', 'Defect found'],
+    ['en', 'APPROVED_ACTION', 'Issue corrected', 'Issue not corrected'],
+    ['nl', 'INSPECTION_POINT', 'Geen defect gevonden', 'Defect gevonden'],
+    ['nl', 'APPROVED_ACTION', 'Probleem verholpen', 'Probleem niet verholpen'],
+  ])('renders %s labels for %s', async (language, type, pass, fail) => {
+    await i18n.changeLanguage(language);
+    const snapshot = JSON.parse(state.snapshot);
+    snapshot.sections[0].rules[0].type = type;
+    vi.spyOn(workflowService, 'get').mockResolvedValue({ ...state, snapshot: JSON.stringify(snapshot) });
+    renderPage(); await screen.findByText('Hazard?');
+    expect(screen.getByLabelText(pass)).toBeInTheDocument();
+    expect(screen.getByLabelText(fail)).toBeInTheDocument();
   });
   it.each([
     ['Request urgent assistance', 'HELP', 'ESCALATED', 'URGENT'],
