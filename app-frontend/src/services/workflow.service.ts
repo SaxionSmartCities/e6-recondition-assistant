@@ -8,13 +8,23 @@ export const workflowService = {
     return response.data;
   },
   async list(offset: number, limit: number) {
-    return (await appServerApi.workflowJobs.listWorkflowJobs(offset, limit)).data;
+    const response = await appServerApi.workflowJobs.listWorkflowJobs(offset, limit);
+    if (!Array.isArray(response.data)) throw new Error('Invalid workflow list response');
+    return response.data;
   },
   async start(request: WorkflowStartRequest) {
     return (await appServerApi.workflowJobs.startWorkflowJob(request)).data;
   },
   async get(jobId: string) {
     return (await appServerApi.workflowJobs.getWorkflowJob(jobId)).data;
+  },
+  async getTechnicians(jobId: string): Promise<{ displayName: string }[]> {
+    const response = await appServerApi.workflowJobs.getWorkflowTechnicians(jobId);
+    if (!Array.isArray(response.data) || response.data.some((technician) =>
+      !technician || typeof technician.displayName !== 'string')) {
+      throw new Error('Invalid workflow technicians response');
+    }
+    return response.data;
   },
   async answer(jobId: string, request: WorkflowAnswerRequest) {
     return (await appServerApi.workflowJobs.answerWorkflowJob(jobId, request)).data;

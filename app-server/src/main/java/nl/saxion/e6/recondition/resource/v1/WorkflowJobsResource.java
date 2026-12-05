@@ -20,6 +20,7 @@ import nl.saxion.e6.recondition.api.v1.model.WorkflowReviewHistory;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowReviewRequest;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowRuleCursor;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowStartRequest;
+import nl.saxion.e6.recondition.api.v1.model.WorkflowTechnician;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowCursor;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowExecution;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowOutcome;
@@ -69,6 +70,12 @@ public class WorkflowJobsResource implements WorkflowJobsApi {
   @Override
   public Response getWorkflowJob(String jobId) {
     return Response.ok(map(service.read(id(jobId)))).build();
+  }
+
+  @Override
+  public Response getWorkflowTechnicians(String jobId) {
+    return Response.ok(service.technicians(id(jobId)).stream()
+        .map(user -> new WorkflowTechnician().displayName(user.getDisplayName())).toList()).build();
   }
 
   @Override
@@ -142,7 +149,7 @@ public class WorkflowJobsResource implements WorkflowJobsApi {
                 .issuer(event.review().issuer()).subject(event.review().subject())
                 .justification(event.review().justification()))).toList();
     return new WorkflowJobState().jobId(result.jobId()).revision(state.revision()).lifecycle(state.lifecycle().name())
-        .cursor(cursor(state.cursor())).snapshot(state.snapshot()).history(history)
+        .cursor(cursor(state.cursor())).snapshot(state.snapshot()).history(history).statusInstruction(result.statusInstruction())
         .escalationPriority(result.escalationPriority() == null ? null
             : WorkflowJobState.EscalationPriorityEnum.valueOf(result.escalationPriority().name()))
         .safetyEscalationPriority(result.safetyEscalationPriority() == null ? null

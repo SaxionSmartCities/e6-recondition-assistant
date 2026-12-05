@@ -23,6 +23,11 @@ function readPendingStart(): WorkflowStartRequest | 'unrecoverable' | null {
 type Rule = { ruleId: string; type: string; displayName: string; instructions?: string | null; hazardousAnswer?: string | null };
 type Section = { occurrenceId: string; displayName: string; rules: Rule[] };
 
+const instructionStatuses = ['ON_HOLD', 'ESCALATED', 'IN_REPAIR', 'REPAIRED', 'COMPLETED', 'SCRAPPED', 'FAILED', 'TERMINATED'] as const;
+function hasInstruction(status: string): status is typeof instructionStatuses[number] {
+  return (instructionStatuses as readonly string[]).includes(status);
+}
+
 function currentRule(state: WorkflowJobState): { section: Section; rule: Rule } | null {
   try {
     const snapshot = JSON.parse(state.snapshot);
@@ -65,6 +70,7 @@ export default function WorkflowPage() {
   const [pendingStart, setPendingStart] = useState(readPendingStart);
   const [availability, setAvailability] = useState<{ id: string; status: 'pending' | 'available' | 'unavailable' | 'error' } | null>(null);
   const [availabilityRetry, setAvailabilityRetry] = useState(0);
+  const [technicians, setTechnicians] = useState<{ jobId: string; status: 'loading' | 'loaded' | 'error'; names: string[] } | null>(null);
   const flight = useRef(false);
   const uncertainKey = `restricted-workflow-uncertain:${jobId}`;
   const load = useCallback(async () => {
@@ -82,6 +88,19 @@ export default function WorkflowPage() {
     finally { setBusy(false); }
   }, [jobId, uncertainKey, t]);
   useEffect(() => { void load(); }, [load]);
+
+  const urgent = state?.jobId === jobId && state?.lifecycle === 'ESCALATED' && state.escalationPriority === 'URGENT';
+  useEffect(() => {
+    if (!jobId || !urgent) { setTechnicians(null); return; }
+    let active = true;
+    setTechnicians({ jobId, status: 'loading', names: [] });
+    void workflowService.getTechnicians(jobId).then((people) => {
+      if (active) setTechnicians({ jobId, status: 'loaded', names: people.map((person) => person.displayName) });
+    }).catch(() => {
+      if (active) setTechnicians({ jobId, status: 'error', names: [] });
+    });
+    return () => { active = false; };
+  }, [jobId, urgent]);
 
   useEffect(() => {
     if (jobId || !deviceTypeId || pendingStart) return;
@@ -204,9 +223,16 @@ export default function WorkflowPage() {
       {busy && <p role="status">Loading…</p>}
       {state && <><p>Status: {state.lifecycle}</p>
         {state.lifecycle !== 'IN_PROGRESS' && <p role="status">Workflow stopped: {state.lifecycle}. No further actions are available here.</p>}
+        {hasInstruction(state.lifecycle) && <p>{!['REPAIRED', 'FAILED', 'TERMINATED'].includes(state.lifecycle) && state.statusInstruction?.trim() ? state.statusInstruction : t(`workflowPresentation.statusInstruction.${state.lifecycle}`)}</p>}
         {state.lifecycle === 'ESCALATED' && state.safetyEscalationPriority && <p>{t('workflow.safetyPriority')}: {t(`workflow.priority.${state.safetyEscalationPriority}`)}</p>}
         {state.lifecycle === 'ESCALATED' && state.escalationPriority && <><p>{t('workflow.escalationPriority')}: {t(`workflow.priority.${state.escalationPriority}`)}</p>
           <p>{t(state.escalationPriority === 'URGENT' ? 'workflow.urgentGuidance' : 'workflow.reviewGuidance')}</p></>}
+        {urgent && <div>
+          <p>{t('workflowPresentation.technicians')}</p>
+          {(!technicians || technicians.jobId !== jobId || technicians.status === 'loading') && <p role="status">{t('workflowPresentation.techniciansLoading')}</p>}
+          {technicians?.jobId === jobId && technicians.status === 'error' && <p role="alert">{t('workflowPresentation.techniciansError')}</p>}
+          {technicians?.jobId === jobId && technicians.status === 'loaded' && (technicians.names.length ? <ul>{technicians.names.map((name, index) => <li key={index}>{name}</li>)}</ul> : <p>{t('workflowPresentation.techniciansEmpty')}</p>)}
+        </div>}
         {state.lifecycle === 'IN_PROGRESS' && !supported && <p role="alert">Unsupported or invalid pinned workflow rule; answering is unavailable.</p>}
         {supported && current && <><h2>{current.section.displayName}</h2><h3>{current.rule.displayName}</h3><p>{current.rule.instructions}</p>
           <fieldset disabled={busy || blocked}><legend>Answer</legend>{labels.map(([value, label]) => <label key={value}><input type="radio" name="answer" checked={answer === value} onChange={() => setAnswer(value)} /> {label} </label>)}</fieldset>

@@ -45,6 +45,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 @ApplicationScoped
 @Transactional
@@ -157,6 +159,16 @@ public class ConfigurationWriteService {
     }
 
     public DraftVersionWriteResult createDraft(Long setId, Long sourceVersionId) {
+        return createDraft(setId, sourceVersionId, null);
+    }
+
+    public DraftVersionWriteResult createDraft(Long setId, Long sourceVersionId, Map<String, String> instructions) {
+        if (instructions != null && instructions.entrySet().stream().anyMatch(entry ->
+                entry.getKey() == null
+                        || !Set.of("ON_HOLD", "ESCALATED", "IN_REPAIR", "COMPLETED", "SCRAPPED").contains(entry.getKey())
+                        || entry.getValue() == null)) {
+            throw new BadRequestException("Invalid status instructions");
+        }
         if (setId == null || setId <= 0 || (sourceVersionId != null && sourceVersionId <= 0)) {
             throw new BadRequestException("Invalid draft request");
         }
@@ -187,6 +199,12 @@ public class ConfigurationWriteService {
             draft.setIntakePhotoRequired(source.getIntakePhotoRequired());
             draft.setFinalPhotoRequired(source.getFinalPhotoRequired());
         }
+        var metadata = source == null || source.getMetadata() == null
+                ? new HashMap<String, Object>() : new HashMap<>(source.getMetadata());
+        if (instructions != null) {
+            metadata.put("statusInstructions", new HashMap<>(instructions));
+        }
+        draft.setMetadata(metadata);
         versions.save(draft);
         if (source != null) {
             for (ConfigurationSection original : source.getConfigurationSections()) {

@@ -173,6 +173,8 @@ Status-specific instructions are content, not executable rules. They do not part
 movement, scoring or completion.
 
 Optional instructions may be configured for `ON_HOLD`, `ESCALATED`, `IN_REPAIR`, `COMPLETED` and `SCRAPPED`.
+For each status, a nonblank organization instruction overrides the global instruction; a missing or blank value
+falls back to the global instruction. The effective instructions are pinned in the job snapshot at creation.
 When configured instructions are absent, the frontend or backend provides standard instructions for the status.
 The frontend or backend also provides standard instructions for `FAILED` and `TERMINATED`.
 

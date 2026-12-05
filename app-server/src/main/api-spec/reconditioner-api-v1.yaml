@@ -101,6 +101,28 @@ paths:
         '400': {description: Invalid job ID.}
         '403': {description: Access denied.}
         '404': {description: Workflow job not found.}
+  '/workflow-jobs/{jobId}/technicians':
+    parameters:
+      - name: jobId
+        in: path
+        required: true
+        schema: {type: string}
+    get:
+      tags: [WorkflowJobs]
+      operationId: getWorkflowTechnicians
+      summary: List technicians for an urgent escalation
+      description: Returns active technicians in the job's creation-time organization only when an urgent escalation is active.
+      responses:
+        '200':
+          description: Technician display names; empty when no urgent escalation is active.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/WorkflowTechnician'}
+        '400': {description: Invalid job ID.}
+        '403': {description: Access denied.}
+        '404': {description: Workflow job not found.}
   '/workflow-jobs/{jobId}/answers':
     parameters:
       - name: jobId
@@ -1203,6 +1225,11 @@ components:
         issuer: {type: string}
         subject: {type: string}
         justification: {type: string}
+    WorkflowTechnician:
+      type: object
+      required: [displayName]
+      properties:
+        displayName: {type: string}
     WorkflowJobState:
       type: object
       required: [jobId, revision, lifecycle, snapshot, history]
@@ -1210,6 +1237,10 @@ components:
         jobId: {type: string, format: uuid}
         revision: {type: integer, format: int64}
         lifecycle: {type: string}
+        statusInstruction:
+          type: string
+          nullable: true
+          description: Pinned instruction for the current status, or null or absent when standard instructions should be used.
         cursor: {$ref: '#/components/schemas/WorkflowRuleCursor'}
         escalationPriority:
           type: string
@@ -1578,6 +1609,15 @@ components:
           format: int64
           minimum: 1
           description: Optional version of the same set to copy; omit for an empty draft.
+        statusInstructions:
+          type: object
+          nullable: true
+          additionalProperties: {type: string}
+          description: Keys must be ON_HOLD, ESCALATED, IN_REPAIR, COMPLETED or SCRAPPED. Omit to copy the source; an empty object clears instructions.
+    StatusInstructions:
+      type: object
+      additionalProperties: {type: string}
+      description: Keys must be ON_HOLD, ESCALATED, IN_REPAIR, COMPLETED or SCRAPPED. Blank values fall back to the next layer or standard message.
     DraftVersionWriteResponse:
       type: object
       required: [id, versionNumber]
@@ -1929,6 +1969,8 @@ components:
         sections:
           type: array
           items: {$ref: '#/components/schemas/ResolvedWorkflowSection'}
+        statusInstructions:
+          $ref: '#/components/schemas/StatusInstructions'
     ResolvedWorkflowSource:
       type: object
       required: [versionId, content]

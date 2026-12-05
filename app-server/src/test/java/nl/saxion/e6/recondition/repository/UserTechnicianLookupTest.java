@@ -3,6 +3,7 @@ package nl.saxion.e6.recondition.repository;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import jakarta.persistence.Persistence;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -30,12 +31,23 @@ class UserTechnicianLookupTest {
       em.persist(second);
       var eligible = user(first, "eligible", UserStatusType.ACTIVE, "Technician");
       em.persist(eligible);
+      var supervisor = user(first, "supervisor", UserStatusType.ACTIVE, "SUPERVISOR");
+      em.persist(supervisor);
+      var multiRole = user(first, "multi", UserStatusType.ACTIVE, "technician");
+      multiRole.setRoles(Set.of("SUPERVISOR", "technician"));
+      em.persist(multiRole);
+      var administrator = user(first, "administrator", UserStatusType.ACTIVE, "administrator");
+      em.persist(administrator);
       em.persist(user(first, "disabled", UserStatusType.DISABLED, "technician"));
+      em.persist(user(first, "disabled-supervisor", UserStatusType.DISABLED, "supervisor"));
       em.persist(user(first, "operator", UserStatusType.ACTIVE, "operator"));
       em.persist(user(second, "other", UserStatusType.ACTIVE, "technician"));
       em.getTransaction().commit();
-      assertEquals(java.util.List.of(eligible.getId()), dao.findActiveTechnicians(first.getId()).stream().map(User::getId).toList());
+      em.clear();
+      assertEquals(List.of(administrator.getId(), eligible.getId(), multiRole.getId(), supervisor.getId()),
+          dao.findActiveTechnicians(first.getId()).stream().map(User::getId).toList());
       assertEquals(1, dao.findActiveTechnicians(second.getId()).size());
+      assertEquals(List.of(), dao.findActiveTechnicians(-1).stream().map(User::getId).toList());
     }
   }
 

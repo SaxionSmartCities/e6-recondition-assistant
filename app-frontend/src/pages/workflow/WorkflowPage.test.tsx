@@ -1,12 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
 import { AxiosError } from 'axios';
 import i18n from 'i18next';
 import type { WorkflowJobState } from '@api/model';
 import { workflowService } from '../../services/workflow.service';
 import { deviceTypesService } from '../../services/device-types.service';
 import WorkflowPage from './WorkflowPage';
+
+const getTechnicians = vi.hoisted(() => vi.fn<(jobId: string) => Promise<{ displayName: string }[]>>());
+vi.mock('../../services/workflow.service', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../services/workflow.service')>();
+  return { workflowService: { ...original.workflowService, getTechnicians } };
+});
 
 const state: WorkflowJobState = {
   jobId: 'job-1', revision: 1, lifecycle: 'IN_PROGRESS', cursor: { occurrenceId: 's1', ruleId: 'r1' }, history: [],
@@ -24,11 +30,87 @@ function httpError(status: number) {
 describe('workflow', () => {
   beforeEach(() => {
     vi.restoreAllMocks(); sessionStorage.clear(); localStorage.clear();
+    getTechnicians.mockReset().mockResolvedValue([]);
     Object.defineProperty(navigator, 'locks', { configurable: true, value: { request: async (_name: string, _options: unknown, callback: (lock: object) => unknown) => callback({}) } });
     Object.defineProperty(crypto, 'randomUUID', { configurable: true, value: () => 'test-token' });
     vi.spyOn(workflowService, 'availability').mockResolvedValue({ available: true });
   });
   afterEach(() => { cleanup(); void i18n.changeLanguage('en'); });
+  it.each([
+    ['ON_HOLD', 'This job is on hold.'], ['ESCALATED', 'This job is awaiting review.'],
+    ['IN_REPAIR', 'This device is in repair.'], ['COMPLETED', 'This job is complete.'],
+    ['SCRAPPED', 'This job has been marked for scrap.'], ['FAILED', 'This job has failed.'],
+    ['TERMINATED', 'This job has been terminated.'],
+  ])('shows the default instruction for %s when configured text is blank', async (lifecycle, message) => {
+    vi.spyOn(workflowService, 'get').mockResolvedValue({ ...state, lifecycle, statusInstruction: '  ' });
+    renderPage();
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(getTechnicians).not.toHaveBeenCalled();
+    expect(screen.queryByText('Submit')).not.toBeInTheDocument();
+  });
+  it('displays the current configured instruction after a status change and on reload', async () => {
+    const stopped = { ...state, lifecycle: 'ESCALATED', escalationPriority: 'NORMAL' as const, statusInstruction: 'Configured guidance' };
+    vi.spyOn(workflowService, 'get').mockResolvedValueOnce(state).mockResolvedValue(stopped);
+    vi.spyOn(workflowService, 'command').mockResolvedValue(stopped);
+    renderPage(); await screen.findByText('Hazard?');
+    fireEvent.click(screen.getByText('Request technician review'));
+    expect(await screen.findByText('Configured guidance')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Reload workflow'));
+    await waitFor(() => expect(workflowService.get).toHaveBeenCalledTimes(2));
+    expect(screen.getByText('Configured guidance')).toBeInTheDocument();
+    expect(getTechnicians).not.toHaveBeenCalled();
+  });
+  it('uses the exact repaired instruction even when configured text is supplied', async () => {
+    vi.spyOn(workflowService, 'get').mockResolvedValue({ ...state, lifecycle: 'REPAIRED', statusInstruction: 'Ignored' });
+    renderPage();
+    expect(await screen.findByText('Repair is complete. Select RESUME to restart the workflow from the beginning.')).toBeInTheDocument();
+    expect(screen.queryByText('Ignored')).not.toBeInTheDocument();
+  });
+  it('localizes a default instruction', async () => {
+    await i18n.changeLanguage('nl');
+    vi.spyOn(workflowService, 'get').mockResolvedValue({ ...state, lifecycle: 'ON_HOLD' });
+    renderPage(); expect(await screen.findByText('Deze werkorder staat in de wacht.')).toBeInTheDocument();
+  });
+  it('loads technician names for urgent escalation', async () => {
+    let resolve!: (people: { displayName: string }[]) => void;
+    getTechnicians.mockReturnValue(new Promise((done) => { resolve = done; }));
+    vi.spyOn(workflowService, 'get').mockResolvedValue({ ...state, lifecycle: 'ESCALATED', escalationPriority: 'URGENT' });
+    renderPage();
+    expect(await screen.findByText('Loading technicians...')).toBeInTheDocument();
+    expect(getTechnicians).toHaveBeenCalledWith('job-1');
+    await act(async () => resolve([{ displayName: 'Alex' }, { displayName: 'Sam' }]));
+    expect(screen.getByText('Alex')).toBeInTheDocument();
+    expect(screen.getByText('Sam')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /acknowledge/i })).not.toBeInTheDocument();
+  });
+  it.each(['empty', 'error'])('shows technician %s state', async (outcome) => {
+    if (outcome === 'error') getTechnicians.mockRejectedValue(new Error('offline'));
+    vi.spyOn(workflowService, 'get').mockResolvedValue({ ...state, lifecycle: 'ESCALATED', escalationPriority: 'URGENT' });
+    renderPage();
+    expect(await screen.findByText(outcome === 'error' ? 'Could not load technicians.' : 'No technicians found.')).toBeInTheDocument();
+  });
+  it('ignores a technician response after escalation ends', async () => {
+    let resolve!: (people: { displayName: string }[]) => void;
+    getTechnicians.mockReturnValue(new Promise((done) => { resolve = done; }));
+    vi.spyOn(workflowService, 'get').mockResolvedValueOnce({ ...state, lifecycle: 'ESCALATED', escalationPriority: 'URGENT' }).mockResolvedValue(state);
+    renderPage(); await screen.findByText('Loading technicians...');
+    fireEvent.click(screen.getByText('Reload workflow')); await screen.findByText('Hazard?');
+    await act(async () => resolve([{ displayName: 'Stale technician' }]));
+    expect(screen.queryByText('Stale technician')).not.toBeInTheDocument();
+    expect(screen.queryByText('Technicians')).not.toBeInTheDocument();
+  });
+  it('ignores a late technician response after switching jobs', async () => {
+    let resolve!: (people: { displayName: string }[]) => void;
+    getTechnicians.mockReturnValueOnce(new Promise((done) => { resolve = done; })).mockResolvedValueOnce([{ displayName: 'New technician' }]);
+    vi.spyOn(workflowService, 'get').mockImplementation(async (id) => ({ ...state, jobId: id, lifecycle: 'ESCALATED', escalationPriority: 'URGENT' }));
+    render(<MemoryRouter initialEntries={['/workflow-jobs/job-1']}><Link to="/workflow-jobs/job-2">Switch job</Link><Routes><Route path="/workflow-jobs/:jobId" element={<WorkflowPage />} /></Routes></MemoryRouter>);
+    await screen.findByText('Loading technicians...');
+    fireEvent.click(screen.getByText('Switch job'));
+    expect(await screen.findByText('New technician')).toBeInTheDocument();
+    await act(async () => resolve([{ displayName: 'Old technician' }]));
+    expect(screen.queryByText('Old technician')).not.toBeInTheDocument();
+    expect(getTechnicians).toHaveBeenCalledWith('job-2');
+  });
   it('starts a workflow and reloads the returned job', async () => {
     vi.spyOn(workflowService, 'start').mockResolvedValue(state);
     vi.spyOn(workflowService, 'get').mockResolvedValue(state);

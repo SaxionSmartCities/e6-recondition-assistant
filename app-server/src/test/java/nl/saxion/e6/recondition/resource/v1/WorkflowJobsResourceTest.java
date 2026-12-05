@@ -17,7 +17,9 @@ import nl.saxion.e6.recondition.api.v1.model.WorkflowJobSummary;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowReviewRequest;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowRuleCursor;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowStartRequest;
+import nl.saxion.e6.recondition.api.v1.model.WorkflowTechnician;
 import nl.saxion.e6.recondition.domain.entity.Job;
+import nl.saxion.e6.recondition.domain.entity.User;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowCursor;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowExecution;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowInvalidation;
@@ -39,6 +41,20 @@ class WorkflowJobsResourceTest {
     resource = new WorkflowJobsResource();
     resource.service = service = mock(JobWorkflowApplicationService.class);
     resource.answers = answers = mock(JobWorkflowAnswerOrchestrator.class);
+  }
+
+  @Test
+  void technicianLookupMapsOnlyDisplayNamesAndPropagatesFailures() {
+    var id = UUID.randomUUID();
+    var user = new User(); user.setDisplayName("Name");
+    when(service.technicians(id)).thenReturn(List.of(user), List.of()).thenThrow(new ForbiddenException());
+    var response = resource.getWorkflowTechnicians(id.toString());
+    assertEquals(200, response.getStatus());
+    assertEquals("Name", ((WorkflowTechnician) ((List<?>) response.getEntity()).getFirst()).getDisplayName());
+    assertEquals(List.of(), resource.getWorkflowTechnicians(id.toString()).getEntity());
+    assertThrows(ForbiddenException.class, () -> resource.getWorkflowTechnicians(id.toString()));
+    assertThrows(BadRequestException.class, () -> resource.getWorkflowTechnicians("invalid"));
+    verify(service, times(3)).technicians(id);
   }
 
   @Test
@@ -112,6 +128,21 @@ class WorkflowJobsResourceTest {
     var answered = (WorkflowJobState) resource.answerWorkflowJob(id.toString(), request).getEntity();
     assertEquals(result.state().revision(), answered.getRevision());
     assertEquals(409, resource.answerWorkflowJob(id.toString(), request).getStatus());
+  }
+
+  @Test
+  void mapsStatusInstructionOnMutationAndRead() {
+    UUID id = UUID.randomUUID();
+    var cursor = new WorkflowCursor("section", "rule");
+    var result = new JobWorkflowApplicationService.Result(id,
+        new JobWorkflowPersistence.State("snapshot", WorkflowLifecycle.ON_HOLD, cursor, 5),
+        List.of(), null, null, "Pinned instruction");
+    when(service.read(id)).thenReturn(result);
+    when(answers.review(id, 4, WorkflowExecution.Decision.RESUME, "reason")).thenReturn(result);
+    var request = new WorkflowReviewRequest().revision(4L).decision(WorkflowReviewRequest.DecisionEnum.RESUME)
+        .justification("reason");
+    assertEquals("Pinned instruction", ((WorkflowJobState) resource.reviewWorkflowJob(id.toString(), request).getEntity()).getStatusInstruction());
+    assertEquals("Pinned instruction", ((WorkflowJobState) resource.getWorkflowJob(id.toString()).getEntity()).getStatusInstruction());
   }
 
   @Test

@@ -71,6 +71,7 @@ This document outlines the technical tasks required to implement the Guided Reco
 - [x] **Current 4.2a: Reviewer access** — Enforce organization-wide reviewer reads and cross-organization administrator read-only access consistently across job operations. *Link: [DP 4.3], [US-1.2], [US-8.2]*
   - Evidence: focused authorization, workflow, audit and evidence tests and the server WAR build passed; worker audit writes are disabled. Two PostgreSQL 17 workflow integration tests passed without skips, covering scoped listing, pagination, legacy isolation and mutation authorization. *Link: [DP 4.3], [US-1.2], [US-8.2]*
 - [ ] **Current 4.2b: Review interface** — Display status instructions and an urgent technician list for new-model jobs. *Link: [DP 4.4], [US-8.2]*
+  - [x] New-model status guidance and urgent technician lookup: focused backend tests, OpenAPI validation, server WAR, frontend build and all 218 frontend tests passed. *Link: [DP 4.4], [US-8.2]*
 
 ### Iteration 5: Handover and Correction
 - [ ] **Current 5.1: Hold, resume and GO_BACK** — Implement reassignment and phase-dependent resets, including restarting the current safety-check occurrence; verify manual technician-led handover following an operator's organization change, with no automatic transfer or reassignment. Invalidate affected outcomes and scores on GO_BACK and reject it at the first rule. *Link: [DP 5.1], [DP 5.2], [US-1.2], [US-11.1]*

@@ -5,7 +5,10 @@ import jakarta.enterprise.inject.Typed;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
+import java.util.List;
 import java.util.Optional;
+import nl.saxion.e6.recondition.domain.RoleType;
+import nl.saxion.e6.recondition.domain.UserStatusType;
 import nl.saxion.e6.recondition.domain.entity.User;
 import nl.saxion.e6.recondition.domain.entity.User_;
 import nl.saxion.e6.recondition.filter.UserFilter;
@@ -61,12 +64,14 @@ public class UserDao extends AbstractDao<User, Long> {
     return Optional.ofNullable(results.isEmpty() ? null : results.getFirst());
   }
 
-  public java.util.List<User> findActiveTechnicians(long organizationId) {
+  /** Returns active users with technician permissions in the given organization, ordered by name and ID. */
+  public List<User> findActiveTechnicians(long organizationId) {
     return em.createQuery("select distinct u from User u join u.roles r where u.organization.id = :organizationId "
-            + "and u.status = :status and lower(r) = :role order by u.displayName, u.id", User.class)
+            + "and u.status = :status and lower(r) in :roles order by u.displayName, u.id", User.class)
         .setParameter("organizationId", organizationId)
-        .setParameter("status", nl.saxion.e6.recondition.domain.UserStatusType.ACTIVE)
-        .setParameter("role", "technician")
+        .setParameter("status", UserStatusType.ACTIVE)
+        .setParameter("roles", List.of(RoleType.TECHNICIAN.getRolename(),
+            RoleType.SUPERVISOR.getRolename(), RoleType.ADMINISTRATOR.getRolename()))
         .getResultList();
   }
 

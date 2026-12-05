@@ -12,8 +12,10 @@ import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import nl.saxion.e6.recondition.domain.ConfigSetScopeType;
@@ -173,7 +175,26 @@ public class WorkflowSnapshotResolver {
       throw new IllegalArgumentException("Workflow has no executable rules");
     }
     return new WorkflowSnapshot(WorkflowSnapshot.FORMAT_VERSION, globalSource, orgSource,
-        result.stream().map(this::section).toList());
+        result.stream().map(this::section).toList(), statusInstructions(global, org));
+  }
+
+  private static Map<String, String> statusInstructions(ConfigurationVersion global, ConfigurationVersion org) {
+    var result = new HashMap<String, String>();
+    addStatusInstructions(result, global);
+    addStatusInstructions(result, org);
+    return result;
+  }
+
+  private static void addStatusInstructions(Map<String, String> result, ConfigurationVersion version) {
+    if (version == null || version.getMetadata() == null
+        || !(version.getMetadata().get("statusInstructions") instanceof Map<?, ?> instructions)) {
+      return;
+    }
+    for (var entry : instructions.entrySet()) {
+      if (entry.getKey() instanceof String status && entry.getValue() instanceof String value && !value.isBlank()) {
+        result.put(status, value);
+      }
+    }
   }
 
   ConfigurationSection mergeRules(ConfigurationSection base, ConfigurationSection override) {

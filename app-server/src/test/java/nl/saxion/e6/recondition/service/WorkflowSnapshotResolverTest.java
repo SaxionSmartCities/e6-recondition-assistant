@@ -6,7 +6,9 @@ import static org.mockito.Mockito.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import nl.saxion.e6.recondition.domain.ConfigSetScopeType;
 import nl.saxion.e6.recondition.domain.OverrideModeType;
 import nl.saxion.e6.recondition.domain.PhotoRequiredType;
@@ -27,6 +29,63 @@ class WorkflowSnapshotResolverTest {
     resolver.versions = mock(ConfigurationVersionDao.class);
     resolver.payloads = mock(ConfigurationPayloadDao.class);
     resolver.authorization = mock(ConfigurationAuthorization.class);
+  }
+
+  @Test
+  void pinsMergedStatusInstructionsAndRetainsThemAcrossSerialization() throws Exception {
+    var global = version(1, executableSection(1, "inspection"));
+    var org = version(2);
+    var globalInstructions = new HashMap<String, Object>();
+    globalInstructions.put("ON_HOLD", "global hold");
+    globalInstructions.put("ESCALATED", "global escalation");
+    globalInstructions.put("SCRAPPED", "   ");
+    global.setMetadata(Map.of("statusInstructions", globalInstructions, "other", "preserved"));
+    var orgInstructions = new HashMap<String, Object>();
+    orgInstructions.put("ON_HOLD", "organization hold");
+    orgInstructions.put("ESCALATED", "  ");
+    orgInstructions.put("COMPLETED", "organization completed");
+    org.setMetadata(Map.of("statusInstructions", orgInstructions));
+
+    var snapshot = resolver.resolveVersions(global, org);
+    var expected = Map.of("ON_HOLD", "organization hold", "ESCALATED", "global escalation",
+        "COMPLETED", "organization completed");
+    assertEquals(expected, snapshot.statusInstructions());
+    assertThrows(UnsupportedOperationException.class, () -> snapshot.statusInstructions().put("X", "changed"));
+    globalInstructions.put("ESCALATED", "changed");
+    orgInstructions.put("ON_HOLD", "changed");
+    assertEquals(expected, snapshot.statusInstructions());
+    var json = resolver.objectMapper.writeValueAsString(snapshot);
+    assertEquals(expected, resolver.objectMapper.readValue(json, WorkflowSnapshot.class).statusInstructions());
+    assertTrue(snapshot.global().content().contains("preserved"));
+  }
+
+  @Test
+  void oldSnapshotsAndMissingInstructionMetadataHaveEmptyInstructions() throws Exception {
+    var snapshot = resolver.resolveVersions(version(1, executableSection(1, "inspection")), null);
+    assertEquals(Map.of(), snapshot.statusInstructions());
+    var tree = (com.fasterxml.jackson.databind.node.ObjectNode) resolver.objectMapper.valueToTree(snapshot);
+    tree.remove("statusInstructions");
+    var restored = resolver.objectMapper.treeToValue(tree, WorkflowSnapshot.class);
+    assertEquals(Map.of(), restored.statusInstructions());
+    assertThrows(UnsupportedOperationException.class, () -> restored.statusInstructions().put("X", "value"));
+  }
+
+  @Test
+  void handlesSingleLayerAndCopiesInstructionMap() {
+    var org = version(1, executableSection(1, "inspection"));
+    var instructions = new HashMap<String, Object>();
+    instructions.put("IN_REPAIR", "repair");
+    instructions.put("ON_HOLD", null);
+    instructions.put("SCRAPPED", 42);
+    org.setMetadata(Map.of("statusInstructions", instructions));
+    assertEquals(Map.of("IN_REPAIR", "repair"), resolver.resolveVersions(null, org).statusInstructions());
+    org.setMetadata(Map.of("statusInstructions", "not a map"));
+    assertEquals(Map.of(), resolver.resolveVersions(null, org).statusInstructions());
+
+    var mutable = new HashMap<>(Map.of("ON_HOLD", "original"));
+    var snapshot = new WorkflowSnapshot(1, new WorkflowSnapshot.Source("1", "{}"), null, List.of(), mutable);
+    mutable.put("ON_HOLD", "changed");
+    assertEquals("original", snapshot.statusInstructions().get("ON_HOLD"));
   }
 
   @Test

@@ -3,6 +3,7 @@ package nl.saxion.e6.recondition.domain.workflow;
 import java.math.BigDecimal;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 import nl.saxion.e6.recondition.domain.RuleType;
@@ -12,8 +13,13 @@ import nl.saxion.e6.recondition.domain.WorkflowPhaseType;
  * An independent, ordered effective configuration and its exact source versions.
  */
 public record WorkflowSnapshot(
-        int formatVersion, Source global, Source organization, List<Section> sections) {
+        int formatVersion, Source global, Source organization, List<Section> sections,
+        Map<String, String> statusInstructions) {
     public static final int FORMAT_VERSION = 1;
+
+    public WorkflowSnapshot(int formatVersion, Source global, Source organization, List<Section> sections) {
+        this(formatVersion, global, organization, sections, Map.of());
+    }
 
     public WorkflowSnapshot {
         if (formatVersion != FORMAT_VERSION) {
@@ -23,6 +29,7 @@ public record WorkflowSnapshot(
             throw new IllegalArgumentException("At least one source is required");
         }
         sections = List.copyOf(sections);
+        statusInstructions = statusInstructions == null ? Map.of() : Map.copyOf(statusInstructions);
         var identities = new HashSet<String>();
         for (Section section : sections) {
             if (!identities.add(section.occurrenceId())) {

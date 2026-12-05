@@ -76,7 +76,10 @@ public class ConfigurationSetsResource implements ConfigurationSetsApi {
     if (setId == null || setId <= 0 || (sourceVersionId != null && sourceVersionId <= 0)) {
       return Response.status(Status.BAD_REQUEST).build();
     }
-    var result = configurationWriteService.createDraft(setId, sourceVersionId);
+    var instructions = request == null ? null : request.getStatusInstructions();
+    var result = instructions == null
+        ? configurationWriteService.createDraft(setId, sourceVersionId)
+        : configurationWriteService.createDraft(setId, sourceVersionId, instructions);
     return Response.status(Status.CREATED).entity(mapper.map(result)).build();
   }
 }

@@ -49,6 +49,7 @@ class JobWorkflowApplicationServiceTest {
     service.authorization.identity = mock(SecurityIdentity.class);
     service.authorization.tokenMapper = mock(KeycloakJwtUserMapper.class);
     service.authorization.users = mock(UserDao.class);
+    service.users = mock(UserDao.class);
     service.jobs = mock(JobDao.class);
     service.revisions = new JobRevisionBoundary();
     service.revisions.jobs = service.jobs;
@@ -76,6 +77,75 @@ class JobWorkflowApplicationServiceTest {
     when(service.runtime.readState(id, 1)).thenReturn(Optional.of(new JobWorkflowPersistence.State(snapshot, WorkflowLifecycle.IN_PROGRESS, cursor, 0)));
     start = new JobWorkflowPersistence.Event(1, "START", List.of(), new WorkflowInvalidation(List.of()));
     when(service.runtime.readEvents(id, 1)).thenReturn(List.of(start));
+  }
+
+  @Test
+  void technicianLookupRequiresAnActiveUrgentEscalationAndJobReadAccess() {
+    when(service.jobs.find(id)).thenReturn(Optional.of(job));
+    assertTrue(service.technicians(id).isEmpty());
+    when(service.runtime.readState(id, 1)).thenReturn(Optional.of(
+        new JobWorkflowPersistence.State(snapshot, WorkflowLifecycle.ESCALATED, cursor, 1)));
+    when(service.runtime.readEvents(id, 1)).thenReturn(List.of(start,
+        new JobWorkflowPersistence.Event(2, "TECH_REVIEW", List.of(), new WorkflowInvalidation(List.of()))));
+    assertTrue(service.technicians(id).isEmpty());
+    verifyNoInteractions(service.users);
+
+    when(service.runtime.readEvents(id, 1)).thenReturn(List.of(start,
+        new JobWorkflowPersistence.Event(2, "HELP", List.of(), new WorkflowInvalidation(List.of()))));
+    var technician = new User(); technician.setDisplayName("Technician");
+    when(service.users.findActiveTechnicians(1L)).thenReturn(List.of(technician));
+    assertEquals(List.of(technician), service.technicians(id));
+
+    user.getOrganization().setId(5L);
+    clearInvocations(service.runtime);
+    assertThrows(ForbiddenException.class, () -> service.technicians(id));
+    verifyNoInteractions(service.runtime);
+    user.setRoles(Set.of("administrator"));
+    assertEquals(List.of(technician), service.technicians(id));
+    verify(service.users, times(2)).findActiveTechnicians(1L);
+
+    when(service.runtime.readState(id, 1)).thenReturn(Optional.of(
+        new JobWorkflowPersistence.State(snapshot, WorkflowLifecycle.ON_HOLD, cursor, 2)));
+    assertTrue(service.technicians(id).isEmpty());
+    when(service.runtime.readState(id, 1)).thenReturn(Optional.empty());
+    assertThrows(jakarta.ws.rs.NotFoundException.class, () -> service.technicians(id));
+    when(service.jobs.find(id)).thenReturn(Optional.empty());
+    assertThrows(ForbiddenException.class, () -> service.technicians(id));
+    verifyNoMoreInteractions(service.users);
+  }
+
+  @Test
+  void authorizedReadUsesInstructionFromPinnedSnapshotForCurrentStatus() {
+    when(service.jobs.find(id)).thenReturn(Optional.of(job));
+    var pinned = snapshot.replace("\"sections\":", "\"statusInstructions\":{\"ON_HOLD\":\"Pinned hold\",\"ESCALATED\":\"Pinned escalation\"},\"sections\":");
+    when(service.runtime.readState(id, 1)).thenReturn(Optional.of(
+        new JobWorkflowPersistence.State(pinned, WorkflowLifecycle.ON_HOLD, cursor, 1)));
+    assertEquals("Pinned hold", service.read(id).statusInstruction());
+    when(service.runtime.readState(id, 1)).thenReturn(Optional.of(
+        new JobWorkflowPersistence.State(pinned, WorkflowLifecycle.IN_PROGRESS, cursor, 2)));
+    assertNull(service.read(id).statusInstruction());
+    when(service.jobs.find(id)).thenReturn(Optional.of(new Job(id, 99, 3, 2, 4, "ON_HOLD", OffsetDateTime.now())));
+    assertThrows(ForbiddenException.class, () -> service.read(id));
+    verify(service.runtime, times(4)).readState(id, 1);
+  }
+
+  @Test
+  void pinnedInstructionsSupportConfiguredStatusesAndMissingOrBlankValues() {
+    when(service.jobs.find(id)).thenReturn(Optional.of(job));
+    var pinned = snapshot.replace("\"sections\":", "\"statusInstructions\":{\"ON_HOLD\":\"hold\",\"IN_REPAIR\":\"repair\",\"COMPLETED\":\"complete\",\"SCRAPPED\":\"scrap\"},\"sections\":");
+    for (var entry : java.util.Map.of(WorkflowLifecycle.ON_HOLD, "hold", WorkflowLifecycle.IN_REPAIR, "repair",
+        WorkflowLifecycle.COMPLETED, "complete", WorkflowLifecycle.SCRAPPED, "scrap").entrySet()) {
+      when(service.runtime.readState(id, 1)).thenReturn(Optional.of(
+          new JobWorkflowPersistence.State(pinned, entry.getKey(), cursor, 1)));
+      assertEquals(entry.getValue(), service.read(id).statusInstruction());
+    }
+    var blank = snapshot.replace("\"sections\":", "\"statusInstructions\":{\"ON_HOLD\":\"  \"},\"sections\":");
+    when(service.runtime.readState(id, 1)).thenReturn(Optional.of(
+        new JobWorkflowPersistence.State(blank, WorkflowLifecycle.ON_HOLD, cursor, 1)));
+    assertNull(service.read(id).statusInstruction());
+    when(service.runtime.readState(id, 1)).thenReturn(Optional.of(
+        new JobWorkflowPersistence.State(snapshot, WorkflowLifecycle.ON_HOLD, cursor, 1)));
+    assertNull(service.read(id).statusInstruction());
   }
 
   @Test
@@ -297,11 +367,13 @@ class JobWorkflowApplicationServiceTest {
         eq(cursor), eq("HELP"), eq(List.of()), any());
     verify(service.audit).appendHuman(eq(job), eq(user), eq("WORKFLOW_HELP"), contains("URGENT"));
     when(service.jobs.find(id)).thenReturn(Optional.of(job));
-    when(service.runtime.readState(id, 1)).thenReturn(Optional.of(new JobWorkflowPersistence.State(snapshot, WorkflowLifecycle.ESCALATED, cursor, 1)));
+    var pinned = snapshot.replace("\"sections\":", "\"statusInstructions\":{\"ESCALATED\":\"escalation instructions\"},\"sections\":");
+    when(service.runtime.readState(id, 1)).thenReturn(Optional.of(new JobWorkflowPersistence.State(pinned, WorkflowLifecycle.ESCALATED, cursor, 1)));
     when(service.runtime.readEvents(id, 1)).thenReturn(List.of(start,
         new JobWorkflowPersistence.Event(2, "HELP", List.of(), new WorkflowInvalidation(List.of()))));
     var reloaded = service.read(id);
     assertEquals(WorkflowExecution.Priority.URGENT, reloaded.escalationPriority());
+    assertEquals("escalation instructions", reloaded.statusInstruction());
     assertNull(reloaded.safetyEscalationPriority());
     assertThrows(JobWorkflowAnswerOrchestrator.Rejected.class,
         () -> orchestrator.command(id, 0, cursor, WorkflowExecution.Command.TECH_REVIEW));

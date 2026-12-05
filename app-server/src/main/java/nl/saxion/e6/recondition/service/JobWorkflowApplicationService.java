@@ -24,6 +24,7 @@ import nl.saxion.e6.recondition.repository.DeviceDao;
 import nl.saxion.e6.recondition.repository.ConfigurationPayloadDao;
 import nl.saxion.e6.recondition.repository.JobDao;
 import nl.saxion.e6.recondition.repository.JobStartRequestDao;
+import nl.saxion.e6.recondition.repository.UserDao;
 
 /** Transactional application boundary for the evidence-free linear workflow. */
 @ApplicationScoped
@@ -32,6 +33,7 @@ public class JobWorkflowApplicationService {
   @Inject DeviceService deviceService;
   @Inject DeviceDao devices;
   @Inject JobDao jobs;
+  @Inject UserDao users;
   @Inject JobRevisionBoundary revisions;
   @Inject
   JobStartRequestDao startIdempotency;
@@ -45,8 +47,12 @@ public class JobWorkflowApplicationService {
   @Inject ObjectMapper json;
 
   public record Result(UUID jobId, JobWorkflowPersistence.State state,
-                       List<JobWorkflowPersistence.Event> history, WorkflowExecution.Priority safetyEscalationPriority,
-                       WorkflowExecution.Priority escalationPriority) {
+                        List<JobWorkflowPersistence.Event> history, WorkflowExecution.Priority safetyEscalationPriority,
+                        WorkflowExecution.Priority escalationPriority, String statusInstruction) {
+    public Result(UUID jobId, JobWorkflowPersistence.State state, List<JobWorkflowPersistence.Event> history,
+        WorkflowExecution.Priority safetyEscalationPriority, WorkflowExecution.Priority escalationPriority) {
+      this(jobId, state, history, safetyEscalationPriority, escalationPriority, null);
+    }
     public Result(UUID jobId, JobWorkflowPersistence.State state, List<JobWorkflowPersistence.Event> history,
         WorkflowExecution.Priority safetyEscalationPriority) {
       this(jobId, state, history, safetyEscalationPriority, safetyEscalationPriority);
@@ -75,11 +81,28 @@ public class JobWorkflowApplicationService {
 
   @Transactional
   public Result read(UUID jobId) {
+    return readJob(authorizedReadJob(jobId));
+  }
+
+  @Transactional
+  public List<User> technicians(UUID jobId) {
+    var job = authorizedReadJob(jobId);
+    var result = readJob(job);
+    if (result.state().lifecycle() != WorkflowLifecycle.ESCALATED
+        || result.escalationPriority() != WorkflowExecution.Priority.URGENT) return List.of();
+    return users.findActiveTechnicians(job.getOrganizationId());
+  }
+
+  private Job authorizedReadJob(UUID jobId) {
     User actor = authorization.access(false);
     var job = jobs.find(jobId)
         .orElseThrow(() -> new ForbiddenException("Job access denied"));
     authorization.authorizeOwner(actor, job);
-    if (runtime.readState(jobId, job.getOrganizationId()).isEmpty())
+    return job;
+  }
+
+  private Result readJob(Job job) {
+    if (runtime.readState(job.getId(), job.getOrganizationId()).isEmpty())
       throw new jakarta.ws.rs.NotFoundException("Workflow not found");
     return result(job);
   }
@@ -248,10 +271,10 @@ public class JobWorkflowApplicationService {
   private Result result(Job job) {
     var state = runtime.readState(job.getId(), job.getOrganizationId()).orElseThrow();
     var events = runtime.readEvents(job.getId(), job.getOrganizationId());
+    var pinned = snapshot(state.snapshot());
     WorkflowExecution.Priority priority = null;
     WorkflowExecution.Priority safetyPriority = null;
     if (state.lifecycle() == WorkflowLifecycle.ESCALATED) {
-      var pinned = snapshot(state.snapshot());
       var adapter = new WorkflowRehydration(pinned);
       var replay = JobWorkflowPersistence.replay(adapter, events, state);
       priority = replay.priority();
@@ -259,7 +282,9 @@ public class JobWorkflowApplicationService {
       if (events.getLast().type().equals("ANSWER") && pinned.sections().get(position.section()).rules().get(position.rule()).type()
           == nl.saxion.e6.recondition.domain.RuleType.SAFETY_GATE) safetyPriority = priority;
     }
-    return new Result(job.getId(), state, events, safetyPriority, priority);
+    var instruction = pinned.statusInstructions().get(state.lifecycle().name());
+    return new Result(job.getId(), state, events, safetyPriority, priority,
+        instruction == null || instruction.isBlank() ? null : instruction);
   }
 
   private WorkflowSnapshot snapshot(String value) {

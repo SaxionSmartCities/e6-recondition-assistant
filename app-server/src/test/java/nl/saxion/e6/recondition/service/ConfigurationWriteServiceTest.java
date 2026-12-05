@@ -274,6 +274,7 @@ class ConfigurationWriteServiceTest {
         source.setConfigurationSet(set);
         source.setIntakePhotoRequired(true);
         source.setFinalPhotoRequired(false);
+        source.setMetadata(java.util.Map.of("unrelated", "value", "statusInstructions", java.util.Map.of("ON_HOLD", "old")));
         ConfigurationSection section = new ConfigurationSection();
         section.setSectionDefinition(new ConfigSectionDefinition());
         section.setRequired(true);
@@ -298,7 +299,7 @@ class ConfigurationWriteServiceTest {
             copy.setId(10L);
             return copy;
         }).when(sections).save(any());
-        var result = service.createDraft(5L, 7L);
+        var result = service.createDraft(5L, 7L, java.util.Map.of("ON_HOLD", "new"));
         var order = org.mockito.Mockito.inOrder(sets, versions);
         order.verify(versions).lockPublicationGate();
         order.verify(sets).findForUpdate(5L);
@@ -311,6 +312,9 @@ class ConfigurationWriteServiceTest {
         assertEquals(ConfigVersionStateType.DRAFT, draft.getValue().getStatus());
         assertEquals(true, draft.getValue().getIntakePhotoRequired());
         assertEquals(false, draft.getValue().getFinalPhotoRequired());
+        assertEquals("value", draft.getValue().getMetadata().get("unrelated"));
+        assertEquals(java.util.Map.of("ON_HOLD", "new"), draft.getValue().getMetadata().get("statusInstructions"));
+        assertEquals(java.util.Map.of("ON_HOLD", "old"), source.getMetadata().get("statusInstructions"));
         ArgumentCaptor<ConfigurationSection> sectionCopy = ArgumentCaptor.forClass(ConfigurationSection.class);
         ArgumentCaptor<ConfigSectionRule> linkCopy = ArgumentCaptor.forClass(ConfigSectionRule.class);
         verify(sections).save(sectionCopy.capture());
@@ -330,6 +334,18 @@ class ConfigurationWriteServiceTest {
         assertEquals(10L, link.getId().configurationSectionId());
         assertSame(original, section.getRules().getFirst());
         verify(versions).flush();
+    }
+
+    @Test
+    void draftRejectsInvalidInstructionKeysAndNullValues() {
+        assertThrows(BadRequestException.class, () -> service.createDraft(5L, null, java.util.Map.of("FAILED", "x")));
+        var invalid = new java.util.HashMap<String, String>();
+        invalid.put("ON_HOLD", null);
+        assertThrows(BadRequestException.class, () -> service.createDraft(5L, null, invalid));
+        invalid.clear();
+        invalid.put(null, "invalid");
+        assertThrows(BadRequestException.class, () -> service.createDraft(5L, null, invalid));
+        verify(versions, never()).save(any());
     }
 
     private SectionWriteRequest sectionRequest(List<Long> ids, Integer token) {
