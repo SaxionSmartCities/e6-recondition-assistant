@@ -84,6 +84,7 @@ CREATE TABLE public.app_user (
                                  display_name character varying(255),
                                  email character varying(255) NOT NULL,
                                  issuer character varying(255) NOT NULL,
+                                 latest_accepted_iat bigint,
                                  status character varying(255) NOT NULL,
                                  subject character varying(255) NOT NULL,
                                  organization_id bigint NOT NULL,

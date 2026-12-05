@@ -4,6 +4,8 @@ import jakarta.persistence.OptimisticLockException;
 import jakarta.transaction.Transactional;
 import nl.saxion.e6.recondition.domain.entity.Organization;
 import nl.saxion.e6.recondition.domain.entity.User;
+import nl.saxion.e6.recondition.exceptions.InvalidTokenClaimsException;
+import nl.saxion.e6.recondition.repository.UserDao;
 import nl.saxion.e6.recondition.service.OrganizationService;
 import nl.saxion.e6.recondition.service.UserService;
 import org.eclipse.microprofile.jwt.JsonWebToken;
@@ -65,6 +67,52 @@ class IdentityReconciliationCoordinatorTest {
         });
         assertSame(result, coordinator.reconcile(token));
         verify(mapper, times(2)).mapToUser(token);
+    }
+
+    @Test
+    void creationRaceRetryRejectsTokenOlderThanWinningUser() throws Exception {
+        UserDao dao = mock(UserDao.class);
+        UserService realUsers = new UserService();
+        Field daoField = UserService.class.getDeclaredField("userDao");
+        daoField.setAccessible(true);
+        daoField.set(realUsers, dao);
+        Field organizationField = UserService.class.getDeclaredField("organizationService");
+        organizationField.setAccessible(true);
+        organizationField.set(realUsers, organizations);
+        inject("userService", realUsers);
+
+        User winner = tokenUser();
+        winner.setLatestAcceptedIat(200L);
+        winner.setEmail("winner@example.org");
+        when(mapper.mapToUser(token)).thenAnswer(invocation -> {
+            User older = tokenUser();
+            older.setLatestAcceptedIat(100L);
+            older.setEmail("older@example.org");
+            return older;
+        });
+        when(dao.findByIssuerSubject(anyString(), anyString(), anyString()))
+                .thenReturn(Optional.empty(), Optional.of(winner), Optional.of(winner));
+        when(dao.findByIssuerSubjectForUpdate("issuer", "subject"))
+                .thenReturn(Optional.empty(), Optional.of(winner));
+        Organization managed = winner.getOrganization();
+        when(organizations.reconcileTokenOrganization(any())).thenReturn(managed);
+        when(organizations.getOrganizationByManagedId("org")).thenReturn(Optional.of(managed));
+        RuntimeException conflict = new RuntimeException(
+                violation("unique_issuer_subject", POSTGRES_UNIQUE_CONSTRAINT_VIOLATION));
+        when(dao.save(any(User.class))).thenThrow(conflict);
+
+        InvalidTokenClaimsException failure =
+                assertThrows(InvalidTokenClaimsException.class, () -> coordinator.reconcile(token));
+
+        assertEquals("Stale issued-at claim", failure.getMessage());
+
+        verify(mapper, times(2)).mapToUser(token);
+        verify(dao, times(2)).findByIssuerSubjectForUpdate("issuer", "subject");
+        verify(dao, times(1)).save(any(User.class));
+        verify(organizations, times(1)).reconcileTokenOrganization(any());
+        assertEquals(Long.valueOf(200L), winner.getLatestAcceptedIat());
+        assertEquals("winner@example.org", winner.getEmail());
+        assertSame(managed, winner.getOrganization());
     }
 
     @Test

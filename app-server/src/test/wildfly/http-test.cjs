@@ -12,12 +12,13 @@ const fixture = '/tmp/junie-http-test-fixture.sql';
 const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
 const b64 = value => Buffer.from(JSON.stringify(value)).toString('base64url');
 const now = Math.floor(Date.now() / 1000);
-const claims = { iss: 'i', sub: 'a', upn: 'a', groups: ['operator'], email: 'a@org.test', organization: { org: { id: 'org', domain: 'org.test', displayName: ['Org'] } }, iat: now, exp: now + 3600 };
+const claims = { iss: 'i', sub: 'a', upn: 'a', aud: 'app-api', groups: ['operator'], email: 'a@org.test', organization: { org: { id: 'org', domain: 'org.test', displayName: ['Org'] } }, iat: now - 60, exp: now + 3600 };
 function makeToken(overrides = {}, key = privateKey) {
   const unsigned = b64({ alg: 'RS256', typ: 'JWT' }) + '.' + b64({ ...claims, ...overrides });
   return unsigned + '.' + sign('RSA-SHA256', Buffer.from(unsigned), key).toString('base64url');
 }
-const token = makeToken();
+let token = makeToken();
+const query = sql => execFileSync('docker', ['exec', postgres, 'psql', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '-d', database, '-tAc', sql]).toString().trim();
 async function request(path, method = 'GET', body, bearer = token) {
   const response = await fetch(base + '/api/v1' + path, { method, headers: { authorization: 'Bearer ' + bearer, 'content-type': 'application/json' }, body: body && JSON.stringify(body) });
   const text = await response.text();
@@ -39,7 +40,7 @@ async function request(path, method = 'GET', body, bearer = token) {
     docker('cp', 'app-server/src/test/wildfly/fixture.sql', postgres + ':' + fixture);
     docker('exec', postgres, 'psql', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '-d', database, '-f', fixture);
     const wrongKey = generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey;
-    for (const [label, invalid] of [['expired', makeToken({ exp: now - 3600, iat: now - 7200 })], ['wrong signature', makeToken({}, wrongKey)], ['wrong issuer', makeToken({ iss: 'wrong-issuer' })]]) {
+    for (const [label, invalid] of [['expired', makeToken({ exp: now - 3600, iat: now - 7200 })], ['wrong signature', makeToken({}, wrongKey)], ['wrong issuer', makeToken({ iss: 'wrong-issuer' })], ['missing audience', makeToken({ aud: undefined })], ['wrong audience', makeToken({ aud: 'other-api' })], ['missing iat', makeToken({ iat: undefined })]]) {
       assert.equal((await request('/workflow-jobs', 'GET', undefined, invalid)).status, 401, label);
     }
     const startBody = { deviceTypeId: 101, deviceIdentifier: 'http-test-device', idempotencyToken: 'http-test-token' };
@@ -48,19 +49,35 @@ async function request(path, method = 'GET', body, bearer = token) {
     assert.equal(start.status, 201);
     const id = start.body.jobId;
     const path = '/workflow-jobs/' + id;
-    const moved = makeToken({ exp: now + 300, organization: { other: { id: 'other', domain: 'other.test', displayName: ['Other'] } } });
+    const equalRole = makeToken({ groups: ['technician'] });
+    const moved = makeToken({ iat: now - 30, groups: ['technician'], exp: now + 300, organization: { other: { id: 'other', domain: 'other.test', displayName: ['Other'] } } });
     const admin = makeToken({ sub: 'admin', upn: 'admin', email: 'admin@example.test', groups: ['administrator'], organization: { other: { id: 'other', domain: 'other.test', displayName: ['Other'] } } });
     const answerBody = { revision: start.body.revision, cursor: start.body.cursor, answer: 'PASS' };
+    const identity = () => query("SELECT o.managed_id || '|' || u.latest_accepted_iat || '|' || COALESCE((SELECT string_agg(role_name, ',' ORDER BY role_name) FROM user_role WHERE user_id = u.id), '') FROM app_user u JOIN organization o ON o.id = u.organization_id WHERE u.issuer = 'i' AND u.subject = 'a'");
+    const ownership = () => query("SELECT organization_id || '|' || operator_id FROM job WHERE id = '" + id + "'");
+    assert.equal(ownership(), '101|101');
+    assert.equal((await request(path, 'GET', undefined, equalRole)).status, 200);
+    assert.equal(identity(), `org|${now - 60}|technician`);
+    assert.equal((await request(path, 'GET', undefined, token)).status, 200);
+    assert.equal(identity(), `org|${now - 60}|operator`);
     assert.equal((await request(path, 'GET', undefined, moved)).status, 403);
     assert.equal((await request(path + '/answers', 'POST', answerBody, moved)).status, 403);
-    const oldAfterMove = await request(path, 'GET', undefined, token);
-    assert.equal(oldAfterMove.status, 200);
-    assert.deepEqual(oldAfterMove.body, start.body);
+    assert.equal(identity(), `other|${now - 30}|technician`);
+    assert.equal((await request(path, 'GET', undefined, token)).status, 401);
+    assert.equal((await request(path, 'GET', undefined, equalRole)).status, 401);
+    assert.equal((await request(path, 'GET', undefined, makeToken({ iat: undefined }))).status, 401);
+    assert.equal(identity(), `other|${now - 30}|technician`);
     assert.equal((await request(path, 'GET', undefined, moved)).status, 403);
     const adminRead = await request(path, 'GET', undefined, admin);
     assert.equal(adminRead.status, 200);
     assert.deepEqual(adminRead.body, start.body);
     assert.equal((await request(path + '/answers', 'POST', answerBody, admin)).status, 403);
+    assert.equal(ownership(), '101|101');
+    token = makeToken({ iat: now - 10 });
+    assert.equal((await request(path, 'GET', undefined, token)).status, 200);
+    assert.equal(identity(), `org|${now - 10}|operator`);
+    assert.equal((await request(path, 'GET', undefined, moved)).status, 401);
+    assert.equal(ownership(), '101|101');
     assert.deepEqual((await request(path, 'GET', undefined, token)).body, start.body);
     const retry = await request('/workflow-jobs', 'POST', startBody);
     assert.equal(retry.status, 201);

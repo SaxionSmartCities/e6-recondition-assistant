@@ -15,6 +15,7 @@ import nl.saxion.e6.recondition.domain.entity.User;
 import nl.saxion.e6.recondition.domain.UserStatusType;
 import nl.saxion.e6.recondition.exceptions.BadRequestException;
 import nl.saxion.e6.recondition.exceptions.BusinessException;
+import nl.saxion.e6.recondition.exceptions.InvalidTokenClaimsException;
 import nl.saxion.e6.recondition.exceptions.NotFoundException;
 import nl.saxion.e6.recondition.filter.UserFilter;
 import nl.saxion.e6.recondition.repository.UserDao;
@@ -64,9 +65,17 @@ public class UserService {
   @Transactional(value = Transactional.TxType.REQUIRES_NEW, rollbackOn = BusinessException.class)
   public User reconcileTokenUser(User tokenUser) {
     Objects.requireNonNull(tokenUser, "Token user is required");
+    Long issuedAt = tokenUser.getLatestAcceptedIat();
+    if (issuedAt == null) {
+      throw new InvalidTokenClaimsException("Missing issued-at claim");
+    }
+    var existing = userDao.findByIssuerSubjectForUpdate(tokenUser.getIssuer(), tokenUser.getSubject());
+    if (existing.isPresent() && existing.get().getLatestAcceptedIat() != null
+        && issuedAt < existing.get().getLatestAcceptedIat()) {
+      throw new InvalidTokenClaimsException("Stale issued-at claim");
+    }
     Organization organization =
         organizationService.reconcileTokenOrganization(tokenUser.getOrganization());
-    var existing = getUserByIssuerSubject(User.USER_ORGANIZATION, tokenUser.getIssuer(), tokenUser.getSubject());
     try {
       User result;
       if (existing.isEmpty()) {
@@ -83,6 +92,7 @@ public class UserService {
         user.setDisplayName(tokenUser.getDisplayName());
         user.setEmail(tokenUser.getEmail());
         user.setRoles(tokenUser.getRoles());
+        user.setLatestAcceptedIat(issuedAt);
         result = changed ? updateUser(user) : user;
       }
       userDao.flush();

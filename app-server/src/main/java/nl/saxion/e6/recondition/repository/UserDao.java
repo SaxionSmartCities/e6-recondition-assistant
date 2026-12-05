@@ -4,6 +4,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Typed;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import java.util.Optional;
 import nl.saxion.e6.recondition.domain.entity.User;
 import nl.saxion.e6.recondition.domain.entity.User_;
@@ -39,6 +40,20 @@ public class UserDao extends AbstractDao<User, Long> {
     tq.setParameter("subject", subject);
     tq.setHint(GraphSemantic.LOAD.getJakartaHintName(), em.getEntityGraph(graphName));
     var results = tq.getResultList();
+    if (results.size() > 1) {
+      throw new IllegalStateException(
+          String.format("Multiple users found for single user: %s %s", issuer, subject));
+    }
+    return Optional.ofNullable(results.isEmpty() ? null : results.getFirst());
+  }
+
+  public Optional<User> findByIssuerSubjectForUpdate(String issuer, String subject) {
+    var results = em.createQuery(
+            "select u from User u where u.issuer = :issuer and u.subject = :subject", User.class)
+        .setParameter("issuer", issuer)
+        .setParameter("subject", subject)
+        .setLockMode(LockModeType.PESSIMISTIC_WRITE)
+        .getResultList();
     if (results.size() > 1) {
       throw new IllegalStateException(
           String.format("Multiple users found for single user: %s %s", issuer, subject));

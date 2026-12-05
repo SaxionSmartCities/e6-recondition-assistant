@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -21,6 +20,7 @@ import nl.saxion.e6.recondition.domain.OrgStatusType;
 import nl.saxion.e6.recondition.domain.entity.Organization;
 import nl.saxion.e6.recondition.domain.entity.User;
 import nl.saxion.e6.recondition.domain.UserStatusType;
+import nl.saxion.e6.recondition.exceptions.InvalidTokenClaimsException;
 import nl.saxion.e6.recondition.repository.OrganizationDao;
 import nl.saxion.e6.recondition.repository.UserDao;
 import org.junit.jupiter.api.BeforeEach;
@@ -59,7 +59,7 @@ class IdentityReconciliationTest {
         existing.setRoles(Set.of("old-role"));
         User token = user(tokenOrganization);
         token.setStatus(UserStatusType.ACTIVE);
-        when(userDao.findByIssuerSubject(anyString(), eq("issuer"), eq("subject")))
+        when(userDao.findByIssuerSubjectForUpdate(eq("issuer"), eq("subject")))
                 .thenReturn(Optional.of(existing));
         when(organizationDependency.reconcileTokenOrganization(tokenOrganization))
                 .thenReturn(managedOrganization);
@@ -73,6 +73,7 @@ class IdentityReconciliationTest {
         assertEquals(token.getDisplayName(), result.getDisplayName());
         assertEquals(token.getRoles(), result.getRoles());
         assertSame(managedOrganization, result.getOrganization());
+        assertEquals(Long.valueOf(100L), result.getLatestAcceptedIat());
         verify(userDao, never()).save(any());
         verify(userDao).flush();
     }
@@ -82,7 +83,7 @@ class IdentityReconciliationTest {
         Organization tokenOrganization = organization("new", "New", "new", "new.example");
         Organization managedOrganization = organization("new", "New", "new", "new.example");
         User token = user(tokenOrganization);
-        when(userDao.findByIssuerSubject(anyString(), eq("issuer"), eq("subject")))
+        when(userDao.findByIssuerSubjectForUpdate(eq("issuer"), eq("subject")))
                 .thenReturn(Optional.empty());
         when(organizationDependency.reconcileTokenOrganization(tokenOrganization))
                 .thenReturn(managedOrganization);
@@ -96,8 +97,53 @@ class IdentityReconciliationTest {
         assertSame(managedOrganization, result.getOrganization());
         assertEquals(token.getEmail(), result.getEmail());
         assertEquals(token.getRoles(), result.getRoles());
+        assertEquals(Long.valueOf(100L), result.getLatestAcceptedIat());
         verify(userDao).save(result);
         verify(userDao).flush();
+    }
+
+    @Test
+    void staleTokenDoesNotChangeUserOrReconcileOrganization() {
+        Organization original = organization("old", "Old", "old", "old.example");
+        User existing = user(original);
+        existing.setLatestAcceptedIat(101L);
+        existing.setEmail("old@example.org");
+        User token = user(organization("new", "New", "new", "new.example"));
+        when(userDao.findByIssuerSubjectForUpdate("issuer", "subject"))
+                .thenReturn(Optional.of(existing));
+
+        assertThrows(InvalidTokenClaimsException.class, () -> userService.reconcileTokenUser(token));
+        assertEquals("old@example.org", existing.getEmail());
+        assertEquals(Long.valueOf(101L), existing.getLatestAcceptedIat());
+        assertSame(original, existing.getOrganization());
+        verify(organizationDependency, never()).reconcileTokenOrganization(any());
+        verify(userDao, never()).flush();
+    }
+
+    @Test
+    void equalAndNewerTokensAreAccepted() {
+        Organization org = organization("id", "Name", "code", "example.org");
+        User existing = user(org);
+        existing.setLatestAcceptedIat(100L);
+        User token = user(org);
+        when(userDao.findByIssuerSubjectForUpdate("issuer", "subject"))
+                .thenReturn(Optional.of(existing));
+        when(organizationDependency.reconcileTokenOrganization(org)).thenReturn(org);
+
+        assertSame(existing, userService.reconcileTokenUser(token));
+        assertEquals(Long.valueOf(100L), existing.getLatestAcceptedIat());
+        token.setLatestAcceptedIat(101L);
+        assertSame(existing, userService.reconcileTokenUser(token));
+        assertEquals(Long.valueOf(101L), existing.getLatestAcceptedIat());
+    }
+
+    @Test
+    void missingTimestampIsRejectedBeforeLookup() {
+        User token = user(organization("id", "Name", "code", "example.org"));
+        token.setLatestAcceptedIat(null);
+        assertThrows(InvalidTokenClaimsException.class, () -> userService.reconcileTokenUser(token));
+        verify(userDao, never()).findByIssuerSubjectForUpdate(any(), any());
+        verify(organizationDependency, never()).reconcileTokenOrganization(any());
     }
 
     @Test
@@ -195,6 +241,7 @@ class IdentityReconciliationTest {
         user.setEmail("new@example.org");
         user.setDisplayName("New name");
         user.setRoles(Set.of("operator"));
+        user.setLatestAcceptedIat(100L);
         user.setOrganization(organization);
         return user;
     }

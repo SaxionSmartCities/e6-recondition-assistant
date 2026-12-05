@@ -27,11 +27,13 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import static nl.saxion.e6.recondition.security.IdentityReconciliationCoordinator.POSTGRES_UNIQUE_CONSTRAINT_VIOLATION;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -132,7 +134,56 @@ class IdentityReconciliationPostgresTest {
         }
     }
 
+    @Test
+    void newerLockedTransactionPreventsOlderTokenFromOverwritingIt() throws Exception {
+        sql("INSERT INTO organization(id, code, display_name, email_domain, managed_id, status, record_version) VALUES (10, 'org', 'Organization', 'org.test', 'managed', 'ACTIVE', 0)");
+        sql("INSERT INTO app_user(id, organization_id, email, issuer, subject, display_name, status, latest_accepted_iat) VALUES (10, 10, 'one@org.test', 'issuer', 'one', 'one', 'ACTIVE', 10)");
+        CountDownLatch locked = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        CountDownLatch olderStarted = new CountDownLatch(1);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var newer = executor.submit(() -> capture(() -> reconcile("one", null, null, 200L, "new@org.test", locked, release, null)));
+            assertTrue(locked.await(10, TimeUnit.SECONDS));
+            var older = executor.submit(() -> capture(() -> reconcile("one", null, null, 100L, "old@org.test", null, null, olderStarted)));
+            try {
+                assertTrue(olderStarted.await(10, TimeUnit.SECONDS));
+            } finally {
+                release.countDown();
+            }
+            assertEquals(null, newer.get(30, TimeUnit.SECONDS));
+            assertInstanceOf(nl.saxion.e6.recondition.exceptions.InvalidTokenClaimsException.class, older.get(30, TimeUnit.SECONDS));
+        } finally {
+            release.countDown();
+        }
+        try (Connection connection = source.getConnection(); var statement = connection.createStatement();
+             var rows = statement.executeQuery("SELECT email, latest_accepted_iat FROM app_user WHERE subject = 'one'")) {
+            assertTrue(rows.next());
+            assertEquals("new@org.test", rows.getString(1));
+            assertEquals(200L, rows.getLong(2));
+        }
+    }
+
+    @Test
+    void failedNewerUpdateRollsBackTimestamp() throws Exception {
+        sql("INSERT INTO organization(id, code, display_name, email_domain, managed_id, status, record_version) VALUES (10, 'org', 'Organization', 'org.test', 'managed', 'ACTIVE', 0)");
+        sql("INSERT INTO app_user(id, organization_id, email, issuer, subject, display_name, status, latest_accepted_iat) VALUES (10, 10, 'one@org.test', 'issuer', 'one', 'one', 'ACTIVE', 10), (11, 10, 'taken@org.test', 'issuer', 'other', 'other', 'ACTIVE', 10)");
+        Throwable failure = capture(() -> reconcile("one", null, null, 200L, "taken@org.test", null, null, null));
+        assertTrue(uniqueViolation(failure), String.valueOf(failure));
+        try (Connection connection = source.getConnection(); var statement = connection.createStatement();
+             var rows = statement.executeQuery("SELECT email, latest_accepted_iat FROM app_user WHERE subject = 'one'")) {
+            assertTrue(rows.next());
+            assertEquals("one@org.test", rows.getString(1));
+            assertEquals(10L, rows.getLong(2));
+        }
+    }
+
     private void reconcile(String subject, CyclicBarrier organizationBarrier, CyclicBarrier userBarrier)
+            throws Exception {
+        reconcile(subject, organizationBarrier, userBarrier, 100L, subject + "@org.test", null, null, null);
+    }
+
+    private void reconcile(String subject, CyclicBarrier organizationBarrier, CyclicBarrier userBarrier,
+            long issuedAt, String email, CountDownLatch locked, CountDownLatch release, CountDownLatch started)
             throws Exception {
         EntityManager em = factory.createEntityManager();
         try {
@@ -150,9 +201,19 @@ class IdentityReconciliationPostgresTest {
             inject(organizations, OrganizationDao.class, "em", em);
             UserDao users = new UserDao() {
                 @Override
-                public Optional<User> findByIssuerSubject(String graph, String issuer, String subject) {
-                    Optional<User> result = super.findByIssuerSubject(graph, issuer, subject);
-                  if (userBarrier != null) {
+                public Optional<User> findByIssuerSubjectForUpdate(String issuer, String subject) {
+                    if (started != null) started.countDown();
+                    Optional<User> result = super.findByIssuerSubjectForUpdate(issuer, subject);
+                    if (locked != null) {
+                        locked.countDown();
+                        try {
+                            if (!release.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("Timed out waiting to release lock");
+                        } catch (InterruptedException e) {
+                            Thread.currentThread().interrupt();
+                            throw new IllegalStateException(e);
+                        }
+                    }
+                  if (userBarrier != null && result.isEmpty()) {
                     await(userBarrier);
                   }
                     return result;
@@ -173,10 +234,11 @@ class IdentityReconciliationPostgresTest {
             User user = new User();
             user.setIssuer("issuer");
             user.setSubject(subject);
-            user.setEmail(subject + "@org.test");
+            user.setEmail(email);
             user.setDisplayName(subject);
             user.setOrganization(org);
             user.setStatus(UserStatusType.ACTIVE);
+            user.setLatestAcceptedIat(issuedAt);
             service.reconcileTokenUser(user);
             em.getTransaction().commit();
         } finally {

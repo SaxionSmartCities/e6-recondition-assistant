@@ -13,11 +13,13 @@ import static org.mockito.Mockito.when;
 import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.core.SecurityContext;
 import java.lang.reflect.Field;
+import java.util.Optional;
 import java.util.Set;
 import nl.saxion.e6.recondition.domain.OrgStatusType;
 import nl.saxion.e6.recondition.domain.entity.Organization;
 import nl.saxion.e6.recondition.domain.entity.User;
 import nl.saxion.e6.recondition.domain.UserStatusType;
+import nl.saxion.e6.recondition.exceptions.InvalidTokenClaimsException;
 import org.eclipse.microprofile.jwt.JsonWebToken;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -42,6 +44,7 @@ class SecurityIdentityFactoryTest {
     setField(factory, "reconciliationCoordinator", coordinator);
     setField(factory, "securityIdentityHolder", securityIdentityHolder);
     setField(factory, "workerConfiguration", new WorkerIdentityConfiguration());
+    setField(factory, "humanAudience", Optional.of("app-api"));
   }
 
   private void setField(Object target, String fieldName, Object value) throws Exception {
@@ -125,7 +128,35 @@ class SecurityIdentityFactoryTest {
 
   private void prepareReconciliation(User tokenUser, User dbUser) {
     when(token.getName()).thenReturn("user-123");
+    when(token.getAudience()).thenReturn(Set.of("app-api"));
     when(coordinator.reconcile(token)).thenReturn(dbUser);
+  }
+
+  @Test
+  void rejectsMissingOrWrongAudienceBeforeReconciliation() throws Exception {
+    when(token.getName()).thenReturn("user-123");
+    for (Set<String> audiences : java.util.List.of(Set.<String>of(), Set.of("other"))) {
+      when(token.getAudience()).thenReturn(audiences);
+      assertThrows(InvalidTokenClaimsException.class, () -> factory.createSecurityIdentity(securityContext));
+    }
+    when(token.getAudience()).thenReturn(null);
+    assertThrows(InvalidTokenClaimsException.class, () -> factory.createSecurityIdentity(securityContext));
+    when(token.getAudience()).thenReturn(Set.of("app-api"));
+    setField(factory, "humanAudience", Optional.empty());
+    assertThrows(InvalidTokenClaimsException.class, () -> factory.createSecurityIdentity(securityContext));
+    setField(factory, "humanAudience", Optional.of(" "));
+    assertThrows(InvalidTokenClaimsException.class, () -> factory.createSecurityIdentity(securityContext));
+    verifyNoInteractions(coordinator);
+  }
+
+  @Test
+  void unwrapsTransactionClaimFailure() {
+    when(token.getName()).thenReturn("user-123");
+    when(token.getAudience()).thenReturn(Set.of("app-api"));
+    InvalidTokenClaimsException stale = new InvalidTokenClaimsException("Stale issued-at claim");
+    when(coordinator.reconcile(token)).thenThrow(new jakarta.transaction.TransactionalException("rollback", stale));
+    assertSame(stale, assertThrows(InvalidTokenClaimsException.class,
+        () -> factory.createSecurityIdentity(securityContext)));
   }
 
   private User user(UserStatusType userStatus, OrgStatusType orgStatus) {

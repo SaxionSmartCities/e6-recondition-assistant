@@ -51,7 +51,7 @@ and a SUPERVISOR inherits TECHNICIAN permissions, within their organization. Res
 lower role do not automatically restrict a higher role; broader permissions are stated explicitly. General workflow 
 and safety rules apply to all roles unless otherwise specified.
 
-Deny access when the user's single organization membership cannot be verified; do not infer membership from a requested job. Membership assignment is outside the MVP. For each request, access follows the membership and roles in its verified token, as specified in [functional requirements §2](../requirements/Functional_Requirements.md#2-user-roles--authentication). Changes apply when a token with updated claims is used; older tokens can retain former access until expiry plus allowed clock skew. Short token lifetimes and refreshed claims limit this delay; immediate revocation is not required for the MVP.
+Deny access when the user's single organization membership cannot be verified; do not infer membership from a requested job. Membership assignment is outside the MVP. For each request, access follows the membership and roles in its accepted verified token, as specified in [functional requirements §2](../requirements/Functional_Requirements.md#2-user-roles--authentication). Changes apply when a token with updated claims is used; older tokens can retain former access until expiry plus allowed clock skew unless rejected by the per-user issue-time rule. Keycloak token lifetime is administrator-configured; immediate revocation is not required for the MVP.
 
 An ADMINISTRATOR has all non-job permissions and read-only access to jobs across organizations. Within their own 
 organization, an administrator also has SUPERVISOR permissions, including job permissions, subject to the same 

@@ -39,13 +39,15 @@ Out of scope by default (handled via escalation):
 
 ## 2. User Roles & Authentication
 
-The application delegates authentication to an external Identity and Access Management (IAM) provider using **OpenID
-Connect (OIDC)**. All roles are also bound to the organization of the person that has the role.
+The application delegates authentication to the trusted Keycloak Identity and Access Management (IAM) provider using **OpenID
+Connect (OIDC)**. The realm administrator is responsible for its correct configuration, including access-token lifetime and issuing updated claims. All roles are also bound to the organization of the person that has the role.
 This association does not limit the Administrator's system-wide authority.
 
 Every user, including an Administrator, belongs to exactly one organization. Access shall be denied when that membership cannot be verified; it shall not be inferred from a requested job. Membership assignment is outside the MVP. Users may change organization; access shall reflect the membership and roles in the verified token used for the request.
 
-Membership and role changes take effect for a request when it uses a token containing the updated claims. Previously issued tokens can continue to grant their former access until expiry, subject to the verifier's allowed clock skew; immediate revocation is not required for the MVP. Configure short access-token lifetimes (for example, five minutes), ensure the IAM provider supplies updated claims on refresh, and validate token expiration. An older valid token may temporarily restore older locally reconciled identity data; each request must authorize against its own verified token claims.
+Membership and role changes take effect for a request when it uses an accepted token containing the updated claims. The application imposes no access-token lifetime or change-propagation deadline; immediate revocation is not required for the MVP. An old token may retain former access until expiry plus allowed clock skew, unless rejected under the issue-time rule below. Token lifetime bounds acceptance of an individual token, not propagation if the provider continues issuing stale claims.
+
+For each user, across all sessions and devices, the application shall retain the latest accepted verified access token issue time (`iat`) on the user record. Reject a token with a missing `iat` or an `iat` older than the stored value; accept equal issue times, including reuse of the same token, subject to normal validation and authorization. Atomically compare and advance the stamp for newer tokens and reconcile identity data so concurrent requests cannot restore data from a token with an older `iat` after a newer one has been accepted. Authorize each request using its own accepted token claims. Tokens with equal issue times may have different claims and cannot be ordered by this rule; requests already in progress may finish using older claims. A rejected older token may require the client to refresh and retry.
 
 A job remains owned by its creation-time organization if its assigned operator changes organization. With a token reflecting the change, the former operator may no longer act on the job or view it, except that an Administrator retains system-wide read-only access. Reassignment is not automatic: the original organization arranges handover outside the application, and an authorized technician and operator use the existing state-dependent workflow to hand over the job. For an `IN_PROGRESS` job, the technician places it `ON_HOLD` and an operator in the job's organization resumes it and takes assignment.
 
@@ -449,11 +451,11 @@ they are not required.
 ### 18.1 Authentication & SSO
 The application shall:
 - Use OpenID Connect (OIDC) for user authentication.
-- Integrate with external IAM providers (e.g., Service Hub, Keycloak).
+- Integrate with Keycloak as the trusted IAM provider.
 - Support Single Sign-On (SSO) across the reconditioning environment.
 
 ### 18.2 Authorization
-- The application shall validate bearer tokens issued by the configured IAM provider and map roles from their claims.
+- The backend shall validate bearer-token signature, issuer, intended audience and expiry, subject to allowed clock skew, and map roles from verified claims. Local validation is sufficient; a Keycloak lookup on every request is not required.
 - The application shall enforce role-based and organization-based access to operations and resources, including the Administrator's system-wide authority and read-only access to other organizations' workflow data.
 - The OpenAPI specification shall declare bearer-token authentication as the default security requirement for all API operations and explicitly identify exceptions. It shall document applicable authorization requirements for each operation.
 - The application shall enforce those documented requirements independently of the OpenAPI specification.

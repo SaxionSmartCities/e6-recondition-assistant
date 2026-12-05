@@ -36,6 +36,7 @@ class KeycloakJwtUserMapperTest {
   @Test
   void testMapToUser_WithGroupsAndOtherRoles_UsesKnownGroupsOnly() {
     JsonWebToken token = mock(JsonWebToken.class);
+    when(token.getClaim("iat")).thenReturn(100L);
     when(token.getIssuer()).thenReturn("https://auth.example.com/realms/test");
     when(token.getSubject()).thenReturn("user-123");
     when(token.getClaim("email")).thenReturn("user@example.com");
@@ -98,6 +99,7 @@ class KeycloakJwtUserMapperTest {
   @Test
   void testMapToUser_WithUnknownResourceRolesOnly_ReturnsEmptyRoles() {
     JsonWebToken token = mock(JsonWebToken.class);
+    when(token.getClaim("iat")).thenReturn(100L);
     when(token.getSubject()).thenReturn("user-456");
     when(token.getIssuer()).thenReturn("issuer");
     when(token.getClaim("email")).thenReturn("user@example.com");
@@ -128,6 +130,7 @@ class KeycloakJwtUserMapperTest {
   @Test
   void testMapToUser_WithAdministratorRoleInResourceAccess_IgnoresRole() {
     JsonWebToken token = mock(JsonWebToken.class);
+    when(token.getClaim("iat")).thenReturn(100L);
     when(token.getSubject()).thenReturn("admin-user");
     when(token.getIssuer()).thenReturn("issuer");
     when(token.getClaim("email")).thenReturn("admin@example.com");
@@ -152,6 +155,7 @@ class KeycloakJwtUserMapperTest {
   @Test
   void testMapToUser_WithOrganization() {
     JsonWebToken token = mock(JsonWebToken.class);
+    when(token.getClaim("iat")).thenReturn(100L);
     when(token.getSubject()).thenReturn("user-org");
     when(token.getIssuer()).thenReturn("issuer");
     when(token.getClaim("email")).thenReturn("user@example.com");
@@ -200,6 +204,7 @@ class KeycloakJwtUserMapperTest {
   @Test
   void testMapToUser_NullGroups_ReturnsEmptyRoles() {
     JsonWebToken token = mock(JsonWebToken.class);
+    when(token.getClaim("iat")).thenReturn(100L);
     when(token.getIssuer()).thenReturn("issuer");
     when(token.getSubject()).thenReturn("subject");
     when(token.getClaim("email")).thenReturn("user@example.com");
@@ -278,11 +283,27 @@ class KeycloakJwtUserMapperTest {
 
   private JsonWebToken validToken() {
     JsonWebToken token = mock(JsonWebToken.class);
+    when(token.getClaim("iat")).thenReturn(100L);
     when(token.getIssuer()).thenReturn("issuer");
     when(token.getSubject()).thenReturn("subject");
     when(token.getClaim("email")).thenReturn("user@example.com");
     when(token.getClaim("organization")).thenReturn(validOrganization());
     return token;
+  }
+
+  @Test
+  void validatesIssuedAtClaim() {
+    JsonWebToken token = validToken();
+    assertEquals(100L, mapper.mapToUser(token).getLatestAcceptedIat());
+    for (Object invalid : new Object[] {"100", 1.5, new java.math.BigDecimal("1.5"),
+        new java.math.BigInteger("9223372036854775808")}) {
+      when(token.getClaim("iat")).thenReturn(invalid);
+      assertThrows(InvalidTokenClaimsException.class, () -> mapper.mapToUser(token));
+    }
+    when(token.getClaim("iat")).thenReturn(null);
+    assertThrows(InvalidTokenClaimsException.class, () -> mapper.mapToUser(token));
+    when(token.getClaim("iat")).thenReturn(Json.createValue(101));
+    assertEquals(101L, mapper.mapToUser(token).getLatestAcceptedIat());
   }
 
 }

@@ -10,6 +10,7 @@ public class SecurityIdentityHolder {
     private SecurityIdentity securityIdentity;
 
     @Produces
+    @RequestScoped
     public SecurityIdentity getSecurityIdentity() {
         return Objects.requireNonNullElse(securityIdentity, AnonymousSecurityIdentity.INSTANCE);
     }

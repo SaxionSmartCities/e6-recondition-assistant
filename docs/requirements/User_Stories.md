@@ -24,12 +24,13 @@ Notation:
 ### EPIC 1 – User Access & Security
 
 #### US‑1.1 User Login [M]
-**As a user**, I want to securely authenticate via the company's OIDC provider, **so that** I can access the system without managing separate credentials.
+**As a user**, I want to securely authenticate via Keycloak, **so that** I can access the system without managing separate credentials.
 
 **Acceptance criteria**
-- Redirect to external OIDC provider for login
-- Token exchange and validation (JWT)
+- Redirect to Keycloak for OIDC login
+- Token exchange and backend validation of JWT signature, issuer, intended audience and expiry as specified in functional requirements §18
 - Session management based on OIDC tokens
+- Enforce the per-user token issue-time rule in functional requirements §2, including equal timestamps and rejection of missing or older `iat` values
 
 #### US‑1.2 Role-Based Access Control (RBAC) [M]
 **As an administrator**, I want the system to map roles from OIDC claims to application roles (Operator, Technician, Supervisor, Administrator), **so that** users' permissions are automatically synchronized with the central IAM.
@@ -37,7 +38,7 @@ Notation:
 **Acceptance criteria**
 - Role mapping configuration (IAM Group -> App Role)
 - Every user, including an Administrator, belongs to exactly one organization. Deny access if that membership cannot be verified; do not infer it from a requested job.
-- Membership assignment is outside the MVP. Access follows the membership and roles in the verified token used for each request; changed claims take effect when an updated token is used, while older tokens can remain valid until expiry plus allowed clock skew, as specified in functional requirements §2. An assigned job remains in its creation-time organization and is handed over manually using the applicable workflow. With a token reflecting the change, the former operator loses access except for an Administrator's system-wide read-only access.
+- Membership assignment is outside the MVP. Access follows the membership and roles in each accepted verified token; changed claims take effect when an updated token is used. Older tokens may retain access until expiry plus allowed clock skew, unless rejected by the per-user issue-time rule in functional requirements §2. An assigned job remains in its creation-time organization and is handed over manually using the applicable workflow. With a token reflecting the change, the former operator loses access except for an Administrator's system-wide read-only access.
 - Operator: Can execute workflows
 - Technician: Inherits Operator capabilities and can review, unlock, or redirect escalated jobs in their own organization with justification
 - Supervisor: Inherits Technician capabilities and manages configurations, reference media, users, and permissions in their own organization

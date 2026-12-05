@@ -1,6 +1,6 @@
 package nl.saxion.e6.recondition.service;
 
-import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.context.RequestScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.ForbiddenException;
 import java.util.Objects;
@@ -11,7 +11,7 @@ import nl.saxion.e6.recondition.repository.UserDao;
 import nl.saxion.e6.recondition.security.KeycloakJwtUserMapper;
 import nl.saxion.e6.recondition.security.SecurityIdentity;
 
-@ApplicationScoped
+@RequestScoped
 public class JobAuthorization {
   @Inject SecurityIdentity identity;
   @Inject KeycloakJwtUserMapper tokenMapper;

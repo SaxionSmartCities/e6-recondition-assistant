@@ -84,6 +84,9 @@ public class User extends AbstractIdentifiable<Long> {
   @Column(nullable = false)
   private String subject;
 
+  @Column(name = "latest_accepted_iat")
+  private Long latestAcceptedIat;
+
   /** Display name of the user. */
   @Column(name = "display_name")
   private String displayName;
@@ -124,6 +127,14 @@ public class User extends AbstractIdentifiable<Long> {
 
   public void setSubject(String subject) {
     this.subject = subject;
+  }
+
+  public Long getLatestAcceptedIat() {
+    return latestAcceptedIat;
+  }
+
+  public void setLatestAcceptedIat(Long latestAcceptedIat) {
+    this.latestAcceptedIat = latestAcceptedIat;
   }
 
   public Organization getOrganization() {

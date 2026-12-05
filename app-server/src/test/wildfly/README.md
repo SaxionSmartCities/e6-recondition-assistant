@@ -31,13 +31,14 @@ start with a fresh database so an identity from an earlier run cannot produce a
 false positive. Compile with `gradlew.bat -I app-server\src\test\wildfly\harness-init.gradle :app-server:war :app-server:compileIdentityTransactionHarness`,
 and add the classes under `app-server/build/identity-wildfly/WEB-INF/classes` to
 a separate copy of the WAR. Deploy that copy as `ra.war`; do not load `fixture.sql`.
-POST to `/ra/identity-transaction-test` and require HTTP 200 and all six `PASS`
+POST to `/ra/identity-transaction-test` and require HTTP 200 and all seven `PASS`
 lines. The servlet verifies outer rollback preserves the committed reconciliation,
 an unrelated email uniqueness conflict rolls back a new organization without a
 retry, and two synchronized calls for the same new user and organization converge
 after competing inserts. It also checks races for the same new user in an existing
 organization and different new users in a new shared organization, and checks that
-a persistent optimistic conflict stops after three attempts. PostgreSQL triggers,
+a persistent optimistic conflict stops after three attempts. It also checks issued-at
+ordering and rollback of stale identity changes. PostgreSQL triggers,
 sequences and advisory locks synchronize and count the attempts; the database role
 must be able to create and drop these objects. The servlet reports individual
 failures and returns HTTP 500 if any case fails. Remove the disposable server and
@@ -56,6 +57,7 @@ datasource pointing to a newly created database named `junie_...`. Bind HTTP
 to loopback. Configure these WildFly system properties before running the test:
 
 * `nl.saxion.e6.recondition.security.admins=admin@example.test`
+* `nl.saxion.e6.recondition.security.human.audience=app-api`
 * `mp.jwt.verify.issuer=i`
 * `mp.jwt.verify.publickey.location=file:/tmp/junie-test-public.pem`
 
@@ -74,20 +76,20 @@ recorder to persist `FAILED` after rollback. It removes its
 local public key and staged SQL; remove the disposable container and database
 afterward. The public key inside the container disappears with the container.
 
-The HTTP checks also expect 401 for a token expired one hour ago, a token signed
-with another RSA key, and a token with a wrong issuer. A second valid token for
-the same subject changes its organization and has a five-minute lifetime. The
-test alternates it with the original still-valid token: the changed token cannot
-read or answer the original organization's job, while the old token can read it.
-An administrator in the other organization can read that job but cannot answer it;
-the job state remains unchanged. The one-hour expiration margin avoids relying
-on a particular small clock-skew allowance; it does not measure that allowance.
-These are locally signed synthetic tokens, not an OIDC login or refresh test, and
-do not establish the identity provider's actual token lifetime or refreshed claims.
+The signed tokens include the configured human audience. The checks expect 401
+for a token expired one hour ago, a wrong signature or issuer, missing or wrong
+audience, and missing `iat`. Equal `iat` tokens are accepted even when their roles
+differ; the script checks the persisted role changes. A newer token changes both
+role and organization, cannot read or answer the original organization's job,
+and makes the older tokens return 401 without reverting the identity. Repeated
+use of the newer token is accepted. An administrator in the other organization
+can read the job but cannot answer it. A still newer token restores the operator
+and original organization for the remaining workflow tests. Database assertions
+check the job's original organization and operator remain unchanged throughout.
+The expiration margin avoids relying on a particular small clock-skew allowance;
+it does not measure that allowance. These are synthetic tokens, not an OIDC login
+or refresh test, and do not establish the provider's actual token lifetime or
+refreshed claims. Equal timestamps cannot order conflicting claims.
 
-Validation on 2026-12-04: `node --check app-server\src\test\wildfly\http-test.cjs`
-passed, and the IDE project build reported success. The HTTP integration script
-was not run: Docker was available, but no WildFly/PostgreSQL pair was established
-as exclusively disposable for this run. Existing containers were left untouched.
-Consequently the new HTTP assertions and real JWT validation remain unverified
-until the script is run with the isolated setup above.
+The updated HTTP integration assertions passed on an isolated WildFly 40 and
+PostgreSQL 17 deployment. Provider configuration and issuance are outside this harness.

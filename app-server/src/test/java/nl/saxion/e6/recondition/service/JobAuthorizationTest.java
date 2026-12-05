@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import jakarta.enterprise.context.RequestScoped;
 import jakarta.ws.rs.ForbiddenException;
 import java.util.Optional;
 import java.util.Set;
@@ -24,6 +25,10 @@ class JobAuthorizationTest {
   private User user;
   private User tokenUser;
   private Job job;
+
+  @Test void authorizationIsRequestScoped() {
+    assertTrue(JobAuthorization.class.isAnnotationPresent(RequestScoped.class));
+  }
 
   @BeforeEach void setup() {
     authorization.identity = mock(SecurityIdentity.class);
@@ -51,6 +56,51 @@ class JobAuthorizationTest {
     assertThrows(ForbiddenException.class, () -> authorization.access(false));
   }
 
+  @Test void requiresMatchingPersistedAndTokenRolesForEachAccessLevel() {
+    for (String role : Set.of("operator", "technician", "supervisor", "administrator")) {
+      user.setRoles(Set.of(role.toUpperCase(java.util.Locale.ROOT)));
+      tokenUser.setRoles(Set.of(role));
+      assertSame(user, authorization.access(false), role);
+      if (role.equals("operator")) {
+        assertThrows(ForbiddenException.class, () -> authorization.access(true), role);
+      } else {
+        assertSame(user, authorization.access(true), role);
+      }
+      tokenUser.setRoles(Set.of());
+      assertThrows(ForbiddenException.class, () -> authorization.access(false), role);
+      user.setRoles(Set.of());
+      tokenUser.setRoles(Set.of(role));
+      assertThrows(ForbiddenException.class, () -> authorization.access(false), role);
+    }
+    user.setRoles(Set.of("operator"));
+    tokenUser.setRoles(Set.of("technician"));
+    assertThrows(ForbiddenException.class, () -> authorization.access(false));
+  }
+
+  @Test void rejectsDisabledOrDifferentPersistedUser() {
+    user.setStatus(UserStatusType.DISABLED);
+    assertThrows(ForbiddenException.class, () -> authorization.access(false));
+    user.setStatus(UserStatusType.ACTIVE);
+    User other = new User(); other.setId(8L);
+    when(authorization.identity.getRealUser()).thenReturn(other);
+    assertThrows(ForbiddenException.class, () -> authorization.access(false));
+    when(authorization.identity.getRealUser()).thenReturn(user);
+    when(authorization.users.findByIssuerSubject(anyString(), anyString(), anyString())).thenReturn(Optional.empty());
+    assertThrows(ForbiddenException.class, () -> authorization.access(false));
+  }
+
+  @Test void rejectsMissingOrUnverifiedTokenOrganization() {
+    var tokenOrganization = new Organization(); tokenOrganization.setManagedId("org");
+    tokenUser.setOrganization(tokenOrganization);
+    assertSame(user, authorization.access(false));
+    tokenOrganization.setManagedId(null);
+    assertThrows(ForbiddenException.class, () -> authorization.access(false));
+    tokenOrganization.setManagedId("other");
+    assertThrows(ForbiddenException.class, () -> authorization.access(false));
+    tokenUser.setOrganization(null);
+    assertThrows(ForbiddenException.class, () -> authorization.access(false));
+  }
+
   @Test void readsAcrossOrganizationsOnlyForVerifiedAdministratorAndNeverWritesThere() {
     when(job.getOrganizationId()).thenReturn(11L);
     assertThrows(ForbiddenException.class, () -> authorization.authorizeOwner(user, job));
@@ -59,6 +109,13 @@ class JobAuthorizationTest {
     tokenUser.setRoles(Set.of("administrator"));
     authorization.authorizeOwner(user, job);
     assertThrows(ForbiddenException.class, () -> authorization.authorizeMutation(user, job));
+    assertThrows(ForbiddenException.class, () -> authorization.authorizeAssigned(user, job));
+    assertThrows(ForbiddenException.class, () -> authorization.authorizeEvidence(user, job));
+    when(job.getOrganizationId()).thenReturn(10L);
+    when(job.getOperatorId()).thenReturn(user.getId());
+    assertDoesNotThrow(() -> authorization.authorizeMutation(user, job));
+    assertDoesNotThrow(() -> authorization.authorizeAssigned(user, job));
+    assertDoesNotThrow(() -> authorization.authorizeEvidence(user, job));
   }
 
   @Test void evidenceWritesRequireAssignmentOrElevatedRole() {

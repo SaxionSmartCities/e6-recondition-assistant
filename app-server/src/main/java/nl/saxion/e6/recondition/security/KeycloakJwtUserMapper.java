@@ -2,6 +2,7 @@ package nl.saxion.e6.recondition.security;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.json.JsonArray;
+import jakarta.json.JsonNumber;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonValue;
 import nl.saxion.e6.recondition.domain.entity.Organization;
@@ -10,6 +11,8 @@ import nl.saxion.e6.recondition.domain.entity.User;
 import nl.saxion.e6.recondition.exceptions.InvalidTokenClaimsException;
 import org.eclipse.microprofile.jwt.JsonWebToken;
 
+import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.util.Collections;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -46,6 +49,7 @@ public class KeycloakJwtUserMapper {
             throw new InvalidTokenClaimsException("Missing or blank subject claim");
         }
         user.setSubject(token.getSubject());
+        user.setLatestAcceptedIat(extractIssuedAt(token));
 
         String email = token.getClaim("email");
         if (email == null || email.isBlank()) {
@@ -67,6 +71,28 @@ public class KeycloakJwtUserMapper {
         user.setRoles(filterKnownRoles(token.getGroups()));
 
         return user;
+    }
+
+    private long extractIssuedAt(JsonWebToken token) {
+        Object claim = token.getClaim("iat");
+        try {
+            if (claim instanceof JsonNumber number) {
+                return number.bigDecimalValue().longValueExact();
+            }
+            if (claim instanceof BigDecimal number) {
+                return number.longValueExact();
+            }
+            if (claim instanceof BigInteger number) {
+                return number.longValueExact();
+            }
+            if (claim instanceof Long || claim instanceof Integer
+                    || claim instanceof Short || claim instanceof Byte) {
+                return ((Number) claim).longValue();
+            }
+        } catch (ArithmeticException e) {
+            throw new InvalidTokenClaimsException("Malformed issued-at claim");
+        }
+        throw new InvalidTokenClaimsException("Missing or malformed issued-at claim");
     }
 
     public Organization extractOrganization(JsonWebToken token) {

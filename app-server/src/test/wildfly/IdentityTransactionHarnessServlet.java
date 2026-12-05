@@ -56,6 +56,7 @@ public class IdentityTransactionHarnessServlet extends HttpServlet {
       passed &= runCase(writer, "same new user in existing organization converged after competing inserts", this::existingOrganizationRace);
       passed &= runCase(writer, "different users creating shared organization converged after competing inserts", this::differentUsersRace);
       passed &= runCase(writer, "persistent optimistic conflict stopped after three attempts", this::retryLimit);
+      passed &= runCase(writer, "stale token leaves committed identity unchanged", this::staleToken);
       if (!passed) response.setStatus(500);
     } catch (Throwable failure) {
       try {
@@ -85,6 +86,10 @@ public class IdentityTransactionHarnessServlet extends HttpServlet {
   }
 
   private JsonWebToken token(String subject, String email, String code, String managedId, String domain) {
+    return token(subject, email, code, managedId, domain, 100L);
+  }
+
+  private JsonWebToken token(String subject, String email, String code, String managedId, String domain, long issuedAt) {
     var organization = Json.createObjectBuilder().add(code, Json.createObjectBuilder()
         .add("id", managedId).add("domain", domain)
         .add("displayName", Json.createArrayBuilder().add("Identity Org"))).build();
@@ -95,11 +100,28 @@ public class IdentityTransactionHarnessServlet extends HttpServlet {
           case "getGroups" -> Set.of();
           case "getClaim" -> switch ((String) args[0]) {
             case "email" -> email;
+            case "iat" -> issuedAt;
             case "organization" -> organization;
             default -> null;
           };
           default -> null;
         });
+  }
+
+  private void staleToken() throws Exception {
+    coordinator.reconcile(token("ordering-subject", "new@ordering.test", "orderingorg", "ordering-managed", "ordering.test", 200L));
+    try {
+      coordinator.reconcile(token("ordering-subject", "old@ordering.test", "orderingorg", "ordering-managed", "ordering.test", 100L));
+      throw new AssertionError("Expected stale token rejection");
+    } catch (nl.saxion.e6.recondition.exceptions.InvalidTokenClaimsException expected) {
+      // Expected before any identity changes are made.
+    }
+    try (Connection c = dataSource.getConnection(); var s = c.createStatement();
+         var r = s.executeQuery("SELECT email, latest_accepted_iat FROM app_user WHERE subject = 'ordering-subject'")) {
+      if (!r.next() || !"new@ordering.test".equals(r.getString(1)) || r.getLong(2) != 200L) {
+        throw new AssertionError("Stale token changed the committed identity");
+      }
+    }
   }
 
   private void failureRollback() throws Exception {
