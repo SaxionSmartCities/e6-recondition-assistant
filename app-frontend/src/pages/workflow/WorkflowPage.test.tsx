@@ -39,6 +39,81 @@ describe('workflow', () => {
     vi.spyOn(workflowService, 'availability').mockResolvedValue({ available: true });
   });
   afterEach(() => { cleanup(); void i18n.changeLanguage('en'); });
+  it('disables going back at the first rule and submits the server cursor across empty sections', async () => {
+    const snapshot = JSON.parse(state.snapshot);
+    snapshot.sections.splice(1, 0, { occurrenceId: 'empty', displayName: 'Empty', rules: [] });
+    snapshot.sections[2].rules[0].ruleId = 'r1';
+    const first = { ...state, snapshot: JSON.stringify(snapshot) };
+    const second = { ...first, revision: 2, cursor: { occurrenceId: 's2', ruleId: 'r1' } };
+    vi.spyOn(workflowService, 'get').mockResolvedValue(first);
+    vi.spyOn(workflowService, 'answer').mockResolvedValue(second);
+    const command = vi.spyOn(workflowService, 'command').mockResolvedValue({ ...first, revision: 3 });
+    renderPage(); await screen.findByText('Hazard?');
+    expect(screen.getByText('Go back')).toBeDisabled();
+    fireEvent.click(screen.getByLabelText('Yes'));
+    fireEvent.click(screen.getByText('Submit'));
+    await screen.findByText('Inspect');
+    expect(screen.getByText('Go back')).toBeEnabled();
+    fireEvent.click(screen.getByText('Go back'));
+    await screen.findByText('Hazard?');
+    expect(command).toHaveBeenCalledWith('job-1', { command: 'GO_BACK', revision: 2, cursor: second.cursor });
+    expect(screen.getByText('Go back')).toBeDisabled();
+  });
+  it('allows going back within a section and prevents duplicate in-flight commands', async () => {
+    const snapshot = JSON.parse(state.snapshot);
+    snapshot.sections[0].rules.push({ ruleId: 'r2', type: 'INSPECTION_POINT', displayName: 'Second' });
+    const second = { ...state, snapshot: JSON.stringify(snapshot), cursor: { occurrenceId: 's1', ruleId: 'r2' } };
+    vi.spyOn(workflowService, 'get').mockResolvedValue(second);
+    let resolve!: (value: WorkflowJobState) => void;
+    const command = vi.spyOn(workflowService, 'command').mockImplementation(() => new Promise((done) => { resolve = done; }));
+    renderPage(); await screen.findByText('Second');
+    fireEvent.click(screen.getByText('Go back'));
+    expect(screen.getByText('Go back')).toBeDisabled();
+    fireEvent.click(screen.getByText('Go back'));
+    expect(command).toHaveBeenCalledTimes(1);
+    await act(async () => resolve({ ...second, revision: 2, cursor: state.cursor }));
+    expect(screen.getByText('Go back')).toBeDisabled();
+  });
+  it.each([
+    'invalid', JSON.stringify({ formatVersion: 2, sections: [] }),
+    JSON.stringify({ formatVersion: 1, sections: [{ occurrenceId: 's1', rules: [{ ruleId: 'r1' }] }, { occurrenceId: 's1', rules: [{ ruleId: 'r2' }] }] }),
+    JSON.stringify({ formatVersion: 1, sections: [{ occurrenceId: 's2', rules: [{ ruleId: 'r1' }, { ruleId: 'r2' }, { ruleId: 'r2' }] }] }),
+    JSON.stringify({ formatVersion: 1, sections: [{ occurrenceId: 's1', rules: [null] }, { occurrenceId: 's2', rules: [{ ruleId: 'r2' }] }] }),
+    JSON.stringify({ formatVersion: 1, sections: [{ occurrenceId: 's1', rules: [{ ruleId: 'r1' }] }, { occurrenceId: 's2', rules: [{ ruleId: 'other' }] }] }),
+  ])('fails closed for malformed or mismatched snapshot %s', async (snapshot) => {
+    vi.spyOn(workflowService, 'get').mockResolvedValue({ ...state, snapshot, cursor: { occurrenceId: 's2', ruleId: 'r2' } });
+    const command = vi.spyOn(workflowService, 'command');
+    renderPage();
+    expect(await screen.findByText('Go back')).toBeDisabled();
+    fireEvent.click(screen.getByText('Go back'));
+    expect(command).not.toHaveBeenCalled();
+  });
+  it('localizes going back and blocks uncertain commands until the revision advances', async () => {
+    await i18n.changeLanguage('nl');
+    const second = { ...state, cursor: { occurrenceId: 's2', ruleId: 'r2' } };
+    const get = vi.spyOn(workflowService, 'get').mockResolvedValue(second);
+    const command = vi.spyOn(workflowService, 'command').mockRejectedValue(new Error('offline'));
+    renderPage(); await screen.findByText('Inspect');
+    fireEvent.click(screen.getByText('Ga terug'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('uncertain');
+    fireEvent.click(screen.getByText('Reload workflow'));
+    await waitFor(() => expect(screen.getByText('Ga terug')).toBeDisabled());
+    expect(command).toHaveBeenCalledTimes(1);
+    get.mockResolvedValue({ ...second, revision: 2 });
+    fireEvent.click(screen.getByText('Reload workflow'));
+    await waitFor(() => expect(screen.getByText('Ga terug')).toBeEnabled());
+  });
+  it('blocks stale go-back commands until reload', async () => {
+    const second = { ...state, cursor: { occurrenceId: 's2', ruleId: 'r2' } };
+    vi.spyOn(workflowService, 'get').mockResolvedValue(second);
+    vi.spyOn(workflowService, 'command').mockRejectedValue(httpError(409));
+    renderPage(); await screen.findByText('Inspect');
+    fireEvent.click(screen.getByText('Go back'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Stale workflow state');
+    expect(screen.getByText('Go back')).toBeDisabled();
+    fireEvent.click(screen.getByText('Reload workflow'));
+    await waitFor(() => expect(screen.getByText('Go back')).toBeEnabled());
+  });
   it('holds and resumes with the server cursor and revision, preventing duplicate submissions', async () => {
     const held = { ...state, revision: 2, lifecycle: 'ON_HOLD', statusInstruction: 'Held guidance' };
     vi.spyOn(workflowService, 'get').mockResolvedValue(state);

@@ -24,6 +24,19 @@ class JobWorkflowPersistenceReplayTest {
   private static final WorkflowInvalidation NONE = new WorkflowInvalidation(List.of());
 
   @Test
+  void replaysGoBackAndRejectsCorruptInvalidation() {
+    var history = List.of(event(1, "START", List.of(), NONE, null, null), answer(2, ONE),
+        answer(3, TWO), event(4, "GO_BACK", List.of(), new WorkflowInvalidation(List.of(TWO)), null, THREE));
+    var state = new JobWorkflowPersistence.State("snapshot", WorkflowLifecycle.IN_PROGRESS, TWO, 4);
+    var result = JobWorkflowPersistence.replay(adapter(), history, state);
+    assertEquals(new WorkflowExecution.Cursor(0, 1), result.cursor());
+    assertEquals(List.of(WorkflowExecution.Outcome.PASS), result.outcomes().getFirst());
+    var corrupt = new ArrayList<>(history);
+    corrupt.set(3, event(4, "GO_BACK", List.of(), NONE, null, THREE));
+    assertThrows(IllegalStateException.class, () -> JobWorkflowPersistence.replay(adapter(), corrupt, state));
+  }
+
+  @Test
   void replaysEventTimeCursorsAndRejectsIncorrectInvalidations() {
     var adapter = adapter();
     for (String assistance : List.of("HELP", "TECH_REVIEW")) {

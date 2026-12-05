@@ -147,10 +147,23 @@ public final class WorkflowRehydration {
                 }
                 List<WorkflowCursor> expected = new ArrayList<>();
                 int currentSection = state.cursor().section();
+                WorkflowExecution.State nextState;
+                try {
+                    nextState = WorkflowExecution.command(state, state.cursor(), command.command());
+                } catch (IllegalStateException ex) {
+                    throw new IllegalArgumentException("Inconsistent command history", ex);
+                }
                 if (command.command() == WorkflowExecution.Command.RESUME
                         && snapshot.sections().get(currentSection).phase() == WorkflowPhaseType.SAFETY_CHECK) {
                     for (int s = currentSection; s < state.outcomes().size(); s++) {
                         for (int r = 0; r < state.outcomes().get(s).size(); r++) {
+                            expected.add(identity(new WorkflowExecution.Cursor(s, r)));
+                        }
+                    }
+                } else if (command.command() == WorkflowExecution.Command.GO_BACK) {
+                    for (int s = nextState.cursor().section(); s < state.outcomes().size(); s++) {
+                        int first = s == nextState.cursor().section() ? nextState.cursor().rule() : 0;
+                        for (int r = first; r < state.outcomes().get(s).size(); r++) {
                             expected.add(identity(new WorkflowExecution.Cursor(s, r)));
                         }
                     }
@@ -159,7 +172,7 @@ public final class WorkflowRehydration {
                         || !new java.util.HashSet<>(command.invalidation().rules()).equals(new java.util.HashSet<>(expected))) {
                     throw new IllegalArgumentException("Inconsistent command invalidation");
                 }
-                state = WorkflowExecution.command(state, state.cursor(), command.command());
+                state = nextState;
             } else if (event instanceof DecisionEvent decision) {
                 if (state.status() != WorkflowExecution.Status.ESCALATED || state.priority() != decision.priority()) {
                     throw new IllegalArgumentException("Inconsistent escalation");

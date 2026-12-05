@@ -219,12 +219,25 @@ public class JobWorkflowApplicationService {
     if (!job.getStatus().equals(state.lifecycle().name()) || !Objects.equals(job.getCursor(), write(state.cursor())))
       throw new IllegalStateException("Inconsistent job state");
     if (!Objects.equals(cursor, state.cursor())) throw new JobWorkflowAnswerOrchestrator.Rejected("Not the current rule");
-    var next = WorkflowExecution.command(previous, adapter.position(cursor), command);
+    WorkflowExecution.State next;
+    try {
+      next = WorkflowExecution.command(previous, adapter.position(cursor), command);
+    } catch (IllegalStateException e) {
+      if (command == WorkflowExecution.Command.GO_BACK)
+        throw new JobWorkflowAnswerOrchestrator.Rejected(e.getMessage());
+      throw e;
+    }
     var invalidated = new java.util.ArrayList<WorkflowCursor>();
     if (command == WorkflowExecution.Command.RESUME
         && pinned.sections().get(previous.cursor().section()).phase() == nl.saxion.e6.recondition.domain.WorkflowPhaseType.SAFETY_CHECK) {
       for (int s = previous.cursor().section(); s < previous.outcomes().size(); s++) {
         for (int r = 0; r < previous.outcomes().get(s).size(); r++)
+          invalidated.add(adapter.identity(new WorkflowExecution.Cursor(s, r)));
+      }
+    } else if (command == WorkflowExecution.Command.GO_BACK) {
+      for (int s = next.cursor().section(); s < previous.outcomes().size(); s++) {
+        int first = s == next.cursor().section() ? next.cursor().rule() : 0;
+        for (int r = first; r < previous.outcomes().get(s).size(); r++)
           invalidated.add(adapter.identity(new WorkflowExecution.Cursor(s, r)));
       }
     }

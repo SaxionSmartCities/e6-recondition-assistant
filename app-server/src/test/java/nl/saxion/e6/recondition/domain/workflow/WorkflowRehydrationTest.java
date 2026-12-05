@@ -12,6 +12,38 @@ import org.junit.jupiter.api.Test;
 
 class WorkflowRehydrationTest {
     @Test
+    void replaysRepeatedGoBackWithOccurrenceAwareInvalidations() {
+        var adapter = adapter();
+        var first = cursor("first", "same");
+        var second = cursor("second", "same");
+        var next = cursor("second", "next");
+        var a = new WorkflowRehydration.AnswerEvent(new WorkflowOutcome(first, WorkflowOutcome.Answer.PASS));
+        var b = new WorkflowRehydration.AnswerEvent(new WorkflowOutcome(second, WorkflowOutcome.Answer.PASS));
+        var back = new WorkflowRehydration.CommandEvent(next, WorkflowExecution.Command.GO_BACK,
+                new WorkflowInvalidation(List.of(second)));
+        var backAgain = new WorkflowRehydration.CommandEvent(second, WorkflowExecution.Command.GO_BACK,
+                new WorkflowInvalidation(List.of(first)));
+        var state = adapter.rehydrateEvents(List.of(a, b, back, backAgain, a, b), List.of(),
+                WorkflowLifecycle.IN_PROGRESS, next);
+        assertEquals(List.of(WorkflowExecution.Outcome.PASS), state.outcomes().get(1));
+        assertEquals(List.of(WorkflowExecution.Outcome.PASS), state.outcomes().get(3));
+        var wrong = new WorkflowRehydration.CommandEvent(next, WorkflowExecution.Command.GO_BACK,
+                new WorkflowInvalidation(List.of(first)));
+        assertThrows(IllegalArgumentException.class, () -> adapter.rehydrateEvents(List.of(a, b, wrong),
+                List.of(), WorkflowLifecycle.IN_PROGRESS, second));
+        var missing = new WorkflowRehydration.CommandEvent(next, WorkflowExecution.Command.GO_BACK);
+        assertThrows(IllegalArgumentException.class, () -> adapter.rehydrateEvents(List.of(a, b, missing),
+                List.of(), WorkflowLifecycle.IN_PROGRESS, second));
+        var extra = new WorkflowRehydration.CommandEvent(next, WorkflowExecution.Command.GO_BACK,
+                new WorkflowInvalidation(List.of(first, second)));
+        assertThrows(IllegalArgumentException.class, () -> adapter.rehydrateEvents(List.of(a, b, extra),
+                List.of(), WorkflowLifecycle.IN_PROGRESS, second));
+        var atStart = new WorkflowRehydration.CommandEvent(first, WorkflowExecution.Command.GO_BACK);
+        assertThrows(IllegalArgumentException.class, () -> adapter.rehydrateEvents(List.of(atStart),
+                List.of(), WorkflowLifecycle.IN_PROGRESS, first));
+    }
+
+    @Test
     void replaysHoldResumeWithExactInvalidationIdentities() {
         var rules = List.of(rule("one", RuleType.INSPECTION_POINT, "0", null),
                 rule("two", RuleType.SAFETY_GATE, "0", WorkflowSnapshot.HazardousAnswer.YES),

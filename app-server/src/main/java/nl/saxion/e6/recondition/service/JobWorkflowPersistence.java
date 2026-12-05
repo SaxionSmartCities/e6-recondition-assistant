@@ -64,7 +64,7 @@ public class JobWorkflowPersistence {
       } else if (event.type().equals("ANSWER") && event.outcomes().size() == 1
           && event.invalidation().rules().isEmpty() && event.review() == null) {
         ordered.add(new WorkflowRehydration.AnswerEvent(event.outcomes().getFirst()));
-      } else if (List.of("HELP", "TECH_REVIEW", "HOLD", "RESUME").contains(event.type())
+      } else if (List.of("HELP", "TECH_REVIEW", "HOLD", "RESUME", "GO_BACK").contains(event.type())
           && event.outcomes().isEmpty() && event.review() == null && event.cursor() != null) {
         ordered.add(new WorkflowRehydration.CommandEvent(event.cursor(), WorkflowExecution.Command.valueOf(event.type()),
             event.invalidation()));
@@ -117,7 +117,7 @@ public class JobWorkflowPersistence {
     if (existing.isPresent() && !snapshot.equals(existing.get())) {
       throw new IllegalArgumentException("Workflow snapshot cannot change");
     }
-    boolean command = List.of("HELP", "TECH_REVIEW", "HOLD", "RESUME").contains(eventType);
+    boolean command = List.of("HELP", "TECH_REVIEW", "HOLD", "RESUME", "GO_BACK").contains(eventType);
     WorkflowCursor eventCursor = command ? states.find(jobId, organizationId)
         .orElseThrow(() -> new IllegalStateException("Workflow not initialized")).cursor() : null;
     states.upsert(jobId, snapshot, lifecycle, cursor);

@@ -43,6 +43,33 @@ function currentRule(state: WorkflowJobState): { section: Section; rule: Rule } 
   }
 }
 
+function canGoBack(state: WorkflowJobState): boolean {
+  try {
+    const snapshot = JSON.parse(state.snapshot);
+    if (snapshot?.formatVersion !== 1 || !Array.isArray(snapshot.sections) ||
+        typeof state.cursor?.occurrenceId !== 'string' || !state.cursor.occurrenceId.trim() ||
+        typeof state.cursor.ruleId !== 'string' || !state.cursor.ruleId.trim()) return false;
+    const occurrences = new Set<string>();
+    let index = 0;
+    let currentIndex = -1;
+    for (const section of snapshot.sections) {
+      if (!section || typeof section.occurrenceId !== 'string' || !section.occurrenceId.trim() ||
+          occurrences.has(section.occurrenceId) || !Array.isArray(section.rules)) return false;
+      occurrences.add(section.occurrenceId);
+      const rules = new Set<string>();
+      for (const rule of section.rules) {
+        if (!rule || typeof rule.ruleId !== 'string' || !rule.ruleId.trim() || rules.has(rule.ruleId)) return false;
+        rules.add(rule.ruleId);
+        if (section.occurrenceId === state.cursor.occurrenceId && rule.ruleId === state.cursor.ruleId) currentIndex = index;
+        index++;
+      }
+    }
+    return currentIndex > 0;
+  } catch {
+    return false;
+  }
+}
+
 function errorText(error: unknown): string {
   if (axios.isAxiosError(error)) {
     const status = error.response?.status;
@@ -175,7 +202,7 @@ export default function WorkflowPage() {
     finally { flight.current = false; setBusy(false); }
   };
   const command = async (value: WorkflowCommandRequest['command']) => {
-    if (!state || (value === 'RESUME' ? state.lifecycle !== 'ON_HOLD' : state.lifecycle !== 'IN_PROGRESS') || !state.cursor?.occurrenceId || !state.cursor.ruleId || flight.current || blocked || busy) return;
+    if (!state || (value === 'RESUME' ? state.lifecycle !== 'ON_HOLD' : state.lifecycle !== 'IN_PROGRESS') || !state.cursor?.occurrenceId || !state.cursor.ruleId || (value === 'GO_BACK' && !canGoBack(state)) || flight.current || blocked || busy) return;
     flight.current = true; setBusy(true); setError('');
     try { setState(await workflowService.command(state.jobId, { revision: state.revision, cursor: state.cursor, command: value })); setAnswer(''); }
     catch (e) {
@@ -242,6 +269,7 @@ export default function WorkflowPage() {
           <button type="button" disabled={busy || blocked || !answer} onClick={() => void submit()}>Submit</button>
         </>}
         {state.lifecycle === 'IN_PROGRESS' && <div>
+          <button type="button" disabled={busy || blocked || !canGoBack(state)} onClick={() => void command('GO_BACK')}>{t('goBack')}</button>{' '}
           <button type="button" disabled={busy || blocked || !state.cursor?.occurrenceId || !state.cursor.ruleId} onClick={() => void command('HELP')}>{t('workflow.requestHelp')}</button>{' '}
           <button type="button" disabled={busy || blocked || !state.cursor?.occurrenceId || !state.cursor.ruleId} onClick={() => void command('TECH_REVIEW')}>{t('workflow.requestReview')}</button>
         </div>}

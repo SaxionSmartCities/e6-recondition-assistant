@@ -23,6 +23,59 @@ import org.junit.jupiter.api.Test;
 
 class WorkflowExecutionTest {
     @Test
+    void goBackSkipsEmptySectionsClearsScoresAndReanswersSafety() {
+        var empty = section(List.of(), null, null, false);
+        var scored = section(List.of(rule(RuleType.INSPECTION_POINT, "1"),
+                rule(RuleType.APPROVED_ACTION, "1")), "0", "0", false);
+        var safety = section(List.of(new Rule(RuleType.SAFETY_GATE, d("0"), Priority.URGENT),
+                rule(RuleType.APPROVED_ACTION, "0")), null, null, false);
+        var start = WorkflowExecution.start(List.of(empty, scored, empty, safety));
+        assertThrows(IllegalStateException.class,
+                () -> WorkflowExecution.command(start, start.cursor(), WorkflowExecution.Command.GO_BACK));
+        var progress = answer(answer(answer(start, Outcome.PASS), Outcome.PASS), Outcome.PASS);
+        assertThrows(IllegalStateException.class,
+                () -> WorkflowExecution.command(progress, start.cursor(), WorkflowExecution.Command.GO_BACK));
+        var back = WorkflowExecution.command(progress, progress.cursor(), WorkflowExecution.Command.GO_BACK);
+        assertEquals(new Cursor(3, 0), back.cursor());
+        assertEquals(List.of(), back.outcomes().get(3));
+        assertNotNull(back.scores().get(1));
+        var earlier = WorkflowExecution.command(back, back.cursor(), WorkflowExecution.Command.GO_BACK);
+        assertEquals(new Cursor(1, 1), earlier.cursor());
+        assertEquals(List.of(Outcome.PASS), earlier.outcomes().get(1));
+        assertNull(earlier.scores().get(1));
+        var first = WorkflowExecution.command(earlier, earlier.cursor(), WorkflowExecution.Command.GO_BACK);
+        assertEquals(new Cursor(1, 0), first.cursor());
+        assertEquals(List.of(), first.outcomes().get(1));
+        assertThrows(IllegalStateException.class,
+                () -> WorkflowExecution.command(first, first.cursor(), WorkflowExecution.Command.GO_BACK));
+        var recalculated = answer(answer(first, Outcome.FAIL), Outcome.PASS);
+        assertEquals(new Score(d("10"), d("2")), recalculated.scores().get(1));
+        var failedSafety = answer(recalculated, Outcome.FAIL);
+        assertEquals(Status.ESCALATED, failedSafety.status());
+        assertEquals(Priority.URGENT, failedSafety.priority());
+        assertThrows(IllegalStateException.class,
+                () -> WorkflowExecution.command(failedSafety, failedSafety.cursor(), WorkflowExecution.Command.GO_BACK));
+    }
+
+    @Test
+    void goBackAcrossSectionsRetainsEarlierScoresAndRecalculatesTarget() {
+        var single = section(List.of(rule(RuleType.INSPECTION_POINT, "1")), "0", "0", false);
+        var pair = section(List.of(rule(RuleType.INSPECTION_POINT, "1"),
+                rule(RuleType.APPROVED_ACTION, "1")), "0", "0", false);
+        var empty = section(List.of(), null, null, false);
+        var progress = answer(answer(answer(WorkflowExecution.start(List.of(single, pair, empty, single)),
+                Outcome.PASS), Outcome.PASS), Outcome.PASS);
+        var back = WorkflowExecution.command(progress, progress.cursor(), WorkflowExecution.Command.GO_BACK);
+        assertEquals(new Cursor(1, 1), back.cursor());
+        assertEquals(progress.scores().get(0), back.scores().get(0));
+        assertNull(back.scores().get(1));
+        assertEquals(List.of(Outcome.PASS), back.outcomes().get(1));
+        var revised = answer(back, Outcome.FAIL);
+        assertEquals(new Score(d("10"), d("2")), revised.scores().get(1));
+        assertEquals(new Cursor(3, 0), revised.cursor());
+    }
+
+    @Test
     void holdResumeUsesPinnedPhaseAndPreservesEarlierScores() {
         var earlier = section(List.of(rule(RuleType.INSPECTION_POINT, "1")), "0", "0", false);
         var safety = new Section(List.of(rule(RuleType.INSPECTION_POINT, "1"),

@@ -395,6 +395,17 @@ class JobWorkflowApplicationServiceTest {
   }
 
   @Test
+  void goBackRejectsFirstRuleWithoutRecordingFailure() {
+    var orchestrator = new JobWorkflowAnswerOrchestrator();
+    orchestrator.service = service;
+    orchestrator.recorder = mock(JobWorkflowFailureRecorder.class);
+    assertThrows(JobWorkflowAnswerOrchestrator.Rejected.class,
+        () -> orchestrator.command(id, 0, cursor, WorkflowExecution.Command.GO_BACK));
+    verify(service.runtime, never()).write(any(), anyLong(), anyLong(), any(), any(), any(), any(), anyList(), any());
+    verifyNoInteractions(orchestrator.recorder, service.audit);
+  }
+
+  @Test
   void holdAndResumeUseCorrectLifecycleAndReassignOperator() {
     var orchestrator = new JobWorkflowAnswerOrchestrator();
     orchestrator.service = service;

@@ -1207,7 +1207,7 @@ components:
       properties:
         revision: {type: integer, format: int64, minimum: 0}
         cursor: {$ref: '#/components/schemas/WorkflowRuleCursor'}
-        command: {type: string, enum: [HELP, TECH_REVIEW, HOLD, RESUME]}
+        command: {type: string, enum: [HELP, TECH_REVIEW, HOLD, RESUME, GO_BACK]}
     WorkflowReviewRequest:
       type: object
       required: [revision, decision, justification]

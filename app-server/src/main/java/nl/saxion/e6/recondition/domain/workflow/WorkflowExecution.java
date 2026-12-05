@@ -16,7 +16,7 @@ public final class WorkflowExecution {
 
     public enum Outcome {PASS, FAIL}
 
-    public enum Command {HELP, TECH_REVIEW, HOLD, RESUME}
+    public enum Command {HELP, TECH_REVIEW, HOLD, RESUME, GO_BACK}
 
     public enum Priority {NORMAL, URGENT}
 
@@ -142,6 +142,22 @@ public final class WorkflowExecution {
         if (!state.cursor.equals(expectedCursor)
                 || state.status != (command == Command.RESUME ? Status.ON_HOLD : Status.IN_PROGRESS)) {
             throw new IllegalStateException("Not the current executable rule");
+        }
+        if (command == Command.GO_BACK) {
+            Cursor target = previous(state.sections, state.cursor);
+            if (target == null) {
+                throw new IllegalStateException("Already at the first executable rule");
+            }
+            List<List<Outcome>> outcomes = new ArrayList<>(state.outcomes);
+            List<Score> scores = new ArrayList<>(state.scores);
+            outcomes.set(target.section(), outcomes.get(target.section()).subList(0, target.rule()));
+            for (int i = target.section(); i < state.sections.size(); i++) {
+                scores.set(i, null);
+                if (i > target.section()) {
+                    outcomes.set(i, List.of());
+                }
+            }
+            return new State(state.sections, target, Status.IN_PROGRESS, null, null, outcomes, scores);
         }
         if (command == Command.HOLD) {
             return new State(state.sections, state.cursor, Status.ON_HOLD, null, null, state.outcomes, state.scores);
@@ -272,6 +288,18 @@ public final class WorkflowExecution {
         for (int i = afterSection + 1; i < sections.size(); i++) {
             if (!sections.get(i).rules().isEmpty()) {
                 return new Cursor(i, 0);
+            }
+        }
+        return null;
+    }
+
+    private static Cursor previous(List<Section> sections, Cursor cursor) {
+        if (cursor.rule() > 0) {
+            return new Cursor(cursor.section(), cursor.rule() - 1);
+        }
+        for (int i = cursor.section() - 1; i >= 0; i--) {
+            if (!sections.get(i).rules().isEmpty()) {
+                return new Cursor(i, sections.get(i).rules().size() - 1);
             }
         }
         return null;

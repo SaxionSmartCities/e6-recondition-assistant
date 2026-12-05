@@ -9,6 +9,7 @@
   "confirm": "Confirm",
   "cancel": "Cancel",
   "busy": "Please wait...",
+  "goBack": "Go back",
   "workflowPresentation": {
     "statusInstruction": { "ON_HOLD": "This job is on hold.", "ESCALATED": "This job is awaiting review.", "IN_REPAIR": "This device is in repair.", "REPAIRED": "Repair is complete. Select RESUME to restart the workflow from the beginning.", "COMPLETED": "This job is complete.", "SCRAPPED": "This job has been marked for scrap.", "FAILED": "This job has failed.", "TERMINATED": "This job has been terminated." },
     "technicians": "Technicians", "techniciansLoading": "Loading technicians...", "techniciansEmpty": "No technicians found.", "techniciansError": "Could not load technicians."

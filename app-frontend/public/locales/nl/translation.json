@@ -9,6 +9,7 @@
   "confirm": "Bevestigen",
   "cancel": "Annuleren",
   "busy": "Even geduld...",
+  "goBack": "Ga terug",
   "workflowPresentation": {
     "statusInstruction": { "ON_HOLD": "Deze werkorder staat in de wacht.", "ESCALATED": "Deze werkorder wacht op beoordeling.", "IN_REPAIR": "Dit apparaat wordt gerepareerd.", "REPAIRED": "De reparatie is voltooid. Selecteer RESUME om de werkstroom vanaf het begin opnieuw te starten.", "COMPLETED": "Deze werkorder is voltooid.", "SCRAPPED": "Deze werkorder is aangemerkt voor afvoer.", "FAILED": "Deze werkorder is mislukt.", "TERMINATED": "Deze werkorder is beëindigd." },
     "technicians": "Technici", "techniciansLoading": "Technici laden...", "techniciansEmpty": "Geen technici gevonden.", "techniciansError": "Technici konden niet worden geladen."

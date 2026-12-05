@@ -358,6 +358,7 @@ class JobWorkflowApplicationServicePostgresTest {
           assistanceRequests(factory, em, source);
           reviewDecisions(factory, em, source);
           manualHandover(factory, em, source);
+          goBack(factory, em, source);
           resourceResponses(em);
         } finally {
           if (em.getTransaction().isActive()) em.getTransaction().rollback();
@@ -365,6 +366,77 @@ class JobWorkflowApplicationServicePostgresTest {
         }
       }
     }
+  }
+
+  private static void goBack(jakarta.persistence.EntityManagerFactory factory, EntityManager em,
+      javax.sql.DataSource source) throws Exception {
+    var command = nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.Command.GO_BACK;
+    em.clear();
+    em.getTransaction().begin();
+    var started = service(em, 101, false).start(101, "back-device", "back-token");
+    var answered = service(em, 101, false).answer(started.jobId(), started.state().revision(),
+        started.state().cursor(), WorkflowOutcome.Answer.PASS);
+    em.getTransaction().commit();
+
+    int eventsBefore = count(source, "job_workflow_event");
+    int auditsBefore = count(source, "job_audit_event");
+    em.clear();
+    em.getTransaction().begin();
+    var failing = new JobWorkflowAnswerOrchestrator();
+    failing.service = service(em, 101, true);
+    failing.recorder = mock(JobWorkflowFailureRecorder.class);
+    assertThrows(IllegalStateException.class, () -> failing.command(started.jobId(), answered.state().revision(),
+        answered.state().cursor(), command));
+    em.getTransaction().rollback();
+    assertEquals(eventsBefore, count(source, "job_workflow_event"));
+    assertEquals(auditsBefore, count(source, "job_audit_event"));
+
+    em.clear();
+    em.getTransaction().begin();
+    var writer = new JobWorkflowAnswerOrchestrator();
+    writer.service = service(em, 101, false);
+    writer.recorder = mock(JobWorkflowFailureRecorder.class);
+    var back = writer.command(started.jobId(), answered.state().revision(), answered.state().cursor(), command);
+    int blocker = pid(em);
+    var waitingPid = new CompletableFuture<Integer>();
+    try (var executor = Executors.newSingleThreadExecutor()) {
+      var competing = executor.submit(() -> {
+        var other = factory.createEntityManager();
+        try {
+          other.getTransaction().begin();
+          var application = service(other, 101, false);
+          waitingPid.complete(pid(other));
+          assertThrows(OptimisticLockException.class, () -> application.answer(started.jobId(),
+              answered.state().revision(), answered.state().cursor(), WorkflowOutcome.Answer.PASS));
+        } finally {
+          if (other.getTransaction().isActive()) other.getTransaction().rollback();
+          other.close();
+        }
+        return null;
+      });
+      try { assertBlockedBy(source, waitingPid.get(10, TimeUnit.SECONDS), blocker); }
+      finally { em.getTransaction().commit(); }
+      competing.get(20, TimeUnit.SECONDS);
+    }
+    em.clear();
+    em.getTransaction().begin();
+    var reloaded = service(em, 101, false).read(started.jobId());
+    assertEquals(started.state().cursor(), reloaded.state().cursor());
+    assertEquals(answered.state().snapshot(), reloaded.state().snapshot());
+    assertEquals(List.of("START", "ANSWER", "GO_BACK"), reloaded.history().stream().map(JobWorkflowPersistence.Event::type).toList());
+    assertEquals(answered.state().cursor(), reloaded.history().getLast().cursor());
+    assertEquals(List.of(started.state().cursor()), reloaded.history().getLast().invalidation().rules());
+    assertTrue(inject(new JobAuditDao(), "em", em).list(started.jobId().toString(), 101).stream()
+        .anyMatch(a -> a.getEventType().equals("WORKFLOW_GO_BACK")));
+    var adapter = new nl.saxion.e6.recondition.domain.workflow.WorkflowRehydration(
+        new ObjectMapper().readValue(back.state().snapshot(), nl.saxion.e6.recondition.domain.workflow.WorkflowSnapshot.class));
+    assertEquals(List.of(), JobWorkflowPersistence.replay(adapter, reloaded.history(), reloaded.state()).outcomes().getFirst());
+    var again = new JobWorkflowAnswerOrchestrator();
+    again.service = service(em, 101, false); again.recorder = mock(JobWorkflowFailureRecorder.class);
+    assertThrows(JobWorkflowAnswerOrchestrator.Rejected.class, () -> again.command(started.jobId(),
+        reloaded.state().revision(), reloaded.state().cursor(), command));
+    verifyNoInteractions(again.recorder);
+    em.getTransaction().commit();
   }
 
   private static void manualHandover(jakarta.persistence.EntityManagerFactory factory, EntityManager em,
