@@ -101,6 +101,20 @@ class JobAuthorizationTest {
     assertThrows(ForbiddenException.class, () -> authorization.access(false));
   }
 
+  @Test void rechecksChangedClaimsAndMembershipOnEveryAccess() {
+    user.setRoles(Set.of("operator", "administrator"));
+    tokenUser.setRoles(Set.of("operator", "administrator"));
+    when(job.getOrganizationId()).thenReturn(11L);
+    authorization.authorizeOwner(authorization.access(false), job);
+    tokenUser.setRoles(Set.of("operator"));
+    assertThrows(ForbiddenException.class, () -> authorization.authorizeOwner(authorization.access(false), job));
+    var changedOrganization = new Organization(); changedOrganization.setManagedId("other");
+    tokenUser.setOrganization(changedOrganization);
+    assertThrows(ForbiddenException.class, () -> authorization.access(false));
+    tokenUser.setOrganization(null);
+    assertThrows(ForbiddenException.class, () -> authorization.access(false));
+  }
+
   @Test void readsAcrossOrganizationsOnlyForVerifiedAdministratorAndNeverWritesThere() {
     when(job.getOrganizationId()).thenReturn(11L);
     assertThrows(ForbiddenException.class, () -> authorization.authorizeOwner(user, job));

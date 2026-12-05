@@ -12,9 +12,17 @@ import jakarta.ws.rs.ForbiddenException;
 import java.util.Collections;
 import java.util.List;
 import java.util.Set;
+import java.util.Optional;
+import nl.saxion.e6.recondition.domain.OrgStatusType;
+import nl.saxion.e6.recondition.domain.UserStatusType;
+import nl.saxion.e6.recondition.domain.entity.Job;
 import nl.saxion.e6.recondition.domain.entity.Organization;
 import nl.saxion.e6.recondition.domain.entity.User;
 import nl.saxion.e6.recondition.repository.JobEvidenceDao;
+import nl.saxion.e6.recondition.repository.UserDao;
+import nl.saxion.e6.recondition.security.KeycloakJwtUserMapper;
+import nl.saxion.e6.recondition.security.SecurityIdentity;
+import org.eclipse.microprofile.jwt.JsonWebToken;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -113,5 +121,67 @@ class JobEvidenceServiceTest {
     when(select.getResultList()).thenReturn(Collections.singletonList(new Object[] {"other", 10L, "image/jpeg", sha, JPEG}));
     assertEquals(409, assertThrows(ClientErrorException.class,
         () -> service.upload("job", ID, "image/jpeg", JPEG)).getResponse().getStatus());
+  }
+
+  @Test void permissionMatrixUsesVerifiedRolesAndRestrictsWrites() {
+    for (String role : List.of("operator", "technician", "supervisor", "administrator")) {
+      for (boolean sameOrg : List.of(true, false)) {
+        for (boolean assigned : List.of(true, false)) {
+          var auth = spy(new JobAuthorization());
+          auth.identity = mock(SecurityIdentity.class);
+          auth.tokenMapper = mock(KeycloakJwtUserMapper.class);
+          auth.users = mock(UserDao.class);
+          var token = mock(JsonWebToken.class);
+          var org = new Organization();
+          org.setId(10L); org.setManagedId("org"); org.setStatus(OrgStatusType.ACTIVE);
+          var user = new User();
+          user.setId(7L); user.setStatus(UserStatusType.ACTIVE); user.setOrganization(org); user.setRoles(Set.of(role));
+          var claims = new User();
+          claims.setIssuer("issuer"); claims.setSubject("subject"); claims.setOrganization(org); claims.setRoles(Set.of(role));
+          when(auth.identity.getToken()).thenReturn(token);
+          when(auth.identity.getRealUser()).thenReturn(user);
+          when(auth.tokenMapper.mapToUser(token)).thenReturn(claims);
+          when(auth.users.findByIssuerSubject(anyString(), anyString(), anyString())).thenReturn(Optional.of(user));
+          var job = mock(Job.class);
+          when(job.getOrganizationId()).thenReturn(sameOrg ? 10L : 11L);
+          lenient().when(job.getOperatorId()).thenReturn(assigned ? 7L : 8L);
+          doReturn(job).when(auth).job("job", false);
+          lenient().doReturn(job).when(auth).job("job", true);
+          lenient().doNothing().when(auth).requireLegacyJob(job);
+          var dao = mock(JobEvidenceDao.class);
+          var target = new JobEvidenceService(); target.authorization = auth; target.evidenceDao = dao;
+          boolean canRead = sameOrg || role.equals("administrator");
+          boolean canWrite = sameOrg && (assigned || !role.equals("operator"));
+          String scenario = role + " sameOrg=" + sameOrg + " assigned=" + assigned;
+          if (canRead) {
+            when(dao.find(ID)).thenReturn(Optional.empty());
+            assertThrows(jakarta.ws.rs.NotFoundException.class, () -> target.get("job", ID), scenario);
+            verify(dao).find(ID);
+          } else {
+            assertThrows(ForbiddenException.class, () -> target.get("job", ID), scenario);
+            verifyNoInteractions(dao);
+          }
+          if (canWrite) {
+            assertThrows(jakarta.ws.rs.NotFoundException.class, () -> target.upload("job", ID, "image/jpeg", JPEG), scenario);
+            verify(dao).insertIfAbsent(eq(ID), eq("job"), eq(10L), eq(7L), eq("image/jpeg"), anyString(), eq(JPEG));
+          } else {
+            assertThrows(ForbiddenException.class, () -> target.upload("job", ID, "image/jpeg", JPEG), scenario);
+            verify(dao, never()).insertIfAbsent(anyString(), anyString(), anyLong(), anyLong(), anyString(), anyString(), any());
+          }
+          reset(dao);
+          claims.setRoles(Set.of());
+          assertThrows(ForbiddenException.class, () -> target.get("job", ID), scenario);
+          assertThrows(ForbiddenException.class, () -> target.upload("job", ID, "image/jpeg", JPEG), scenario);
+          verifyNoInteractions(dao);
+        }
+      }
+    }
+  }
+
+  @Test void rejectsWorkflowEvidenceWritesBeforeStorage() {
+    doThrow(new ClientErrorException("Legacy only", 409)).when(authorization).requireLegacyJob(any());
+    assertEquals(409, assertThrows(ClientErrorException.class,
+        () -> service.upload("job", ID, "image/jpeg", JPEG)).getResponse().getStatus());
+    verifyNoInteractions(em);
   }
 }

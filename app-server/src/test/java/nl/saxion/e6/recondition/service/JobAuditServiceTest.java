@@ -1,17 +1,15 @@
 package nl.saxion.e6.recondition.service;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-import jakarta.ws.rs.ClientErrorException;
 import jakarta.ws.rs.ForbiddenException;
-import jakarta.ws.rs.NotFoundException;
+import java.util.List;
+import java.util.Set;
 import nl.saxion.e6.recondition.domain.entity.Job;
-import nl.saxion.e6.recondition.domain.entity.JobAudit;
+import nl.saxion.e6.recondition.domain.entity.Organization;
+import nl.saxion.e6.recondition.domain.entity.User;
 import nl.saxion.e6.recondition.repository.JobAuditDao;
-import nl.saxion.e6.recondition.security.SecurityIdentity;
-import org.eclipse.microprofile.jwt.JsonWebToken;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -20,7 +18,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 @ExtendWith(MockitoExtension.class)
 class JobAuditServiceTest {
-  @Mock SecurityIdentity identity;
   @Mock JobAuthorization authorization;
   @Mock JobAuditDao auditDao;
   @InjectMocks JobAuditService service;
@@ -28,40 +25,16 @@ class JobAuditServiceTest {
   @Test
   void rejectsUntrustedWorkerAndMissingSubjectBeforeWriting() {
     var event = new JobAuditService.EventInput("event", "STEP", "detail");
-    when(authorization.worker()).thenThrow(new ForbiddenException());
     assertThrows(ForbiddenException.class, () -> service.append("job", event));
+    verifyNoInteractions(authorization);
     verifyNoInteractions(auditDao);
   }
 
   @Test
-  void retriesAreAcceptedOnlyForIdenticalActorAndPayload() {
-    var token = mock(JsonWebToken.class);
-    when(authorization.worker()).thenReturn(token);
-    when(token.getIssuer()).thenReturn("issuer");
-    when(token.getSubject()).thenReturn("worker");
-    var job = mock(Job.class);
-    when(authorization.job("job", true)).thenReturn(job);
-    when(job.getOrganizationId()).thenReturn(10L);
-    when(auditDao.insertIfAbsent(any())).thenReturn(true, false, false);
-    when(auditDao.matches(any())).thenReturn(true, false);
-    var event = new JobAuditService.EventInput("event", "STEP", "detail");
-    assertDoesNotThrow(() -> service.append("job", event));
-    assertDoesNotThrow(() -> service.append("job", event));
-    assertThrows(ClientErrorException.class, () -> service.append("job", event));
-    verify(auditDao, times(3)).insertIfAbsent(argThat((JobAudit audit) ->
-        audit.getActorSubject().equals("worker") && audit.getOrganizationId() == 10L
-            && audit.getId().jobId().equals("job") && audit.getId().eventId().equals("event")));
-  }
-
-  @Test
-  void missingJobIsNotWritten() {
-    var token = mock(JsonWebToken.class);
-    when(authorization.worker()).thenReturn(token);
-    when(token.getIssuer()).thenReturn("issuer");
-    when(token.getSubject()).thenReturn("worker");
-    when(authorization.job("missing", true)).thenThrow(new NotFoundException());
-    assertThrows(NotFoundException.class, () -> service.append("missing",
+  void authenticatedWorkerCannotAppendLegacyAudit() {
+    assertThrows(ForbiddenException.class, () -> service.append("job",
         new JobAuditService.EventInput("event", "STEP", "detail")));
+    verifyNoInteractions(authorization);
     verifyNoInteractions(auditDao);
   }
 
@@ -71,4 +44,37 @@ class JobAuditServiceTest {
     assertThrows(ForbiddenException.class, () -> service.list("job"));
     verifyNoInteractions(auditDao);
   }
+
+  @Test
+  void historyReadMatrixUsesJobAuthorizationAndJobOrganization() throws Exception {
+    var auth = spy(new JobAuthorization());
+    var target = new JobAuditService();
+    var authField = JobAuditService.class.getDeclaredField("authorization");
+    authField.setAccessible(true);
+    authField.set(target, auth);
+    var daoField = JobAuditService.class.getDeclaredField("auditDao");
+    daoField.setAccessible(true);
+    daoField.set(target, auditDao);
+    var org = new Organization(); org.setId(10L);
+    var user = new User(); user.setOrganization(org);
+    var job = mock(Job.class);
+    doReturn(user).when(auth).access(false);
+    doReturn(job).when(auth).job("job", false);
+    for (String role : List.of("operator", "technician", "supervisor", "administrator")) {
+      user.setRoles(Set.of(role));
+      doReturn(role.equals("administrator")).when(auth).hasVerifiedRole(user, "administrator");
+      for (boolean sameOrg : List.of(true, false)) {
+        reset(auditDao);
+        when(job.getOrganizationId()).thenReturn(sameOrg ? 10L : 11L);
+        if (sameOrg || role.equals("administrator")) {
+          assertEquals(List.of(), target.list("job"));
+          verify(auditDao).list("job", sameOrg ? 10L : 11L);
+        } else {
+          assertThrows(ForbiddenException.class, () -> target.list("job"));
+          verifyNoInteractions(auditDao);
+        }
+      }
+    }
+  }
+
 }

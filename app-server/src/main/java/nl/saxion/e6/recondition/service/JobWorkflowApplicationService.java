@@ -68,7 +68,9 @@ public class JobWorkflowApplicationService {
   public List<Job> list(int offset, int limit) {
     if (offset < 0 || limit < 1 || limit > 100) throw new IllegalArgumentException("Invalid pagination");
     User actor = authorization.access(false);
-    return jobs.workflowQueue(actor.getOrganization().getId(), actor.getId(), offset, limit);
+    Long organizationId = authorization.hasVerifiedRole(actor, "administrator")
+        ? null : actor.getOrganization().getId();
+    return jobs.workflowQueue(organizationId, offset, limit);
   }
 
   @Transactional

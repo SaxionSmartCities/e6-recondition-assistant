@@ -100,7 +100,7 @@ public class JobAuthorization {
     }
   }
 
-  private boolean hasVerifiedRole(User user, String role) {
+  boolean hasVerifiedRole(User user, String role) {
     var token = tokenMapper.mapToUser(identity.getToken());
     return user.getRoles() != null && token != null && token.getRoles() != null
         && user.getRoles().stream().anyMatch(role::equalsIgnoreCase)

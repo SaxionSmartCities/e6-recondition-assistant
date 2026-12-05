@@ -79,6 +79,39 @@ class JobWorkflowApplicationServiceTest {
   }
 
   @Test
+  void listingUsesVerifiedOrganizationAndPagination() {
+    var coworkerJob = new Job(UUID.randomUUID(), 1, 3, 99, 4, "IN_PROGRESS", OffsetDateTime.now());
+    when(service.jobs.workflowQueue(1L, 3, 10)).thenReturn(List.of(coworkerJob));
+    assertEquals(List.of(coworkerJob), service.list(3, 10));
+    verify(service.jobs).workflowQueue(1L, 3, 10);
+  }
+
+  @Test
+  void listingAllowsOnlyVerifiedAdministratorsCrossOrganization() {
+    var foreignJob = new Job(UUID.randomUUID(), 9, 3, 99, 4, "IN_PROGRESS", OffsetDateTime.now());
+    user.setRoles(Set.of("administrator"));
+    when(service.jobs.workflowQueue(null, 0, 25)).thenReturn(List.of(foreignJob));
+    assertEquals(List.of(foreignJob), service.list(0, 25));
+    verify(service.jobs).workflowQueue(null, 0, 25);
+
+    var tokenUser = new User(); tokenUser.setIssuer("issuer"); tokenUser.setSubject("subject");
+    tokenUser.setOrganization(user.getOrganization()); tokenUser.setRoles(Set.of("operator"));
+    when(service.authorization.tokenMapper.mapToUser(service.authorization.identity.getToken())).thenReturn(tokenUser);
+    assertThrows(ForbiddenException.class, () -> service.list(0, 25));
+    verifyNoMoreInteractions(service.jobs);
+  }
+
+  @Test
+  void listingRejectsInvalidPaginationAndUnverifiedUsersBeforeQuerying() {
+    assertThrows(IllegalArgumentException.class, () -> service.list(-1, 25));
+    assertThrows(IllegalArgumentException.class, () -> service.list(0, 0));
+    assertThrows(IllegalArgumentException.class, () -> service.list(0, 101));
+    user.setStatus(UserStatusType.DISABLED);
+    assertThrows(ForbiddenException.class, () -> service.list(0, 25));
+    verifyNoInteractions(service.jobs);
+  }
+
+  @Test
   void reviewerDecisionsRequireRoleOrganizationRevisionAndEscalation() {
     var orchestrator = new JobWorkflowAnswerOrchestrator();
     orchestrator.service = service;
@@ -213,6 +246,31 @@ class JobWorkflowApplicationServiceTest {
     job.setOperatorId(99);
     assertThrows(ForbiddenException.class, () -> service.answer(id, 0, cursor, WorkflowOutcome.Answer.PASS));
     verify(service.runtime, never()).write(any(), anyLong(), anyLong(), any(), any(), any(), any(), anyList(), any());
+  }
+
+  @Test
+  void foreignAdministratorAndUnassignedCoworkerCannotExecuteOrReviewBeforeWrites() {
+    var orchestrator = new JobWorkflowAnswerOrchestrator();
+    orchestrator.service = service;
+    orchestrator.recorder = mock(JobWorkflowFailureRecorder.class);
+
+    job.setOperatorId(99);
+    assertThrows(ForbiddenException.class, () -> orchestrator.answer(id, 0, cursor, WorkflowOutcome.Answer.PASS));
+    assertThrows(ForbiddenException.class, () -> orchestrator.command(id, 0, cursor, WorkflowExecution.Command.HELP));
+    assertThrows(ForbiddenException.class, () -> orchestrator.review(id, 0, WorkflowExecution.Decision.RESUME, "reason"));
+
+    user.setRoles(Set.of("administrator"));
+    user.getOrganization().setId(2L);
+    // Even if a scoped lock returns the wrong job, the mutation guard must reject it.
+    when(service.jobs.lock(id, 2)).thenReturn(Optional.of(job));
+    assertThrows(ForbiddenException.class, () -> orchestrator.answer(id, 0, cursor, WorkflowOutcome.Answer.PASS));
+    assertThrows(ForbiddenException.class, () -> orchestrator.command(id, 0, cursor, WorkflowExecution.Command.HELP));
+    assertThrows(ForbiddenException.class, () -> orchestrator.review(id, 0, WorkflowExecution.Decision.RESUME, "reason"));
+
+    assertEquals("IN_PROGRESS", job.getStatus());
+    assertEquals(assertDoesNotThrow(() -> service.json.writeValueAsString(cursor)), job.getCursor());
+    verifyNoInteractions(service.runtime, service.audit, orchestrator.recorder);
+    verify(service.jobs, never()).flush();
   }
 
   @Test

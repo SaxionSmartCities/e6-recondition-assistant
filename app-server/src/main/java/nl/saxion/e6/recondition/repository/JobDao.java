@@ -91,12 +91,12 @@ public class JobDao {
     return sql.toString();
   }
 
-  public List<Job> workflowQueue(long organizationId, long operatorId, int offset, int limit) {
-    return em.createQuery("select j from Job j where j.organizationId = :org and j.operatorId = :operator"
-            + " and " + WORKFLOW
-            + " order by j.createdAt desc, j.id desc", Job.class)
-        .setParameter("org", organizationId).setParameter("operator", operatorId)
-        .setFirstResult(offset).setMaxResults(limit).getResultList();
+  public List<Job> workflowQueue(Long organizationId, int offset, int limit) {
+    var query = em.createQuery("select j from Job j where " + WORKFLOW
+            + (organizationId == null ? "" : " and j.organizationId = :org")
+            + " order by j.createdAt desc, j.id desc", Job.class);
+    if (organizationId != null) query.setParameter("org", organizationId);
+    return query.setFirstResult(offset).setMaxResults(limit).getResultList();
   }
 
   private void bind(TypedQuery<?> query, JobFilter filter, boolean escalations) {

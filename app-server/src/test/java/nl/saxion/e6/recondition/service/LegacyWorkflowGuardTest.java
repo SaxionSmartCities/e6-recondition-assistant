@@ -8,8 +8,6 @@ import java.util.UUID;
 import nl.saxion.e6.recondition.domain.entity.Job;
 import nl.saxion.e6.recondition.domain.entity.User;
 import nl.saxion.e6.recondition.repository.JobDao;
-import nl.saxion.e6.recondition.security.SecurityIdentity;
-import org.eclipse.microprofile.jwt.JsonWebToken;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -40,10 +38,6 @@ class LegacyWorkflowGuardTest {
     var evidence = new JobEvidenceService();
     evidence.authorization = auth;
     assertThrows(ClientErrorException.class, () -> evidence.upload("job", UUID.randomUUID().toString(), "image/jpeg", new byte[] {(byte) 255, (byte) 216, (byte) 255}));
-    var token = mock(JsonWebToken.class);
-    when(auth.worker()).thenReturn(token);
-    when(token.getIssuer()).thenReturn("issuer");
-    when(token.getSubject()).thenReturn("subject");
     var audit = new JobAuditService();
     try {
       var authField = JobAuditService.class.getDeclaredField("authorization");
@@ -52,8 +46,8 @@ class LegacyWorkflowGuardTest {
     } catch (ReflectiveOperationException e) {
       throw new AssertionError(e);
     }
-    assertThrows(ClientErrorException.class, () -> audit.append("job", new JobAuditService.EventInput("id", "type", "detail")));
-    verify(auth, times(2)).job("job", true);
-    verify(auth, times(2)).requireLegacyJob(job);
+    assertThrows(jakarta.ws.rs.ForbiddenException.class, () -> audit.append("job", new JobAuditService.EventInput("id", "type", "detail")));
+    verify(auth).job("job", true);
+    verify(auth).requireLegacyJob(job);
   }
 }

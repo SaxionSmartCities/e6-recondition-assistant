@@ -129,7 +129,7 @@ class JobWorkflowApplicationServicePostgresTest {
           var queueService = service(em, 101, false);
           assertEquals(start.jobId(), queueService.list(0, 1).getFirst().getId());
           assertTrue(queueService.list(1, 1).isEmpty());
-          assertTrue(service(em, 102, false).list(0, 25).isEmpty());
+          assertEquals(start.jobId(), service(em, 102, false).list(0, 25).getFirst().getId());
           assertTrue(service(em, 103, false).list(0, 25).isEmpty());
           var dao = inject(new JobDao(), "em", em);
           var filter = new nl.saxion.e6.recondition.filter.JobFilter();
@@ -147,10 +147,22 @@ class JobWorkflowApplicationServicePostgresTest {
           }
           em.clear();
           assertEquals(2, dao.countQueue(filter, false));
+          assertEquals(Set.of(start.jobId(), workflow2), service(em, 102, false).list(0, 25).stream()
+              .map(nl.saxion.e6.recondition.domain.entity.Job::getId).collect(java.util.stream.Collectors.toSet()));
           var firstLegacy = (nl.saxion.e6.recondition.domain.entity.Job) dao.queue(filter, new nl.saxion.e6.recondition.utils.Cursor(1, 0), false).getFirst()[0];
           var secondLegacy = (nl.saxion.e6.recondition.domain.entity.Job) dao.queue(filter, new nl.saxion.e6.recondition.utils.Cursor(1, 1), false).getFirst()[0];
           assertEquals(Set.of(legacy1, legacy2), Set.of(firstLegacy.getId(), secondLegacy.getId()));
           assertEquals(Set.of(start.jobId(), workflow2), Set.of(queueService.list(0, 1).getFirst().getId(), queueService.list(1, 1).getFirst().getId()));
+          var foreign = service(em, 103, false).start(101, "foreign", "foreign");
+          em.createNativeQuery("insert into user_role(user_id, role_name) values (103, 'administrator')").executeUpdate();
+          em.flush();
+          em.clear();
+          var admin = service(em, 103, false);
+          assertEquals(Set.of(start.jobId(), workflow2, foreign.jobId()), admin.list(0, 25).stream()
+              .map(nl.saxion.e6.recondition.domain.entity.Job::getId).collect(java.util.stream.Collectors.toSet()));
+          assertEquals(Set.of(start.jobId(), workflow2, foreign.jobId()), Set.of(
+              admin.list(0, 1).getFirst().getId(), admin.list(1, 1).getFirst().getId(), admin.list(2, 1).getFirst().getId()));
+          assertTrue(admin.list(3, 1).isEmpty());
           em.createNativeQuery("delete from job_workflow_state where job_id = :id").setParameter("id", start.jobId()).executeUpdate();
           em.createNativeQuery("update job set workflow_write_count = 0 where id = :id").setParameter("id", start.jobId()).executeUpdate();
           em.clear();
@@ -187,7 +199,6 @@ class JobWorkflowApplicationServicePostgresTest {
           var result = service(em, 101, false).answer(start.jobId(), start.state().revision(), start.state().cursor(), WorkflowOutcome.Answer.PASS);
           int blocker = pid(em);
           var answerPid = new CompletableFuture<Integer>();
-          var childPid = new CompletableFuture<Integer>();
           try (var executor = Executors.newFixedThreadPool(2)) {
             var stale = executor.submit(() -> {
               var other = factory.createEntityManager();
@@ -214,10 +225,9 @@ class JobWorkflowApplicationServicePostgresTest {
               try {
                 other.getTransaction().begin();
                 var legacy = legacyAudit(other);
-                childPid.complete(pid(other));
-                var error = assertThrows(jakarta.ws.rs.ClientErrorException.class,
+                var error = assertThrows(jakarta.ws.rs.ForbiddenException.class,
                     () -> legacy.append(start.jobId().toString(), new JobAuditService.EventInput("legacy", "LEGACY", "detail")));
-                assertEquals(409, error.getResponse().getStatus());
+                assertEquals(403, error.getResponse().getStatus());
                 other.getTransaction().rollback();
               } finally {
                 if (other.getTransaction().isActive()) other.getTransaction().rollback();
@@ -226,9 +236,8 @@ class JobWorkflowApplicationServicePostgresTest {
               return null;
             });
             try {
-              assertBlockedBy(source, childPid.get(10, TimeUnit.SECONDS), blocker, answerPid.get(10, TimeUnit.SECONDS));
               assertThrows(TimeoutException.class, () -> stale.get(200, TimeUnit.MILLISECONDS));
-              assertThrows(TimeoutException.class, () -> child.get(200, TimeUnit.MILLISECONDS));
+              child.get(10, TimeUnit.SECONDS);
             } finally {
               em.getTransaction().commit();
             }
@@ -362,11 +371,35 @@ class JobWorkflowApplicationServicePostgresTest {
     em.clear();
     em.getTransaction().begin();
     em.createNativeQuery("insert into user_role(user_id, role_name) values (102, 'technician')").executeUpdate();
+    em.createNativeQuery("insert into user_role(user_id, role_name) values (103, 'administrator')").executeUpdate();
     em.createNativeQuery("update rule set safety_priority = 'URGENT' where id = 101").executeUpdate();
     em.getTransaction().commit();
     em.clear();
     em.getTransaction().begin();
     var started = service(em, 101, false).start(101, "review-device", "review-token");
+    em.getTransaction().commit();
+    int eventsBefore = count(source, "job_workflow_event");
+    int answersBefore = count(source, "job_workflow_rule_answer");
+    int auditsBefore = count(source, "job_audit_event");
+    for (long actor : new long[] {102, 103}) {
+      em.clear();
+      em.getTransaction().begin();
+      var denied = new JobWorkflowAnswerOrchestrator();
+      denied.service = service(em, actor, false);
+      denied.recorder = mock(JobWorkflowFailureRecorder.class);
+      assertThrows(ForbiddenException.class, () -> denied.answer(started.jobId(), started.state().revision(),
+          started.state().cursor(), WorkflowOutcome.Answer.PASS));
+      assertThrows(ForbiddenException.class, () -> denied.command(started.jobId(), started.state().revision(),
+          started.state().cursor(), nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.Command.HELP));
+      verifyNoInteractions(denied.recorder);
+      em.getTransaction().commit();
+    }
+    assertEquals(eventsBefore, count(source, "job_workflow_event"));
+    assertEquals(answersBefore, count(source, "job_workflow_rule_answer"));
+    assertEquals(auditsBefore, count(source, "job_audit_event"));
+    em.clear();
+    em.getTransaction().begin();
+    assertEquals(started, service(em, 101, false).read(started.jobId()));
     em.getTransaction().commit();
     em.clear();
     em.getTransaction().begin();
@@ -378,6 +411,28 @@ class JobWorkflowApplicationServicePostgresTest {
         started.state().cursor(), WorkflowOutcome.Answer.FAIL);
     em.getTransaction().commit();
     assertEquals(nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.Priority.URGENT, escalated.escalationPriority());
+
+    eventsBefore = count(source, "job_workflow_event");
+    answersBefore = count(source, "job_workflow_rule_answer");
+    auditsBefore = count(source, "job_audit_event");
+    for (long actor : new long[] {101, 103}) {
+      em.clear();
+      em.getTransaction().begin();
+      var denied = new JobWorkflowAnswerOrchestrator();
+      denied.service = service(em, actor, false);
+      denied.recorder = mock(JobWorkflowFailureRecorder.class);
+      assertThrows(ForbiddenException.class, () -> denied.review(started.jobId(), escalated.state().revision(),
+          nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.Decision.RESUME, "denied"));
+      verifyNoInteractions(denied.recorder);
+      em.getTransaction().commit();
+    }
+    assertEquals(eventsBefore, count(source, "job_workflow_event"));
+    assertEquals(answersBefore, count(source, "job_workflow_rule_answer"));
+    assertEquals(auditsBefore, count(source, "job_audit_event"));
+    em.clear();
+    em.getTransaction().begin();
+    assertEquals(escalated, service(em, 101, false).read(started.jobId()));
+    em.getTransaction().commit();
 
     em.clear();
     em.getTransaction().begin();
@@ -458,6 +513,10 @@ class JobWorkflowApplicationServicePostgresTest {
         nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.Decision.RESUME, "again"));
     verifyNoInteractions(repeat.recorder);
     em.getTransaction().rollback();
+    em.clear();
+    em.getTransaction().begin();
+    em.createNativeQuery("delete from user_role where user_id = 103 and role_name = 'administrator'").executeUpdate();
+    em.getTransaction().commit();
   }
 
   private static void assistanceRequests(jakarta.persistence.EntityManagerFactory factory, EntityManager em,

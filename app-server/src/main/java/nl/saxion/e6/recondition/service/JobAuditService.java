@@ -4,8 +4,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import jakarta.ws.rs.BadRequestException;
-import jakarta.ws.rs.ClientErrorException;
-import jakarta.ws.rs.core.Response;
+import jakarta.ws.rs.ForbiddenException;
 import java.util.List;
 import nl.saxion.e6.recondition.domain.entity.JobAudit;
 import nl.saxion.e6.recondition.repository.JobAuditDao;
@@ -22,22 +21,7 @@ public class JobAuditService {
 
   @Transactional
   public void append(String jobId, EventInput input) {
-    var token = authorization.worker();
-    String issuer = token.getIssuer();
-    String subject = token.getSubject();
-    if (blank(jobId) || jobId.length() > 255 || input == null || blank(input.eventId())
-        || input.eventId().length() > 255 || blank(input.eventType())
-        || input.eventType().length() > 100 || input.detail() == null) {
-      throw new BadRequestException("Invalid audit event");
-    }
-    var job = authorization.job(jobId, true);
-    authorization.requireLegacyJob(job);
-    long organizationId = job.getOrganizationId();
-    JobAudit event = new JobAudit(jobId, input.eventId(), organizationId, input.eventType(),
-        input.detail(), issuer, subject);
-    if (!auditDao.insertIfAbsent(event) && !auditDao.matches(event)) {
-      throw new ClientErrorException("Audit event id already used", Response.Status.CONFLICT);
-    }
+    throw new ForbiddenException("Worker audit writes are disabled");
   }
 
   @Transactional

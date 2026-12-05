@@ -6,15 +6,18 @@ import static org.mockito.Mockito.*;
 import jakarta.persistence.OptimisticLockException;
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.ForbiddenException;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowAnswerRequest;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowAvailability;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowCommandRequest;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowJobState;
+import nl.saxion.e6.recondition.api.v1.model.WorkflowJobSummary;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowReviewRequest;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowRuleCursor;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowStartRequest;
+import nl.saxion.e6.recondition.domain.entity.Job;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowCursor;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowExecution;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowInvalidation;
@@ -46,6 +49,24 @@ class WorkflowJobsResourceTest {
   }
 
   @Test
+  void listingMapsSummariesAndForwardsPaginationAndAuthorization() {
+    var id = UUID.randomUUID();
+    var created = OffsetDateTime.parse("2025-01-01T12:00:00Z");
+    var job = new Job(id, 1, 3, 2, 4, "IN_PROGRESS", created);
+    when(service.list(5, 2)).thenReturn(List.of(job)).thenThrow(new ForbiddenException());
+    var response = resource.listWorkflowJobs(5, 2);
+    assertEquals(200, response.getStatus());
+    var summaries = (List<?>) response.getEntity();
+    assertEquals(1, summaries.size());
+    var summary = (WorkflowJobSummary) summaries.getFirst();
+    assertEquals(id, summary.getJobId());
+    assertEquals("IN_PROGRESS", summary.getStatus());
+    assertEquals(created, summary.getCreatedAt());
+    assertThrows(ForbiddenException.class, () -> resource.listWorkflowJobs(5, 2));
+    verify(service, times(2)).list(5, 2);
+  }
+
+  @Test
   void availabilityDelegatesAndReturnsBoolean() {
     when(service.available(1L)).thenReturn(true, false);
     assertTrue(((WorkflowAvailability) resource.getWorkflowAvailability(1L).getEntity()).getAvailable());
@@ -57,6 +78,7 @@ class WorkflowJobsResourceTest {
   @Test
   void validatesRequestsBeforeDelegating() {
     assertThrows(BadRequestException.class, () -> resource.listWorkflowJobs(-1, 25));
+    assertThrows(BadRequestException.class, () -> resource.listWorkflowJobs(0, 0));
     assertThrows(BadRequestException.class, () -> resource.listWorkflowJobs(0, 101));
     assertThrows(BadRequestException.class, () -> resource.startWorkflowJob(new WorkflowStartRequest()));
     assertThrows(BadRequestException.class, () -> resource.startWorkflowJob(new WorkflowStartRequest().deviceTypeId(1L).deviceIdentifier("serial")));
