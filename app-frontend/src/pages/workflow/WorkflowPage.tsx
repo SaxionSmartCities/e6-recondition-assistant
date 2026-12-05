@@ -40,7 +40,7 @@ function currentRule(state: WorkflowJobState): { section: Section; rule: Rule } 
 function errorText(error: unknown): string {
   if (axios.isAxiosError(error)) {
     const status = error.response?.status;
-    if (status === 409) return 'Stale workflow state. Reload before answering again.';
+    if (status === 409) return 'Stale workflow state. Reload before continuing.';
     if (status === 404) return 'Workflow unavailable: the requested resource was not found.';
     if (status && status >= 400 && status < 500) return `Request rejected (${status}).`;
   }
