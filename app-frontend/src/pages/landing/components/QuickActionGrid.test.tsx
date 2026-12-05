@@ -57,7 +57,7 @@ describe('QuickActionGrid', () => {
     expect(handleTech).toHaveBeenCalledTimes(1);
   });
 
-  it('renders supervisor-specific escalation cards with urgent badge', () => {
+  it('renders supervisor-specific escalation cards with displayed count', () => {
     const handleEscalations = vi.fn();
 
     renderWithTheme(
@@ -71,7 +71,7 @@ describe('QuickActionGrid', () => {
       />,
     );
 
-    expect(screen.getByText('4 urgent')).toBeInTheDocument();
+    expect(screen.getByText('4 shown')).toBeInTheDocument();
     const reviewButton = screen.getByRole('button', { name: /Review & Resolve/i });
     expect(reviewButton).toBeInTheDocument();
     fireEvent.click(reviewButton);

@@ -3,7 +3,7 @@ import { render, screen, fireEvent, act } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { theme } from '../../../theme/theme';
 import EscalationQuickActionModal from './EscalationQuickActionModal';
-import type { EscalationQueueItem } from '@api/model';
+import type { EscalationQueueItem } from '../../../models/landing';
 
 const renderWithTheme = (ui: React.ReactElement) => {
   return render(<MantineProvider theme={theme}>{ui}</MantineProvider>);

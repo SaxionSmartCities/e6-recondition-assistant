@@ -17,7 +17,7 @@ import {
 } from '@heroicons/react/24/outline';
 import { useTranslation } from 'react-i18next';
 import type { EscalationResolutionRequest } from '../../../models/landing';
-import { EscalationDecision, EscalationQueueItem } from '@api/model';
+import type { EscalationQueueItem } from '../../../models/landing';
 import axios from 'axios';
 
 export interface EscalationQuickActionModalProps {
@@ -41,7 +41,7 @@ export const EscalationQuickActionModal: React.FC<EscalationQuickActionModalProp
 }) => {
   const { t } = useTranslation();
 
-  const [decision, setDecision] = useState<EscalationDecision>('UNLOCK_AND_PROCEED');
+  const [decision, setDecision] = useState<EscalationResolutionRequest['decision']>('UNLOCK_AND_PROCEED');
   const [justification, setJustification] = useState('');
   const [operatorInstructions, setOperatorInstructions] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -99,7 +99,9 @@ export const EscalationQuickActionModal: React.FC<EscalationQuickActionModalProp
             ? 'This job was not found. Refresh the dashboard and check its status.'
             : status === 400 || status === 409
               ? 'This resolution was rejected or is no longer current. Refresh the dashboard and review the job again.'
-              : 'Resolution could not be confirmed. Refresh and check the job status before trying again.';
+              : err instanceof Error && err.message.startsWith('Sample dashboard')
+                ? err.message
+                : 'Resolution could not be confirmed. Refresh and check the job status before trying again.';
       setError(message);
     } finally {
       setSubmitting(false);
@@ -178,7 +180,7 @@ export const EscalationQuickActionModal: React.FC<EscalationQuickActionModalProp
           {/* Resolution Decisions */}
           <Radio.Group
             value={decision}
-            onChange={(val) => setDecision(val as EscalationDecision)}
+            onChange={(val) => setDecision(val as EscalationResolutionRequest['decision'])}
             label={t('landing.escalationModal.decisionLabel', 'Resolution Decision')}
             required
           >

@@ -24,6 +24,16 @@ openApiGenerate {
   //  ]
 }
 
+tasks.named('openApiGenerate') {
+  inputs.file(inputSpec).withPathSensitivity(PathSensitivity.RELATIVE)
+  doFirst { task ->
+    def generatedDir = task.outputDir.get().asFile
+    if (generatedDir.exists() && !generatedDir.deleteDir()) {
+      throw new GradleException("Could not clean OpenAPI output directory: $generatedDir")
+    }
+  }
+}
+
 openApiValidate {
   inputSpec = "$projectDir/../app-server/src/main/api-spec/reconditioner-api-v1.yaml"
   recommend = true

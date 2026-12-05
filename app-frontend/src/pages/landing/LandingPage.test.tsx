@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { MantineProvider } from '@mantine/core';
 import type Keycloak from 'keycloak-js';
@@ -8,7 +8,6 @@ import LandingPage from './LandingPage';
 import OidcUser from '../../models/oidc-user';
 import * as AuthModule from '../../context/useAuth';
 import { jobsService, MOCK_KPI_STATS, MOCK_ACTIVE_JOBS, MOCK_ESCALATIONS, MOCK_RECENT_COMPLETED } from '../../services/jobs.service';
-import { appServerApi } from '../../services/api';
 import { workflowService } from '../../services/workflow.service';
 
 const mockNavigate = vi.fn();
@@ -33,12 +32,39 @@ const renderLandingPage = () => {
 describe('LandingPage Integration', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    localStorage.clear();
+    mockNavigate.mockReset();
     vi.spyOn(workflowService, 'list').mockResolvedValue([]);
     vi.spyOn(jobsService, 'getKpiStats').mockResolvedValue(MOCK_KPI_STATS);
     vi.spyOn(jobsService, 'getActiveJobs').mockResolvedValue(MOCK_ACTIVE_JOBS);
     vi.spyOn(jobsService, 'getEscalations').mockResolvedValue(MOCK_ESCALATIONS);
     vi.spyOn(jobsService, 'getRecentCompleted').mockResolvedValue(MOCK_RECENT_COMPLETED);
   });
+
+  it('retries an uncertain administrator intake with identical parameters and navigates to the real job', async () => {
+    vi.spyOn(AuthModule, 'useAuth').mockReturnValue({
+      user: new OidcUser({ name: 'Admin', roles: ['administrator'] }),
+      login: vi.fn(), logout: vi.fn(), register: vi.fn(), refresh: vi.fn(),
+      loading: false, initialized: true, initAuth: vi.fn().mockResolvedValue(true),
+      keycloak: {} as unknown as Keycloak, hasValidToken: vi.fn().mockReturnValue(true),
+    });
+    Object.defineProperty(navigator, 'locks', { configurable: true, value: { request: async (_name: string, _options: unknown, callback: (lock: object) => Promise<void>) => callback({}) } });
+    vi.spyOn(jobsService, 'searchDeviceTypes').mockResolvedValue([{ id: 42, displayName: 'Vacuum' }]);
+    const start = vi.spyOn(workflowService, 'start').mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ jobId: 'job-1' } as never);
+    renderLandingPage();
+    fireEvent.click(screen.getAllByRole('button', { name: /Scan \/ Intake Device/i })[0]);
+    fireEvent.change(await screen.findByPlaceholderText(/Scan barcode or type serial number/i), { target: { value: 'serial' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+    fireEvent.click(screen.getByPlaceholderText(/Select device type/i));
+    fireEvent.click(await screen.findByText('Vacuum'));
+    fireEvent.click(screen.getByRole('button', { name: /Start Guided Workflow/i }));
+    expect(await screen.findByText(/Start failed or its result is uncertain/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Start Guided Workflow/i }));
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/workflow-jobs/job-1'));
+    expect(start).toHaveBeenCalledTimes(2);
+    expect(start.mock.calls[0][0]).toEqual(start.mock.calls[1][0]);
+    expect(start.mock.calls[0][0]).toEqual({ deviceTypeId: 42, deviceIdentifier: 'serial', idempotencyToken: expect.any(String) });
+  }, 15000);
 
   it('renders LandingHero for unauthenticated visitors', () => {
     vi.spyOn(AuthModule, 'useAuth').mockReturnValue({
@@ -94,7 +120,7 @@ describe('LandingPage Integration', () => {
     });
 
     expect(screen.getByText(/Active Jobs/i)).toBeInTheDocument();
-    expect(await screen.findByText(/Completed Today/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Closed jobs \(all outcomes\)/i)).toBeInTheDocument();
     expect(getKpiStats).toHaveBeenCalledWith();
     expect(getActiveJobs).toHaveBeenCalledWith();
     expect(getEscalations).toHaveBeenCalledWith();
@@ -102,6 +128,39 @@ describe('LandingPage Integration', () => {
 
     const scanButtons = screen.getAllByRole('button', { name: /Scan \/ Intake Device/i });
     expect(scanButtons.length).toBeGreaterThan(0);
+  });
+
+  it('shows dashboard unavailability rather than empty queues or sample metrics', async () => {
+    vi.spyOn(AuthModule, 'useAuth').mockReturnValue({
+      user: new OidcUser({ name: 'Operator', roles: ['operator'] }),
+      login: vi.fn(), logout: vi.fn(), register: vi.fn(), refresh: vi.fn(),
+      loading: false, initialized: true, initAuth: vi.fn().mockResolvedValue(true),
+      keycloak: {} as unknown as Keycloak, hasValidToken: vi.fn().mockReturnValue(true),
+    });
+    vi.spyOn(jobsService, 'getKpiStats').mockRejectedValue(new Error('This dashboard feature is not available yet.'));
+    renderLandingPage();
+    expect(await screen.findByText('This dashboard feature is not available yet.')).toBeInTheDocument();
+    expect(screen.queryByText('Closed jobs (all outcomes)')).not.toBeInTheDocument();
+    expect(screen.queryByText('No active jobs in queue.')).not.toBeInTheDocument();
+  });
+
+  it('opens live escalations on the workflow page but never opens sample IDs', async () => {
+    vi.spyOn(AuthModule, 'useAuth').mockReturnValue({
+      user: new OidcUser({ name: 'Technician', roles: ['technician'] }),
+      login: vi.fn(), logout: vi.fn(), register: vi.fn(), refresh: vi.fn(),
+      loading: false, initialized: true, initAuth: vi.fn().mockResolvedValue(true),
+      keycloak: {} as unknown as Keycloak, hasValidToken: vi.fn().mockReturnValue(true),
+    });
+    vi.spyOn(jobsService, 'getEscalations').mockResolvedValue([{ ...MOCK_ESCALATIONS[0], jobId: 'live-job' }]);
+    renderLandingPage();
+    await screen.findByText(/Closed jobs \(all outcomes\)/i);
+    fireEvent.click(screen.getByRole('tab', { name: /Escalations/i }));
+    fireEvent.click((await screen.findByText('live-job')).closest('tr')!.querySelector('button')!);
+    expect(mockNavigate).toHaveBeenCalledWith('/workflow-jobs/live-job');
+    mockNavigate.mockClear();
+    fireEvent.click(screen.getByRole('tab', { name: /Station Jobs/i }));
+    fireEvent.click((await screen.findByText('JOB-2026-0891')).closest('tr')!.querySelector('button')!);
+    expect(mockNavigate).not.toHaveBeenCalled();
   });
 
   it('renders supervisor dashboard with escalation priority when logged in as supervisor', async () => {
@@ -178,14 +237,12 @@ describe('LandingPage Integration', () => {
         loading: false, initialized: true, initAuth: vi.fn().mockResolvedValue(true),
         keycloak: {} as unknown as Keycloak, hasValidToken: vi.fn().mockReturnValue(true),
       });
-      const resolve = vi.spyOn(appServerApi, 'resolveEscalation').mockRejectedValue({
+      const resolve = vi.spyOn(jobsService, 'resolveEscalation').mockRejectedValue({
         isAxiosError: true, response: { status: 403 },
       });
       renderLandingPage();
-      await screen.findByText(/Completed Today/i);
-      fireEvent.click(screen.getByRole('tab', { name: /Escalations/i }));
-      const row = (await screen.findByText('JOB-2026-0884')).closest('tr')!;
-      fireEvent.click(within(row).getByRole('button', { name: /Review & Resolve/i }));
+      await screen.findByText(/Closed jobs \(all outcomes\)/i);
+      fireEvent.click(screen.getByRole('button', { name: 'Open sample escalation' }));
       if (role === 'operator') {
         expect(screen.queryByRole('button', { name: /Confirm & Apply/i })).not.toBeInTheDocument();
         expect(resolve).not.toHaveBeenCalled();
@@ -193,9 +250,8 @@ describe('LandingPage Integration', () => {
         fireEvent.change(screen.getByPlaceholderText(/Document technical reasoning/i), { target: { value: 'Verified repair' } });
         fireEvent.change(screen.getByLabelText('Instructions for operator (optional)'), { target: { value: '  Check the cable  ' } });
         fireEvent.click(screen.getByRole('button', { name: /Confirm & Apply/i }));
-        await waitFor(() => expect(resolve).toHaveBeenCalledOnce());
-        expect(resolve).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ operatorInstructions: 'Check the cable' }));
-        expect(await screen.findByText(/Check your role and organization/i)).toBeInTheDocument();
+        await waitFor(() => expect(screen.queryByRole('button', { name: /Confirm & Apply/i })).not.toBeInTheDocument());
+        expect(resolve).not.toHaveBeenCalled();
       }
     },
   );

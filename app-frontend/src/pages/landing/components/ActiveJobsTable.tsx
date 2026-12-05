@@ -2,7 +2,7 @@ import React from 'react';
 import { Table, Badge, Button, Group, Text, Paper, Tooltip } from '@mantine/core';
 import { PlayIcon, ArrowTopRightOnSquareIcon, ClockIcon } from '@heroicons/react/24/outline';
 import { useTranslation } from 'react-i18next';
-import { JobQueueItem, JobStatus } from '@api/model';
+import type { JobQueueItem, JobStatus } from '../../../models/landing';
 import { sectionLabel, statusLabel } from '../../../models/job-display';
 
 export interface ActiveJobsTableProps {

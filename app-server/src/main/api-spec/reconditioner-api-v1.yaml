@@ -20,6 +20,45 @@ servers:
 security:
   - Bearer-only: [ ]
 paths:
+  /workflow-jobs/queue:
+    get:
+      tags: [WorkflowDashboard]
+      operationId: getWorkflowQueue
+      summary: Read a scoped workflow dashboard queue
+      description: Active includes all open jobs, including escalations; completed includes all closed outcomes. Operators without a higher workflow role see assigned jobs only, other roles see their organization, and administrators see all organizations. Offset pages can shift as jobs change.
+      parameters:
+        - name: view
+          in: query
+          required: true
+          schema: {type: string, enum: [active, escalated, completed]}
+        - name: offset
+          in: query
+          schema: {type: integer, minimum: 0, default: 0}
+        - name: limit
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 100, default: 25}
+      responses:
+        '200':
+          description: Jobs ordered by creation time and job ID, both descending.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/WorkflowDashboardJob'}
+        '400': {description: Invalid view or pagination.}
+        '403': {description: Verified workflow identity required.}
+  /dashboard/workflow-stats:
+    get:
+      tags: [WorkflowDashboard]
+      operationId: getWorkflowStats
+      summary: Read current workflow counts within the dashboard scope
+      responses:
+        '200':
+          description: Current counts, not historical escalation events.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WorkflowDashboardStats'}
+        '403': {description: Verified workflow identity required.}
   /workflow-jobs/availability:
     get:
       tags: [WorkflowJobs]
@@ -1181,6 +1220,25 @@ components:
       type: openIdConnect
       description: Reconditioning Assistant Keycloak server.
   schemas:
+    WorkflowDashboardJob:
+      type: object
+      required: [jobId, organizationId, status, createdAt, deviceIdentifier, deviceTypeId, revision]
+      properties:
+        jobId: {type: string, format: uuid}
+        organizationId: {type: integer, format: int64}
+        status: {type: string}
+        createdAt: {type: string, format: date-time}
+        deviceIdentifier: {type: string}
+        deviceTypeId: {type: integer, format: int64}
+        revision: {type: integer, format: int64}
+        escalationPriority: {type: string, nullable: true, description: Current escalation priority when available.}
+    WorkflowDashboardStats:
+      type: object
+      required: [active, escalated, completed]
+      properties:
+        active: {type: integer, format: int64, description: All open jobs including escalated jobs.}
+        escalated: {type: integer, format: int64, description: Jobs currently escalated.}
+        completed: {type: integer, format: int64, description: All closed jobs regardless of outcome.}
     WorkflowStartRequest:
       type: object
       required: [deviceTypeId, deviceIdentifier, idempotencyToken]

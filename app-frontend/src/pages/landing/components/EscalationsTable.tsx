@@ -2,7 +2,7 @@ import React from 'react';
 import { Table, Badge, Button, Group, Text, Paper, Tooltip, Stack } from '@mantine/core';
 import { ShieldExclamationIcon, ClockIcon } from '@heroicons/react/24/outline';
 import { useTranslation } from 'react-i18next';
-import { EscalationQueueItem, RiskLevel } from '@api/model';
+import type { EscalationQueueItem, RiskLevel } from '../../../models/landing';
 
 export interface EscalationsTableProps {
   escalations: EscalationQueueItem[];
@@ -46,6 +46,7 @@ export const EscalationsTable: React.FC<EscalationsTableProps> = ({
               <Table.Th>{t('landing.queues.reason', 'Escalation Reason')}</Table.Th>
               <Table.Th>{t('landing.queues.severity', 'Severity')}</Table.Th>
               <Table.Th>{t('landing.queues.operator', 'Operator')}</Table.Th>
+              <Table.Th>Escalated at</Table.Th>
               <Table.Th>{t('landing.queues.elapsed', 'Elapsed')}</Table.Th>
               <Table.Th style={{ textAlign: 'right' }}>{t('landing.queues.actions', 'Actions')}</Table.Th>
             </Table.Tr>
@@ -98,6 +99,9 @@ export const EscalationsTable: React.FC<EscalationsTableProps> = ({
                     <Text size="xs" c="dimmed">
                       {item.assignedOperator}
                     </Text>
+                  </Table.Td>
+                  <Table.Td>
+                    <Text size="xs">{item.escalatedAt || 'Unavailable'}</Text>
                   </Table.Td>
                   <Table.Td>
                     <Group gap={4} wrap="nowrap">

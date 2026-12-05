@@ -39,6 +39,19 @@ describe('workflow', () => {
     vi.spyOn(workflowService, 'availability').mockResolvedValue({ available: true });
   });
   afterEach(() => { cleanup(); void i18n.changeLanguage('en'); });
+  it('submits review decisions with the current revision and reloads on conflict', async () => {
+    roles.value = ['supervisor'];
+    const escalated = { ...state, lifecycle: 'ESCALATED' };
+    const get = vi.spyOn(workflowService, 'get').mockResolvedValueOnce(escalated).mockResolvedValueOnce({ ...escalated, revision: 2 });
+    const review = vi.spyOn(workflowService, 'review').mockRejectedValue(httpError(409));
+    renderPage();
+    fireEvent.change(await screen.findByLabelText('Justification'), { target: { value: '  inspected  ' } });
+    fireEvent.change(screen.getByLabelText('Review decision'), { target: { value: 'REPAIR' } });
+    fireEvent.click(screen.getByText('Apply review decision'));
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+    expect(review).toHaveBeenCalledWith('job-1', { revision: 1, decision: 'REPAIR', justification: 'inspected' });
+    expect(review).toHaveBeenCalledTimes(1);
+  });
   it('disables going back at the first rule and submits the server cursor across empty sections', async () => {
     const snapshot = JSON.parse(state.snapshot);
     snapshot.sections.splice(1, 0, { occurrenceId: 'empty', displayName: 'Empty', rules: [] });

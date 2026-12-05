@@ -1,15 +1,13 @@
 import axios from 'axios';
 import { toast } from 'react-toastify';
 import keycloak from '../lib/keycloak';
-import { JobsApi } from '@api/api/jobs-api';
 import { WorkflowJobsApi } from '@api/api/workflow-jobs-api';
+import { WorkflowDashboardApi } from '@api/api/workflow-dashboard-api';
 import { UsersApi } from '@api/api/users-api';
 import { DeviceFamiliesApi } from '@api/api/device-families-api';
 import { DashboardApi } from '@api/api/dashboard-api';
 import { ConfigurationSetsApi } from '@api/api/configuration-sets-api';
 import { ConfigurationVersionsApi } from '@api/api/configuration-versions-api';
-import { ConfigurationSectionsApi } from '@api/api/configuration-sections-api';
-import { ConfigurationRulesApi } from '@api/api/configuration-rules-api';
 import { RulesApi } from '@api/api/rules-api';
 import { DeviceTypesApi } from '@api/api/device-types-api';
 import { OrganizationsApi } from '@api/api/organizations-api';
@@ -48,11 +46,11 @@ api.interceptors.response.use(undefined, (error: unknown) => {
   return Promise.reject(error);
 });
 const config = new Configuration({ basePath: BACKEND_URL, accessToken });
-const jobsApi = new JobsApi(config, undefined, api);
 const usersApi = new UsersApi(config, undefined, api);
 const familiesApi = new DeviceFamiliesApi(config, undefined, api);
 const typesApi = new DeviceTypesApi(config, undefined, api);
 const dashboardApi = new DashboardApi(config, undefined, api);
+const configurationVersionsApi = new ConfigurationVersionsApi(config, undefined, api);
 export const appServerApi = {
   listUsers: usersApi.listUsers.bind(usersApi),
   getUser: usersApi.getUser.bind(usersApi),
@@ -61,20 +59,13 @@ export const appServerApi = {
   searchDeviceTypes: typesApi.searchDeviceTypes.bind(typesApi),
   getDeviceType: typesApi.getDeviceType.bind(typesApi),
   getShopKpiStats: dashboardApi.getShopKpiStats.bind(dashboardApi),
-  listJobs: jobsApi.listJobs.bind(jobsApi),
-  listEscalations: jobsApi.listEscalations.bind(jobsApi),
-  getCurrentAction: jobsApi.getCurrentAction.bind(jobsApi),
-  listJobTechnicians: jobsApi.listJobTechnicians.bind(jobsApi),
-  submitStepAction: jobsApi.submitStepAction.bind(jobsApi),
-  changeJobHold: jobsApi.changeJobHold.bind(jobsApi),
-  startJob: jobsApi.startJob.bind(jobsApi),
-  resolveEscalation: jobsApi.resolveEscalation.bind(jobsApi),
   configurationSets: new ConfigurationSetsApi(config, undefined, api),
-  configurationVersions: new ConfigurationVersionsApi(config, undefined, api),
-  configurationSections: new ConfigurationSectionsApi(config, undefined, api),
-  configurationRules: new ConfigurationRulesApi(config, undefined, api),
+  configurationVersions: configurationVersionsApi,
+  configurationSections: configurationVersionsApi,
+  configurationRules: configurationVersionsApi,
   rulesCatalog: new RulesApi(config, undefined, api),
   deviceTypes: typesApi,
   organizations: new OrganizationsApi(config, undefined, api),
   workflowJobs: new WorkflowJobsApi(config, undefined, api),
+  workflowDashboard: new WorkflowDashboardApi(config, undefined, api),
 };

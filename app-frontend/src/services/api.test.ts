@@ -20,18 +20,6 @@ beforeEach(() => {
 afterEach(() => { delete api.defaults.adapter; });
 
 describe('generated authentication', () => {
-  it('sends domain queue filters without an execution status', async () => {
-    await appServerApi.listJobs(undefined, 'OPEN', undefined, undefined, 1, 100);
-    await appServerApi.listJobs(['COMPLETED', 'SCRAPPED'], 'CLOSED', undefined, undefined, 0, 100);
-    await appServerApi.listJobs(undefined, 'ALL');
-    await appServerApi.listEscalations('OPEN', undefined, undefined, 0, 100);
-    const urls = adapter.mock.calls.map(([config]) => new URL(config.url!, 'http://localhost'));
-    expect(urls.map((url) => url.searchParams.get('executionState'))).toEqual(['OPEN', 'CLOSED', 'ALL', 'OPEN']);
-    expect(urls[0].searchParams.get('offset')).toBe('1');
-    expect(urls[1].searchParams.getAll('status')).toEqual(['COMPLETED', 'SCRAPPED']);
-    expect(urls[3].pathname).toBe('/api/v1/jobs/escalations');
-    for (const url of urls) expect(url.searchParams.has('executionStatus')).toBe(false);
-  });
   it('uses the latest refreshed token for each protected request', async () => {
     vi.mocked(auth.updateToken).mockImplementation(async () => { auth.token = 'fresh'; return true; });
     await appServerApi.getUser('me');

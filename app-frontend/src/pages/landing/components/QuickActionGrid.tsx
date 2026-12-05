@@ -70,7 +70,7 @@ export const QuickActionGrid: React.FC<QuickActionGridProps> = ({
     icon: <PlayIcon className="w-6 h-6" />,
     color: 'secondary',
     buttonText: t('landing.actions.resumeJob', 'Resume In-Progress'),
-    badge: activeJobCount > 0 ? `${activeJobCount} active` : undefined,
+    badge: activeJobCount > 0 ? `${activeJobCount} shown` : undefined,
     onClick: onResumeActiveJob,
     primary: true,
   };
@@ -99,7 +99,7 @@ export const QuickActionGrid: React.FC<QuickActionGridProps> = ({
     icon: <ShieldExclamationIcon className="w-6 h-6" />,
     color: 'danger',
     buttonText: t('landing.queues.actionReview', 'Review & Resolve'),
-    badge: escalationCount > 0 ? `${escalationCount} urgent` : undefined,
+    badge: escalationCount > 0 ? `${escalationCount} shown` : undefined,
     onClick: onOpenEscalations,
     primary: perspective === 'SUPERVISOR',
   };

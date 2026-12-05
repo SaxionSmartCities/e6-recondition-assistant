@@ -99,6 +99,39 @@ public class JobDao {
     return query.setFirstResult(offset).setMaxResults(limit).getResultList();
   }
 
+  private static final List<String> WORKFLOW_CLOSED = List.of("COMPLETED", "SCRAPPED", "TERMINATED", "FAILED");
+
+  private String dashboardWhere(Long organizationId, Long operatorId, String view) {
+    return " from Job j, Device d where d.id = j.deviceId and " + WORKFLOW
+        + (organizationId == null ? "" : " and j.organizationId = :org")
+        + (operatorId == null ? "" : " and j.operatorId = :operator")
+        + switch (view) {
+          case "active" -> " and j.status not in :closed";
+          case "completed" -> " and j.status in :closed";
+          case "escalated" -> " and j.status = 'ESCALATED'";
+          default -> throw new IllegalArgumentException("Invalid dashboard view");
+        };
+  }
+
+  private void bindDashboard(TypedQuery<?> query, Long organizationId, Long operatorId, String view) {
+    if (organizationId != null) query.setParameter("org", organizationId);
+    if (operatorId != null) query.setParameter("operator", operatorId);
+    if (!view.equals("escalated")) query.setParameter("closed", WORKFLOW_CLOSED);
+  }
+
+  public List<Object[]> dashboardQueue(Long organizationId, Long operatorId, String view, int offset, int limit) {
+    var query = em.createQuery("select j, d" + dashboardWhere(organizationId, operatorId, view)
+        + " order by j.createdAt desc, j.id desc", Object[].class);
+    bindDashboard(query, organizationId, operatorId, view);
+    return query.setFirstResult(offset).setMaxResults(limit).getResultList();
+  }
+
+  public long dashboardCount(Long organizationId, Long operatorId, String view) {
+    var query = em.createQuery("select count(j)" + dashboardWhere(organizationId, operatorId, view), Long.class);
+    bindDashboard(query, organizationId, operatorId, view);
+    return query.getSingleResult();
+  }
+
   private void bind(TypedQuery<?> query, JobFilter filter, boolean escalations) {
     if (filter.getOrganizationId() != null) query.setParameter("org", filter.getOrganizationId());
     if (filter.getOperatorId() != null) query.setParameter("operator", filter.getOperatorId());

@@ -2,14 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import axios from 'axios';
 import { useTranslation } from 'react-i18next';
-import type { DeviceType, WorkflowCommandRequest, WorkflowJobState, WorkflowStartRequest } from '@api/model';
+import type { DeviceType, WorkflowCommandRequest, WorkflowJobState, WorkflowReviewRequest, WorkflowStartRequest } from '@api/model';
 import { workflowService } from '../../services/workflow.service';
 import { deviceTypesService } from '../../services/device-types.service';
 import { useAuth } from '../../context/useAuth';
 
-const START_PENDING = 'restricted-workflow-start-pending';
+export const START_PENDING = 'restricted-workflow-start-pending';
 
-function readPendingStart(): WorkflowStartRequest | 'unrecoverable' | null {
+export function readPendingStart(): WorkflowStartRequest | 'unrecoverable' | null {
   const saved = localStorage.getItem(START_PENDING);
   if (saved === null) return null;
   try {
@@ -95,6 +95,8 @@ export default function WorkflowPage() {
   const [searchError, setSearchError] = useState('');
   const [resumeId, setResumeId] = useState('');
   const [answer, setAnswer] = useState<string>('');
+  const [decision, setDecision] = useState<WorkflowReviewRequest['decision']>('RESUME');
+  const [justification, setJustification] = useState('');
   const [blocked, setBlocked] = useState(false);
   const [pendingStart, setPendingStart] = useState(readPendingStart);
   const [availability, setAvailability] = useState<{ id: string; status: 'pending' | 'available' | 'unavailable' | 'error' } | null>(null);
@@ -212,6 +214,20 @@ export default function WorkflowPage() {
     }
     finally { flight.current = false; setBusy(false); }
   };
+  const review = async () => {
+    if (!state || state.lifecycle !== 'ESCALATED' || !justification.trim() || flight.current || blocked || busy ||
+        !user?.roles.some((role) => ['technician', 'supervisor', 'administrator'].includes(role))) return;
+    flight.current = true; setBusy(true); setError('');
+    try {
+      setState(await workflowService.review(state.jobId, { revision: state.revision, decision, justification: justification.trim() }));
+      setJustification('');
+    } catch (e) {
+      const status = axios.isAxiosError(e) ? e.response?.status : undefined;
+      if (!status || status >= 500) sessionStorage.setItem(uncertainKey, String(state.revision));
+      setError(errorText(e)); setBlocked(true);
+      if (status === 409) await load();
+    } finally { flight.current = false; setBusy(false); }
+  };
   const current = state && state.lifecycle === 'IN_PROGRESS' ? currentRule(state) : null;
   const canHandover = user?.roles.some((role) => ['operator', 'technician', 'supervisor', 'administrator'].includes(role)) ?? false;
   const supported = current && ['SAFETY_GATE', 'INSPECTION_POINT', 'APPROVED_ACTION'].includes(current.rule.type) &&
@@ -252,11 +268,18 @@ export default function WorkflowPage() {
       <p>Job {jobId}</p>
       {busy && <p role="status">Loading…</p>}
       {state && <><p>Status: {state.lifecycle}</p>
-        {state.lifecycle !== 'IN_PROGRESS' && state.lifecycle !== 'ON_HOLD' && <p role="status">Workflow stopped: {state.lifecycle}. No further actions are available here.</p>}
+        {state.lifecycle !== 'IN_PROGRESS' && state.lifecycle !== 'ON_HOLD' && <p role="status">Workflow stopped: {state.lifecycle}. {state.lifecycle === 'ESCALATED' && user?.roles.some((role) => ['technician', 'supervisor', 'administrator'].includes(role)) ? 'Review is available below.' : 'No further actions are available here.'}</p>}
         {hasInstruction(state.lifecycle) && <p>{!['REPAIRED', 'FAILED', 'TERMINATED'].includes(state.lifecycle) && state.statusInstruction?.trim() ? state.statusInstruction : t(`workflowPresentation.statusInstruction.${state.lifecycle}`)}</p>}
         {state.lifecycle === 'ESCALATED' && state.safetyEscalationPriority && <p>{t('workflow.safetyPriority')}: {t(`workflow.priority.${state.safetyEscalationPriority}`)}</p>}
         {state.lifecycle === 'ESCALATED' && state.escalationPriority && <><p>{t('workflow.escalationPriority')}: {t(`workflow.priority.${state.escalationPriority}`)}</p>
           <p>{t(state.escalationPriority === 'URGENT' ? 'workflow.urgentGuidance' : 'workflow.reviewGuidance')}</p></>}
+        {state.lifecycle === 'ESCALATED' && user?.roles.some((role) => ['technician', 'supervisor', 'administrator'].includes(role)) && <div>
+          <label>Review decision <select value={decision} onChange={(e) => setDecision(e.target.value as WorkflowReviewRequest['decision'])}>
+            <option value="RESUME">Resume</option><option value="REPAIR">Repair</option><option value="SCRAP_DEVICE">Scrap device</option><option value="TERMINATE">Terminate</option>
+          </select></label>{' '}
+          <label>Justification <textarea value={justification} onChange={(e) => setJustification(e.target.value)} /></label>{' '}
+          <button type="button" disabled={busy || blocked || !justification.trim()} onClick={() => void review()}>Apply review decision</button>
+        </div>}
         {urgent && <div>
           <p>{t('workflowPresentation.technicians')}</p>
           {(!technicians || technicians.jobId !== jobId || technicians.status === 'loading') && <p role="status">{t('workflowPresentation.techniciansLoading')}</p>}

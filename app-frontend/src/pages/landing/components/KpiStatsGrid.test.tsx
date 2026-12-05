@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { theme } from '../../../theme/theme';
 import KpiStatsGrid from './KpiStatsGrid';
-import { ShopKpiStats } from '@api/model';
+import type { ShopKpiStats } from '../../../models/landing';
 
 const renderWithTheme = (ui: React.ReactElement) => {
   return render(<MantineProvider theme={theme}>{ui}</MantineProvider>);
@@ -28,18 +28,19 @@ describe('KpiStatsGrid', () => {
     expect(screen.getByText(/14.2m/i)).toBeInTheDocument();
   });
 
-  it('indicates pending escalations requiring supervisor review', () => {
+  it('labels current escalations and sample metrics', () => {
     renderWithTheme(<KpiStatsGrid stats={mockStats} />);
-    expect(screen.getByText(/Requires supervisor review/i)).toBeInTheDocument();
+    expect(screen.getByText(/Currently escalated jobs/i)).toBeInTheDocument();
+    expect(screen.getByText(/Demo first-pass yield/i)).toBeInTheDocument();
   });
 
-  it('indicates all clear when escalations count is zero', () => {
+  it('shows zero current escalations', () => {
     const zeroEscalations: ShopKpiStats = {
       ...mockStats,
       escalationsPendingCount: 0,
     };
 
     renderWithTheme(<KpiStatsGrid stats={zeroEscalations} />);
-    expect(screen.getByText(/All clear/i)).toBeInTheDocument();
+    expect(screen.getByText('0')).toBeInTheDocument();
   });
 });

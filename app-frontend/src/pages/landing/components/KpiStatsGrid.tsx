@@ -7,7 +7,7 @@ import {
   ChartBarIcon,
 } from '@heroicons/react/24/outline';
 import { useTranslation } from 'react-i18next';
-import { ShopKpiStats } from '@api/model';
+import type { ShopKpiStats } from '../../../models/landing';
 
 export interface KpiStatsGridProps {
   stats: ShopKpiStats | null;
@@ -55,7 +55,7 @@ export const KpiStatsGrid: React.FC<KpiStatsGridProps> = ({ stats, loading = fal
           </ThemeIcon>
         </Group>
         <Text size="xs" c="dimmed" mt="xs">
-          {t('landing.kpi.avgCycleTime', 'Avg Cycle Time')}:{' '}
+          Demo average cycle time:{' '}
           <span className="font-semibold text-slate-700 dark:text-slate-300">
             {stats.averageCycleTimeMinutes}m
           </span>
@@ -73,7 +73,7 @@ export const KpiStatsGrid: React.FC<KpiStatsGridProps> = ({ stats, loading = fal
         <Group justify="space-between" align="flex-start">
           <Stack gap={2}>
             <Text size="xs" c="dimmed" fw={600} tt="uppercase">
-              {t('landing.kpi.completedToday', 'Completed Today')}
+              Closed jobs (all outcomes)
             </Text>
             <Text size="xl" fw={700} className="text-2xl text-secondary-600 dark:text-secondary-400">
               {stats.completedTodayCount}
@@ -129,7 +129,7 @@ export const KpiStatsGrid: React.FC<KpiStatsGridProps> = ({ stats, loading = fal
           mt="xs"
           fw={stats.escalationsPendingCount > 0 ? 600 : 400}
         >
-          {stats.escalationsPendingCount > 0 ? 'Requires supervisor review' : 'All clear'}
+          Currently escalated jobs
         </Text>
       </Paper>
 
@@ -144,7 +144,7 @@ export const KpiStatsGrid: React.FC<KpiStatsGridProps> = ({ stats, loading = fal
         <Group justify="space-between" align="flex-start">
           <Stack gap={2}>
             <Text size="xs" c="dimmed" fw={600} tt="uppercase">
-              {t('landing.kpi.firstPassYield', 'First-Pass Yield')}
+              Demo first-pass yield
             </Text>
             <Text size="xl" fw={700} className="text-2xl text-brand-600 dark:text-brand-400">
               {stats.firstPassYieldPercentage.toFixed(1)}%

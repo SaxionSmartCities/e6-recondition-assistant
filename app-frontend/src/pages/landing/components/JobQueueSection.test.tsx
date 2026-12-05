@@ -1,9 +1,9 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { theme } from '../../../theme/theme';
 import JobQueueSection from './JobQueueSection';
-import { EscalationQueueItem, JobQueueItem } from '@api/model';
+import type { EscalationQueueItem, JobQueueItem } from '../../../models/landing';
 
 const renderWithTheme = (ui: React.ReactElement) => {
   return render(<MantineProvider theme={theme}>{ui}</MantineProvider>);
@@ -115,5 +115,17 @@ describe('JobQueueSection', () => {
     renderWithTheme(<JobQueueSection activeJobs={jobs} escalations={[]} completedJobs={[]} currentPerspective="OPERATOR" onResumeJob={vi.fn()} onReviewEscalation={vi.fn()} />);
     expect(screen.getByText('inspection')).toBeInTheDocument();
     expect(screen.getByText('—')).toBeInTheDocument();
+  });
+
+  it('labels the first-25 limit on each live queue and shows unavailable escalation time', () => {
+    const escalations = [{ ...mockEscalations[0], escalatedAt: undefined }];
+    renderWithTheme(<JobQueueSection activeJobs={mockActiveJobs} escalations={escalations} completedJobs={mockCompleted} currentPerspective="OPERATOR" onResumeJob={vi.fn()} onReviewEscalation={vi.fn()} />);
+    const notice = /first 25 jobs.*search/i;
+    expect(within(screen.getByRole('tabpanel')).getByText(notice)).toBeVisible();
+    fireEvent.click(screen.getByRole('tab', { name: /Escalations/i }));
+    expect(within(screen.getByRole('tabpanel')).getByText(notice)).toBeVisible();
+    expect(screen.getByText('Unavailable')).toBeVisible();
+    fireEvent.click(screen.getByRole('tab', { name: /Completed/i }));
+    expect(within(screen.getByRole('tabpanel')).getByText(notice)).toBeVisible();
   });
 });

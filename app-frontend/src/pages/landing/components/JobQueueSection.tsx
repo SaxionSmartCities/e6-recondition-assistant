@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { Tabs, TextInput, Group, Badge, Stack, Paper } from '@mantine/core';
+import { Tabs, TextInput, Group, Badge, Stack, Paper, Text } from '@mantine/core';
 import {
   MagnifyingGlassIcon,
   PlayCircleIcon,
@@ -12,7 +12,7 @@ import type {
 } from '../../../models/landing';
 import ActiveJobsTable from './ActiveJobsTable';
 import EscalationsTable from './EscalationsTable';
-import { EscalationQueueItem, JobQueueItem } from '@api/model';
+import type { EscalationQueueItem, JobQueueItem } from '../../../models/landing';
 
 export interface JobQueueSectionProps {
   activeJobs: JobQueueItem[];
@@ -165,6 +165,7 @@ export const JobQueueSection: React.FC<JobQueueSectionProps> = ({
           </Tabs.List>
 
           <Tabs.Panel value="active" pt="xs">
+            <Text size="xs" c="dimmed" mb="xs">First 25 jobs in this live queue; search filters only these jobs.</Text>
             <ActiveJobsTable
               jobs={filteredActiveJobs}
               onResume={onResumeJob}
@@ -174,6 +175,7 @@ export const JobQueueSection: React.FC<JobQueueSectionProps> = ({
           </Tabs.Panel>
 
           <Tabs.Panel value="escalations" pt="xs">
+            <Text size="xs" c="dimmed" mb="xs">First 25 jobs in this live queue; search filters only these jobs.</Text>
             <EscalationsTable
               escalations={filteredEscalations}
               onReview={onReviewEscalation}
@@ -182,6 +184,7 @@ export const JobQueueSection: React.FC<JobQueueSectionProps> = ({
           </Tabs.Panel>
 
           <Tabs.Panel value="completed" pt="xs">
+            <Text size="xs" c="dimmed" mb="xs">First 25 jobs in this live queue; search filters only these jobs.</Text>
             <ActiveJobsTable
               jobs={filteredCompletedJobs}
               onResume={onResumeJob}

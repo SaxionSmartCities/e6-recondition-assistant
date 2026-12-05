@@ -3,15 +3,16 @@ import { Container, Stack, Alert, LoadingOverlay } from '@mantine/core';
 import { ExclamationCircleIcon } from '@heroicons/react/24/outline';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
-import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../context/useAuth';
 import type {
   RolePerspective,
   IntakeJobRequest,
   EscalationResolutionRequest,
 } from '../../models/landing';
-import { jobsService } from '../../services/jobs.service';
-import { appServerApi } from '../../services/api';
+import { jobsService, MOCK_ACTIVE_JOBS, MOCK_ESCALATIONS, MOCK_KPI_STATS, MOCK_RECENT_COMPLETED } from '../../services/jobs.service';
+import { workflowService } from '../../services/workflow.service';
+import { START_PENDING, readPendingStart } from '../workflow/WorkflowPage';
+import axios from 'axios';
 import LandingHero from './components/LandingHero';
 import StationHeader from './components/StationHeader';
 import KpiStatsGrid from './components/KpiStatsGrid';
@@ -20,12 +21,10 @@ import JobQueueSection from './components/JobQueueSection';
 import QuickIntakeModal from './components/QuickIntakeModal';
 import EscalationQuickActionModal from './components/EscalationQuickActionModal';
 import AssignedWorkflowJobs from './components/AssignedWorkflowJobs';
-import { EscalationQueueItem, JobQueueItem, ShopKpiStats } from '@api/model';
+import type { EscalationQueueItem, JobQueueItem, ShopKpiStats } from '../../models/landing';
 
-const loadOrganizations = () => appServerApi.organizations.listOrganizations().then((response) => response.data);
 
 export const LandingPage: React.FC = () => {
-  const { t } = useTranslation();
   const { user, login, loading: authLoading } = useAuth();
   const navigate = useNavigate();
 
@@ -78,7 +77,7 @@ export const LandingPage: React.FC = () => {
       setCompletedJobs(completed);
     } catch (err: unknown) {
       const message =
-        err instanceof Error ? err.message : 'Failed to load dashboard data. Using offline cache.';
+        err instanceof Error ? err.message : 'Failed to load dashboard data.';
       setDataError(message);
     } finally {
       setLoadingData(false);
@@ -99,7 +98,11 @@ export const LandingPage: React.FC = () => {
   const handleResumeActiveJob = (job?: JobQueueItem) => {
     const targetJob = job || activeJobs[0];
     if (targetJob) {
-      navigate(`/workflow/${targetJob.jobId}`);
+      if ([...MOCK_ACTIVE_JOBS, ...MOCK_ESCALATIONS, ...MOCK_RECENT_COMPLETED].some(sample => sample.jobId === targetJob.jobId)) {
+        toast.info('Sample jobs cannot be opened as live workflows.');
+      } else {
+        navigate(`/workflow-jobs/${encodeURIComponent(targetJob.jobId)}`);
+      }
     } else {
       setIntakeModalOpen(true);
     }
@@ -126,41 +129,41 @@ export const LandingPage: React.FC = () => {
   };
 
   const handleCreateIntakeJob = async (request: IntakeJobRequest) => {
-    const res = await jobsService.createIntakeJob(request);
-
-    toast.success(
-      t('landing.intake.successNotification', {
-        jobId: res.jobId,
-        action: res.completionMessage || res.displayName || res.stepKey || res.status,
-        defaultValue: 'Intake Job {{jobId}}: {{action}}',
-      }),
-    );
-
-    await loadDashboardData();
-    navigate(`/workflow/${res.jobId}`);
+    if (!navigator.locks || !crypto.randomUUID) throw new Error('Safe start requires browser lock and secure random support.');
+    await navigator.locks.request(START_PENDING, { ifAvailable: true }, async (lock) => {
+      if (!lock) throw new Error('A start is already running in another tab. Try again shortly.');
+      let pending = readPendingStart();
+      if (pending === 'unrecoverable') throw new Error('The previous start has no recoverable request. Check it independently before clearing browser storage.');
+      if (pending && (pending.deviceTypeId !== request.deviceTypeId || pending.deviceIdentifier !== request.deviceIdentifier)) {
+        throw new Error('A previous start is uncertain. Retry its saved request on the Workflow page before starting another device.');
+      }
+      const fresh = !pending;
+      if (!pending) {
+        pending = { ...request, idempotencyToken: crypto.randomUUID() };
+        localStorage.setItem(START_PENDING, JSON.stringify(pending));
+      }
+      try {
+        const result = await workflowService.start(pending);
+        localStorage.removeItem(START_PENDING);
+        navigate(`/workflow-jobs/${encodeURIComponent(result.jobId)}`);
+      } catch (error) {
+        const status = axios.isAxiosError(error) ? error.response?.status : undefined;
+        if (fresh && status && [400, 403, 404, 422].includes(status)) localStorage.removeItem(START_PENDING);
+        throw new Error(status === 409 ? 'Start token conflict. The saved request has been retained.' : 'Start failed or its result is uncertain. Retry the same device or use the Workflow page.', { cause: error });
+      }
+    });
   };
 
   const handleOpenEscalationReview = (item: EscalationQueueItem) => {
-    setSelectedEscalation(item);
-    setEscalationModalOpen(true);
+    handleResumeActiveJob(item);
   };
 
   const handleResolveEscalation = async (request: EscalationResolutionRequest) => {
     if (!user || !(user.hasRole('technician') || user.hasRole('supervisor') || user.hasRole('administrator'))) {
       throw new Error('You do not have permission to resolve escalations.');
     }
-    const { jobId, ...resolution } = request;
-    const action = (await appServerApi.resolveEscalation(jobId, resolution)).data;
-
-    toast.success(
-      t('landing.escalationModal.successNotification', {
-        jobId: action.jobId,
-        action: action.completionMessage || action.displayName || action.stepKey || action.status,
-        defaultValue: 'Escalation for {{jobId}}: {{action}}',
-      }),
-    );
-
-    await loadDashboardData();
+    if (!selectedEscalation || !MOCK_ESCALATIONS.includes(selectedEscalation) || request.jobId !== selectedEscalation.jobId) throw new Error('Only sample escalations can be simulated here.');
+    toast.info('Demo resolution simulated locally; no workflow was changed.');
   };
 
   // If unauthenticated, show Hero Page
@@ -192,8 +195,8 @@ export const LandingPage: React.FC = () => {
           facilityName={user.organization?.displayName || user.organization?.name || undefined}
         />
 
-        {/* 2. Live KPI Statistics Grid */}
-        <KpiStatsGrid stats={kpiStats} loading={loadingData && !kpiStats} />
+        {/* 2. KPI Statistics Grid */}
+        {!dataError && <KpiStatsGrid stats={kpiStats} loading={loadingData && !kpiStats} />}
 
         {/* 3. Role-Tailored Action Hub */}
         <a href="/workflow-jobs">Workflow</a>
@@ -210,7 +213,7 @@ export const LandingPage: React.FC = () => {
         />
 
         {/* 4. Tabbed Work Queues */}
-        <div id="work-queues-section">
+        {!dataError && <div id="work-queues-section">
           <JobQueueSection
             activeJobs={activeJobs}
             escalations={escalations}
@@ -218,11 +221,16 @@ export const LandingPage: React.FC = () => {
             currentPerspective={perspective}
             onResumeJob={handleResumeActiveJob}
             onReviewEscalation={handleOpenEscalationReview}
-            onViewJobDetails={(job) => navigate(`/workflow/${job.jobId}`)}
+            onViewJobDetails={handleResumeActiveJob}
             activeTab={activeQueueTab}
             onTabChange={setActiveQueueTab}
           />
-        </div>
+        </div>}
+        <Alert color="blue" title="Demo features — not live">
+          Historical escalation count: {MOCK_KPI_STATS.escalationsPendingCount} (sample). Cycle time and first-pass yield are samples. The technical diagnostics queue is not supported; its shortcut opens the active workflow queue.
+          <div>Sample escalation review is simulated locally and never changes a workflow.</div>
+          <button type="button" onClick={() => { setSelectedEscalation(MOCK_ESCALATIONS[0]); setEscalationModalOpen(true); }}>Open sample escalation</button>
+        </Alert>
       </Stack>
 
       {/* Quick Intake Modal */}
@@ -231,8 +239,6 @@ export const LandingPage: React.FC = () => {
         onClose={() => setIntakeModalOpen(false)}
         onSubmit={handleCreateIntakeJob}
         searchDeviceTypes={(search) => jobsService.searchDeviceTypes(search)}
-        administrator={user.hasRole('administrator')}
-        loadOrganizations={loadOrganizations}
       />
 
       {/* Supervisor Escalation Resolution Modal */}

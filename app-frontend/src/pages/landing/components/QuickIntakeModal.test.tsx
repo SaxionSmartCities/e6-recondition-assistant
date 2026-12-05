@@ -60,20 +60,15 @@ describe('QuickIntakeModal', () => {
     expect(submit).not.toHaveBeenCalled();
   });
 
-  it('requires an administrator organization and submits the selection', async () => {
+  it('submits only fields supported by the workflow start contract', async () => {
     const submit = vi.fn().mockResolvedValue(undefined);
-    renderWithTheme(<QuickIntakeModal opened administrator onClose={vi.fn()} onSubmit={submit}
-      searchDeviceTypes={vi.fn().mockResolvedValue([{ id: 42, displayName: 'Vacuum' }])}
-      loadOrganizations={vi.fn().mockResolvedValue([{ id: 9, displayName: 'Other tenant' }])} />);
+    renderWithTheme(<QuickIntakeModal opened onClose={vi.fn()} onSubmit={submit}
+      searchDeviceTypes={vi.fn().mockResolvedValue([{ id: 42, displayName: 'Vacuum' }])} />);
     fireEvent.change(screen.getByPlaceholderText(/Scan barcode or type serial number/i), { target: { value: 'serial' } });
     fireEvent.click(screen.getByRole('button', { name: 'Search' }));
     fireEvent.click(screen.getByPlaceholderText(/Select device type/i));
     fireEvent.click(await screen.findByText('Vacuum'));
     fireEvent.submit(screen.getByPlaceholderText(/Scan barcode or type serial number/i).closest('form')!);
-    expect(submit).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByPlaceholderText('Select organization...'));
-    fireEvent.click(await screen.findByText('Other tenant'));
-    fireEvent.submit(screen.getByPlaceholderText(/Scan barcode or type serial number/i).closest('form')!);
-    await waitFor(() => expect(submit).toHaveBeenCalledWith({ deviceIdentifier: 'serial', deviceTypeId: 42, organizationId: 9 }));
+    await waitFor(() => expect(submit).toHaveBeenCalledWith({ deviceIdentifier: 'serial', deviceTypeId: 42 }));
   });
 });
