@@ -211,10 +211,12 @@ class ConfigurationWriteServiceTest {
     }
 
     @Test
-    void reviewedPublicationIsUnavailableWithoutAccessingPersistence() {
-        assertThrows(jakarta.ws.rs.ServiceUnavailableException.class,
+    void reviewedPublicationRejectsMissingCandidate() {
+        assertThrows(jakarta.ws.rs.NotFoundException.class,
                 () -> service.publish(5L, 7L, 0, "fingerprint", true));
-        verifyNoInteractions(versions, sets, publicationImpact, assignmentValidator);
+        verify(versions).lockPublicationGate();
+        verify(versions).findForUpdate(7L);
+        verifyNoInteractions(sets, publicationImpact, assignmentValidator);
     }
 
     @Test
@@ -918,12 +920,14 @@ class ConfigurationWriteServiceTest {
     }
 
     @Test
-    void publicationRemainsUnavailableRegardlessOfConfirmationOrRevision() {
-        assertThrows(jakarta.ws.rs.ServiceUnavailableException.class,
+    void publicationRejectsMissingCandidateRegardlessOfConfirmationOrRevision() {
+        assertThrows(jakarta.ws.rs.NotFoundException.class,
                 () -> service.publish(5L, 7L, 0, "fingerprint", false));
-        assertThrows(jakarta.ws.rs.ServiceUnavailableException.class,
+        assertThrows(jakarta.ws.rs.NotFoundException.class,
                 () -> service.publish(5L, 7L, 1, "stale", true));
-        verifyNoInteractions(identity, versions, sets, publicationImpact, assignmentValidator);
+        verify(versions, org.mockito.Mockito.times(2)).lockPublicationGate();
+        verify(versions, never()).flush();
+        verifyNoInteractions(identity, sets, publicationImpact, assignmentValidator);
     }
 
     @Test

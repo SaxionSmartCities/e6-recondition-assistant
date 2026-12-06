@@ -34,6 +34,82 @@ import org.junit.jupiter.api.Test;
 /** Real PostgreSQL DAOs with caller-managed transactions; CDI interceptors are not active. */
 class JobWorkflowApplicationServicePostgresTest {
   @Test
+  void publishedVersionIsUsedByWaitingStartAndExistingSnapshotRemainsPinned() throws Exception {
+    String url = System.getenv("TEST_POSTGRES_URL");
+    assumeTrue(url != null && !url.isBlank(), "TEST_POSTGRES_URL not configured");
+    try (var db = new PostgresTestDatabase(url)) {
+      var source = db.source();
+      Flyway.configure().dataSource(source).load().migrate();
+      db.clearSeedData();
+      try (var c = source.getConnection(); var s = c.createStatement()) {
+        s.execute("INSERT INTO organization(id, code, display_name, email_domain, managed_id, status, record_version) VALUES (101, 'org', 'Org', 'org.test', 'org', 'ACTIVE', 0)");
+        s.execute("INSERT INTO app_user(id, organization_id, email, issuer, subject, status) VALUES (101, 101, 'a@org.test', 'i', 'a', 'ACTIVE')");
+        s.execute("INSERT INTO user_role(user_id, role_name) VALUES (101, 'operator')");
+        s.execute("INSERT INTO device_family(id) VALUES (101)");
+        s.execute("INSERT INTO device_type(id, device_family) VALUES (101, 101)");
+        s.execute("INSERT INTO configuration_set(id, device_family_id, scope_type, organization_id, display_name, created_at, created_by) VALUES (101, 101, 'ORGANIZATION', 101, 'org', now(), 101)");
+        s.execute("INSERT INTO configuration_version(id, configuration_set_id, version_number, status, record_version, intake_photo_required, final_photo_required, created_at, created_by) VALUES (101, 101, 1, 'PUBLISHED', 0, false, false, now(), 101), (102, 101, 2, 'DRAFT', 0, false, false, now(), 101)");
+        s.execute("INSERT INTO config_section_definition(section_key, display_name, phase_type, record_version, created_at, created_by) VALUES ('check', 'Check', 'SAFETY_CHECK', 0, now(), 101)");
+        s.execute("INSERT INTO rule(id, display_name, rule_key, rule_type, photo_required, hazardous_answer, record_version, created_at, created_by, global) VALUES (101, 'Check', 'check', 'SAFETY_GATE', 'NO', 'YES', 0, now(), 101, true)");
+        s.execute("INSERT INTO configuration_section(id, configuration_version_id, section_definition, override_mode, sort_order, record_version, created_at, created_by) VALUES (101, 101, 'check', 'REPLACE', 1, 0, now(), 101), (102, 102, 'check', 'REPLACE', 1, 0, now(), 101)");
+        s.execute("INSERT INTO config_section_rule(configuration_section_id, rule_id, sort_order) VALUES (101, 101, 1), (102, 101, 1)");
+      }
+      try (var factory = Persistence.createEntityManagerFactory("migration-metadata", Map.of("jakarta.persistence.nonJtaDataSource", source));
+          var executor = Executors.newSingleThreadExecutor()) {
+        var em = factory.createEntityManager();
+        try {
+          em.getTransaction().begin();
+          var old = service(em, 101, false).start(101, "old-device", "old-token");
+          em.getTransaction().commit();
+          em.clear();
+          em.getTransaction().begin();
+          var versions = inject(new ConfigurationVersionDao(), "em", em);
+          var auth = mock(ConfigurationAuthorization.class);
+          var impact = new PublicationImpactService();
+          impact.versions = versions;
+          impact.types = inject(new DeviceTypeDao(), "em", em);
+          impact.authorization = auth;
+          impact.resolver = new WorkflowSnapshotResolver();
+          impact.resolver.objectMapper = new ObjectMapper();
+          var write = new ConfigurationWriteService();
+          inject(write, "versions", versions);
+          inject(write, "authorization", auth);
+          inject(write, "publicationImpact", impact);
+          var report = impact.calculate(102L);
+          assertEquals(1, report.availability().size());
+          assertTrue(report.availability().getFirst().available());
+          write.publish(101L, 102L, report.candidateRevision(), report.fingerprint(), false);
+          int blocker = pid(em);
+          var waitingPid = new CompletableFuture<Integer>();
+          var waiting = executor.submit(() -> {
+            var other = factory.createEntityManager();
+            try {
+              other.getTransaction().begin();
+              waitingPid.complete(pid(other));
+              var started = service(other, 101, false).start(101, "new-device", "new-token");
+              other.getTransaction().commit();
+              return started.state().snapshot();
+            } finally {
+              if (other.getTransaction().isActive()) other.getTransaction().rollback();
+              other.close();
+            }
+          });
+          try { assertBlockedBy(source, waitingPid.get(10, TimeUnit.SECONDS), blocker); }
+          finally { em.getTransaction().commit(); }
+          var mapper = new ObjectMapper();
+          assertEquals("102", mapper.readTree(waiting.get(10, TimeUnit.SECONDS)).path("family").path("versionId").asText());
+          em.clear();
+          em.getTransaction().begin();
+          assertEquals("101", mapper.readTree(service(em, 101, false).read(old.jobId()).state().snapshot()).path("family").path("versionId").asText());
+          em.getTransaction().commit();
+        } finally {
+          if (em.getTransaction().isActive()) em.getTransaction().rollback();
+          em.close();
+        }
+      }
+    }
+  }
+  @Test
   void startsAndPersistsOrganizationOnlyWorkflow() throws Exception {
     String url = System.getenv("TEST_POSTGRES_URL");
     assumeTrue(url != null && !url.isBlank(), "TEST_POSTGRES_URL not configured");

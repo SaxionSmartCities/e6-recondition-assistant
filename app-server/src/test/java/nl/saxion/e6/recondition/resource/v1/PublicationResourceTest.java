@@ -21,14 +21,17 @@ import org.mockito.junit.jupiter.MockitoExtension;
 @ExtendWith(MockitoExtension.class)
 class PublicationResourceTest {
     @Mock ConfigurationWriteService write;
+    @Mock PublicationImpactService impact;
     @InjectMocks ConfigurationVersionsResource versions;
     @InjectMocks ConfigurationSetsResource sets;
 
     @Test
-    void impactFailsClosedWithoutExposingData() {
+    void impactReturnsReviewAndRejectsInvalidIds() {
+        when(impact.calculate(3L)).thenReturn(new PublicationImpactService.Report(3L, 0,
+                List.of(), List.of(), List.of(), List.of(), List.of()));
         var response = versions.getPublicationImpact(3L);
-        assertEquals(503, response.getStatus());
-        assertNull(response.getEntity());
+        assertEquals(200, response.getStatus());
+        assertNotNull(response.getEntity());
         assertEquals(400, versions.getPublicationImpact(0L).getStatus());
         assertEquals(400, versions.getPublicationImpact(null).getStatus());
         verifyNoInteractions(write);
@@ -48,7 +51,7 @@ class PublicationResourceTest {
     @Test
     void mapsStructuredConflictsAndPropagatesDenial() {
         var request = new PublishConfigurationRequest().candidateRevision(2).fingerprint("hash").confirmGaps(true);
-        var conflict = new PublicationImpactService.Conflict(8L, ConfigSetScopeType.GLOBAL, null, List.of(1L, 2L));
+        var conflict = new PublicationImpactService.Conflict(8L, PublicationImpactService.Layer.FAMILY, null, List.of(1L, 2L));
         doThrow(new PublicationConflictException(PublicationConflictException.Code.AMBIGUOUS_ASSIGNMENTS,
                 "Ambiguous assignments", List.of(conflict))).when(write).publish(1L, 3L, 2, "hash", true);
         var response = sets.publishConfigurationVersion(1L, 3L, request);

@@ -14,7 +14,7 @@ vi.mock('../../services/configurations.service', () => ({
   configurationSections: {}, configurationRules: {}, rulesCatalog: {}, sectionDefinitions: vi.fn(), publicationImpact: vi.fn(), publishVersion: vi.fn(),
 }));
 
-const report = { candidateId: 2, candidateRevision: 3, fingerprint: 'first', changes: [{ typeId: 42, layer: 'GLOBAL' as const, before: { setId: 1, versionId: 4, conflictingSetIds: [] }, after: { conflictingSetIds: [] }, lost: true }], newlyUnavailable: [{ typeId: 42, organizationId: 5 }], conflicts: [] };
+const report = { candidateId: 2, candidateRevision: 3, fingerprint: 'first', changes: [{ typeId: 42, layer: 'FAMILY' as const, before: { setId: 1, versionId: 4, conflictingSetIds: [] }, after: { conflictingSetIds: [] }, lost: true }], newlyUnavailable: [{ typeId: 42, organizationId: 5 }], conflicts: [], availability: [{ typeId: 42, organizationId: 5, available: false }, { typeId: 43, organizationId: 5, available: true }] };
 const error = (status: number, data = {}) => ({ isAxiosError: true, response: { status, data } });
 function show() {
   const router = createMemoryRouter([{ path: '/configurations/versions/:versionId', element: <VersionPage /> }], { initialEntries: ['/configurations/versions/2'] });
@@ -27,10 +27,20 @@ describe('publication review', () => {
     show(); fireEvent.click(await screen.findByRole('button', { name: 'Review publication impact' }));
     expect(await screen.findByText(/layer lost/)).toBeInTheDocument();
     expect(screen.getByText('Device type 42 · organization 5')).toBeInTheDocument();
+    expect(screen.getByText('Device type 42 · organization 5: Unavailable or invalid')).toBeInTheDocument();
+    expect(screen.getByText('Device type 43 · organization 5: Available')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Publish draft' })).toBeDisabled();
     fireEvent.click(screen.getByRole('checkbox', { name: 'I confirm the identified gaps' }));
     fireEvent.click(screen.getByRole('button', { name: 'Publish draft' }));
     await waitFor(() => expect(publishVersion).toHaveBeenCalledWith(1, 2, { candidateRevision: 3, fingerprint: 'first', confirmGaps: true }));
+  });
+  it('does not require confirmation for a lost layer when the workflow remains available', async () => {
+    vi.mocked(publicationImpact).mockResolvedValueOnce({ ...report, newlyUnavailable: [] });
+    show(); fireEvent.click(await screen.findByRole('button', { name: 'Review publication impact' }));
+    expect(await screen.findByText(/layer lost/)).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: 'I confirm the identified gaps' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Publish draft' }));
+    await waitFor(() => expect(publishVersion).toHaveBeenCalledWith(1, 2, { candidateRevision: 3, fingerprint: 'first', confirmGaps: false }));
   });
   it('refreshes stale reports and clears confirmation', async () => {
     vi.mocked(publicationImpact).mockResolvedValueOnce(report).mockResolvedValueOnce({ ...report, fingerprint: 'second', candidateRevision: 4 });
@@ -44,7 +54,7 @@ describe('publication review', () => {
     expect(screen.getByRole('button', { name: 'Publish draft' })).toBeDisabled();
   });
   it('blocks conflicts and displays their identities', async () => {
-    vi.mocked(publicationImpact).mockResolvedValueOnce({ ...report, conflicts: [{ typeId: 42, layer: 'GLOBAL', setIds: [1, 9] }] });
+    vi.mocked(publicationImpact).mockResolvedValueOnce({ ...report, conflicts: [{ typeId: 42, layer: 'FAMILY', setIds: [1, 9] }] });
     show(); fireEvent.click(await screen.findByRole('button', { name: 'Review publication impact' }));
     expect(await screen.findByText('Conflicting sets: 1, 9', { exact: false })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Publish draft' })).toBeDisabled();
@@ -63,7 +73,7 @@ describe('publication review', () => {
     expect(await screen.findByText(/layer lost/)).toBeInTheDocument();
   });
   it('shows conflicts returned by publication and requires a new review', async () => {
-    vi.mocked(publishVersion).mockRejectedValueOnce(error(409, { code: 'AMBIGUOUS_ASSIGNMENTS', conflicts: [{ typeId: 42, layer: 'GLOBAL', setIds: [1, 9] }] }));
+    vi.mocked(publishVersion).mockRejectedValueOnce(error(409, { code: 'AMBIGUOUS_ASSIGNMENTS', conflicts: [{ typeId: 42, layer: 'FAMILY', setIds: [1, 9] }] }));
     show(); fireEvent.click(await screen.findByRole('button', { name: 'Review publication impact' }));
     fireEvent.click(await screen.findByRole('checkbox', { name: 'I confirm the identified gaps' }));
     fireEvent.click(screen.getByRole('button', { name: 'Publish draft' }));

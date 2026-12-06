@@ -19,7 +19,6 @@ class ObsoleteSelectionGuardTest {
     var service = new PublicationImpactService();
     service.versions = mock(ConfigurationVersionDao.class);
     service.types = mock(DeviceTypeDao.class);
-    service.organizations = mock(OrganizationDao.class);
     service.authorization = mock(ConfigurationAuthorization.class);
     var set = new ConfigurationSet();
     set.setScopeType(ConfigSetScopeType.GLOBAL);
@@ -28,9 +27,9 @@ class ObsoleteSelectionGuardTest {
     candidate.setConfigurationSet(set);
     candidate.setStatus(ConfigVersionStateType.DRAFT);
     when(service.versions.find(1L)).thenReturn(Optional.of(candidate));
-    assertThrows(IllegalStateException.class, () -> service.calculate(1L));
+    org.junit.jupiter.api.Assertions.assertTrue(service.calculate(1L).availability().isEmpty());
     verify(service.authorization).authorize(ConfigSetScopeType.GLOBAL, null);
-    verifyNoInteractions(service.types, service.organizations);
+    verifyNoInteractions(service.types);
   }
 
   @Test

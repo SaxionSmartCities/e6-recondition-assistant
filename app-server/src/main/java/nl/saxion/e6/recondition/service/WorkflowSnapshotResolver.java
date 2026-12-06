@@ -70,25 +70,38 @@ public class WorkflowSnapshotResolver {
     Objects.requireNonNull(device, "device");
     Objects.requireNonNull(organization, "organization");
     versions.lockPublicationGate();
+    return resolveSelection(select(versions.publishedForOrganization(device, organization)));
+  }
+
+  record Selection(List<ConfigurationVersion> families, List<ConfigurationVersion> types) {}
+
+  static Selection select(List<ConfigurationVersion> candidates) {
+    return new Selection(candidates.stream().filter(v -> v.getConfigurationSet().getDeviceType() == null).toList(),
+        candidates.stream().filter(v -> v.getConfigurationSet().getDeviceType() != null).toList());
+  }
+
+  static Selection effectiveSelection(Selection selection) {
+    if (selection.families().size() > 1 || selection.types().size() > 1) return selection;
+    if (!selection.types().isEmpty() && !selection.types().getFirst().getTypeUsesFamily()) {
+      return new Selection(List.of(), selection.types());
+    }
+    if (selection.types().isEmpty() && !selection.families().isEmpty()
+        && !selection.families().getFirst().getFamilyOnlyStart()) {
+      return new Selection(List.of(), selection.types());
+    }
+    return selection;
+  }
+
+  WorkflowSnapshot resolveSelection(Selection selection) throws NotFoundException {
     ConfigurationVersion family = null;
     ConfigurationVersion type = null;
-    for (var candidate : versions.publishedForOrganization(device, organization)) {
-      var set = candidate.getConfigurationSet();
-      if (set.getDeviceType() != null) {
-        if (type != null) {
-          throw new IllegalStateException("Multiple published type configurations");
-        }
-        type = candidate;
-      } else {
-        if (family != null) {
-          throw new IllegalStateException("Multiple published family configurations");
-        }
-        family = candidate;
-      }
-    }
-    if (type != null && !type.getTypeUsesFamily()) {
-      family = null;
-    } else if (family == null || (type == null && !family.getFamilyOnlyStart())) {
+    if (selection.families().size() > 1) throw new IllegalStateException("Multiple published family configurations");
+    if (selection.types().size() > 1) throw new IllegalStateException("Multiple published type configurations");
+    if (!selection.families().isEmpty()) family = selection.families().getFirst();
+    if (!selection.types().isEmpty()) type = selection.types().getFirst();
+    var effective = effectiveSelection(selection);
+    family = effective.families().isEmpty() ? null : effective.families().getFirst();
+    if (family == null && (type == null || type.getTypeUsesFamily())) {
       throw new NotFoundException("No usable published configuration for device type and organization");
     }
     return resolveFamilyType(family, type);

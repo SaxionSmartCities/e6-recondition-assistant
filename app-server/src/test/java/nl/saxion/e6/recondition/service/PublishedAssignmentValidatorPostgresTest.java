@@ -25,13 +25,11 @@ class PublishedAssignmentValidatorPostgresTest {
       var impact = new PublicationImpactService();
       impact.versions = inject(new ConfigurationVersionDao(), em);
       impact.types = inject(new DeviceTypeDao(), em);
-      impact.organizations = inject(new OrganizationDao(), em);
       impact.authorization = mock(ConfigurationAuthorization.class);
       when(impact.authorization.access()).thenReturn(new ConfigurationAuthorization.Access(true, null));
       var candidate = em.find(ConfigurationVersion.class, 3L);
       em.flush();
-      var error = assertThrows(IllegalStateException.class, () -> impact.calculate(3L));
-      assertTrue(error.getMessage().contains("Publication impact is temporarily unavailable"));
+      assertTrue(impact.calculate(3L).availability().isEmpty());
       assertEquals(nl.saxion.e6.recondition.domain.ConfigVersionStateType.DRAFT, candidate.getStatus());
     });
   }

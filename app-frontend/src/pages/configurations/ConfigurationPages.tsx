@@ -237,7 +237,7 @@ function PublicationReview({ setId, versionId, onPublished }: { setId: number; v
   const [conflicts, setConflicts] = useState<PublicationConflict[]>([]);
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
-  const hasGaps = !!report && (report.changes.some((change) => change.lost) || report.newlyUnavailable.length > 0);
+  const hasGaps = !!report && report.newlyUnavailable.length > 0;
   async function review(stale = false) {
     setBusy(true); setReport(undefined); setConfirmed(false); setError(undefined); setConflicts([]);
     setNotice(stale ? 'stale' : '');
@@ -269,6 +269,8 @@ function PublicationReview({ setId, versionId, onPublished }: { setId: number; v
       <Title order={3}>{t('publication.changes')}</Title>
       {report.changes.length === 0 && <Text>{t('publication.noChanges')}</Text>}
       {report.changes.map((change, index) => <Text key={index}>{t('publication.context', { type: change.typeId, layer: t(`publication.${change.layer}`), organization: change.organizationId ?? '—' })}: {assignment(change.before)} → {assignment(change.after)} {change.lost && t('publication.lost')}</Text>)}
+      <Title order={3}>{t('publication.availability')}</Title>
+      {report.availability.map((item) => <Text key={`${item.organizationId}-${item.typeId}`}>{t('publication.unavailableContext', { type: item.typeId, organization: item.organizationId })}: {t(item.available ? 'publication.available' : 'publication.notAvailable')}</Text>)}
       <Title order={3}>{t('publication.unavailable')}</Title>
       {report.newlyUnavailable.length === 0 ? <Text>{t('publication.noUnavailable')}</Text> : report.newlyUnavailable.map((context, index) => <Text key={index}>{t('publication.unavailableContext', { type: context.typeId, organization: context.organizationId })}</Text>)}
       {report.conflicts.length > 0 && <Alert color="red"><Text>{t('publication.ambiguous')}</Text>{conflictList(report.conflicts)}</Alert>}

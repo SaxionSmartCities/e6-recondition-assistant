@@ -80,6 +80,8 @@ public class ConfigurationWriteService {
     private RuleDao ruleDao;
     @Inject
     private ConfigurationAuthorization authorization;
+    @Inject
+    private PublicationImpactService publicationImpact;
 
     public ConfigurationSetWriteResult createConfigurationSet(
             Long deviceTypeId, Long organizationId, ConfigSetScopeType scope, String name) {
@@ -142,13 +144,37 @@ public class ConfigurationWriteService {
         throw new BadRequestException("Publication report required");
     }
 
-    /** Publication is unavailable until the replacement assignment model is implemented. */
     public void publish(Long setId, Long versionId, int recordVersion, String fingerprint, boolean confirmGaps) {
         if (setId == null || setId <= 0 || versionId == null || versionId <= 0 || recordVersion < 0
                 || fingerprint == null || fingerprint.isBlank()) {
             throw new BadRequestException("Invalid publication request");
         }
-        throw new jakarta.ws.rs.ServiceUnavailableException("Configuration publication is temporarily unavailable");
+        versions.lockPublicationGate();
+        ConfigurationVersion candidate = versions.findForUpdate(versionId)
+                .orElseThrow(() -> new NotFoundException("Version not found"));
+        ConfigurationSet set = candidate.getConfigurationSet();
+        authorization.authorize(set.getScopeType(), set.getOrganization() == null ? null : set.getOrganization().getId());
+        if (!Objects.equals(set.getId(), setId) || candidate.getStatus() != ConfigVersionStateType.DRAFT
+                || candidate.getVersion() != recordVersion) {
+            throw new PublicationConflictException(PublicationConflictException.Code.STALE_REPORT, "Candidate changed", List.of());
+        }
+        var report = publicationImpact.calculate(versionId);
+        if (!report.fingerprint().equals(fingerprint)) {
+            throw new PublicationConflictException(PublicationConflictException.Code.STALE_REPORT, "Publication review changed", List.of());
+        }
+        if (!report.conflicts().isEmpty()) {
+            throw new PublicationConflictException(PublicationConflictException.Code.AMBIGUOUS_ASSIGNMENTS, "Ambiguous assignments", report.conflicts());
+        }
+        if (!report.newlyUnavailable().isEmpty() && !confirmGaps) {
+            throw new PublicationConflictException(PublicationConflictException.Code.GAP_CONFIRMATION_REQUIRED, "Confirmation required", List.of());
+        }
+        var previous = versions.publishedBySet(setId);
+        if (previous.size() > 1) throw new IllegalStateException("Multiple published versions in configuration set");
+        previous.forEach(version -> version.setStatus(ConfigVersionStateType.RETIRED));
+        versions.flush();
+        candidate.setStatus(ConfigVersionStateType.PUBLISHED);
+        candidate.setPublishedAt(java.time.Instant.now());
+        versions.flush();
     }
 
     public DraftVersionWriteResult createDraft(Long setId, Long sourceVersionId) {

@@ -407,7 +407,9 @@ review takes place outside the application before publication.
 
 For example, `F1 + T1` is used when `T1` requests `F1`; after publication of `F2`, new jobs use `F2 + T1`, while existing snapshots remain unchanged. A type configuration not requesting a family is validated alone; a global example is never a fallback.
 
-Supervisors may preview for their own organization, and administrators acting as supervisors may preview in their own organization. Preview draft selection, publication impact and warning behavior remain open for product-owner review. Preview must remain isolated, validate the effective workflow and not automatically select global examples. Enforce permissions server-side. Publication remains manual as in §17.2.
+Supervisors may preview for their own organization, and administrators acting as supervisors may preview in their own organization. Preview draft selection remains open for product-owner review. Preview must remain isolated, validate the effective workflow and not automatically select global examples. Enforce permissions server-side. Publication remains manual as in §17.2.
+
+Before publication, review changes to the selected family and type configurations and the prospective availability and validity of affected device types. Require explicit confirmation for affected types whose prospective workflows are unavailable or invalid, including those already unavailable. Recheck the reviewed impact at publication and reject a stale review. Global examples do not affect organization selections.
 
 After device type selection, indicate whether a valid, executable configuration is available for the organization.
 Keep device types visible, disable starting while the check is pending or unavailable, and distinguish an unavailable

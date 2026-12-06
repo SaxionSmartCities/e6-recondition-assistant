@@ -618,7 +618,7 @@ paths:
     get:
       tags: [ConfigurationVersions]
       operationId: getPublicationImpact
-      summary: Review prospective assignment changes (not merged workflow validity)
+      summary: Review prospective family/type selection changes and workflow availability
       parameters:
         - {name: versionId, in: path, required: true, schema: {type: integer, format: int64, minimum: 1}}
       responses:
@@ -1299,7 +1299,7 @@ components:
           items: {$ref: '#/components/schemas/PublicationConflict'}
     PublicationImpactReport:
       type: object
-      required: [candidateId, candidateRevision, fingerprint, changes, newlyUnavailable, conflicts]
+      required: [candidateId, candidateRevision, fingerprint, changes, newlyUnavailable, conflicts, availability]
       properties:
         candidateId: {type: integer, format: int64}
         candidateRevision: {type: integer, format: int32}
@@ -1309,10 +1309,22 @@ components:
           items: {$ref: '#/components/schemas/PublicationLayerChange'}
         newlyUnavailable:
           type: array
+          description: Affected types whose prospective effective workflow is unavailable or invalid, including types already unavailable.
           items: {$ref: '#/components/schemas/PublicationContext'}
         conflicts:
           type: array
           items: {$ref: '#/components/schemas/PublicationConflict'}
+        availability:
+          type: array
+          description: Prospective availability for every affected device type.
+          items: {$ref: '#/components/schemas/PublicationAvailability'}
+    PublicationAvailability:
+      type: object
+      required: [typeId, organizationId, available]
+      properties:
+        typeId: {type: integer, format: int64}
+        organizationId: {type: integer, format: int64}
+        available: {type: boolean}
     PublicationAssignment:
       type: object
       required: [conflictingSetIds]
@@ -1333,7 +1345,7 @@ components:
       required: [typeId, layer, before, after, lost]
       properties:
         typeId: {type: integer, format: int64}
-        layer: {type: string, enum: [GLOBAL, ORGANIZATION]}
+        layer: {type: string, enum: [FAMILY, TYPE]}
         organizationId: {type: integer, format: int64, nullable: true}
         before: {$ref: '#/components/schemas/PublicationAssignment'}
         after: {$ref: '#/components/schemas/PublicationAssignment'}
@@ -1343,7 +1355,7 @@ components:
       required: [typeId, layer, setIds]
       properties:
         typeId: {type: integer, format: int64}
-        layer: {type: string, enum: [GLOBAL, ORGANIZATION]}
+        layer: {type: string, enum: [FAMILY, TYPE]}
         organizationId: {type: integer, format: int64, nullable: true}
         setIds:
           type: array

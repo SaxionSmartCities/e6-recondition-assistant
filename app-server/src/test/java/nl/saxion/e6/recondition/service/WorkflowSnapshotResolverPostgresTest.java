@@ -131,11 +131,7 @@ class WorkflowSnapshotResolverPostgresTest {
         try (var cdi = auditCdi(first)) {
           first.getTransaction().begin();
           if (writerFirst) {
-            if (mutation == Mutation.PUBLISH) {
-              assertTrue(assertThrows(IllegalStateException.class, () -> mutate(first, mutation)).getMessage().contains("temporarily unavailable"));
-            } else {
-              mutate(first, mutation);
-            }
+            mutate(first, mutation);
           } else {
             assertEquals("Workflow configuration preview is temporarily unavailable", assertThrows(IllegalStateException.class, () -> preview(first)).getMessage());
           }
@@ -145,8 +141,6 @@ class WorkflowSnapshotResolverPostgresTest {
               second.getTransaction().begin();
               if (writerFirst) {
                 assertEquals("Workflow configuration preview is temporarily unavailable", assertThrows(IllegalStateException.class, () -> preview(second)).getMessage());
-              } else if (mutation == Mutation.PUBLISH) {
-                assertTrue(assertThrows(IllegalStateException.class, () -> mutate(second, mutation)).getMessage().contains("temporarily unavailable"));
               } else {
                 mutate(second, mutation);
               }
@@ -184,7 +178,7 @@ class WorkflowSnapshotResolverPostgresTest {
             } else {
               try (var rows = statement.executeQuery("select status from configuration_version where id = 2")) {
                 assertTrue(rows.next());
-                assertEquals("DRAFT", rows.getString(1));
+                assertEquals(committed ? "PUBLISHED" : "DRAFT", rows.getString(1));
               }
             }
           }
@@ -240,6 +234,7 @@ class WorkflowSnapshotResolverPostgresTest {
     var authorization = inject(new ConfigurationAuthorization(), "identity", identity(em));
     inject(service, "authorization", authorization);
     var impact = impact(em, authorization);
+    inject(service, "publicationImpact", impact);
     return switch (mutation) {
       case CREATE -> service.createDraft(1L, 1L).id();
       case EDIT -> {
@@ -588,7 +583,8 @@ class WorkflowSnapshotResolverPostgresTest {
     var impact = new PublicationImpactService();
     impact.versions = inject(new ConfigurationVersionDao(), "em", em);
     impact.types = inject(new nl.saxion.e6.recondition.repository.DeviceTypeDao(), "em", em);
-    impact.organizations = inject(new nl.saxion.e6.recondition.repository.OrganizationDao(), "em", em);
+    impact.resolver = new WorkflowSnapshotResolver();
+    impact.resolver.objectMapper = new ObjectMapper();
     impact.authorization = authorization;
     return impact;
   }

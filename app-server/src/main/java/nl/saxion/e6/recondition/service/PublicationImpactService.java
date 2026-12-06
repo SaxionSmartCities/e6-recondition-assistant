@@ -19,36 +19,41 @@ import nl.saxion.e6.recondition.domain.ConfigSetScopeType;
 import nl.saxion.e6.recondition.domain.ConfigVersionStateType;
 import nl.saxion.e6.recondition.domain.entity.ConfigurationVersion;
 import nl.saxion.e6.recondition.domain.entity.DeviceType;
-import nl.saxion.e6.recondition.domain.entity.Organization;
 import nl.saxion.e6.recondition.repository.ConfigurationVersionDao;
 import nl.saxion.e6.recondition.repository.DeviceTypeDao;
-import nl.saxion.e6.recondition.repository.OrganizationDao;
+import nl.saxion.e6.recondition.domain.workflow.WorkflowRehydration;
 
-/** Compares assignment presence only; it does not validate the merged workflow. */
+/** Reviews the prospective organization-local workflow under the publication gate. */
 @ApplicationScoped
 public class PublicationImpactService {
   @Inject ConfigurationVersionDao versions;
   @Inject DeviceTypeDao types;
-  @Inject OrganizationDao organizations;
   @Inject ConfigurationAuthorization authorization;
+  @Inject WorkflowSnapshotResolver resolver;
+
+  public enum Layer { FAMILY, TYPE }
 
   public record Assignment(Long setId, Long versionId, List<Long> conflictingSetIds) {
     public Assignment { conflictingSetIds = List.copyOf(conflictingSetIds); }
     boolean present() { return setId != null || !conflictingSetIds.isEmpty(); }
   }
-  public record LayerChange(Long typeId, ConfigSetScopeType layer, Long organizationId,
+  public record LayerChange(Long typeId, Layer layer, Long organizationId,
       Assignment before, Assignment after, boolean lost) {}
   public record Context(Long typeId, Long organizationId) {}
-  public record Conflict(Long typeId, ConfigSetScopeType layer, Long organizationId,
+  public record Availability(Long typeId, Long organizationId, boolean available) {}
+  public record Conflict(Long typeId, Layer layer, Long organizationId,
       List<Long> setIds) {
     public Conflict { setIds = List.copyOf(setIds); }
   }
   public record Report(Long candidateId, int candidateRevision, List<LayerChange> changes,
-      List<Context> newlyUnavailable, List<Conflict> conflicts) {
+      List<Context> newlyUnavailable, List<Conflict> conflicts, List<Availability> availability,
+      List<String> reviewedState) {
     public Report {
       changes = List.copyOf(changes);
       newlyUnavailable = List.copyOf(newlyUnavailable);
       conflicts = List.copyOf(conflicts);
+      availability = List.copyOf(availability);
+      reviewedState = List.copyOf(reviewedState);
     }
 
     /** Fingerprints the ordered report using a versioned, length-delimited binary encoding. */
@@ -56,7 +61,7 @@ public class PublicationImpactService {
       try {
         var bytes = new ByteArrayOutputStream();
         var out = new DataOutputStream(bytes);
-        out.writeUTF("publication-impact-v1");
+        out.writeUTF("publication-impact-v2");
         writeLong(out, candidateId);
         out.writeInt(candidateRevision);
         out.writeInt(changes.size());
@@ -80,6 +85,14 @@ public class PublicationImpactService {
           writeLong(out, conflict.organizationId());
           writeIds(out, conflict.setIds());
         }
+        out.writeInt(availability.size());
+        for (var item : availability) {
+          writeLong(out, item.typeId());
+          writeLong(out, item.organizationId());
+          out.writeBoolean(item.available());
+        }
+        out.writeInt(reviewedState.size());
+        for (var item : reviewedState) out.writeUTF(item);
         var digest = MessageDigest.getInstance("SHA-256");
         return HexFormat.of().formatHex(digest.digest(bytes.toByteArray()));
       } catch (IOException | NoSuchAlgorithmException ex) {
@@ -113,50 +126,53 @@ public class PublicationImpactService {
     var set = candidate.getConfigurationSet();
     Long ownerId = set.getOrganization() == null ? null : set.getOrganization().getId();
     authorization.authorize(set.getScopeType(), ownerId);
-    requireImpactAvailable();
     if (candidate.getStatus() != ConfigVersionStateType.DRAFT
         || (set.getScopeType() != ConfigSetScopeType.GLOBAL
             && set.getScopeType() != ConfigSetScopeType.ORGANIZATION)) {
       throw new BadRequestException("Candidate must be a global or organization draft");
     }
-    var access = authorization.access();
-    List<Organization> visible = access.admin() && set.getScopeType() == ConfigSetScopeType.GLOBAL
-        ? organizations.listAll() : set.getScopeType() == ConfigSetScopeType.ORGANIZATION
-            ? List.of(set.getOrganization()) : List.of();
-    var affected = set.getDeviceType() == null ? types.findByFamily(set.getDeviceFamily())
-        : List.of(set.getDeviceType());
     var changes = new ArrayList<LayerChange>();
     var unavailable = new ArrayList<Context>();
     var conflicts = new ArrayList<Conflict>();
+    var availability = new ArrayList<Availability>();
+    var reviewedState = new ArrayList<String>();
+    versions.publishedBySet(set.getId()).stream().sorted(java.util.Comparator.comparing(ConfigurationVersion::getId))
+        .forEach(v -> reviewedState.add("set:" + v.getId() + ":" + v.getVersion()));
+    if (set.getScopeType() == ConfigSetScopeType.GLOBAL) {
+      return new Report(candidate.getId(), candidate.getVersion(), changes, unavailable, conflicts, availability, reviewedState);
+    }
+    var affected = set.getDeviceType() == null ? types.findByFamily(set.getDeviceFamily())
+        : List.of(set.getDeviceType());
+    var org = set.getOrganization();
     for (var type : affected.stream().sorted(java.util.Comparator.comparing(DeviceType::getId)).toList()) {
-      var before = versions.publishedForAssignment(type, type.getDeviceFamily());
+      var before = versions.publishedForOrganization(type, org);
+      before.stream().sorted(java.util.Comparator.comparing(ConfigurationVersion::getId))
+          .forEach(v -> reviewedState.add(type.getId() + ":" + v.getId() + ":" + v.getVersion()));
       var after = new ArrayList<>(before);
       after.removeIf(v -> Objects.equals(v.getConfigurationSet().getId(), set.getId()));
       after.add(candidate);
-      var globalBefore = select(before, type, ConfigSetScopeType.GLOBAL, null);
-      var globalAfter = select(after, type, ConfigSetScopeType.GLOBAL, null);
-      if (set.getScopeType() == ConfigSetScopeType.GLOBAL) {
-        record(type, ConfigSetScopeType.GLOBAL, null, globalBefore, globalAfter, changes, conflicts);
-      }
-      for (var org : visible.stream().sorted(java.util.Comparator.comparing(Organization::getId)).toList()) {
-        var orgBefore = select(before, type, ConfigSetScopeType.ORGANIZATION, org.getId());
-        var orgAfter = select(after, type, ConfigSetScopeType.ORGANIZATION, org.getId());
-        if (set.getScopeType() == ConfigSetScopeType.ORGANIZATION) {
-          record(type, ConfigSetScopeType.ORGANIZATION, org.getId(), orgBefore, orgAfter, changes, conflicts);
+      var oldSelection = WorkflowSnapshotResolver.select(before);
+      var selection = WorkflowSnapshotResolver.select(after);
+      var oldEffective = WorkflowSnapshotResolver.effectiveSelection(oldSelection);
+      var effective = WorkflowSnapshotResolver.effectiveSelection(selection);
+      record(type, Layer.FAMILY, org.getId(), assignment(oldEffective.families()), assignment(effective.families()), changes, conflicts);
+      record(type, Layer.TYPE, org.getId(), assignment(oldEffective.types()), assignment(effective.types()), changes, conflicts);
+      boolean available = false;
+      if (selection.families().size() <= 1 && selection.types().size() <= 1) {
+        try {
+          new WorkflowRehydration(resolver.resolveSelection(selection)).start();
+          available = true;
+        } catch (nl.saxion.e6.recondition.exceptions.NotFoundException | IllegalArgumentException ex) {
+          // A missing or invalid workflow is an expected publication gap.
         }
-        if ((globalBefore.present() || orgBefore.present()) && !globalAfter.present() && !orgAfter.present()) {
-          unavailable.add(new Context(type.getId(), org.getId()));
-        }
       }
+      availability.add(new Availability(type.getId(), org.getId(), available));
+      if (!available) unavailable.add(new Context(type.getId(), org.getId()));
     }
-    return new Report(candidate.getId(), candidate.getVersion(), changes, unavailable, conflicts);
+    return new Report(candidate.getId(), candidate.getVersion(), changes, unavailable, conflicts, availability, reviewedState);
   }
 
-  private static void requireImpactAvailable() {
-    throw new IllegalStateException("Publication impact is temporarily unavailable");
-  }
-
-  private static void record(DeviceType type, ConfigSetScopeType scope, Long orgId,
+  private static void record(DeviceType type, Layer scope, Long orgId,
       Assignment before, Assignment after, List<LayerChange> changes, List<Conflict> conflicts) {
     if (!before.equals(after)) {
       changes.add(new LayerChange(type.getId(), scope, orgId, before, after, before.present() && !after.present()));
@@ -166,17 +182,7 @@ public class PublicationImpactService {
     }
   }
 
-  private static Assignment select(List<ConfigurationVersion> versions, DeviceType type,
-      ConfigSetScopeType scope, Long orgId) {
-    var candidates = versions.stream().filter(v -> {
-      var set = v.getConfigurationSet();
-      Long owner = set.getOrganization() == null ? null : set.getOrganization().getId();
-      if (set.getScopeType() != scope || !Objects.equals(owner, orgId)) return false;
-      if (set.getDeviceType() != null) return Objects.equals(set.getDeviceType().getId(), type.getId());
-      return PublishedAssignmentValidator.applies(v, type);
-    }).toList();
-    var overrides = candidates.stream().filter(v -> v.getConfigurationSet().getDeviceType() != null).toList();
-    var selected = overrides.isEmpty() ? candidates : overrides;
+  private static Assignment assignment(List<ConfigurationVersion> selected) {
     var ids = new TreeSet<Long>();
     selected.forEach(v -> ids.add(v.getConfigurationSet().getId()));
     if (ids.size() > 1) return new Assignment(null, null, List.copyOf(ids));

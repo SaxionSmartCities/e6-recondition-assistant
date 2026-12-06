@@ -92,8 +92,7 @@ class ConfigurationVersionsResourceTest {
     }
 
     @Test
-    void publicationImpactIsUnavailable() {
-        assertEquals(503, resource.getPublicationImpact(1L).getStatus());
+    void publicationImpactRejectsInvalidId() {
         assertEquals(400, resource.getPublicationImpact(0L).getStatus());
         verifyNoInteractions(service, readService);
     }

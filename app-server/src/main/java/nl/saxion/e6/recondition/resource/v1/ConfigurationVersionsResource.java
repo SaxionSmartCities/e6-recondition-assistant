@@ -16,8 +16,10 @@ import nl.saxion.e6.recondition.api.v1.model.UpdateVersionSettingsRequest;
 import nl.saxion.e6.recondition.api.v1.model.VersionSettingsWriteResponse;
 import nl.saxion.e6.recondition.mapping.RuleWriteMapper;
 import nl.saxion.e6.recondition.mapping.SectionWriteMapper;
+import nl.saxion.e6.recondition.mapping.PublicationImpactMapper;
 import nl.saxion.e6.recondition.service.ConfigurationReadService;
 import nl.saxion.e6.recondition.service.ConfigurationWriteService;
+import nl.saxion.e6.recondition.service.PublicationImpactService;
 import nl.saxion.e6.recondition.service.ConfigurationWriteService.RuleExecutionSettings;
 import nl.saxion.e6.recondition.service.dto.RuleWriteRequest;
 import nl.saxion.e6.recondition.service.dto.SectionWriteRequest;
@@ -33,11 +35,13 @@ public class ConfigurationVersionsResource implements ConfigurationVersionsApi {
     private SectionWriteMapper mapper;
     @Inject
     private RuleWriteMapper ruleMapper;
+    @Inject
+    private PublicationImpactService publicationImpactService;
 
     @Override
     public Response getPublicationImpact(Long versionId) {
         if (versionId == null || versionId <= 0) return Response.status(Status.BAD_REQUEST).build();
-        return Response.status(Status.SERVICE_UNAVAILABLE).build();
+        return Response.ok(PublicationImpactMapper.map(publicationImpactService.calculate(versionId))).build();
     }
 
     @Override

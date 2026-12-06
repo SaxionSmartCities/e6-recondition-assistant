@@ -50,6 +50,7 @@ class ConfigurationAuthoringPostgresTest {
   private MockedStatic<CDI> cdi;
   private ConfigurationWriteService write;
   private ConfigurationReadService read;
+  private PublicationImpactService impact;
 
   @BeforeEach
   void setUp() throws Exception {
@@ -97,6 +98,12 @@ class ConfigurationAuthoringPostgresTest {
     inject(write, "links", dao(new ConfigSectionRuleDao()));
     inject(write, "ruleDao", rules);
     inject(write, "authorization", authorization);
+    impact = new PublicationImpactService();
+    impact.versions = versions;
+    impact.types = dao(new DeviceTypeDao());
+    impact.authorization = authorization;
+    impact.resolver = new WorkflowSnapshotResolver();
+    inject(write, "publicationImpact", impact);
     read = new ConfigurationReadService();
     inject(read, "versionDao", versions);
     inject(read, "ruleDao", rules);
@@ -210,7 +217,7 @@ class ConfigurationAuthoringPostgresTest {
   }
 
   @Test
-  void familyDraftCopiesSettingsAndRejectedPublicationPreservesVersions() {
+  void familyDraftCopiesSettingsAndPublishes() throws Exception {
     em.getTransaction().begin();
     em.createNativeQuery("INSERT INTO configuration_set(id, device_family_id, scope_type, display_name, created_at, created_by) VALUES (10, 1, 'GLOBAL', 'Family', now(), 1)").executeUpdate();
     em.createNativeQuery("INSERT INTO configuration_version(id, configuration_set_id, version_number, status, record_version, family_only_start, type_uses_family, created_at, created_by) VALUES (101, 10, 1, 'PUBLISHED', 0, false, false, now(), 1)").executeUpdate();
@@ -226,17 +233,16 @@ class ConfigurationAuthoringPostgresTest {
     assertFalse(draft.getFamilyOnlyStart());
     assertFalse(draft.getTypeUsesFamily());
     assertThrows(jakarta.ws.rs.BadRequestException.class, () -> write.publish(10L, copy.id(), 0, "", true));
-    assertThrows(jakarta.ws.rs.ServiceUnavailableException.class, () -> write.publish(10L, copy.id(), 0, "fingerprint", true));
+    var report = impact.calculate(copy.id());
+    write.publish(10L, copy.id(), 0, report.fingerprint(), true);
     em.getTransaction().commit();
     em.clear();
     var published = em.find(ConfigurationVersion.class, 101L);
     draft = em.find(ConfigurationVersion.class, copy.id());
-    assertEquals(ConfigVersionStateType.PUBLISHED, published.getStatus());
-    assertEquals(0, published.getVersion());
+    assertEquals(ConfigVersionStateType.RETIRED, published.getStatus());
     assertFalse(published.getFamilyOnlyStart());
     assertFalse(published.getTypeUsesFamily());
-    assertEquals(ConfigVersionStateType.DRAFT, draft.getStatus());
-    assertEquals(0, draft.getVersion());
+    assertEquals(ConfigVersionStateType.PUBLISHED, draft.getStatus());
     assertFalse(draft.getFamilyOnlyStart());
     assertFalse(draft.getTypeUsesFamily());
   }
