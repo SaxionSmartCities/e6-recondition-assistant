@@ -42,6 +42,16 @@ class FullMigrationPostgresTest {
         var error = assertThrows(SQLException.class,
             () -> statement.executeUpdate("INSERT INTO device_type(id, device_family) VALUES (999999, 999999)"));
         assertEquals("23503", error.getSQLState());
+        try (var result = statement.executeQuery("SELECT nextval('public.file_descriptor_seq')")) {
+          assertTrue(result.next());
+          assertEquals(50, result.getLong(1));
+        }
+        try (var result = statement.executeQuery(
+            "SELECT id, version, owned_by, index_key, filename, title, mime_type, file_size, charset, checksum,"
+                + " width, height, system_file, temp_file, created_at, modified_at, created_by, modified_by"
+                + " FROM public.file_descriptor")) {
+          assertEquals(18, result.getMetaData().getColumnCount());
+        }
       }
     }
   }

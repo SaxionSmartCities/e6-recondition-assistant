@@ -74,6 +74,36 @@ SET default_tablespace = '';
 
 SET default_table_access_method = heap;
 
+CREATE SEQUENCE public.file_descriptor_seq
+    START WITH 50
+    INCREMENT BY 1;
+
+ALTER SEQUENCE public.file_descriptor_seq OWNER TO ra;
+
+CREATE TABLE public.file_descriptor (
+    id bigint NOT NULL PRIMARY KEY,
+    version integer,
+    owned_by bigint NOT NULL,
+    index_key character varying(4),
+    filename character varying(160) NOT NULL,
+    title character varying(128),
+    mime_type character varying(128),
+    file_size integer NOT NULL,
+    charset character varying(32),
+    checksum character varying(32),
+    width integer,
+    height integer,
+    system_file boolean NOT NULL,
+    temp_file boolean NOT NULL,
+    created_at timestamp(6) with time zone NOT NULL,
+    modified_at timestamp(6) with time zone,
+    created_by bigint NOT NULL,
+    modified_by bigint,
+    CONSTRAINT indexed_file_unique_cs UNIQUE (index_key, filename)
+);
+
+ALTER TABLE public.file_descriptor OWNER TO ra;
+
 --
 -- TOC entry 231 (class 1259 OID 146188)
 -- Name: app_user; Type: TABLE; Schema: public; Owner: ra
@@ -1572,6 +1602,11 @@ INSERT INTO public.configuration_publication_gate (id) VALUES (1);
 CREATE UNIQUE INDEX configuration_one_published_per_set
     ON public.configuration_version (configuration_set_id) WHERE status = 'PUBLISHED';
 
+ALTER TABLE public.file_descriptor
+    ADD CONSTRAINT file_descriptor_created_user_fk FOREIGN KEY (created_by) REFERENCES public.app_user(id),
+    ADD CONSTRAINT file_descriptor_modified_user_fk FOREIGN KEY (modified_by) REFERENCES public.app_user(id),
+    ADD CONSTRAINT file_descriptor_owner_fk FOREIGN KEY (owned_by) REFERENCES public.organization(id);
+
 CREATE TABLE public.job_start_request (
     organization_id bigint NOT NULL REFERENCES public.organization(id),
     actor_id bigint NOT NULL REFERENCES public.app_user(id),
@@ -1580,6 +1615,26 @@ CREATE TABLE public.job_start_request (
     device_identifier text NOT NULL,
     job_id uuid NOT NULL REFERENCES public.job(id) DEFERRABLE INITIALLY DEFERRED,
     PRIMARY KEY (organization_id, actor_id, token)
+);
+
+CREATE TABLE public.staged_workflow_evidence_lock (id integer PRIMARY KEY CHECK (id BETWEEN 0 AND 255));
+INSERT INTO public.staged_workflow_evidence_lock (id) SELECT generate_series(0, 255);
+
+CREATE TABLE public.staged_workflow_evidence (
+    evidence_id uuid PRIMARY KEY,
+    organization_id bigint NOT NULL REFERENCES public.organization(id),
+    actor_id bigint NOT NULL REFERENCES public.app_user(id),
+    start_token varchar(128),
+    job_id uuid REFERENCES public.job(id),
+    context varchar(16) NOT NULL CHECK (context IN ('INTAKE', 'DEFECT', 'FINAL')),
+    content_type varchar(128) NOT NULL,
+    sha256 varchar(64) NOT NULL,
+    file_id bigint REFERENCES public.file_descriptor(id),
+    expected_revision bigint,
+    result_revision bigint,
+    created_at timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CHECK ((start_token IS NOT NULL AND job_id IS NULL AND context = 'INTAKE' AND expected_revision IS NULL AND result_revision IS NULL)
+        OR (start_token IS NULL AND job_id IS NOT NULL AND expected_revision IS NOT NULL))
 );
 
 

@@ -20,6 +20,57 @@ servers:
 security:
   - Bearer-only: [ ]
 paths:
+  '/workflow-evidence/pre-start/{evidenceId}':
+    put:
+      tags: [StagedWorkflowEvidence]
+      operationId: stagePreStartEvidence
+      summary: Stage intake evidence before starting a job
+      description: Upload 1 byte to 5 MiB of JPEG or PNG with a matching signature. The upload is scoped to the authenticated actor, organization and start token. An identical retry returns the original metadata; reuse of the evidence ID with different parameters conflicts.
+      parameters:
+        - {name: evidenceId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: startToken, in: query, required: true, schema: {type: string, pattern: '^[A-Za-z0-9._~-]{1,128}$'}}
+        - {name: context, in: query, required: true, schema: {type: string, enum: [INTAKE]}}
+      requestBody:
+        required: true
+        content:
+          image/jpeg: {schema: {type: string, format: binary}}
+          image/png: {schema: {type: string, format: binary}}
+      responses:
+        '200':
+          description: Staged metadata, including on an identical retry.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/StagedWorkflowEvidence'}}
+        '400': {description: 'Invalid identifier, token, context, image, or size.'}
+        '401': {description: Authentication required.}
+        '403': {description: Access denied.}
+        '409': {description: Evidence ID already used with different parameters.}
+        '415': {description: Unsupported request media type.}
+  '/workflow-jobs/{jobId}/staged-evidence/{evidenceId}':
+    put:
+      tags: [StagedWorkflowEvidence]
+      operationId: stageJobEvidence
+      summary: Stage evidence against a workflow job
+      description: Upload 1 byte to 5 MiB of JPEG or PNG with a matching signature. The upload is scoped to the authenticated actor and job. An identical retry returns the original metadata and revision; reuse of the evidence ID with different parameters conflicts. A new upload requires an open initialized job and the current revision, which it advances.
+      parameters:
+        - {name: jobId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: evidenceId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: expectedRevision, in: query, required: true, schema: {type: integer, format: int64, minimum: 0}}
+        - {name: context, in: query, required: true, schema: {type: string, enum: [INTAKE, DEFECT, FINAL]}}
+      requestBody:
+        required: true
+        content:
+          image/jpeg: {schema: {type: string, format: binary}}
+          image/png: {schema: {type: string, format: binary}}
+      responses:
+        '200':
+          description: Staged metadata and resulting job revision, including on an identical retry.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/StagedWorkflowEvidence'}}
+        '400': {description: 'Invalid identifier, revision, context, image, or size.'}
+        '401': {description: Authentication required.}
+        '403': {description: Access denied.}
+        '409': {description: 'Evidence ID conflict, uninitialized or closed job, or stale revision.'}
+        '415': {description: Unsupported request media type.}
   /device-types/{deviceTypeId}/workflow-previews:
     post:
       tags: [WorkflowPreviews]
@@ -2703,6 +2754,19 @@ components:
         jobId: {type: string, format: uuid}
         status: {type: string}
         createdAt: {type: string, format: date-time}
+    StagedWorkflowEvidence:
+      type: object
+      required: [evidenceId, context, filePath, contentType, sha256, size]
+      properties:
+        evidenceId: {type: string, format: uuid}
+        context: {type: string, enum: [INTAKE, DEFECT, FINAL]}
+        filePath: {type: string, description: Public file path.}
+        contentType: {type: string, enum: [image/jpeg, image/png]}
+        sha256: {type: string, description: Lowercase hexadecimal SHA-256 digest.}
+        size: {type: integer, format: int32, description: Image size in bytes.}
+        width: {type: integer, format: int32, nullable: true}
+        height: {type: integer, format: int32, nullable: true}
+        revision: {type: integer, format: int64, nullable: true, description: Resulting job revision; null for pre-start uploads.}
     JobEvidenceMetadata:
       type: object
       required: [evidenceId, jobId, organizationId, contentType, sha256, size]

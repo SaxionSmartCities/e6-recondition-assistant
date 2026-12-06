@@ -24,6 +24,7 @@ import nl.saxion.e6.recondition.resource.v1.JobEvidenceResource;
 import nl.saxion.e6.recondition.resource.v1.OrganizationsResource;
 import nl.saxion.e6.recondition.resource.v1.RiskCharacteristicsResource;
 import nl.saxion.e6.recondition.resource.v1.RulesResource;
+import nl.saxion.e6.recondition.resource.v1.StagedWorkflowEvidenceResource;
 import nl.saxion.e6.recondition.resource.v1.UsersResource;
 import nl.saxion.e6.recondition.resource.v1.WorkflowJobsResource;
 import nl.saxion.e6.recondition.resource.v1.WorkflowPreviewsResource;
@@ -77,6 +78,7 @@ public class RestApplication extends Application {
     resources.add(OrganizationsResource.class);
     resources.add(RiskCharacteristicsResource.class);
     resources.add(RulesResource.class);
+    resources.add(StagedWorkflowEvidenceResource.class);
     resources.add(UsersResource.class);
     resources.add(WorkflowJobsResource.class);
     resources.add(WorkflowPreviewsResource.class);

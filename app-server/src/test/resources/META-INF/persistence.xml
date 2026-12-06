@@ -14,6 +14,7 @@
         <class>nl.saxion.e6.recondition.domain.entity.Device</class>
         <class>nl.saxion.e6.recondition.domain.entity.DeviceFamily</class>
         <class>nl.saxion.e6.recondition.domain.entity.DeviceType</class>
+        <class>nl.saxion.e6.recondition.domain.entity.FileDescriptor</class>
         <class>nl.saxion.e6.recondition.domain.entity.Job</class>
         <class>nl.saxion.e6.recondition.domain.entity.JobStep</class>
         <class>nl.saxion.e6.recondition.domain.entity.JobAttempt</class>
@@ -27,6 +28,8 @@
         <class>nl.saxion.e6.recondition.domain.entity.RiskCharacteristicDeviceType</class>
         <class>nl.saxion.e6.recondition.domain.entity.Rule</class>
         <class>nl.saxion.e6.recondition.domain.entity.RuleMediaAsset</class>
+        <class>nl.saxion.e6.recondition.domain.entity.StagedWorkflowEvidence</class>
+        <class>nl.saxion.e6.recondition.domain.entity.StagedWorkflowEvidenceLock</class>
         <class>nl.saxion.e6.recondition.domain.entity.User</class>
         <class>nl.saxion.e6.recondition.domain.entity.JobWorkflowEvent</class>
         <class>nl.saxion.e6.recondition.domain.entity.JobWorkflowState</class>

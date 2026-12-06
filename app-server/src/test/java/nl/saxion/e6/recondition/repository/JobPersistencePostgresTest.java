@@ -13,6 +13,11 @@ import java.sql.SQLException;
 import java.time.OffsetDateTime;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import nl.saxion.e6.recondition.domain.EvidenceContext;
 import nl.saxion.e6.recondition.domain.entity.Device;
 import nl.saxion.e6.recondition.domain.entity.Job;
 import nl.saxion.e6.recondition.domain.entity.JobAttempt;
@@ -46,6 +51,7 @@ class JobPersistencePostgresTest {
       try (Connection c = source.getConnection(); var s = c.createStatement()) {
         s.execute("INSERT INTO organization(id, code, display_name, email_domain, managed_id, status, record_version) VALUES (987651, 'one', 'One', 'one.test', 'one', 'ACTIVE', 0), (987652, 'two', 'Two', 'two.test', 'two', 'ACTIVE', 0)");
         s.execute("INSERT INTO app_user(id, email, issuer, subject, status, organization_id) VALUES (987651, 'a@one.test', 'i', 's', 'ACTIVE', 987651)");
+        s.execute("INSERT INTO file_descriptor(id, owned_by, filename, file_size, system_file, temp_file, created_at, created_by) VALUES (987651, 987651, 'photo.jpg', 10, false, false, now(), 987651)");
         s.execute("INSERT INTO device_family(id) VALUES (987651)");
         s.execute("INSERT INTO device_type(id, device_family) VALUES (987651, 987651), (987652, 987651)");
         s.execute("INSERT INTO configuration_payload(id, payload, schema_version, checksum, record_version, created_at, created_by) VALUES (987651, '{}', '1', 'job-test', 0, now(), 987651)");
@@ -70,8 +76,53 @@ class JobPersistencePostgresTest {
           history.appendEscalation(new JobEscalationHistory(id, "opened", "{}", 987651, OffsetDateTime.now()));
           history.saveResult(new JobIdempotencyResult(id, "key", "hash", "response"));
           em.getTransaction().commit();
+          var evidence = inject(new StagedWorkflowEvidenceDao(), em);
+          var evidenceId = UUID.randomUUID();
+          var entry = new StagedWorkflowEvidenceDao.Entry(evidenceId, 987651, 987651, "token", null,
+              EvidenceContext.INTAKE, "image/jpeg", "hash", null, null, null);
+          em.getTransaction().begin();
+          assertTrue(evidence.reserve(entry));
+          var executor = Executors.newSingleThreadExecutor();
+          var started = new CountDownLatch(1);
+          try {
+            var retry = executor.submit(() -> {
+              var other = factory.createEntityManager();
+              try {
+                other.getTransaction().begin();
+                var dao = inject(new StagedWorkflowEvidenceDao(), other);
+                started.countDown();
+                boolean reserved = dao.reserve(entry);
+                var found = dao.find(evidenceId);
+                other.getTransaction().commit();
+                return Map.entry(reserved, found);
+              } finally {
+                if (other.getTransaction().isActive()) other.getTransaction().rollback();
+                other.close();
+              }
+            });
+            assertTrue(started.await(10, TimeUnit.SECONDS));
+            assertThrows(TimeoutException.class, () -> retry.get(300, TimeUnit.MILLISECONDS));
+            em.getTransaction().commit();
+            var replay = retry.get(10, TimeUnit.SECONDS);
+            assertEquals(false, replay.getKey());
+            assertEquals(entry, replay.getValue());
+          } finally {
+            executor.shutdownNow();
+          }
           em.clear();
           em.getTransaction().begin();
+          assertEquals(entry, evidence.find(evidenceId));
+          assertEquals(false, evidence.reserve(entry));
+          var jobEvidenceId = UUID.randomUUID();
+          var jobEntry = new StagedWorkflowEvidenceDao.Entry(jobEvidenceId, 987651, 987651, null, id,
+              EvidenceContext.DEFECT, "image/jpeg", "hash", null, 0L, null);
+          assertTrue(evidence.reserve(jobEntry));
+          evidence.complete(jobEvidenceId, 987651, 1L);
+          em.getTransaction().commit();
+          em.clear();
+          em.getTransaction().begin();
+          assertEquals(new StagedWorkflowEvidenceDao.Entry(jobEvidenceId, 987651, 987651, null, id,
+              EvidenceContext.DEFECT, "image/jpeg", "hash", 987651L, 0L, 1L), evidence.find(jobEvidenceId));
           assertTrue(jobs.find(id, 987652).isEmpty());
           assertEquals(987651, jobs.lock(id, 987651).orElseThrow().getConfigurationPayloadId());
           assertEquals("{\"step\":1}", jobs.find(id, 987651).orElseThrow().getCurrentAction());
