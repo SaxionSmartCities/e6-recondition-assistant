@@ -24,14 +24,15 @@ The seven iterations and item numbers are retained for existing checklist links.
 ### Iteration 2: Workflow Configuration
 *Goal: Extend the existing layered configuration foundation to express the new workflow.*
 1.  **Persistence Layer**: Adapt configuration versions, device families and immutable effective payloads to the new section and rule model.
-2.  **Layered Resolution**: Extend resolution for ordered and empty section occurrences and mixed rule types in any phase. Validate that each `sectionKey` appears at most once per configuration version, while allowing a matching key across global and organization versions for overrides. Apply family inclusion/exclusion and type-first, family-fallback selection independently per layer, as specified in functional requirements §17. Implement authorized manual publication, published and draft-preview selection, validation and consistent snapshot pinning. Verify publication/start races and existing snapshots; defer scheduled activation and in-application approval.
+2.  **Layered Resolution**: Support ordered and empty section occurrences and mixed rule types; allow matching section keys across an organization's family and type versions for overrides. As required by [§17.4](docs/requirements/Functional_Requirements.md#174-layered-configuration--inheritance), replace global/organization selection and family applicability with organization-local family/type selection. Implement manual publication, validated selection and consistent snapshot pinning; verify publication/start races and existing snapshots. Defer scheduling and in-application approval.
 3.  **Configuration API**: Evolve the OpenAPI contract and endpoints for authoring and retrieving the new configuration, including immutable snapshots and a visible trace of the configuration layers used in resolution.
 4.  **Validation and Scoring Configuration**: Validate rule weights, section cutoffs, the section-level all-scored-rules-failed setting and safety priorities, including configurations without scored rules and configurations with no executable rules.
 5.  **Configuration UI Bridge**: Adapt the React configuration and workflow rendering boundaries to the resolved model while retaining the common shell. Support clearly labeled, authorized full-workflow previews isolated from operational jobs, device history, escalations and statistics.
 
-Version family applicability independently of published assignments, enforce unambiguous family fallback transactionally,
-and provide publication impact warnings and gap confirmation as specified in functional requirements §17.4. Reject
-ambiguous previews; a GUI-assisted move between family sets is an optional enhancement.
+The accepted family/type model permits at most one family set per organization and removes applicability lists and
+family-set transfers. Preview draft selection, publication impact and warning behavior and library copying require
+product-owner review before implementation. Prior applicability work is historical evidence,
+not evidence that the accepted model is implemented.
 
 ### Iteration 3: First End-to-End Workflow Slice
 *Goal: Create and complete a configured job through an authorized, safety-aware path.*

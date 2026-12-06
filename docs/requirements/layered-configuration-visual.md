@@ -1,8 +1,8 @@
 # Layered Configuration Model
 
-> **Review status: Illustrative.** This is a conceptual explanation, not proof of implementation.
+> **Review status: Illustrative.** This conceptual explanation follows [§17.4](Functional_Requirements.md#174-layered-configuration--inheritance); it is not proof of implementation or an approved operational policy.
 
-A layered configuration combines a shared starting point with organization-specific choices. The result is a single effective configuration for a job, so the operator follows one workflow rather than working through the layers separately.
+A job uses its organization's family and/or type configuration to produce one effective workflow. Global configurations are a library of examples, never automatic bases or fallbacks.
 
 ## From layers to a workflow
 
@@ -10,47 +10,45 @@ A layered configuration combines a shared starting point with organization-speci
 graph TD
     Device[Device type and family]
     Organization[Operator's organization]
-    Global[Select global configuration<br/>Type first; family fallback]
-    Org[Select organization configuration<br/>Type first; family fallback]
-    Resolve[Combine selected configurations]
+    Type[Published organization type configuration<br/>if available]
+    Family[Published organization family configuration<br/>if requested or family-only permitted]
+    Resolve[Validate and resolve selected configurations]
     Effective[Effective configuration<br/>Used by the job]
-    Site[Site-specific configuration<br/>Future feature]
 
-    Device --> Global
-    Device --> Org
-    Organization --> Org
-    Global --> Resolve
-    Org --> Resolve
+    Device --> Type
+    Device --> Family
+    Organization --> Type
+    Organization --> Family
+    Type --> Resolve
+    Family --> Resolve
     Resolve --> Effective
-    Site -. Future resolution .-> Resolve
 ```
 
-The global and organization selections are made independently. For example, a global configuration for a particular vacuum cleaner type can be combined with an organization's family configuration when that organization has no configuration for the type. The effective configuration is the result of resolution, not another input layer. Site-specific configuration and its resolution are future features, not part of current resolution.
+A predefined type is required. A published type configuration works alone or requests the latest published family configuration from the same organization; a missing requested family rejects the start. Without a published type configuration, the published family configuration can be used alone only when its family-only-start flag permits it (enabled by default). Reject a start with neither usable configuration or an invalid effective workflow. Each organization has at most one set per family, without applicability modes or type inclusion/exclusion lists.
 
 ## Combining configurations
 
-The selected global configuration provides the shared starting point; the organization configuration can adapt it using override modes. Consider a base inspection section with two checks and an organization that wants an additional check:
+When a type configuration uses a family configuration, the type can adapt its sections using override modes. Consider a family inspection section with two checks and a type that needs an additional check:
 
 | Mode | How to think about it |
 | :--- | :--- |
-| **Locked** | A protected rule stays unchanged by an override. |
 | **Inherit** | Keep the base value. |
-| **Replace** | Use the organization's section instead of the base section. |
-| **Merge/Append** | Combine the base rules with the organization's rules, such as the additional check. |
+| **Replace** | Use the type section instead of the family section. |
+| **Merge/Append** | Combine family rules with type rules, such as the additional check. |
 
-These are illustrative choices, not recommendations for a particular device. Merge/append is shown as one mode; details such as ordering and conflict handling are not specified here. The interaction between a locked rule and a section-level replacement also needs clarification. Organization-specific choices remain subject to safety safeguards.
+These are illustrative choices, not recommendations for a particular device. See the [workflow model](../design/workflow-model.md#workflow-configuration) for resolution details; configuration choices remain subject to its safeguards.
 
-Configuration-wide settings are resolved separately from section content: an explicitly set organization value takes precedence, otherwise the global value is used, or the setting's default if neither layer sets a value.
+Existing jobs retain their consistently pinned effective snapshots and source versions. A later family publication affects subsequent jobs whose type configuration uses that family, not existing jobs.
 
 ## Versions and conceptual relationships
 
-A configuration set can target a device type or family at a particular scope. Its versions capture changes over time; a published version is immutable, so later changes create a new version. Supervisors can publish their organization's configurations without approval; a staged approval process is an optional future feature.
+A configuration set can target a device type or family in an organization. Its versions capture changes over time; a published version is immutable, so later changes create a new version. A new type configuration defaults to using its family. Publication is manual and organization-scoped; a staged approval process is an optional future feature. Preview draft selection, publication impact and warnings, and optional library copying remain open for review.
 
 The following diagram illustrates the concepts, not a prescribed database schema or implementation:
 
 ```mermaid
 graph LR
-    Target[Device type or family] --> Set[Configuration set<br/>Global or organization scope]
+    Target[Device type or family] --> Set[Organization configuration set]
     Set --> Versions[Configuration versions]
     Versions --> Sections[Sections and rules]
     Versions --> Settings[Configuration-wide settings]

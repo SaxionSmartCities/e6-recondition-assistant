@@ -2,6 +2,7 @@
 
 > **Review status: Authoritative.** See the [requirements index](index.md). These stories include older workflow 
 > assumptions and conflicting evidence priorities; they are not implementation status.
+> The accepted configuration-selection requirements are not yet implemented; see [§17.4](Functional_Requirements.md#174-layered-configuration--inheritance).
 
 This document contains the **user stories** for the Guided Reconditioning Application, grouped by epic and ordered by story ID.
 The MVP includes all Must-have user stories plus necessary supporting behavior of the workflow model. Any conflict 
@@ -84,7 +85,7 @@ Notation:
 **Acceptance criteria**
 - A device type must be selected before continuing; a family alone is not sufficient.
 - Selection is based on a predefined list of device types and does not require images.
-- Applicable family-targeted configurations may be used for the selected type as specified in functional requirements §17.4.
+- The selected type determines its family; configuration selection follows [functional requirements §17.4](Functional_Requirements.md#174-layered-configuration--inheritance).
 
 #### US‑3.2 Risk profiling [C]
 **Scope:** Deferred beyond the MVP.
@@ -317,15 +318,14 @@ workflow version, **so that** I have a complete and immutable audit trail.
 **Acceptance criteria**
 - CRUD operations for workflow configurations
 - Version control for changes
-- Family applicability changes are drafted independently of published assignments; publication warns of affected types and gaps, which may be confirmed. See functional requirements §17.4.
+- Each organization has at most one configuration set per family; family applicability modes and type inclusion/exclusion lists are not used. Publication-impact and warning behavior remains open for review.
 
 #### US‑11.3 Layered Configuration Management [S]
-**As a supervisor**, I want to manage organization-level overrides system-wide, **so that** different organizations 
-can have specific rules while sharing common standards.
+**As a supervisor**, I want to manage my organization's family and type configurations, **so that** its workflows can share family rules while addressing type-specific needs.
 
 **Acceptance criteria**
-- Support for multiple configuration layers
-- Hierarchy-based override mechanism
+- A type configuration may use its organization's family configuration or work alone; section inheritance and override modes apply when both are used.
+- Global configurations are a library of examples, not automatic bases or fallbacks. Whether copying from that library is supported remains open.
 
 #### US‑11.4 Effective Configuration Resolution [M]
 **As the system**, I want to automatically merge configuration layers at runtime for a specific job, **so that** the operator sees the correct combined instructions.
@@ -334,10 +334,10 @@ can have specific rules while sharing common standards.
 - Deterministic merging of configuration values
 - Visible trace of which configuration layer was used
 - New jobs use the current configuration; each job retains its immutable effective snapshot when configurations change.
-- Administrators publish global versions; supervisors publish their own organization's versions. Publication is manual, immediate and atomic; scheduled activation is deferred beyond the MVP.
-- Normal jobs select published versions independently per layer, using type-first selection and otherwise zero or one applicable family set. Gaps are allowed; reject a start with neither layer or an invalid effective configuration.
-- Reject publication that creates ambiguous family fallback and enforce the invariant transactionally, including changes to family membership or type-specific overrides. Sequential transfers may leave a temporary gap.
-- Supervisors may preview organization drafts and published global versions; administrators acting in their own organization may also preview global drafts. A permitted set's latest draft replaces its published version; reject ambiguous family fallback and identify conflicting sets. See functional requirements §17.4 for details.
+- Publication is manual, immediate and atomic; organization-scoped authorization applies. Scheduled activation is deferred beyond the MVP.
+- A published type configuration uses the latest published family configuration from the same organization if it requests one; otherwise it works alone. New type configurations default to using the family. Reject a start if the requested family is unpublished.
+- Without a published type configuration, use the organization's published family configuration only if its family-only-start flag permits it; the flag defaults to enabled and does not control type inheritance. Reject a start with no usable configuration or an invalid effective workflow.
+- A later family publication affects subsequent jobs using that family, not existing snapshots. Preview draft selection and publication impact and warnings remain open for product-owner review; see [§17.4](Functional_Requirements.md#174-layered-configuration--inheritance).
 - Previews are labeled simulations of the full workflow, not operational jobs; they do not affect real devices, operational lists, statistics, device history or real escalations. Pin a consistent validated snapshot and source versions, including during concurrent publication.
 
 #### US‑11.5 Configuration approval workflow [W]

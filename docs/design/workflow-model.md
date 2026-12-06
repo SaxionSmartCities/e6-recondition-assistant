@@ -61,25 +61,24 @@ Non-administrators may read all jobs in their own organization, including eviden
 
 ## Workflow configuration
 
-A workflow uses a validated immutable effective snapshot from an optional global configuration and an optional
-organization configuration. Either layer may be used alone, but neither a job nor a preview may start if both are
-absent or the effective configuration is invalid. An organization section using `INHERIT`, `MERGE` or `APPEND` is
-invalid without a matching global section; `REPLACE` may provide organization-specific content without one. Normal jobs
-use published versions; draft-flagged runs are isolated previews, not jobs.
-Selection, publishing authority, draft fallback and errors are specified in
-[functional requirements §17](../requirements/Functional_Requirements.md#17-configuration-governance--approval-workflow).
-Starting a job or preview requires a predefined device type, not a family alone. A configuration set targets a type or
-a family; a family is required when no type is set. A family set applies only to its family's types: `ALL_EXCEPT`
-excludes listed types, while `ONLY_INCLUDED` includes only listed types. A missing mode defaults to `ALL_EXCEPT` and
-honors the list; an empty list therefore includes all family types, whereas an empty `ONLY_INCLUDED` list includes none.
-Filter applicability before selecting type-first, family-fallback configurations independently for the global and
-organization layers. A type-specific candidate overrides family candidates in its layer; otherwise zero or one family
-set may apply. Gaps are allowed, but ambiguous family fallback is rejected. Publication must check this transactionally;
-family membership and type-specific override changes must preserve the same invariant. Warn authors about affected
-types and gaps before publication and allow gaps after confirmation. Applicability is versioned so draft changes do not
-alter published assignments. Moving a type between family sets can use separate publications, removing it first; a GUI
-move feature is optional. For previews, each permitted set's latest draft replaces its published version before
-applicability and precedence are evaluated; reject ambiguity and identify the conflicting sets. See §17.4 for permissions.
+> The configuration-selection requirements in this section and
+> [functional requirements §17](../requirements/Functional_Requirements.md#17-configuration-governance--approval-workflow)
+> are accepted; the current implementation still follows the previous model.
+
+A job requires a predefined device type and uses only configurations belonging to its organization. Each organization
+has at most one configuration set per family; family applicability modes and type lists are removed. Global
+configurations are examples, never automatic bases or fallbacks.
+
+If a published type configuration exists, it either works alone or requests the latest published configuration for its
+family in the same organization. Reject the start if the requested family configuration is absent. If no published type
+configuration exists, the published family configuration may be used alone only when its family-only-start flag permits
+it; the flag defaults to enabled and does not control inheritance by a type configuration. Reject a start with no usable
+configuration or an invalid effective workflow.
+
+When both layers are used, retain section inheritance and override modes. A type section using `INHERIT`, `MERGE` or
+`APPEND` requires a matching family section; `REPLACE` can supply content without one. A new type configuration defaults
+to using its family configuration; the supervisor may choose to make it work alone. Preview draft selection and publication-impact and warning policy remain open for product-owner
+review; previews remain isolated and must not silently use global examples.
 After device type selection, indicate whether an applicable configuration is available for the organization before
 the user proceeds. This indication is not a reservation; at job start, atomically recheck availability, select and
 validate the effective configuration, and pin the snapshot, rejecting the start if the recheck fails. Preview selection
@@ -131,10 +130,10 @@ their meanings are initial interpretations of their names, not specified workflo
 | `final-quality-gate` | Final Quality Gate | `INSPECTION` | Perform final quality checks. |
 
 Definitions are available phases, not necessarily steps in every job. The seeded global vacuum-cleaner
-configuration uses Safety Gate, Visual Inspection and Corrective Actions, in that order; an organization can
-provide section overrides. Within each configuration version, a `sectionKey` may appear at most once. The same key
-may appear once in the global version and once in the organization version, allowing the organization section to
-override the global section. Each section occurrence has a distinct identity and order. The cursor, rule outcomes and
+configuration illustrates Safety Gate, Visual Inspection and Corrective Actions, in that order; it is not an automatic
+base. Within each configuration version, a `sectionKey` may appear at most once. The same key may appear once in
+the family version and once in the type version, allowing the type section to override the family section.
+Each section occurrence has a distinct identity and order. The cursor, rule outcomes and
 section scores identify the occurrence to which they belong.
 
 Configure only applicable sections before starting a job. Operators cannot skip a configured section in the MVP;
@@ -185,8 +184,8 @@ Status-specific instructions are content, not executable rules. They do not part
 movement, scoring or completion.
 
 Optional instructions may be configured for `ON_HOLD`, `ESCALATED`, `IN_REPAIR`, `COMPLETED` and `SCRAPPED`.
-For each status, a nonblank organization instruction overrides the global instruction; a missing or blank value
-falls back to the global instruction. The effective instructions are pinned in the job snapshot at creation.
+For each status, a nonblank type instruction overrides the selected family instruction; a missing or blank value
+falls back to the selected family instruction. The effective instructions are pinned in the job snapshot at creation.
 When configured instructions are absent, the frontend or backend provides standard instructions for the status.
 The frontend or backend also provides standard instructions for `FAILED` and `TERMINATED`.
 

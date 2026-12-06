@@ -2,6 +2,7 @@
 
 > **Review status: Authoritative.** See the [requirements index](index.md). This template must be reviewed together 
 > with the [functional requirements](Functional_Requirements.md) and the authoritative [workflow model](../design/workflow-model.md); it does not resolve conflicts between them.
+> The accepted configuration-selection requirements are not yet implemented; see [§17.4](Functional_Requirements.md#174-layered-configuration--inheritance).
 
 ## Appendix A – Device Configuration Template
 
@@ -27,9 +28,12 @@ The [functional requirements](Functional_Requirements.md) and [workflow model](.
 **Configuration set**
 - Set ID and display name
 - Target: device type or device family
-- Scope: global or organization-specific; organization where applicable
-- For family targets: applicability mode (`ALL_EXCEPT` or `ONLY_INCLUDED`) and the associated device-type list
+- Scope: organization-specific, identifying the organization, or a global library example that is never an automatic job base or fallback
+- For organization family targets: family-only-start flag (default enabled); at most one set per organization and family
+- For organization type targets: whether the type uses the latest published family configuration or works alone; using the family defaults to enabled
 - Configuration owner
+
+Family applicability modes and type inclusion/exclusion lists are not configuration-set selection controls. See [§17.4](Functional_Requirements.md#174-layered-configuration--inheritance); risk-characteristic associations remain separate.
 
 ### A2. Risk Profile Configuration
 
@@ -83,7 +87,7 @@ Identify required final tests per device type and any device-specific classifica
 
 ### A11. Configuration Governance and Open Clarifications
 
-Record device-specific review questions and unresolved source conflicts for review; do not resolve them by assumption. See [configuration governance](Functional_Requirements.md#17-configuration-governance--approval-workflow) for versioning, publication and audit requirements.
+Record device-specific review questions and unresolved source conflicts for review; do not resolve them by assumption. Preview draft selection, publication impact and warnings, and optional library copying remain open in [§17.4](Functional_Requirements.md#174-layered-configuration--inheritance). See [configuration governance](Functional_Requirements.md#17-configuration-governance--approval-workflow) for versioning, publication and audit requirements.
 
 ## Appendix Design Rule
 

@@ -2,6 +2,7 @@
 
 > **Review status: Authoritative.** See the [requirements index](index.md). This describes product intent, not proof of 
 > implementation.
+> The accepted configuration-selection requirements are not yet implemented; see [§17.4](Functional_Requirements.md#174-layered-configuration--inheritance).
 
 This document describes a **guided, layered support model** for employees who recondition household electrical and electronic devices without requiring technical expertise. The model focuses on replacing individual skill with system support.
 
@@ -30,6 +31,8 @@ Operators should never be required to diagnose, calculate, or reason technically
   settings and users. has supervisor permissions within their own organization and read-only job access elsewhere.
 
 These are requirements for the role model, not a claim that authorization is already enforced. Safety safeguards remain applicable; configuration approval is an optional future feature.
+
+For configuration selection, a job requires a predefined device type and uses its organization's published type and/or family configuration. Global configurations are examples, not automatic bases or fallbacks. The detailed selection and snapshot rules are in the [workflow model](../design/workflow-model.md#workflow-configuration) and [§17.4](Functional_Requirements.md#174-layered-configuration--inheritance); they are not a claim of implementation.
 
 ---
 

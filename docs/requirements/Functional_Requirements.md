@@ -114,6 +114,8 @@ Constraints:
 ### 5.1 Device Category Selection
 The operator shall select a predefined device type before continuing; a family alone is not sufficient. Selection may
 be image-based, but shall not require images. The operator shall also be able to select the type without images.
+Under [§17.4](#174-layered-configuration--inheritance), that type identifies its
+organization's family configuration; a family-only configuration start still requires a selected device type.
 
 Device categories shall be taken from the UNU-keys list. See Appendix for details. An initial list of device types and 
 their relation with device families will be made available to the system administrator.
@@ -372,8 +374,7 @@ The system shall ensure that all changes to device configurations and workflows 
 ### 17.1 Versioning & Immutability
 - Every configuration change shall create a new version.
 - Published versions shall be immutable.
-- Family applicability, including its mode and type list, shall be versioned: draft edits shall not change the
-  applicability of a published version.
+- Draft edits shall not change published configurations or existing snapshots.
 
 ### 17.2 Approval Lifecycle
 Configuration approval is an optional future feature. When used, it shall support a multi-stage lifecycle:
@@ -391,48 +392,22 @@ review takes place outside the application before publication.
 - The system may support configurable approval rules (e.g., four-eyes principle). This is a planned feature.
 
 ### 17.4 Layered Configuration & Inheritance
-The system shall support a layered configuration model to allow for both standardization and localization.
+> This accepted model replaces global/organization selection; it is not yet implemented.
 
-1. **Base Configuration**: Administrators shall be able to define global standard workflows and rules for device types and device families.
-2. **Organization Configuration**: Supervisors shall be able to define organization-specific configurations for their own organization; Administrators shall be able to manage them for any organization. Safety safeguards remain applicable; approval is optional as described in section 17.2.
-3. **Inheritance Logic**: The system shall support different override modes for configuration sections:
+1. **Example library**: Global configurations are examples, not automatic bases or fallbacks for an organization. Changes to them do not affect organization configurations. Whether copying examples is supported remains open.
+2. **Organization configurations**: Supervisors manage configurations for their own organization; administrators may manage them for any organization. A set targets a device type or family. Each organization has at most one set for a given family. Family applicability modes and inclusion/exclusion lists are removed.
+3. **Inheritance Logic**: A type configuration may optionally use its organization's latest published family configuration. The system shall retain section override modes:
     - **Locked**: The rule cannot be overridden.
     - **Inherit**: Use the base configuration value.
-    - **Replace**: Completely replace the base section with organization-specific content.
-    - **Merge/Append**: Combine base rules with organization-specific rules.
-4. **Effective Configuration Resolution**: The system shall automatically resolve the "effective" configuration for a job based on its device type and the operator's organization at runtime. For each layer, the system shall use the device-type configuration when available; otherwise, it shall fall back to the configuration for that device type's family. When both layers are present, they shall be combined using the applicable override modes. An organization section using `INHERIT`, `MERGE` or `APPEND` is invalid without a matching section in the selected global configuration. An organization section using `REPLACE` may provide its own content without a matching global section.
+    - **Replace**: Completely replace the family section with type-specific content.
+    - **Merge/Append**: Combine family rules with type-specific rules.
+   A type section using `INHERIT`, `MERGE` or `APPEND` is invalid without a matching selected family section; `REPLACE`
+   may provide its own content. A new type configuration defaults to using its family configuration; the supervisor may choose to make it work alone.
+4. **Effective Configuration Resolution**: A job requires a predefined type. If a published type configuration exists, use it alone or with the requested latest published family configuration of the same organization. If it requests a family configuration and none is published, reject the start. If no published type configuration exists, use the organization's published family configuration only if its family-only-start flag permits it; the flag defaults to enabled and does not control type inheritance. Reject a start with no usable configuration or an invalid effective workflow.
 
-A configuration set shall target a device type or a device family; a family is required when no type is set. A
-family-targeted set applies only to types in that family. Its `ALL_EXCEPT` mode applies to all family types except
-those listed; `ONLY_INCLUDED` applies only to listed family types. A missing mode defaults to `ALL_EXCEPT` and still
-honors the list: an empty list applies to all family types. An empty `ONLY_INCLUDED` list applies to none.
-Filter for applicability before selecting type-first and family-fallback configurations independently in the global
-and organization layers, for both normal jobs and previews.
+For example, `F1 + T1` is used when `T1` requests `F1`; after publication of `F2`, new jobs use `F2 + T1`, while existing snapshots remain unchanged. A type configuration not requesting a family is validated alone; a global example is never a fallback.
 
-Within each layer, an eligible type-specific configuration overrides family configurations for that type. Otherwise,
-zero or one family set may apply; a gap is allowed, but multiple applicable family sets are ambiguous and must not be
-selected. Global and organization layers are checked independently.
-
-For a normal job, consider published versions in each layer: global and the job's organization. Select type first,
-otherwise select the sole applicable family set. Both layers are optional individually: a valid global-only or
-organization-only configuration is allowed.
-Reject the start with an error if neither applicable layer exists or the effective configuration is invalid.
-
-A supervisor may request a draft preview for their own organization; an administrator acting as supervisor in their own
-organization may also preview global drafts. In each permitted layer, use the latest draft by version sequence for
-each set in place of that set's published version; otherwise use its published version. The global layer uses published
-versions only for a non-administrator. Apply applicability and type-first selection to these per-set candidates
-independently per layer; reject an ambiguous family fallback and identify the conflicting sets. Enforce permissions
-server-side. Either layer may be absent, but reject the preview if neither is applicable or the effective configuration
-is invalid, including an organization section that requires a missing global section.
-
-Before publication, show the author affected types, including lost layers and types becoming unavailable because
-neither layer remains. Allow publication with gaps after confirmation. Reject publication that would leave multiple
-published family sets applicable to a type without a published type-specific override in that layer; recheck and
-enforce this transactionally. Changes to device family membership or type-specific overrides must also preserve this
-no-ambiguity rule. A type may be moved between family sets by publishing its removal before its inclusion in the other
-set; the intervening gap is allowed and the two publications need not be atomic. A future GUI move action may assist
-the author with this sequence; it is not required for the MVP.
+Supervisors may preview for their own organization, and administrators acting as supervisors may preview in their own organization. Preview draft selection, publication impact and warning behavior remain open for product-owner review. Preview must remain isolated, validate the effective workflow and not automatically select global examples. Enforce permissions server-side. Publication remains manual as in §17.2.
 
 After device type selection, indicate whether a valid, executable configuration is available for the organization.
 Keep device types visible, disable starting while the check is pending or unavailable, and distinguish an unavailable
@@ -446,9 +421,9 @@ A draft-flagged run is a clearly labeled preview, not a real job. It simulates t
 scrapping and escalation screens, without affecting real devices, creating operational jobs, device history or real
 escalations, or appearing in operational job lists and statistics.
 
-Unless otherwise stated, each configuration-wide setting shall have a specified default value. The global configuration 
-may set the value, and the organization-specific configuration may override it. The effective value shall be the 
-organization override if explicitly set; otherwise, the global value if set; otherwise, the setting’s default.
+Unless otherwise stated, each configuration-wide setting shall have a specified default value. When a type uses its
+family configuration, an explicit type value overrides the family value; otherwise use the family value if set, then
+the setting's default. Without a selected family, use the type value if set, then the default.
 
 The configuration model includes provision for a site-specific layer, but site-specific configuration and its
 resolution are future features and are not currently supported.

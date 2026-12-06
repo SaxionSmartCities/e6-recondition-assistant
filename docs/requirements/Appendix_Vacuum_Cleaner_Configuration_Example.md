@@ -1,6 +1,6 @@
 # Appendix B – Vacuum Cleaner Configuration Example
 
-> **Status: Illustrative.** See the [requirements index](index.md). All values, choices and scenarios below are examples, not defaults, recommendations, approved handling instructions or operational policy. Device and safety specialists must review any real configuration.
+> **Status: Illustrative.** See the [requirements index](index.md). All values, choices and scenarios below are examples, not defaults, recommendations, approved handling instructions or operational policy. The configuration-selection example follows [§17.4](Functional_Requirements.md#174-layered-configuration--inheritance), not a claim of implementation. Device and safety specialists must review any real configuration.
 
 This example applies the prompts in the [device configuration template](Functional_Requirements_Appendix.md). It does not prescribe which devices, sections, rules, outcomes or settings an organization should use. The [functional requirements](Functional_Requirements.md) and [workflow model](../design/workflow-model.md) govern shared behavior; unresolved conflicts between them are not settled by this example. Identifiers, classifications and organizational roles below are fictional or explicitly pending verification.
 
@@ -10,9 +10,11 @@ This example applies the prompts in the [device configuration template](Function
 - **WEEE six-category and ten-category classifications:** to be verified for a real configuration.
 - **Equipment category:** standard household equipment, for this example.
 - **Associated example types:** `EXAMPLE-CORDED` (corded vacuum) and `EXAMPLE-CORDLESS` (cordless vacuum with removable battery). No Service Hub URNs are specified.
-- **Configuration set:** `EXAMPLE-VAC-SET`, “Example vacuum workflow”; family target `EXAMPLE-VAC`, global scope, applicability `ONLY_INCLUDED` for the two example types.
+- **Configuration set:** `EXAMPLE-VAC-SET`, “Example vacuum workflow”; family target `EXAMPLE-VAC`, belonging to a fictional organization, with family-only start enabled. The organization has at most one set for this family.
 - **Configuration owner:** example process engineering lead.
-- **Outside example scope:** robot, central and industrial vacuums. Their omission is not an eligibility or disposal decision.
+- **Outside example scope:** robot, central and industrial vacuums. Their omission is not a family configuration exclusion, eligibility or disposal decision.
+
+For illustration, either listed predefined type may start with the published family configuration if it has no published type configuration. A published type configuration can instead work alone or request the latest published family configuration; if requested but absent, the start is rejected. Global examples are not fallbacks, and real jobs retain their pinned snapshot after later publications.
 
 ## B2. Risk Profile Configuration
 
@@ -72,7 +74,7 @@ Motor housing work, electrical repairs and battery cell replacement are outside 
 
 ## B8. Escalation and Section Evaluation
 
-The table illustrates one hypothetical global family configuration. Its choices are not recommended thresholds or mandatory sections. Rules appear in the order listed; `inherit` is shown as an example override mode. Safety question applicability follows B2 and B3.
+The table illustrates one hypothetical organization family configuration. Its choices are not recommended thresholds or mandatory sections. Rules appear in the order listed; `inherit` illustrates how a type configuration could retain a family section. Safety question applicability follows B2 and B3.
 
 | Position | Example section and ordered rules | Override mode | Weights | Scrap / escalation cutoffs |
 |---|---|---|---|---|
