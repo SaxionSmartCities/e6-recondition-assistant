@@ -44,6 +44,22 @@ must be able to create and drop these objects. The servlet reports individual
 failures and returns HTTP 500 if any case fails. Remove the disposable server and
 database after use.
 
+### Publication transaction integration
+
+Run from the project root with JDK 21, Node.js 18+ and Docker:
+
+```text
+gradlew.bat -I app-server\src\test\wildfly\harness-init.gradle :app-server:war :app-server:compilePublicationTransactionHarness :app-server:stageMigrationWildflyDriver
+node app-server\src\test\wildfly\publication-test.cjs
+```
+
+The script deploys a separate test WAR with an unauthenticated servlet to a
+loopback-bound disposable WildFly 40 and PostgreSQL 17, loads a destructive
+fixture and removes its containers, network and staged WAR. Never deploy that
+test WAR elsewhere. The servlet uses real CDI services and reviews, checks
+committed publication, outer rollback and stale rejection via separate JDBC
+readbacks; the script also checks the final state independently with `psql`.
+
 ### HTTP API integration
 
 `http-test.cjs` exercises the real REST authentication and CDI transaction chain,
