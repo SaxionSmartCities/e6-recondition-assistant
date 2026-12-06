@@ -91,8 +91,8 @@ class DeviceTypePreviewPostgresTest {
     public void previewOwnOrganization() {
       var device = Dependencies.em.find(nl.saxion.e6.recondition.domain.entity.DeviceType.class, 1L);
       var organization = Dependencies.em.find(Organization.class, 1L);
-      assertEquals("Workflow configuration preview is temporarily unavailable", assertThrows(IllegalStateException.class,
-          () -> resolver.previewAndPersist(device, organization)).getMessage());
+      assertThrows(nl.saxion.e6.recondition.exceptions.NotFoundException.class,
+          () -> resolver.previewAndPersist(device, organization));
     }
 
     @ActivateRequestContext
@@ -104,7 +104,7 @@ class DeviceTypePreviewPostgresTest {
   }
 
   @Test
-  void previewFailsClosedAndPreservesAuthorizationAndAllRecords() throws Exception {
+  void previewRejectsGlobalOnlyAndPreservesAuthorizationAndAllRecords() throws Exception {
     String url = System.getenv("TEST_POSTGRES_URL");
     assumeTrue(url != null && !url.isBlank(), "TEST_POSTGRES_URL not configured");
     try (var database = new PostgresTestDatabase(url)) {
@@ -146,8 +146,8 @@ class DeviceTypePreviewPostgresTest {
             DeviceTypeDao.class, ConfigurationVersionDao.class, ConfigurationPayloadDao.class,
             ConfigurationAuthorization.class, WorkflowSnapshotResolver.class).initialize()) {
           var caller = container.select(Caller.class).get();
-          assertEquals(500, caller.preview());
-          assertEquals(500, caller.preview());
+          assertEquals(404, caller.preview());
+          assertEquals(404, caller.preview());
           caller.previewOwnOrganization();
           caller.previewOtherOrganization();
           when(Dependencies.identity.isAnonymous()).thenReturn(true);

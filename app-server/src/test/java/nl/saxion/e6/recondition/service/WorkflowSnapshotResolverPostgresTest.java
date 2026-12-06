@@ -76,8 +76,7 @@ class WorkflowSnapshotResolverPostgresTest {
           assertThrows(nl.saxion.e6.recondition.exceptions.NotFoundException.class, () -> resolver.resolve(type, org));
           resolver.authorization = mock(ConfigurationAuthorization.class);
           when(resolver.authorization.access()).thenReturn(new ConfigurationAuthorization.Access(true, 1L));
-          assertTrue(assertThrows(IllegalStateException.class, () -> resolver.preview(type, org))
-              .getMessage().contains("temporarily unavailable"));
+          assertThrows(nl.saxion.e6.recondition.exceptions.NotFoundException.class, () -> resolver.preview(type, org));
           assertThrows(IllegalStateException.class, () -> dao.findPublished(type, org, ConfigSetScopeType.ORGANIZATION));
           em.getTransaction().rollback();
         } finally {
@@ -89,7 +88,7 @@ class WorkflowSnapshotResolverPostgresTest {
   }
 
   @Test
-  void previewFailsClosedDuringAuthoringAndRollback() throws Exception {
+  void previewConsistentDuringAuthoringAndRollback() throws Exception {
     for (var mutation : Mutation.values()) {
       for (boolean writerFirst : List.of(true, false)) {
         for (boolean rollback : List.of(true, false)) {
@@ -111,15 +110,16 @@ class WorkflowSnapshotResolverPostgresTest {
         s.execute("INSERT INTO device_type(id, device_family) VALUES (1, 1)");
         s.execute("INSERT INTO organization(id, code, display_name, email_domain, managed_id, status, record_version) VALUES (1, 'org', 'Org', 'org.test', 'org', 'ACTIVE', 0)");
         s.execute("INSERT INTO app_user(id, organization_id, email, issuer, subject, status) VALUES (1, 1, 'a@b', 'i', 's', 'ACTIVE')");
-        s.execute("INSERT INTO configuration_set(id, device_type_id, scope_type, display_name, created_at, created_by) VALUES (1, 1, 'GLOBAL', 'test', now(), 1)");
+        s.execute("INSERT INTO configuration_set(id, device_type_id, scope_type, organization_id, display_name, created_at, created_by) VALUES (1, 1, 'ORGANIZATION', 1, 'test', now(), 1)");
         s.execute("INSERT INTO configuration_version(id, configuration_set_id, version_number, status, record_version, schema_version, intake_photo_required, final_photo_required, created_at, created_by) VALUES (1, 1, 1, 'PUBLISHED', 0, '1.0.0', false, false, now(), 1)");
         if (mutation != Mutation.CREATE) s.execute("INSERT INTO configuration_version(id, configuration_set_id, version_number, status, record_version, schema_version, intake_photo_required, final_photo_required, created_at, created_by) VALUES (2, 1, 2, 'DRAFT', 0, '1.0.0', false, false, now(), 1)");
+        s.execute("UPDATE configuration_version SET type_uses_family = false");
         s.execute("INSERT INTO config_section_definition(section_key, display_name, phase_type, record_version, created_at, created_by) VALUES ('check', 'Check', 'SAFETY_CHECK', 0, now(), 1)");
         s.execute("INSERT INTO rule(id, display_name, rule_key, rule_type, photo_required, hazardous_answer, record_version, created_at, created_by, global) VALUES (1, 'Old', 'old', 'SAFETY_GATE', 'NO', 'YES', 0, now(), 1, true), (2, 'New', 'new', 'SAFETY_GATE', 'NO', 'YES', 0, now(), 1, true)");
-        s.execute("INSERT INTO configuration_section(id, configuration_version_id, section_definition, override_mode, sort_order, record_version, created_at, created_by) VALUES (1, 1, 'check', 'MERGE', 1, 0, now(), 1)");
+        s.execute("INSERT INTO configuration_section(id, configuration_version_id, section_definition, override_mode, sort_order, record_version, created_at, created_by) VALUES (1, 1, 'check', 'REPLACE', 1, 0, now(), 1)");
         s.execute("INSERT INTO config_section_rule(configuration_section_id, rule_id, sort_order) VALUES (1, 1, 1)");
         if (mutation != Mutation.CREATE) {
-          s.execute("INSERT INTO configuration_section(id, configuration_version_id, section_definition, override_mode, sort_order, record_version, created_at, created_by) VALUES (2, 2, 'check', 'MERGE', 1, 0, now(), 1)");
+          s.execute("INSERT INTO configuration_section(id, configuration_version_id, section_definition, override_mode, sort_order, record_version, created_at, created_by) VALUES (2, 2, 'check', 'REPLACE', 1, 0, now(), 1)");
           s.execute("INSERT INTO config_section_rule(configuration_section_id, rule_id, sort_order) VALUES (2, 1, 1)");
         }
         s.execute("SELECT setval(pg_get_serial_sequence('configuration_version', 'id'), 10)");
@@ -130,40 +130,53 @@ class WorkflowSnapshotResolverPostgresTest {
         var first = factory.createEntityManager();
         try (var cdi = auditCdi(first)) {
           first.getTransaction().begin();
+          long firstPayload = 0;
           if (writerFirst) {
             mutate(first, mutation);
           } else {
-            assertEquals("Workflow configuration preview is temporarily unavailable", assertThrows(IllegalStateException.class, () -> preview(first)).getMessage());
+            firstPayload = preview(first);
           }
+          int blocker = pid(first);
+          var waitingPid = new CompletableFuture<Integer>();
           var waiting = executor.submit(() -> {
             var second = factory.createEntityManager();
             try (var secondCdi = auditCdi(second)) {
               second.getTransaction().begin();
+              waitingPid.complete(pid(second));
+              long id = 0;
               if (writerFirst) {
-                assertEquals("Workflow configuration preview is temporarily unavailable", assertThrows(IllegalStateException.class, () -> preview(second)).getMessage());
+                id = preview(second);
               } else {
                 mutate(second, mutation);
               }
               second.getTransaction().commit();
-              return true;
+              return id;
             } finally {
               if (second.getTransaction().isActive()) second.getTransaction().rollback();
               second.close();
             }
           });
           try {
-            assertTrue(waiting.get(10, TimeUnit.SECONDS));
+            assertBlockedBy(source, waitingPid.get(10, TimeUnit.SECONDS), blocker);
           } finally {
             if (rollback) first.getTransaction().rollback();
             else first.getTransaction().commit();
           }
-          assertPayloadCount(source, 0);
+          long secondPayload = waiting.get(10, TimeUnit.SECONDS);
+          long selected = writerFirst ? secondPayload : firstPayload;
+          if (!writerFirst && rollback) assertPayloadAbsent(source, selected);
+          else {
+            boolean changedBeforePreview = writerFirst && !rollback;
+            assertPreviewContent(source, selected, mutation, changedBeforePreview);
+          }
+          String pinned = !writerFirst && rollback ? null : payload(source, selected);
           first.clear();
           first.getTransaction().begin();
-          assertEquals("Workflow configuration preview is temporarily unavailable", assertThrows(IllegalStateException.class, () -> preview(first)).getMessage());
+          long latest = preview(first);
           first.getTransaction().commit();
-          assertPayloadCount(source, 0);
           boolean committed = !writerFirst || !rollback;
+          assertPreviewContent(source, latest, mutation, committed);
+          if (pinned != null) assertEquals(pinned, payload(source, selected));
           try (var connection = source.getConnection(); var statement = connection.createStatement()) {
             if (mutation == Mutation.CREATE) {
               try (var rows = statement.executeQuery("select count(*) from configuration_version where status = 'DRAFT'")) {
@@ -188,6 +201,20 @@ class WorkflowSnapshotResolverPostgresTest {
         }
       }
     }
+  }
+
+  private static void assertPreviewContent(DataSource source, long id, Mutation mutation, boolean committed)
+      throws Exception {
+    var json = new ObjectMapper().readTree(payload(source, id));
+    var type = json.path("type");
+    String expectedVersion = mutation == Mutation.CREATE ? (committed ? "3" : "1") : "2";
+    assertEquals(expectedVersion, type.path("versionId").asText());
+    var content = new ObjectMapper().readTree(type.path("content").asText());
+    assertEquals(mutation == Mutation.CREATE && !committed || mutation == Mutation.PUBLISH && committed
+        ? "PUBLISHED" : "DRAFT", content.path("status").asText());
+    assertEquals(mutation == Mutation.EDIT && committed ? "new" : "old",
+        json.path("sections").get(0).path("rules").get(0).path("ruleId").asText());
+    assertTrue(json.path("family").isNull());
   }
 
   private static org.mockito.MockedStatic<CDI> auditCdi(EntityManager em) {
@@ -238,7 +265,7 @@ class WorkflowSnapshotResolverPostgresTest {
     return switch (mutation) {
       case CREATE -> service.createDraft(1L, 1L).id();
       case EDIT -> {
-        service.updateSection(2L, 2L, new SectionWriteRequest("check", OverrideModeType.MERGE, true, 1, List.of(2L), 0));
+        service.updateSection(2L, 2L, new SectionWriteRequest("check", OverrideModeType.REPLACE, true, 1, List.of(2L), 0));
         yield 2L;
       }
       case PUBLISH -> {
@@ -280,6 +307,41 @@ class WorkflowSnapshotResolverPostgresTest {
       try (var rows = statement.executeQuery()) {
         assertTrue(rows.next());
         return rows.getString(1);
+      }
+    }
+  }
+
+  @Test
+  void previewSelectsLatestLocalDraftAndPublishedFamilyWithoutOtherOrganizationsOrGlobal() throws Exception {
+    String url = System.getenv("TEST_POSTGRES_URL");
+    assumeTrue(url != null && !url.isBlank(), "TEST_POSTGRES_URL not configured");
+    try (var database = new PostgresTestDatabase(url)) {
+      var source = database.source();
+      Flyway.configure().dataSource(source).locations("classpath:db/migration").load().migrate();
+      database.clearSeedData();
+      try (var connection = source.getConnection(); var s = connection.createStatement()) {
+        s.execute("INSERT INTO device_family(id) VALUES (1), (2)");
+        s.execute("INSERT INTO device_type(id, device_family) VALUES (1, 1), (2, 2)");
+        s.execute("INSERT INTO organization(id, code, display_name, email_domain, managed_id, status, record_version) VALUES (1, 'org', 'Org', 'org.test', 'org', 'ACTIVE', 0), (2, 'other', 'Other', 'other.test', 'other', 'ACTIVE', 0)");
+        s.execute("INSERT INTO app_user(id, organization_id, email, issuer, subject, status) VALUES (1, 1, 'a@b', 'i', 's', 'ACTIVE')");
+        s.execute("INSERT INTO configuration_set(id, device_family_id, scope_type, organization_id, display_name, created_at, created_by) VALUES (1, 1, 'ORGANIZATION', 1, 'family', now(), 1)");
+        s.execute("INSERT INTO configuration_set(id, device_type_id, scope_type, organization_id, display_name, created_at, created_by) VALUES (2, 1, 'ORGANIZATION', 1, 'type', now(), 1), (3, 1, 'ORGANIZATION', 2, 'other', now(), 1), (4, 1, 'GLOBAL', null, 'global', now(), 1), (5, 2, 'ORGANIZATION', 1, 'unrelated', now(), 1)");
+        s.execute("INSERT INTO configuration_version(id, configuration_set_id, version_number, status, record_version, intake_photo_required, final_photo_required, created_at, created_by) VALUES (1, 1, 1, 'PUBLISHED', 0, false, false, now(), 1), (2, 2, 1, 'PUBLISHED', 0, false, false, now(), 1), (3, 2, 2, 'DRAFT', 0, false, false, now(), 1), (4, 2, 3, 'DRAFT', 0, false, false, now(), 1), (5, 3, 100, 'DRAFT', 0, false, false, now(), 1), (6, 4, 100, 'DRAFT', 0, false, false, now(), 1), (7, 5, 100, 'DRAFT', 0, false, false, now(), 1)");
+        s.execute("INSERT INTO config_section_definition(section_key, display_name, phase_type, record_version, created_at, created_by) VALUES ('check', 'Check', 'SAFETY_CHECK', 0, now(), 1)");
+        s.execute("INSERT INTO rule(id, display_name, rule_key, rule_type, photo_required, hazardous_answer, record_version, created_at, created_by, global) VALUES (1, 'Check', 'check', 'SAFETY_GATE', 'NO', 'YES', 0, now(), 1, true)");
+        s.execute("INSERT INTO configuration_section(id, configuration_version_id, section_definition, override_mode, sort_order, record_version, created_at, created_by) VALUES (1, 1, 'check', 'REPLACE', 1, 0, now(), 1)");
+        s.execute("INSERT INTO config_section_rule(configuration_section_id, rule_id, sort_order) VALUES (1, 1, 1)");
+      }
+      try (var factory = Persistence.createEntityManagerFactory("migration-metadata", Map.of("jakarta.persistence.nonJtaDataSource", source));
+          var em = factory.createEntityManager()) {
+        em.getTransaction().begin();
+        long id = preview(em);
+        em.getTransaction().commit();
+        var json = new ObjectMapper().readTree(payload(source, id));
+        assertEquals("1", json.path("family").path("versionId").asText());
+        assertEquals("4", json.path("type").path("versionId").asText());
+        assertEquals("DRAFT", new ObjectMapper().readTree(json.path("type").path("content").asText()).path("status").asText());
+        assertEquals("check", json.path("sections").get(0).path("rules").get(0).path("ruleId").asText());
       }
     }
   }

@@ -58,10 +58,10 @@ class ObsoleteSelectionGuardTest {
     var type = new DeviceType();
     assertThrows(nl.saxion.e6.recondition.exceptions.NotFoundException.class, () -> resolver.resolve(type, org));
     assertThrows(nl.saxion.e6.recondition.exceptions.NotFoundException.class, () -> resolver.resolveAndPersist(type, org));
-    assertThrows(IllegalStateException.class, () -> resolver.preview(type, org));
-    assertThrows(IllegalStateException.class, () -> resolver.previewAndPersist(type, org));
-    verify(resolver.versions, times(2)).lockPublicationGate();
-    verify(resolver.versions, times(2)).publishedForOrganization(type, org);
+    assertThrows(nl.saxion.e6.recondition.exceptions.NotFoundException.class, () -> resolver.preview(type, org));
+    assertThrows(nl.saxion.e6.recondition.exceptions.NotFoundException.class, () -> resolver.previewAndPersist(type, org));
+    verify(resolver.versions, times(4)).lockPublicationGate();
+    verify(resolver.versions, times(4)).publishedForOrganization(type, org);
     verifyNoInteractions(resolver.payloads);
   }
 

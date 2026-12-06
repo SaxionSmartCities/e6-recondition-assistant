@@ -42,7 +42,7 @@ Existing jobs retain their consistently pinned effective snapshots and source ve
 
 ## Versions and conceptual relationships
 
-A configuration set can target a device type or family in an organization. Its versions capture changes over time; a published version is immutable, so later changes create a new version. A new type configuration defaults to using its family. Publication is manual and organization-scoped; a staged approval process is an optional future feature. Preview draft selection, publication impact and warnings, and optional library copying remain open for review.
+A configuration set can target a device type or family in an organization. Its versions capture changes over time; a published version is immutable, so later changes create a new version. A new type configuration defaults to using its family. Publication is manual and organization-scoped; a staged approval process is an optional future feature. Preview uses the latest draft in each set, or its published version if no draft exists. Optional library copying remains open for review.
 
 The following diagram illustrates the concepts, not a prescribed database schema or implementation:
 

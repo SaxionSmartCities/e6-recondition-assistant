@@ -318,7 +318,7 @@ workflow version, **so that** I have a complete and immutable audit trail.
 **Acceptance criteria**
 - CRUD operations for workflow configurations
 - Version control for changes
-- Each organization has at most one configuration set per family; family applicability modes and type inclusion/exclusion lists are not used. Publication-impact and warning behavior remains open for review.
+- Each organization has at most one configuration set per family; family applicability modes and type inclusion/exclusion lists are not used. Publication review follows [§17.4](Functional_Requirements.md#174-layered-configuration--inheritance).
 
 #### US‑11.3 Layered Configuration Management [S]
 **As a supervisor**, I want to manage my organization's family and type configurations, **so that** its workflows can share family rules while addressing type-specific needs.
@@ -337,7 +337,7 @@ workflow version, **so that** I have a complete and immutable audit trail.
 - Publication is manual, immediate and atomic; organization-scoped authorization applies. Scheduled activation is deferred beyond the MVP.
 - A published type configuration uses the latest published family configuration from the same organization if it requests one; otherwise it works alone. New type configurations default to using the family. Reject a start if the requested family is unpublished.
 - Without a published type configuration, use the organization's published family configuration only if its family-only-start flag permits it; the flag defaults to enabled and does not control type inheritance. Reject a start with no usable configuration or an invalid effective workflow.
-- A later family publication affects subsequent jobs using that family, not existing snapshots. Preview draft selection and publication impact and warnings remain open for product-owner review; see [§17.4](Functional_Requirements.md#174-layered-configuration--inheritance).
+- A later family publication affects subsequent jobs using that family, not existing snapshots. Preview uses each organization-local set's latest draft, falling back to its published version; see [§17.4](Functional_Requirements.md#174-layered-configuration--inheritance).
 - Previews are labeled simulations of the full workflow, not operational jobs; they do not affect real devices, operational lists, statistics, device history or real escalations. Pin a consistent validated snapshot and source versions, including during concurrent publication.
 
 #### US‑11.5 Configuration approval workflow [W]

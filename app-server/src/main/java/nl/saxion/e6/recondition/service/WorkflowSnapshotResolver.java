@@ -17,6 +17,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import nl.saxion.e6.recondition.domain.ConfigSetScopeType;
 import nl.saxion.e6.recondition.domain.OverrideModeType;
 import nl.saxion.e6.recondition.domain.entity.ConfigSectionRule;
 import nl.saxion.e6.recondition.domain.entity.Audit;
@@ -120,7 +121,20 @@ public class WorkflowSnapshotResolver {
     if (access.organizationId() == null || !Objects.equals(access.organizationId(), organization.getId())) {
       throw new jakarta.ws.rs.ForbiddenException();
     }
-    throw new IllegalStateException("Workflow configuration preview is temporarily unavailable");
+    versions.lockPublicationGate();
+    var published = versions.publishedForOrganization(device, organization);
+    var drafts = versions.findDrafts(device, organization, ConfigSetScopeType.ORGANIZATION);
+    Map<Long, ConfigurationVersion> latestDrafts = new HashMap<>();
+    for (var draft : drafts) {
+      latestDrafts.merge(draft.getConfigurationSet().getId(), draft,
+          (first, second) -> first.getVersionNumber() >= second.getVersionNumber() ? first : second);
+    }
+    var candidates = new ArrayList<ConfigurationVersion>();
+    for (var version : published) {
+      if (!latestDrafts.containsKey(version.getConfigurationSet().getId())) candidates.add(version);
+    }
+    candidates.addAll(latestDrafts.values());
+    return resolveSelection(select(candidates));
   }
 
   WorkflowSnapshot resolveVersions(ConfigurationVersion global, ConfigurationVersion org) {

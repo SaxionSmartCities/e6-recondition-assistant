@@ -92,7 +92,21 @@ public class ConfigurationVersionDao extends AbstractDao<ConfigurationVersion, L
 
   /** Call after lockPublicationGate in the same transaction. */
   public List<ConfigurationVersion> findDrafts(DeviceType type, Organization organization, ConfigSetScopeType scope) {
-    throw selectionUnavailable();
+    if (scope != ConfigSetScopeType.ORGANIZATION || organization == null) {
+      throw selectionUnavailable();
+    }
+    return em.createQuery(
+            "select v from ConfigurationVersion v where v.status = :status"
+                + " and v.configurationSet.scopeType = :scope"
+                + " and v.configurationSet.organization = :organization"
+                + " and (v.configurationSet.deviceType = :type"
+                + " or v.configurationSet.deviceFamily = :family)", ConfigurationVersion.class)
+        .setParameter("status", ConfigVersionStateType.DRAFT)
+        .setParameter("scope", ConfigSetScopeType.ORGANIZATION)
+        .setParameter("organization", organization)
+        .setParameter("type", type)
+        .setParameter("family", type.getDeviceFamily())
+        .getResultList();
   }
 
   private static IllegalStateException selectionUnavailable() {

@@ -87,7 +87,7 @@ Identify required final tests per device type and any device-specific classifica
 
 ### A11. Configuration Governance and Open Clarifications
 
-Record device-specific review questions and unresolved source conflicts for review; do not resolve them by assumption. Preview draft selection, publication impact and warnings, and optional library copying remain open in [§17.4](Functional_Requirements.md#174-layered-configuration--inheritance). See [configuration governance](Functional_Requirements.md#17-configuration-governance--approval-workflow) for versioning, publication and audit requirements.
+Record device-specific review questions and unresolved source conflicts for review; do not resolve them by assumption. Optional library copying remains open in [§17.4](Functional_Requirements.md#174-layered-configuration--inheritance). See [configuration governance](Functional_Requirements.md#17-configuration-governance--approval-workflow) for versioning, publication and audit requirements.
 
 ## Appendix Design Rule
 
