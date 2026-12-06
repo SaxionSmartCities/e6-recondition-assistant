@@ -119,12 +119,11 @@ public class ConfigurationReadService {
     return new ConfigurationVersionRead().id(version.getId()).recordVersion(version.getVersion())
         .configurationSetId(version.getConfigurationSet().getId()).versionNumber(version.getVersionNumber())
         .status(ConfigVersionState.valueOf(version.getStatus().name())).schemaVersion(version.getSchemaVersion())
+        .familyOnlyStart(version.getConfigurationSet().getDeviceFamily() == null ? null : version.getFamilyOnlyStart())
+        .typeUsesFamily(version.getConfigurationSet().getDeviceType() == null ? null : version.getTypeUsesFamily())
         .effectiveFrom(version.getEffectiveFrom() == null ? null : version.getEffectiveFrom().atOffset(ZoneOffset.UTC))
         .effectiveTo(version.getEffectiveTo() == null ? null : version.getEffectiveTo().atOffset(ZoneOffset.UTC))
-        .changeSummary(version.getChangeSummary()).metadata(version.getMetadata()).sections(sections)
-        .applicabilityMode(version.getApplicabilityMode() == null ? null
-            : ConfigurationVersionRead.ApplicabilityModeEnum.valueOf(version.getApplicabilityMode().name()))
-        .applicabilityDeviceTypeIds(version.getApplicabilityDeviceTypes().stream().map(t -> t.getId()).sorted().toList());
+        .changeSummary(version.getChangeSummary()).metadata(version.getMetadata()).sections(sections);
   }
 
   private ConfigurationSectionRead mapSection(ConfigurationSection section, ConfigurationSet set, Access access) {

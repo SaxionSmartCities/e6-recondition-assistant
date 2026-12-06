@@ -17,7 +17,8 @@ class WorkflowReviewContractTest {
   void generatedEndpointAndJsonModelsMatchContract() throws Exception {
     var method = WorkflowJobsApi.class.getMethod("reviewWorkflowJob", String.class, WorkflowReviewRequest.class);
     assertNotNull(method.getAnnotation(POST.class));
-    assertEquals("/{jobId}/review-decisions", method.getAnnotation(Path.class).value());
+    assertEquals("/workflow-jobs/{jobId}/review-decisions",
+        WorkflowJobsApi.class.getAnnotation(Path.class).value() + method.getAnnotation(Path.class).value());
     var resourceMethod = WorkflowJobsResource.class.getMethod("reviewWorkflowJob", String.class, WorkflowReviewRequest.class);
     assertEquals(Set.of("technician", "supervisor", "administrator"),
         Set.of(resourceMethod.getAnnotation(RolesAllowed.class).value()));

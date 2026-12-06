@@ -4,10 +4,9 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import jakarta.ws.rs.ForbiddenException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
-import nl.saxion.e6.recondition.domain.ApplicabilityModeType;
 import nl.saxion.e6.recondition.domain.ConfigSetScopeType;
 import nl.saxion.e6.recondition.domain.ConfigVersionStateType;
 import nl.saxion.e6.recondition.domain.entity.ConfigurationSet;
@@ -78,47 +77,43 @@ class PublicationImpactServiceTest {
   }
 
   @Test
-  void lossAndUnavailabilityAreIndependentPerOrganization() {
+  void familyImpactFailsClosedWithoutChangingDraft() {
     var old = version(1, 1, null);
     var candidate = version(1, 2, null);
-    candidate.setApplicabilityMode(ApplicabilityModeType.ONLY_INCLUDED);
     var local = version(3, 3, org1);
     prepare(candidate, List.of(old, local));
-    var report = service.calculate(2L);
-    assertEquals(1, report.changes().size());
-    assertTrue(report.changes().getFirst().lost());
-    assertEquals(List.of(new PublicationImpactService.Context(1L, 2L)), report.newlyUnavailable());
-    assertTrue(report.conflicts().isEmpty());
+    assertEquals("Publication impact is temporarily unavailable",
+        assertThrows(IllegalStateException.class, () -> service.calculate(2L)).getMessage());
     assertEquals(ConfigVersionStateType.DRAFT, candidate.getStatus());
+    assertNull(candidate.getPublishedAt());
+    verify(service.authorization).authorize(ConfigSetScopeType.GLOBAL, null);
+    verify(service.versions, never()).publishedForAssignment(any(), any());
+    verify(service.versions, never()).save(any());
+    verify(service.versions, never()).flush();
+    verify(service.types, never()).findByFamily(any());
+    verify(service.organizations, never()).listAll();
   }
 
   @Test
-  void overridesMaskConflictsAndApplicabilityIsVersioned() {
+  void familyImpactFailsClosedEvenWithTypeOverride() {
     var old = version(1, 1, null);
     var candidate = version(2, 2, null);
     prepare(candidate, List.of(old));
-    assertEquals(List.of(1L, 2L), service.calculate(2L).conflicts().getFirst().setIds());
-    candidate.setApplicabilityMode(ApplicabilityModeType.ALL_EXCEPT);
-    candidate.setApplicabilityDeviceTypes(Set.of(type));
-    assertTrue(service.calculate(2L).changes().isEmpty());
-    candidate.setApplicabilityMode(ApplicabilityModeType.ONLY_INCLUDED);
+    assertThrows(IllegalStateException.class, () -> service.calculate(2L));
     var override = version(4, 4, null);
     override.getConfigurationSet().setDeviceFamily(null);
     override.getConfigurationSet().setDeviceType(type);
     when(service.versions.publishedForAssignment(type, family)).thenReturn(List.of(old, override));
-    assertTrue(service.calculate(2L).conflicts().isEmpty());
-    assertTrue(service.calculate(2L).changes().isEmpty());
+    assertThrows(IllegalStateException.class, () -> service.calculate(2L));
   }
 
   @Test
-  void organizationPublisherSeesOnlyItsOwnContextAndDeniedBeforeQueries() {
+  void organizationImpactFailsClosedAndAuthorizationIsCheckedBeforeQueries() {
     var old = version(1, 1, org1);
     var candidate = version(1, 2, org1);
-    candidate.setApplicabilityMode(ApplicabilityModeType.ONLY_INCLUDED);
     prepare(candidate, List.of(old, version(3, 3, org2)));
     when(service.authorization.access()).thenReturn(new ConfigurationAuthorization.Access(false, 1L));
-    var report = service.calculate(2L);
-    assertEquals(List.of(new PublicationImpactService.Context(1L, 1L)), report.newlyUnavailable());
+    assertThrows(IllegalStateException.class, () -> service.calculate(2L));
     verify(service.organizations, never()).listAll();
     doThrow(new ForbiddenException()).when(service.authorization).authorize(ConfigSetScopeType.ORGANIZATION, 1L);
     clearInvocations(service.versions);
@@ -127,20 +122,47 @@ class PublicationImpactServiceTest {
   }
 
   @Test
-  void typeReplacementOverridesFallbackWithoutReportingExistingGaps() {
+  void typeReplacementAndFamilyFallbackFailClosedBeforeAssignmentQueries() {
     var candidate = version(4, 2, org1);
     candidate.getConfigurationSet().setDeviceFamily(null);
     candidate.getConfigurationSet().setDeviceType(type);
     prepare(candidate, List.of());
-    var report = service.calculate(2L);
-    assertEquals(1, report.changes().size());
-    assertFalse(report.changes().getFirst().lost());
-    assertTrue(report.newlyUnavailable().isEmpty());
+    assertThrows(IllegalStateException.class, () -> service.calculate(2L));
     var fallback = version(5, 5, org1);
     when(service.versions.publishedForAssignment(type, family)).thenReturn(List.of(fallback));
-    var change = service.calculate(2L).changes().getFirst();
-    assertEquals(5L, change.before().setId());
-    assertEquals(4L, change.after().setId());
+    assertThrows(IllegalStateException.class, () -> service.calculate(2L));
+    assertEquals(ConfigVersionStateType.DRAFT, candidate.getStatus());
+    verify(service.versions, never()).publishedForAssignment(any(), any());
+    verify(service.versions, never()).save(any());
+  }
+
+  @Test
+  void reportAndNestedListsAreDefensiveAndUnmodifiable() {
+    var ids = new ArrayList<>(List.of(1L, 2L));
+    var assignment = new PublicationImpactService.Assignment(null, null, ids);
+    var conflict = new PublicationImpactService.Conflict(1L, ConfigSetScopeType.GLOBAL, null, ids);
+    var change = new PublicationImpactService.LayerChange(1L, ConfigSetScopeType.GLOBAL,
+        null, assignment, assignment, false);
+    var changes = new ArrayList<>(List.of(change));
+    var contexts = new ArrayList<>(List.of(new PublicationImpactService.Context(1L, 2L)));
+    var conflicts = new ArrayList<>(List.of(conflict));
+    var report = new PublicationImpactService.Report(7L, 0, changes, contexts, conflicts);
+    var fingerprint = report.fingerprint();
+    ids.clear();
+    changes.clear();
+    contexts.clear();
+    conflicts.clear();
+    assertEquals(List.of(1L, 2L), assignment.conflictingSetIds());
+    assertEquals(List.of(1L, 2L), conflict.setIds());
+    assertEquals(List.of(change), report.changes());
+    assertEquals(1, report.newlyUnavailable().size());
+    assertEquals(List.of(conflict), report.conflicts());
+    assertEquals(fingerprint, report.fingerprint());
+    assertThrows(UnsupportedOperationException.class, () -> assignment.conflictingSetIds().clear());
+    assertThrows(UnsupportedOperationException.class, () -> conflict.setIds().clear());
+    assertThrows(UnsupportedOperationException.class, () -> report.changes().clear());
+    assertThrows(UnsupportedOperationException.class, () -> report.newlyUnavailable().clear());
+    assertThrows(UnsupportedOperationException.class, () -> report.conflicts().clear());
   }
 
   private void prepare(ConfigurationVersion candidate, List<ConfigurationVersion> published) {

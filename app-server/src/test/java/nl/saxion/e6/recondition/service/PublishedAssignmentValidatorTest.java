@@ -4,8 +4,6 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import java.util.List;
-import java.util.Set;
-import nl.saxion.e6.recondition.domain.ApplicabilityModeType;
 import nl.saxion.e6.recondition.domain.ConfigSetScopeType;
 import nl.saxion.e6.recondition.domain.entity.ConfigurationSet;
 import nl.saxion.e6.recondition.domain.entity.ConfigurationVersion;
@@ -32,33 +30,21 @@ class PublishedAssignmentValidatorTest {
     var old = familyVersion(1, family, null);
     var other = familyVersion(2, family, null);
     var replacement = familyVersion(1, family, null);
-    replacement.setApplicabilityMode(ApplicabilityModeType.ONLY_INCLUDED);
     when(validator.versions.publishedForAssignment(type, family)).thenReturn(List.of(old, other));
-    assertDoesNotThrow(() -> validator.validateReplacement(replacement));
-    replacement.setApplicabilityDeviceTypes(Set.of(type));
     var error = assertThrows(IllegalStateException.class, () -> validator.validateReplacement(replacement));
-    assertTrue(error.getMessage().contains("10"));
-    assertTrue(error.getMessage().contains("[1, 2]"));
-    assertTrue(error.getMessage().contains("GLOBAL"));
-    other.setApplicabilityMode(ApplicabilityModeType.ONLY_INCLUDED);
-    assertDoesNotThrow(() -> validator.validateReplacement(replacement));
+    assertTrue(error.getMessage().contains("temporarily unavailable"));
+    verifyNoInteractions(validator.versions);
   }
 
   @Test
-  void nullAndAllExceptHonorListsAndOnlyIncludedAllowsGaps() {
+  void replacementFailsClosedRegardlessOfExistingAssignments() {
     var first = familyVersion(1, family, null);
     var second = familyVersion(2, family, null);
     when(validator.versions.publishedForAssignment(type, family)).thenReturn(List.of(first));
+    assertTrue(assertThrows(IllegalStateException.class, () -> validator.validateReplacement(second))
+        .getMessage().contains("temporarily unavailable"));
+    when(validator.versions.publishedForAssignment(type, family)).thenReturn(List.of());
     assertThrows(IllegalStateException.class, () -> validator.validateReplacement(second));
-    second.setApplicabilityDeviceTypes(Set.of(type));
-    assertDoesNotThrow(() -> validator.validateReplacement(second));
-    second.setApplicabilityMode(ApplicabilityModeType.ALL_EXCEPT);
-    assertDoesNotThrow(() -> validator.validateReplacement(second));
-    second.setApplicabilityMode(ApplicabilityModeType.ONLY_INCLUDED);
-    assertThrows(IllegalStateException.class, () -> validator.validateReplacement(second));
-    second.setApplicabilityDeviceTypes(Set.of());
-    first.setApplicabilityDeviceTypes(Set.of(type));
-    assertDoesNotThrow(() -> validator.validateReplacement(second));
   }
 
   @Test
@@ -68,15 +54,14 @@ class PublishedAssignmentValidatorTest {
     var orgOne = familyVersion(2, family, 7L);
     var orgTwo = familyVersion(3, family, 8L);
     when(validator.versions.publishedForAssignment(type, family)).thenReturn(List.of(one, duplicate, orgOne, orgTwo));
-    assertDoesNotThrow(() -> validator.validateFamilyChange(type, family));
+    assertThrows(IllegalStateException.class, () -> validator.validateFamilyChange(type, family));
     var conflict = familyVersion(4, family, 7L);
     var override = typeVersion(5, type, 7L);
     when(validator.versions.publishedForAssignment(type, family)).thenReturn(List.of(one, orgOne, conflict, override));
-    assertDoesNotThrow(() -> validator.validateFamilyChange(type, family));
+    assertThrows(IllegalStateException.class, () -> validator.validateFamilyChange(type, family));
     var error = assertThrows(IllegalStateException.class, () -> validator.validateOverrideRemoval(override.getConfigurationSet()));
-    assertTrue(error.getMessage().contains("organization 7"));
-    assertTrue(error.getMessage().contains("[2, 4]"));
-    assertDoesNotThrow(() -> validator.validateReplacement(override));
+    assertTrue(error.getMessage().contains("temporarily unavailable"));
+    assertThrows(IllegalStateException.class, () -> validator.validateReplacement(override));
   }
 
   @Test
@@ -87,8 +72,7 @@ class PublishedAssignmentValidatorTest {
     when(validator.versions.publishedForAssignment(type, target)).thenReturn(List.of(one, two));
     assertThrows(IllegalStateException.class, () -> validator.validateFamilyChange(type, target));
     assertSame(family, type.getDeviceFamily());
-    two.setApplicabilityMode(ApplicabilityModeType.ONLY_INCLUDED);
-    assertDoesNotThrow(() -> validator.validateFamilyChange(type, target));
+    assertThrows(IllegalStateException.class, () -> validator.validateFamilyChange(type, target));
     verify(validator.versions, never()).lockPublicationGate();
   }
 

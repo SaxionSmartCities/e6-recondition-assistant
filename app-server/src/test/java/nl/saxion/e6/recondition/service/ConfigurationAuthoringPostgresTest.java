@@ -15,13 +15,17 @@ import java.sql.Connection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import nl.saxion.e6.recondition.PostgresTestDatabase;
 import nl.saxion.e6.recondition.domain.OverrideModeType;
 import nl.saxion.e6.recondition.domain.ConfigSetScopeType;
-import nl.saxion.e6.recondition.domain.ApplicabilityModeType;
+import nl.saxion.e6.recondition.domain.ConfigVersionStateType;
 import nl.saxion.e6.recondition.domain.PhotoRequiredType;
 import nl.saxion.e6.recondition.domain.RuleType;
 import nl.saxion.e6.recondition.domain.entity.User;
+import nl.saxion.e6.recondition.domain.entity.ConfigurationVersion;
 import nl.saxion.e6.recondition.domain.support.JsonNodeConverter;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowSnapshot.EscalationPriority;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowSnapshot.HazardousAnswer;
@@ -111,32 +115,130 @@ class ConfigurationAuthoringPostgresTest {
   }
 
   @Test
-  void authorCreatesMultipleFamilySetsInOneLayer() {
+  void duplicateFamilySetInOneLayerConflicts() {
     em.getTransaction().begin();
-    var first = write.createConfigurationSet(null, 1L, null, ConfigSetScopeType.GLOBAL, "first");
-    var second = write.createConfigurationSet(null, 1L, null, ConfigSetScopeType.GLOBAL, "second");
+    write.createConfigurationSet(null, 1L, null, ConfigSetScopeType.GLOBAL, "first");
+    assertEquals(409, assertThrows(jakarta.ws.rs.ClientErrorException.class,
+        () -> write.createConfigurationSet(null, 1L, null, ConfigSetScopeType.GLOBAL, "second")).getResponse().getStatus());
     em.getTransaction().commit();
-    assertNotEquals(first.id(), second.id());
   }
 
   @Test
-  void familyApplicabilityUpdatesIncrementRevisionAndPreservePublishedVersion() {
+  void concurrentFamilySetCreationHasOneWinner() throws Exception {
+    var firstCreated = new CountDownLatch(1);
+    var secondReachedLock = new CountDownLatch(1);
+    var executor = Executors.newFixedThreadPool(2);
+    try {
+      var first = executor.submit(() -> createFamilyInTransaction(firstCreated, secondReachedLock, true));
+      assertTrue(firstCreated.await(10, TimeUnit.SECONDS), "first creation did not finish");
+      var second = executor.submit(() -> createFamilyInTransaction(firstCreated, secondReachedLock, false));
+      assertEquals(201, first.get(20, TimeUnit.SECONDS));
+      assertEquals(409, second.get(20, TimeUnit.SECONDS));
+      assertEquals(1L, ((Number) em.createNativeQuery(
+          "SELECT count(*) FROM configuration_set WHERE device_family_id = 1 AND scope_type = 'GLOBAL'")
+          .getSingleResult()).longValue());
+    } finally {
+      secondReachedLock.countDown();
+      executor.shutdownNow();
+      assertTrue(executor.awaitTermination(20, TimeUnit.SECONDS), "workers did not terminate");
+    }
+  }
+
+  private int createFamilyInTransaction(CountDownLatch firstCreated, CountDownLatch secondReachedLock,
+      boolean first) throws Exception {
+    EntityManager worker = factory.createEntityManager();
+    try (MockedStatic<CDI> workerCdi = mockStatic(CDI.class)) {
+      SecurityIdentity identity = mock(SecurityIdentity.class);
+      User user = worker.find(User.class, 1L);
+      user.setRoles(Set.of("administrator"));
+      when(identity.getRealUser()).thenReturn(user);
+      CDI<Object> container = mock(CDI.class);
+      Instance<SecurityIdentity> identities = mock(Instance.class);
+      when(identities.isResolvable()).thenReturn(true);
+      when(identities.get()).thenReturn(identity);
+      doReturn(identities).when(container).select(SecurityIdentity.class);
+      workerCdi.when(CDI::current).thenReturn(container);
+      var authorization = new ConfigurationAuthorization();
+      inject(authorization, "identity", identity);
+      var families = new DeviceFamilyDao() {
+        @Override
+        public java.util.Optional<nl.saxion.e6.recondition.domain.entity.DeviceFamily> findForUpdate(Long id) {
+          if (!first) secondReachedLock.countDown();
+          return super.findForUpdate(id);
+        }
+      };
+      // The inherited EntityManager field belongs to DeviceFamilyDao, not the anonymous subclass.
+      var field = DeviceFamilyDao.class.getDeclaredField("em");
+      field.setAccessible(true);
+      field.set(families, worker);
+      var sets = new ConfigurationSetDao();
+      inject(sets, "em", worker);
+      var service = new ConfigurationWriteService();
+      inject(service, "deviceFamilies", families);
+      inject(service, "sets", sets);
+      inject(service, "authorization", authorization);
+      worker.getTransaction().begin();
+      try {
+        service.createConfigurationSet(null, 1L, null, ConfigSetScopeType.GLOBAL, "concurrent");
+        if (first) {
+          firstCreated.countDown();
+          assertTrue(secondReachedLock.await(10, TimeUnit.SECONDS), "second creation did not reach lock");
+        }
+        worker.getTransaction().commit();
+        return 201;
+      } catch (jakarta.ws.rs.ClientErrorException ex) {
+        worker.getTransaction().rollback();
+        return ex.getResponse().getStatus();
+      } finally {
+        if (worker.getTransaction().isActive()) worker.getTransaction().rollback();
+      }
+    } finally {
+      worker.close();
+    }
+  }
+
+  @Test
+  void typeSettingsRoundTripAndAdvanceRevision() {
+    em.getTransaction().begin();
+    var result = write.updateVersionSettings(100L, 0, null, false);
+    assertEquals(1, result.recordVersion());
+    commitAndReload();
+    var version = read.getVersion(100L);
+    assertEquals(false, version.getTypeUsesFamily());
+    assertNull(version.getFamilyOnlyStart());
+    assertEquals(1, version.getRecordVersion());
+  }
+
+  @Test
+  void familyDraftCopiesSettingsAndRejectedPublicationPreservesVersions() {
     em.getTransaction().begin();
     em.createNativeQuery("INSERT INTO configuration_set(id, device_family_id, scope_type, display_name, created_at, created_by) VALUES (10, 1, 'GLOBAL', 'Family', now(), 1)").executeUpdate();
-    em.createNativeQuery("INSERT INTO configuration_version(id, configuration_set_id, version_number, status, record_version, applicability_mode, created_at, created_by) VALUES (101, 10, 1, 'PUBLISHED', 0, 'ALL_EXCEPT', now(), 1), (102, 10, 2, 'DRAFT', 0, 'ALL_EXCEPT', now(), 1)").executeUpdate();
+    em.createNativeQuery("INSERT INTO configuration_version(id, configuration_set_id, version_number, status, record_version, family_only_start, type_uses_family, created_at, created_by) VALUES (101, 10, 1, 'PUBLISHED', 0, false, false, now(), 1)").executeUpdate();
     em.getTransaction().commit();
     em.clear();
     em.getTransaction().begin();
-    write.updateApplicability(102L, 0, ApplicabilityModeType.ALL_EXCEPT, List.of(1L));
+    var copy = write.createDraft(10L, 101L);
     em.getTransaction().commit();
     em.clear();
     em.getTransaction().begin();
-    var draft = read.getVersion(102L);
-    assertEquals(1, draft.getRecordVersion());
-    assertEquals(List.of(1L), draft.getApplicabilityDeviceTypeIds());
-    assertTrue(read.getVersion(101L).getApplicabilityDeviceTypeIds().isEmpty());
-    assertThrows(jakarta.ws.rs.ClientErrorException.class, () -> write.updateApplicability(102L, 0, ApplicabilityModeType.ONLY_INCLUDED, List.of()));
-    em.getTransaction().rollback();
+    var draft = em.find(ConfigurationVersion.class, copy.id());
+    assertEquals(ConfigVersionStateType.DRAFT, draft.getStatus());
+    assertFalse(draft.getFamilyOnlyStart());
+    assertFalse(draft.getTypeUsesFamily());
+    assertThrows(jakarta.ws.rs.BadRequestException.class, () -> write.publish(10L, copy.id(), 0, "", true));
+    assertThrows(jakarta.ws.rs.ServiceUnavailableException.class, () -> write.publish(10L, copy.id(), 0, "fingerprint", true));
+    em.getTransaction().commit();
+    em.clear();
+    var published = em.find(ConfigurationVersion.class, 101L);
+    draft = em.find(ConfigurationVersion.class, copy.id());
+    assertEquals(ConfigVersionStateType.PUBLISHED, published.getStatus());
+    assertEquals(0, published.getVersion());
+    assertFalse(published.getFamilyOnlyStart());
+    assertFalse(published.getTypeUsesFamily());
+    assertEquals(ConfigVersionStateType.DRAFT, draft.getStatus());
+    assertEquals(0, draft.getVersion());
+    assertFalse(draft.getFamilyOnlyStart());
+    assertFalse(draft.getTypeUsesFamily());
   }
 
   @Test

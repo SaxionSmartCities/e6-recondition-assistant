@@ -23,8 +23,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import nl.saxion.e6.recondition.domain.entity.ConfigurationSet;
 import nl.saxion.e6.recondition.domain.entity.ConfigurationVersion;
-import nl.saxion.e6.recondition.domain.entity.DeviceType;
-import nl.saxion.e6.recondition.domain.ApplicabilityModeType;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -128,7 +126,7 @@ class ConfigurationSetPostgresTest {
   }
 
   @Test
-  void applicabilitySchemaEnforcesTargetsModesAndRelationships() throws Exception {
+  void schemaEnforcesTargetsAndVersionDefaults() throws Exception {
     flyway("0").migrate();
     fixtures();
     sql("INSERT INTO device_family(id) VALUES (900001), (900002)");
@@ -143,37 +141,40 @@ class ConfigurationSetPostgresTest {
     assertThrows(SQLException.class, () -> sql(base + "(900004, NULL, 999999, 'GLOBAL', 'bad', now(), 900000)"));
     sql(base + "(900004, NULL, 900001, 'GLOBAL', 'second family set', now(), 900000)");
     assertThrows(SQLException.class, () -> sql(base + "(900005, 900002, NULL, 'GLOBAL', 'duplicate type', now(), 900000)"));
-    String version = "INSERT INTO configuration_version(id, configuration_set_id, version_number, status, record_version, created_at, created_by, applicability_mode) VALUES ";
-    sql(version + "(900001, 900001, 1, 'PUBLISHED', 0, now(), 900000, 'ALL_EXCEPT')");
-    assertThrows(SQLException.class, () -> sql(version + "(900002, 900001, 2, 'DRAFT', 0, now(), 900000, 'INVALID')"));
-    sql("INSERT INTO configuration_version_device_type VALUES (900001, 900002)");
-    assertThrows(SQLException.class, () -> sql("INSERT INTO configuration_version_device_type VALUES (900001, 900002)"));
-    assertThrows(SQLException.class, () -> sql("INSERT INTO configuration_version_device_type VALUES (900001, 999999)"));
-    assertThrows(SQLException.class, () -> sql("INSERT INTO configuration_version_device_type VALUES (999999, 900002)"));
+    String version = "INSERT INTO configuration_version(id, configuration_set_id, version_number, status, record_version, created_at, created_by) VALUES ";
+    sql(version + "(900001, 900001, 1, 'PUBLISHED', 0, now(), 900000)");
+    try (Connection connection = source.getConnection();
+        var statement = connection.createStatement();
+        var result = statement.executeQuery("SELECT family_only_start, type_uses_family FROM configuration_version WHERE id = 900001")) {
+      assertTrue(result.next());
+      assertTrue(result.getBoolean(1));
+      assertTrue(result.getBoolean(2));
+    }
+    assertThrows(SQLException.class, () -> sql("UPDATE configuration_version SET family_only_start = NULL WHERE id = 900001"));
+    assertThrows(SQLException.class, () -> sql("UPDATE configuration_version SET type_uses_family = NULL WHERE id = 900001"));
   }
 
   @Test
-  void applicabilityRoundTripsIndependentlyBetweenVersions() throws Exception {
+  void familySettingsRoundTripIndependentlyBetweenVersions() throws Exception {
     flyway(null).migrate();
     fixtures();
     sql("INSERT INTO configuration_set(id, device_family_id, scope_type, display_name, created_at, created_by) VALUES (10, 900000, 'GLOBAL', 'family', now(), 900000)");
-    sql("INSERT INTO configuration_version(id, configuration_set_id, version_number, status, record_version, created_at, created_by, applicability_mode) VALUES (10, 10, 1, 'PUBLISHED', 0, now(), 900000, 'ALL_EXCEPT'), (11, 10, 2, 'DRAFT', 0, now(), 900000, 'ONLY_INCLUDED')");
-    sql("INSERT INTO configuration_version_device_type VALUES (10, 900000), (11, 900001)");
+    sql("INSERT INTO configuration_version(id, configuration_set_id, version_number, status, record_version, created_at, created_by) VALUES (10, 10, 1, 'PUBLISHED', 0, now(), 900000), (11, 10, 2, 'DRAFT', 0, now(), 900000)");
     openFactory();
     EntityManager em = factory.createEntityManager();
     try {
       em.getTransaction().begin();
       var draft = em.find(ConfigurationVersion.class, 11L);
-      draft.setApplicabilityMode(ApplicabilityModeType.ONLY_INCLUDED);
-      draft.getApplicabilityDeviceTypes().clear();
+      draft.setFamilyOnlyStart(false);
+      draft.setTypeUsesFamily(false);
       em.getTransaction().commit();
       em.clear();
       var published = em.find(ConfigurationVersion.class, 10L);
       draft = em.find(ConfigurationVersion.class, 11L);
-      assertEquals(ApplicabilityModeType.ALL_EXCEPT, published.getApplicabilityMode());
-      assertEquals(java.util.Set.of(900000L), published.getApplicabilityDeviceTypes().stream().map(DeviceType::getId).collect(java.util.stream.Collectors.toSet()));
-      assertEquals(ApplicabilityModeType.ONLY_INCLUDED, draft.getApplicabilityMode());
-      assertTrue(draft.getApplicabilityDeviceTypes().isEmpty());
+      assertTrue(published.getFamilyOnlyStart());
+      assertTrue(published.getTypeUsesFamily());
+      assertFalse(draft.getFamilyOnlyStart());
+      assertFalse(draft.getTypeUsesFamily());
     } finally {
       em.close();
     }
@@ -218,6 +219,65 @@ class ConfigurationSetPostgresTest {
     assertEquals(POSTGRES_UNIQUE_CONSTRAINT_VIOLATION, org.getSQLState());
     insert(15, 900000, "900001", "ORGANIZATION");
     insert(16, 900001, "900000", "ORGANIZATION");
+  }
+
+  private void insertFamily(long id, long family, long organization) throws SQLException {
+    sql("INSERT INTO configuration_set(id, device_family_id, organization_id, scope_type, display_name, created_at, created_by) VALUES ("
+        + id + ", " + family + ", " + organization + ", 'ORGANIZATION', 'family', now(), 900000)");
+  }
+
+  @Test
+  void organizationFamilyIdentitiesAreUnique() throws Exception {
+    flyway(null).migrate();
+    fixtures();
+    sql("INSERT INTO device_family(id) VALUES (900001)");
+    insertFamily(10, 900000, 900000);
+    SQLException duplicate = assertThrows(SQLException.class, () -> insertFamily(11, 900000, 900000));
+    assertEquals(POSTGRES_UNIQUE_CONSTRAINT_VIOLATION, duplicate.getSQLState());
+    insertFamily(12, 900000, 900001);
+    insertFamily(13, 900001, 900000);
+  }
+
+  @Test
+  void concurrentOrganizationFamilyCreationHasExactlyOneWinner() throws Exception {
+    flyway(null).migrate();
+    fixtures();
+    CountDownLatch ready = new CountDownLatch(2);
+    CountDownLatch start = new CountDownLatch(1);
+    try (var executor = Executors.newFixedThreadPool(2)) {
+      var first = executor.submit(() -> createFamily(10, ready, start));
+      var second = executor.submit(() -> createFamily(11, ready, start));
+      try {
+        assertTrue(ready.await(20, TimeUnit.SECONDS));
+      } finally {
+        start.countDown();
+      }
+      assertNotEquals(first.get(30, TimeUnit.SECONDS), second.get(30, TimeUnit.SECONDS));
+    }
+    try (Connection connection = source.getConnection();
+        var statement = connection.createStatement();
+        var result = statement.executeQuery("SELECT count(*) FROM configuration_set WHERE organization_id = 900000 AND device_family_id = 900000")) {
+      assertTrue(result.next());
+      assertEquals(1, result.getLong(1));
+    }
+  }
+
+  private boolean createFamily(long id, CountDownLatch ready, CountDownLatch start) throws Exception {
+    try (Connection connection = source.getConnection(); var statement = connection.createStatement()) {
+      connection.setAutoCommit(false);
+      ready.countDown();
+      assertTrue(start.await(20, TimeUnit.SECONDS));
+      try {
+        statement.execute("INSERT INTO configuration_set(id, device_family_id, organization_id, scope_type, display_name, created_at, created_by) VALUES ("
+            + id + ", 900000, 900000, 'ORGANIZATION', 'family', now(), 900000)");
+        connection.commit();
+        return true;
+      } catch (SQLException ex) {
+        connection.rollback();
+        assertEquals(POSTGRES_UNIQUE_CONSTRAINT_VIOLATION, ex.getSQLState());
+        return false;
+      }
+    }
   }
 
   @Test

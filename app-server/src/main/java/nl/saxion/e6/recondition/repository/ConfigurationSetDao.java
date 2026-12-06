@@ -59,4 +59,15 @@ public class ConfigurationSetDao extends AbstractDao<ConfigurationSet, Long> {
     return query.getSingleResult() > 0;
   }
 
+  public boolean familyExists(Long familyId, Long organizationId, ConfigSetScopeType scope) {
+    String organizationCondition = organizationId == null
+        ? "s.organization is null" : "s.organization.id = :organization";
+    var query = em.createQuery("select count(s) from ConfigurationSet s where s.deviceFamily.id = :family and s.scopeType = :scope and " + organizationCondition, Long.class)
+        .setParameter("family", familyId).setParameter("scope", scope);
+    if (organizationId != null) {
+      query.setParameter("organization", organizationId);
+    }
+    return query.getSingleResult() > 0;
+  }
+
 }

@@ -2,6 +2,7 @@ package nl.saxion.e6.recondition.repository;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -13,9 +14,7 @@ import jakarta.persistence.LockModeType;
 import jakarta.persistence.TypedQuery;
 import jakarta.persistence.Query;
 import nl.saxion.e6.recondition.domain.ConfigSetScopeType;
-import nl.saxion.e6.recondition.domain.ConfigVersionStateType;
 import nl.saxion.e6.recondition.domain.entity.ConfigurationSet;
-import nl.saxion.e6.recondition.domain.entity.ConfigurationVersion;
 import nl.saxion.e6.recondition.domain.entity.DeviceType;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -31,7 +30,6 @@ class ConfigurationWriteDaoTest {
   @InjectMocks DeviceTypeDao deviceTypes;
   @InjectMocks ConfigurationVersionDao versions;
   @Mock Query nativeQuery;
-  @Mock TypedQuery<ConfigurationVersion> versionQuery;
 
   @Test
   void findsParentsWithPessimisticWriteLocks() {
@@ -56,17 +54,15 @@ class ConfigurationWriteDaoTest {
   }
 
   @Test
-  void locksGateAndSelectsOnlyPublishedTypeOrFamilyVersions() {
+  void locksGateButRejectsPublishedSelection() {
     when(em.createNativeQuery(anyString())).thenReturn(nativeQuery);
     when(nativeQuery.getSingleResult()).thenReturn(1);
-    when(em.createQuery(anyString(), eq(ConfigurationVersion.class))).thenReturn(versionQuery);
-    when(versionQuery.setParameter(anyString(), org.mockito.ArgumentMatchers.any())).thenReturn(versionQuery);
     DeviceType type = new DeviceType();
     versions.lockPublicationGate();
-    versions.findPublished(type, null, ConfigSetScopeType.GLOBAL);
+    assertThrows(IllegalStateException.class,
+        () -> versions.findPublished(type, null, ConfigSetScopeType.GLOBAL));
     verify(em).createNativeQuery(org.mockito.ArgumentMatchers.contains("for update"));
-    verify(versionQuery).setParameter("status", ConfigVersionStateType.PUBLISHED);
-    verify(versionQuery).setParameter("type", type);
-    verify(em).createQuery(org.mockito.ArgumentMatchers.argThat(q -> q.contains("deviceFamily = :family")), eq(ConfigurationVersion.class));
+    verify(nativeQuery).getSingleResult();
+    org.mockito.Mockito.verifyNoMoreInteractions(em);
   }
 }

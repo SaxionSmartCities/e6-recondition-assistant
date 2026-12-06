@@ -41,7 +41,7 @@ class WorkflowSnapshotResolverPostgresTest {
   enum Mutation { CREATE, EDIT, PUBLISH }
 
   @Test
-  void candidateQueriesFilterFamilyApplicabilityForPublishedAndDrafts() throws Exception {
+  void candidateQueriesAndResolutionFailClosed() throws Exception {
     String url = System.getenv("TEST_POSTGRES_URL");
     assumeTrue(url != null && !url.isBlank(), "TEST_POSTGRES_URL not configured");
     try (var database = new PostgresTestDatabase(url)) {
@@ -64,64 +64,22 @@ class WorkflowSnapshotResolverPostgresTest {
           dao.lockPublicationGate();
           var type = em.find(DeviceType.class, 1L);
           var otherFamily = em.find(DeviceType.class, 3L);
-          var published = em.find(nl.saxion.e6.recondition.domain.entity.ConfigurationVersion.class, 1L);
-          var draft = em.find(nl.saxion.e6.recondition.domain.entity.ConfigurationVersion.class, 2L);
-          var other = em.find(DeviceType.class, 2L);
-          for (var mode : new nl.saxion.e6.recondition.domain.ApplicabilityModeType[] {null,
-              nl.saxion.e6.recondition.domain.ApplicabilityModeType.ALL_EXCEPT,
-              nl.saxion.e6.recondition.domain.ApplicabilityModeType.ONLY_INCLUDED}) {
-            published.setApplicabilityMode(mode);
-            draft.setApplicabilityMode(mode);
-            for (int listed : List.of(0, 1, 2)) {
-              published.getApplicabilityDeviceTypes().clear();
-              draft.getApplicabilityDeviceTypes().clear();
-              if (listed == 1) { published.getApplicabilityDeviceTypes().add(type); draft.getApplicabilityDeviceTypes().add(type); }
-              if (listed == 2) { published.getApplicabilityDeviceTypes().add(other); draft.getApplicabilityDeviceTypes().add(other); }
-              em.flush();
-              boolean expected = mode == nl.saxion.e6.recondition.domain.ApplicabilityModeType.ONLY_INCLUDED
-                  ? listed == 1 : listed != 1;
-              assertEquals(expected, !dao.findPublished(type, null, ConfigSetScopeType.GLOBAL).isEmpty(), mode + " published " + listed);
-              assertEquals(List.of(2L), dao.findDrafts(type, null, ConfigSetScopeType.GLOBAL).stream().map(v -> v.getId()).toList(), mode + " draft " + listed);
-              assertTrue(dao.findPublished(otherFamily, null, ConfigSetScopeType.GLOBAL).isEmpty());
-              assertTrue(dao.findDrafts(otherFamily, null, ConfigSetScopeType.GLOBAL).isEmpty());
-            }
+          for (var device : List.of(type, otherFamily)) {
+            assertTrue(assertThrows(IllegalStateException.class,
+                () -> dao.findPublished(device, null, ConfigSetScopeType.GLOBAL)).getMessage().contains("temporarily unavailable"));
+            assertTrue(assertThrows(IllegalStateException.class,
+                () -> dao.findDrafts(device, null, ConfigSetScopeType.GLOBAL)).getMessage().contains("temporarily unavailable"));
           }
-          published.setApplicabilityMode(nl.saxion.e6.recondition.domain.ApplicabilityModeType.ONLY_INCLUDED);
-          published.getApplicabilityDeviceTypes().clear();
-          em.flush();
           var resolver = new WorkflowSnapshotResolver();
           resolver.versions = dao;
           var org = em.find(Organization.class, 1L);
-          assertThrows(nl.saxion.e6.recondition.exceptions.NotFoundException.class, () -> resolver.resolve(type, org));
-
-          published.setApplicabilityMode(nl.saxion.e6.recondition.domain.ApplicabilityModeType.ALL_EXCEPT);
-          draft.setApplicabilityMode(nl.saxion.e6.recondition.domain.ApplicabilityModeType.ALL_EXCEPT);
-          draft.getApplicabilityDeviceTypes().clear();
-          draft.getApplicabilityDeviceTypes().add(type);
-          em.flush();
+          assertTrue(assertThrows(IllegalStateException.class, () -> resolver.resolve(type, org))
+              .getMessage().contains("temporarily unavailable"));
           resolver.authorization = mock(ConfigurationAuthorization.class);
           when(resolver.authorization.access()).thenReturn(new ConfigurationAuthorization.Access(true, 1L));
-          assertEquals(List.of(1L), dao.findPublished(type, null, ConfigSetScopeType.GLOBAL).stream().map(v -> v.getId()).toList());
-          assertThrows(nl.saxion.e6.recondition.exceptions.NotFoundException.class, () -> resolver.preview(type, org));
-
-          em.createNativeQuery("INSERT INTO configuration_set(id, device_family_id, scope_type, display_name, created_at, created_by) VALUES (9, 1, 'GLOBAL', 'overlap', now(), 1)").executeUpdate();
-          em.createNativeQuery("INSERT INTO configuration_version(id, configuration_set_id, version_number, status, record_version, schema_version, intake_photo_required, final_photo_required, created_at, created_by) VALUES (9, 9, 1, 'PUBLISHED', 0, '1.0.0', false, false, now(), 1)").executeUpdate();
-          var ambiguity = assertThrows(IllegalStateException.class, () -> resolver.resolve(type, org));
-          assertTrue(ambiguity.getMessage().contains("[1, 9]"));
-          em.createNativeQuery("DELETE FROM configuration_version WHERE id = 9").executeUpdate();
-          em.createNativeQuery("DELETE FROM configuration_set WHERE id = 9").executeUpdate();
-          published.setApplicabilityMode(nl.saxion.e6.recondition.domain.ApplicabilityModeType.ONLY_INCLUDED);
-          em.flush();
-
-          em.createNativeQuery("INSERT INTO configuration_set(id, device_type_id, scope_type, display_name, created_at, created_by) VALUES (2, 1, 'GLOBAL', 'type', now(), 1)").executeUpdate();
-          em.createNativeQuery("INSERT INTO configuration_set(id, device_family_id, organization_id, scope_type, display_name, created_at, created_by) VALUES (3, 1, 1, 'ORGANIZATION', 'org family', now(), 1)").executeUpdate();
-          em.createNativeQuery("INSERT INTO configuration_version(id, configuration_set_id, version_number, status, record_version, schema_version, intake_photo_required, final_photo_required, created_at, created_by) VALUES (3, 2, 1, 'PUBLISHED', 0, '1.0.0', false, false, now(), 1), (4, 3, 1, 'PUBLISHED', 0, '1.0.0', false, false, now(), 1)").executeUpdate();
-          em.createNativeQuery("UPDATE configuration_version SET applicability_mode = 'ONLY_INCLUDED' WHERE id = 4").executeUpdate();
-          em.createNativeQuery("INSERT INTO configuration_version_device_type(configuration_version_id, device_type_id) VALUES (4, 1)").executeUpdate();
-          assertEquals(List.of(3L), dao.findPublished(type, null, ConfigSetScopeType.GLOBAL).stream().map(v -> v.getId()).toList());
-          assertEquals(List.of(4L), dao.findPublished(type, org, ConfigSetScopeType.ORGANIZATION).stream().map(v -> v.getId()).toList());
-          assertTrue(dao.findPublished(other, org, ConfigSetScopeType.ORGANIZATION).isEmpty());
-          assertTrue(dao.findPublished(type, null, ConfigSetScopeType.ORGANIZATION).isEmpty());
+          assertTrue(assertThrows(IllegalStateException.class, () -> resolver.preview(type, org))
+              .getMessage().contains("temporarily unavailable"));
+          assertThrows(IllegalStateException.class, () -> dao.findPublished(type, org, ConfigSetScopeType.ORGANIZATION));
           em.getTransaction().rollback();
         } finally {
           if (em.getTransaction().isActive()) em.getTransaction().rollback();
@@ -132,7 +90,7 @@ class WorkflowSnapshotResolverPostgresTest {
   }
 
   @Test
-  void previewSerializesWithAuthoringAndRollback() throws Exception {
+  void previewFailsClosedDuringAuthoringAndRollback() throws Exception {
     for (var mutation : Mutation.values()) {
       for (boolean writerFirst : List.of(true, false)) {
         for (boolean rollback : List.of(true, false)) {
@@ -173,62 +131,63 @@ class WorkflowSnapshotResolverPostgresTest {
         var first = factory.createEntityManager();
         try (var cdi = auditCdi(first)) {
           first.getTransaction().begin();
-          long firstPayload = writerFirst ? mutate(first, mutation) : preview(first);
-          String firstPinned = writerFirst ? null : (String) first.createNativeQuery(
-              "select payload from configuration_payload where id = :id")
-              .setParameter("id", firstPayload).getSingleResult();
-          int firstPid = pid(first);
-          var waitingPid = new CompletableFuture<Integer>();
+          if (writerFirst) {
+            if (mutation == Mutation.PUBLISH) {
+              assertTrue(assertThrows(IllegalStateException.class, () -> mutate(first, mutation)).getMessage().contains("temporarily unavailable"));
+            } else {
+              mutate(first, mutation);
+            }
+          } else {
+            assertEquals("Workflow configuration preview is temporarily unavailable", assertThrows(IllegalStateException.class, () -> preview(first)).getMessage());
+          }
           var waiting = executor.submit(() -> {
             var second = factory.createEntityManager();
             try (var secondCdi = auditCdi(second)) {
               second.getTransaction().begin();
-              waitingPid.complete(pid(second));
-              long result = writerFirst ? preview(second) : mutate(second, mutation);
+              if (writerFirst) {
+                assertEquals("Workflow configuration preview is temporarily unavailable", assertThrows(IllegalStateException.class, () -> preview(second)).getMessage());
+              } else if (mutation == Mutation.PUBLISH) {
+                assertTrue(assertThrows(IllegalStateException.class, () -> mutate(second, mutation)).getMessage().contains("temporarily unavailable"));
+              } else {
+                mutate(second, mutation);
+              }
               second.getTransaction().commit();
-              return result;
+              return true;
             } finally {
               if (second.getTransaction().isActive()) second.getTransaction().rollback();
               second.close();
             }
           });
           try {
-            assertBlockedBy(source, waitingPid.get(10, TimeUnit.SECONDS), firstPid);
-            assertFalse(waiting.isDone());
+            assertTrue(waiting.get(10, TimeUnit.SECONDS));
           } finally {
             if (rollback) first.getTransaction().rollback();
             else first.getTransaction().commit();
           }
-          long secondResult = waiting.get(10, TimeUnit.SECONDS);
-          long observed = writerFirst ? secondResult : firstPayload;
-          long draftId = mutation == Mutation.CREATE ? (writerFirst ? firstPayload : secondResult) : 2;
-          String beforeVersion = mutation == Mutation.CREATE ? "1" : "2";
-          String afterVersion = mutation == Mutation.CREATE ? Long.toString(draftId) : "2";
-          String beforeStatus = mutation == Mutation.CREATE ? "PUBLISHED" : "DRAFT";
-          String afterStatus = mutation == Mutation.PUBLISH ? "PUBLISHED" : "DRAFT";
-          boolean observedAfter = writerFirst && !rollback;
-          String pinned = null;
-          if (writerFirst || !rollback) {
-            verifyPreview(source, observed, observedAfter ? afterVersion : beforeVersion,
-                observedAfter && mutation == Mutation.EDIT ? "new" : "old",
-                observedAfter ? afterStatus : beforeStatus);
-            pinned = writerFirst ? payload(source, observed) : firstPinned;
-          } else {
-            assertPayloadAbsent(source, observed);
-          }
+          assertPayloadCount(source, 0);
           first.clear();
           first.getTransaction().begin();
-          long after = preview(first);
+          assertEquals("Workflow configuration preview is temporarily unavailable", assertThrows(IllegalStateException.class, () -> preview(first)).getMessage());
           first.getTransaction().commit();
-          boolean mutationCommitted = !writerFirst || !rollback;
-          verifyPreview(source, after, mutationCommitted ? afterVersion : beforeVersion,
-              mutationCommitted && mutation == Mutation.EDIT ? "new" : "old",
-              mutationCommitted ? afterStatus : beforeStatus);
-          if (writerFirst || !rollback) {
-            assertEquals(pinned, payload(source, observed));
-            verifyPreview(source, observed, observedAfter ? afterVersion : beforeVersion,
-                observedAfter && mutation == Mutation.EDIT ? "new" : "old",
-                observedAfter ? afterStatus : beforeStatus);
+          assertPayloadCount(source, 0);
+          boolean committed = !writerFirst || !rollback;
+          try (var connection = source.getConnection(); var statement = connection.createStatement()) {
+            if (mutation == Mutation.CREATE) {
+              try (var rows = statement.executeQuery("select count(*) from configuration_version where status = 'DRAFT'")) {
+                assertTrue(rows.next());
+                assertEquals(committed ? 1 : 0, rows.getInt(1));
+              }
+            } else if (mutation == Mutation.EDIT) {
+              try (var rows = statement.executeQuery("select rule_id from config_section_rule where configuration_section_id = 2")) {
+                assertTrue(rows.next());
+                assertEquals(committed ? 2 : 1, rows.getLong(1));
+              }
+            } else {
+              try (var rows = statement.executeQuery("select status from configuration_version where id = 2")) {
+                assertTrue(rows.next());
+                assertEquals("DRAFT", rows.getString(1));
+              }
+            }
           }
         } finally {
           if (first.getTransaction().isActive()) first.getTransaction().rollback();
@@ -275,7 +234,6 @@ class WorkflowSnapshotResolverPostgresTest {
     var validator = new PublishedAssignmentValidator();
     validator.versions = inject(new ConfigurationVersionDao(), "em", em);
     validator.types = inject(new nl.saxion.e6.recondition.repository.DeviceTypeDao(), "em", em);
-    inject(service, "assignmentValidator", validator);
     inject(service, "sections", inject(new ConfigurationSectionDao(), "em", em));
     inject(service, "definitions", inject(new ConfigSectionDefinitionDao(), "em", em));
     inject(service, "links", inject(new ConfigSectionRuleDao(), "em", em));
@@ -283,7 +241,6 @@ class WorkflowSnapshotResolverPostgresTest {
     var authorization = inject(new ConfigurationAuthorization(), "identity", identity(em));
     inject(service, "authorization", authorization);
     var impact = impact(em, authorization);
-    inject(service, "publicationImpact", impact);
     return switch (mutation) {
       case CREATE -> service.createDraft(1L, 1L).id();
       case EDIT -> {
@@ -351,8 +308,10 @@ class WorkflowSnapshotResolverPostgresTest {
         var em = factory.createEntityManager();
         try {
           em.getTransaction().begin();
-          assertThrows(nl.saxion.e6.recondition.exceptions.NotFoundException.class, () -> snapshot(em));
-          em.getTransaction().rollback();
+          var unavailable = assertThrows(IllegalStateException.class, () -> snapshot(em));
+          assertTrue(unavailable.getMessage().contains("temporarily unavailable"));
+          em.getTransaction().commit();
+          assertPayloadCount(source, 0);
           try (var connection = source.getConnection(); var s = connection.createStatement()) {
             s.execute("INSERT INTO configuration_set(id, device_family_id, scope_type, organization_id, display_name, created_at, created_by) VALUES (1, 1, 'ORGANIZATION', 1, 'family', now(), 1)");
             s.execute("INSERT INTO configuration_set(id, device_type_id, scope_type, organization_id, display_name, created_at, created_by) VALUES (2, 1, 'ORGANIZATION', 1, 'type', now(), 1)");
@@ -365,7 +324,7 @@ class WorkflowSnapshotResolverPostgresTest {
           }
           em.clear();
           em.getTransaction().begin();
-          long familyPayload = snapshot(em);
+          long familyPayload = snapshotSources(em, null, 1L);
           em.getTransaction().commit();
           assertOrganizationPayload(source, familyPayload, "1");
           try (var connection = source.getConnection(); var s = connection.createStatement()) {
@@ -373,7 +332,7 @@ class WorkflowSnapshotResolverPostgresTest {
           }
           em.clear();
           em.getTransaction().begin();
-          long typePayload = snapshot(em);
+          long typePayload = snapshotSources(em, null, 2L);
           em.getTransaction().commit();
           assertOrganizationPayload(source, typePayload, "2");
           assertOrganizationPayload(source, familyPayload, "1");
@@ -383,7 +342,7 @@ class WorkflowSnapshotResolverPostgresTest {
             }
             em.clear();
             em.getTransaction().begin();
-            assertThrows(IllegalArgumentException.class, () -> snapshot(em));
+            assertThrows(IllegalArgumentException.class, () -> snapshotSources(em, null, 2L));
             em.getTransaction().rollback();
           }
           try (var connection = source.getConnection(); var s = connection.createStatement()) {
@@ -398,7 +357,7 @@ class WorkflowSnapshotResolverPostgresTest {
             }
             em.clear();
             em.getTransaction().begin();
-            assertThrows(IllegalArgumentException.class, () -> snapshot(em));
+            assertThrows(IllegalArgumentException.class, () -> snapshotSources(em, null, 2L));
             em.getTransaction().rollback();
             try (var connection = source.getConnection(); var s = connection.createStatement()) {
               s.execute("UPDATE configuration_version SET final_photo_required = false WHERE id = 2");
@@ -407,6 +366,7 @@ class WorkflowSnapshotResolverPostgresTest {
             }
           }
           assertOrganizationPayload(source, typePayload, "2");
+          assertPayloadCount(source, 2);
         } finally {
           if (em.getTransaction().isActive()) em.getTransaction().rollback();
           em.close();
@@ -460,7 +420,12 @@ class WorkflowSnapshotResolverPostgresTest {
         EntityManager em = factory.createEntityManager();
         try {
           em.getTransaction().begin();
-          long payload = snapshot(em);
+          var unavailable = assertThrows(IllegalStateException.class, () -> snapshot(em));
+          assertTrue(unavailable.getMessage().contains("temporarily unavailable"));
+          em.getTransaction().commit();
+          assertPayloadCount(source, 0);
+          em.getTransaction().begin();
+          long payload = snapshotSources(em, 1L, 2L);
           em.getTransaction().commit();
           assertTrue(payload > 0);
           for (String link : List.of(
@@ -473,7 +438,7 @@ class WorkflowSnapshotResolverPostgresTest {
             }
             em.clear();
             em.getTransaction().begin();
-            var failure = assertThrows(IllegalArgumentException.class, () -> snapshot(em));
+            var failure = assertThrows(IllegalArgumentException.class, () -> snapshotSources(em, 1L, 2L));
             assertTrue(failure.getMessage().contains("media"));
             em.getTransaction().rollback();
             try (var connection = source.getConnection(); var s = connection.createStatement()) {
@@ -493,12 +458,12 @@ class WorkflowSnapshotResolverPostgresTest {
     }
   }
   @Test
-  void publicationBeforeSnapshot() throws Exception {
+  void publicationImpactBeforeSnapshotFailsClosed() throws Exception {
     exercise(true);
   }
 
   @Test
-  void snapshotBeforePublication() throws Exception {
+  void snapshotBeforePublicationImpactFailsClosed() throws Exception {
     exercise(false);
   }
 
@@ -529,50 +494,47 @@ class WorkflowSnapshotResolverPostgresTest {
         EntityManager first = factory.createEntityManager();
         try {
           first.getTransaction().begin();
-          long firstPayload = 0;
           if (publisherFirst) {
-            publish(first);
+            assertEquals("Publication impact is temporarily unavailable", assertThrows(IllegalStateException.class, () -> publish(first)).getMessage());
           } else {
-            firstPayload = snapshot(first);
+            assertEquals("Workflow configuration selection is temporarily unavailable", assertThrows(IllegalStateException.class, () -> snapshot(first)).getMessage());
           }
-          int firstPid = pid(first);
-          var waitingPid = new CompletableFuture<Integer>();
           var waiting = executor.submit(() -> {
             EntityManager second = factory.createEntityManager();
             try {
               second.getTransaction().begin();
-              waitingPid.complete(pid(second));
-              long id;
               if (publisherFirst) {
-                id = snapshot(second);
+                assertEquals("Workflow configuration selection is temporarily unavailable", assertThrows(IllegalStateException.class, () -> snapshot(second)).getMessage());
               } else {
-                publish(second);
-                id = 0;
+                assertEquals("Publication impact is temporarily unavailable", assertThrows(IllegalStateException.class, () -> publish(second)).getMessage());
               }
               second.getTransaction().commit();
-              return id;
+              return true;
             } finally {
               if (second.getTransaction().isActive()) second.getTransaction().rollback();
               second.close();
             }
           });
           try {
-            assertBlockedBy(source, waitingPid.get(10, TimeUnit.SECONDS), firstPid);
-            assertFalse(waiting.isDone());
+            assertTrue(waiting.get(10, TimeUnit.SECONDS));
           } finally {
             first.getTransaction().commit();
           }
-          long secondPayload = waiting.get(10, TimeUnit.SECONDS);
-          verifyPayload(source, publisherFirst ? secondPayload : firstPayload,
-              publisherFirst ? "2" : "1", publisherFirst ? "new" : "old");
-          if (!publisherFirst) {
-            first.clear();
-            first.getTransaction().begin();
-            long after = snapshot(first);
-            first.getTransaction().commit();
-            assertNotEquals(firstPayload, after);
-            verifyPayload(source, after, "2", "new");
-            verifyPayload(source, firstPayload, "1", "old");
+          assertPayloadCount(source, 0);
+          first.clear();
+          first.getTransaction().begin();
+          assertEquals("Workflow configuration selection is temporarily unavailable", assertThrows(IllegalStateException.class, () -> snapshot(first)).getMessage());
+          first.getTransaction().commit();
+          assertPayloadCount(source, 0);
+          try (var connection = source.getConnection(); var statement = connection.createStatement();
+              var rows = statement.executeQuery("select id, status from configuration_version order by id")) {
+            assertTrue(rows.next());
+            assertEquals(1, rows.getLong(1));
+            assertEquals("PUBLISHED", rows.getString(2));
+            assertTrue(rows.next());
+            assertEquals(2, rows.getLong(1));
+            assertEquals("DRAFT", rows.getString(2));
+            assertFalse(rows.next());
           }
         } finally {
           if (first.getTransaction().isActive()) first.getTransaction().rollback();
@@ -595,10 +557,8 @@ class WorkflowSnapshotResolverPostgresTest {
     var validator = new PublishedAssignmentValidator();
     validator.versions = inject(new ConfigurationVersionDao(), "em", em);
     validator.types = inject(new nl.saxion.e6.recondition.repository.DeviceTypeDao(), "em", em);
-    inject(service, "assignmentValidator", validator);
     inject(service, "authorization", authorization);
     var impact = impact(em, authorization);
-    inject(service, "publicationImpact", impact);
     var report = impact.calculate(2L);
     service.publish(1L, 2L, report.candidateRevision(), report.fingerprint(), true);
   }
@@ -622,6 +582,27 @@ class WorkflowSnapshotResolverPostgresTest {
     resolver.payloads = inject(inject(new ConfigurationPayloadDao(), "em", em), "identity", identity);
     resolver.objectMapper = new ObjectMapper();
     return resolver.resolveAndPersist(em.find(DeviceType.class, 1L), em.find(Organization.class, 1L)).getId();
+  }
+
+  private static long snapshotSources(EntityManager em, Long globalId, Long organizationId) throws Exception {
+    var user = new User();
+    user.setId(1L);
+    var identity = mock(SecurityIdentity.class);
+    when(identity.getRealUser()).thenReturn(user);
+    var resolver = new WorkflowSnapshotResolver();
+    resolver.payloads = inject(inject(new ConfigurationPayloadDao(), "em", em), "identity", identity);
+    resolver.objectMapper = new ObjectMapper();
+    return resolver.persist(resolver.resolveVersions(
+        globalId == null ? null : em.find(nl.saxion.e6.recondition.domain.entity.ConfigurationVersion.class, globalId),
+        organizationId == null ? null : em.find(nl.saxion.e6.recondition.domain.entity.ConfigurationVersion.class, organizationId))).getId();
+  }
+
+  private static void assertPayloadCount(DataSource source, int expected) throws Exception {
+    try (var connection = source.getConnection(); var statement = connection.createStatement();
+        var rows = statement.executeQuery("SELECT count(*) FROM configuration_payload")) {
+      assertTrue(rows.next());
+      assertEquals(expected, rows.getInt(1));
+    }
   }
 
   private static void verifyPayload(DataSource source, long id, String version, String rule) throws Exception {

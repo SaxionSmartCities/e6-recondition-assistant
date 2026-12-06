@@ -47,7 +47,7 @@ class RiskCharacteristicPublicationPostgresTest {
     }
 
     @Test
-    void riskUpdateCommitsBeforeWaitingPublication() throws Exception {
+    void riskUpdateCommitsBeforeWaitingImpactAndPublicationFailsClosed() throws Exception {
         try (var db = database()) {
             var source = db.source();
             fixture(source);
@@ -65,24 +65,9 @@ class RiskCharacteristicPublicationPostgresTest {
                         try {
                             em.getTransaction().begin();
                             waitingPid.complete(pid(em));
-                            var publisher = new ConfigurationWriteService();
-                            inject(publisher, "versions", inject(new ConfigurationVersionDao(), "em", em));
-                            inject(publisher, "sets", inject(new ConfigurationSetDao(), "em", em));
-                            var validator = new PublishedAssignmentValidator();
-                            validator.versions = inject(new ConfigurationVersionDao(), "em", em);
-                            validator.types = inject(new nl.saxion.e6.recondition.repository.DeviceTypeDao(), "em", em);
-                            inject(publisher, "assignmentValidator", validator);
-                            var authorization = mock(ConfigurationAuthorization.class);
-                            org.mockito.Mockito.when(authorization.access()).thenReturn(new ConfigurationAuthorization.Access(true, null));
-                            inject(publisher, "authorization", authorization);
-                            var impact = new PublicationImpactService();
-                            impact.versions = inject(new ConfigurationVersionDao(), "em", em);
-                            impact.types = inject(new nl.saxion.e6.recondition.repository.DeviceTypeDao(), "em", em);
-                            impact.organizations = inject(new nl.saxion.e6.recondition.repository.OrganizationDao(), "em", em);
-                            impact.authorization = authorization;
-                            inject(publisher, "publicationImpact", impact);
-                            var report = impact.calculate(1L);
-                            publisher.publish(1L, 1L, report.candidateRevision(), report.fingerprint(), true);
+                            var publisher = publisher(em);
+                            assertImpactUnavailable(publisher, 1L);
+                            assertPublicationUnavailable(publisher, 1L, 1L, 0);
                             String observed = (String) em.createNativeQuery("select characteristic from risk_characteristic where id = 101").getSingleResult();
                             em.getTransaction().commit();
                             return observed;
@@ -100,13 +85,12 @@ class RiskCharacteristicPublicationPostgresTest {
                     try (var c = source.getConnection(); var s = c.createStatement();
                          var rows = s.executeQuery("select v.status, r.characteristic from configuration_version v join configuration_section s on s.configuration_version_id = v.id join config_section_rule l on l.configuration_section_id = s.id join rule ru on ru.id = l.rule_id join risk_characteristic r on r.id = ru.risk_characteristic_id where v.id = 1")) {
                         assertTrue(rows.next());
-                        assertEquals("PUBLISHED", rows.getString(1));
+                        assertEquals("DRAFT", rows.getString(1));
                         assertEquals("Updated before publication", rows.getString(2));
                         assertFalse(rows.next());
                     }
                     updater.getTransaction().begin();
-                    assertEquals(409, assertThrows(WebApplicationException.class,
-                            () -> service(updater).update(101L, "DRAFT_RISK", "Too late", null, null)).getResponse().getStatus());
+                    assertEquals("Still editable", service(updater).update(101L, "DRAFT_RISK", "Still editable", null, null).characteristic());
                     updater.getTransaction().rollback();
                 } finally {
                     if (updater.getTransaction().isActive()) updater.getTransaction().rollback();
@@ -117,7 +101,7 @@ class RiskCharacteristicPublicationPostgresTest {
     }
 
     @Test
-    void publicationCommitsBeforeWaitingRiskUpdate() throws Exception {
+    void simulatedPublishedHistoryCommitsBeforeWaitingRiskUpdate() throws Exception {
         try (var db = database()) {
             var source = db.source();
             fixture(source);
@@ -128,6 +112,7 @@ class RiskCharacteristicPublicationPostgresTest {
                     publisher.getTransaction().begin();
                     var versions = inject(new ConfigurationVersionDao(), "em", publisher);
                     versions.lockPublicationGate();
+                    // Simulate a historical publication; production publication currently fails closed.
                     publisher.createNativeQuery("update configuration_version set status = 'RETIRED' where id = 2").executeUpdate();
                     publisher.createNativeQuery("update configuration_version set status = 'PUBLISHED', published_at = now() where id = 1").executeUpdate();
                     int blocker = pid(publisher);
@@ -162,7 +147,7 @@ class RiskCharacteristicPublicationPostgresTest {
     }
 
     @Test
-    void competingReviewedPublicationsSerializeAndRejectStaleDraft() throws Exception {
+    void competingImpactRequestsSerializeAndPublicationFailsClosed() throws Exception {
         try (var db = database()) {
             var source = db.source();
             fixture(source);
@@ -174,33 +159,36 @@ class RiskCharacteristicPublicationPostgresTest {
                     first.getTransaction().begin();
                     var firstPublisher = publisher(first);
                     var secondPublisher = publisher(second);
-                    var firstReport = firstPublisher.impact().calculate(1L);
+                    assertImpactUnavailable(firstPublisher, 1L);
                     first.getTransaction().commit();
                     first.clear();
                     second.getTransaction().begin();
-                    var secondReport = secondPublisher.impact().calculate(1L);
+                    assertImpactUnavailable(secondPublisher, 1L);
                     second.getTransaction().commit();
                     second.clear();
                     first.getTransaction().begin();
                     second.getTransaction().begin();
-                    firstPublisher.service().publish(1L, 1L, firstReport.candidateRevision(), firstReport.fingerprint(), true);
+                    assertImpactUnavailable(firstPublisher, 1L);
+                    assertPublicationUnavailable(firstPublisher, 1L, 1L, 0);
                     int blocker = pid(first);
                     int waitingPid = pid(second);
-                    var waiting = executor.submit(() -> assertThrows(PublicationConflictException.class,
-                            () -> secondPublisher.service().publish(1L, 1L, secondReport.candidateRevision(), secondReport.fingerprint(), true)));
+                    var waiting = executor.submit(() -> {
+                        assertImpactUnavailable(secondPublisher, 1L);
+                        assertPublicationUnavailable(secondPublisher, 1L, 1L, 0);
+                    });
                     try {
                         assertBlockedBy(source, waitingPid, blocker);
                     } finally {
                         first.getTransaction().commit();
                     }
-                    assertEquals(PublicationConflictException.Code.STALE_REPORT, waiting.get(10, TimeUnit.SECONDS).code());
+                    waiting.get(10, TimeUnit.SECONDS);
                     second.getTransaction().rollback();
                     try (var c = source.getConnection(); var s = c.createStatement();
                          var rows = s.executeQuery("select id, status from configuration_version where id in (1, 2) order by id")) {
                         assertTrue(rows.next());
-                        assertEquals("PUBLISHED", rows.getString(2));
+                        assertEquals("DRAFT", rows.getString(2));
                         assertTrue(rows.next());
-                        assertEquals("RETIRED", rows.getString(2));
+                        assertEquals("PUBLISHED", rows.getString(2));
                     }
                 } finally {
                     if (first.getTransaction().isActive()) first.getTransaction().rollback();
@@ -213,7 +201,7 @@ class RiskCharacteristicPublicationPostgresTest {
     }
 
     @Test
-    void reviewedPublicationRollsBackRetirementAndCandidate() throws Exception {
+    void unavailablePublicationLeavesCandidateAndPublishedVersionUnchanged() throws Exception {
         try (var db = database()) {
             var source = db.source();
             fixture(source);
@@ -222,9 +210,9 @@ class RiskCharacteristicPublicationPostgresTest {
                 try {
                     em.getTransaction().begin();
                     var publisher = publisher(em);
-                    var report = publisher.impact().calculate(1L);
-                    publisher.service().publish(1L, 1L, report.candidateRevision(), report.fingerprint(), true);
-                    em.getTransaction().rollback();
+                    assertImpactUnavailable(publisher, 1L);
+                    assertPublicationUnavailable(publisher, 1L, 1L, 0);
+                    em.getTransaction().commit();
                     try (var c = source.getConnection(); var s = c.createStatement();
                          var rows = s.executeQuery("select status from configuration_version where id in (1, 2) order by id")) {
                         assertTrue(rows.next());
@@ -241,7 +229,7 @@ class RiskCharacteristicPublicationPostgresTest {
     }
 
     @Test
-    void nestedSectionEditIncrementsRevisionAndRejectsOldReview() throws Exception {
+    void nestedSectionEditIncrementsRevisionWhilePublicationUnavailable() throws Exception {
         try (var db = database()) {
             var source = db.source();
             fixture(source);
@@ -250,7 +238,8 @@ class RiskCharacteristicPublicationPostgresTest {
                 try {
                     var publisher = publisher(em);
                     em.getTransaction().begin();
-                    var report = publisher.impact().calculate(1L);
+                    int revision = em.find(nl.saxion.e6.recondition.domain.entity.ConfigurationVersion.class, 1L).getVersion();
+                    assertImpactUnavailable(publisher, 1L);
                     em.getTransaction().commit();
                     em.clear();
                     em.getTransaction().begin();
@@ -259,11 +248,9 @@ class RiskCharacteristicPublicationPostgresTest {
                     em.getTransaction().commit();
                     em.clear();
                     em.getTransaction().begin();
-                    var updated = publisher.impact().calculate(1L);
-                    assertTrue(updated.candidateRevision() > report.candidateRevision());
-                    var error = assertThrows(PublicationConflictException.class, () -> publisher.service().publish(
-                            1L, 1L, report.candidateRevision(), report.fingerprint(), true));
-                    assertEquals(PublicationConflictException.Code.STALE_REPORT, error.code());
+                    assertTrue(em.find(nl.saxion.e6.recondition.domain.entity.ConfigurationVersion.class, 1L).getVersion() > revision);
+                    assertImpactUnavailable(publisher, 1L);
+                    assertPublicationUnavailable(publisher, 1L, 1L, revision);
                     em.getTransaction().rollback();
                 } finally {
                     if (em.getTransaction().isActive()) em.getTransaction().rollback();
@@ -274,7 +261,7 @@ class RiskCharacteristicPublicationPostgresTest {
     }
 
     @Test
-    void distinctFamilyPublicationsRevalidateImpactAfterGate() throws Exception {
+    void distinctFamilyImpactRequestsSerializeAndFailClosed() throws Exception {
         try (var db = database()) {
             var source = db.source();
             fixture(source);
@@ -287,30 +274,33 @@ class RiskCharacteristicPublicationPostgresTest {
                     var a = publisher(first);
                     var b = publisher(second);
                     first.getTransaction().begin();
-                    var reviewA = a.impact().calculate(1L);
+                    assertImpactUnavailable(a, 1L);
                     first.getTransaction().commit();
                     first.clear();
                     second.getTransaction().begin();
-                    var reviewB = b.impact().calculate(4L);
+                    assertImpactUnavailable(b, 4L);
                     second.getTransaction().commit();
                     second.clear();
                     first.getTransaction().begin();
-                    a.service().publish(1L, 1L, reviewA.candidateRevision(), reviewA.fingerprint(), true);
+                    assertImpactUnavailable(a, 1L);
+                    assertPublicationUnavailable(a, 1L, 1L, 0);
                     second.getTransaction().begin();
                     int blocker = pid(first);
                     int waiter = pid(second);
-                    var waiting = executor.submit(() -> assertThrows(PublicationConflictException.class,
-                            () -> b.service().publish(4L, 4L, reviewB.candidateRevision(), reviewB.fingerprint(), true)));
+                    var waiting = executor.submit(() -> {
+                        assertImpactUnavailable(b, 4L);
+                        assertPublicationUnavailable(b, 4L, 4L, 0);
+                    });
                     try {
                         assertBlockedBy(source, waiter, blocker);
                     } finally {
                         first.getTransaction().commit();
                     }
-                    assertEquals(PublicationConflictException.Code.STALE_REPORT, waiting.get(10, TimeUnit.SECONDS).code());
+                    waiting.get(10, TimeUnit.SECONDS);
                     second.getTransaction().rollback();
                     try (var c = source.getConnection(); var s = c.createStatement();
                          var rows = s.executeQuery("select status from configuration_version where id in (1, 4) order by id")) {
-                        assertTrue(rows.next()); assertEquals("PUBLISHED", rows.getString(1));
+                        assertTrue(rows.next()); assertEquals("DRAFT", rows.getString(1));
                         assertTrue(rows.next()); assertEquals("DRAFT", rows.getString(1));
                     }
                 } finally {
@@ -323,7 +313,7 @@ class RiskCharacteristicPublicationPostgresTest {
     }
 
     @Test
-    void removalFirstTransferUsesFreshReview() throws Exception {
+    void removalFirstTransferCannotProceedWhilePublicationUnavailable() throws Exception {
         try (var db = database()) {
             var source = db.source();
             fixture(source);
@@ -333,24 +323,22 @@ class RiskCharacteristicPublicationPostgresTest {
                 try {
                     var p = publisher(em);
                     em.getTransaction().begin();
-                    var before = p.impact().calculate(4L);
-                    assertFalse(before.conflicts().isEmpty());
-                    var removal = p.impact().calculate(1L);
-                    assertFalse(removal.newlyUnavailable().isEmpty());
-                    p.service().publish(1L, 1L, removal.candidateRevision(), removal.fingerprint(), true);
+                    assertImpactUnavailable(p, 4L);
+                    assertImpactUnavailable(p, 1L);
+                    assertPublicationUnavailable(p, 1L, 1L, 0);
                     em.getTransaction().commit();
                     em.clear();
                     em.getTransaction().begin();
-                    var error = assertThrows(PublicationConflictException.class,
-                            () -> p.service().publish(4L, 4L, before.candidateRevision(), before.fingerprint(), true));
-                    assertEquals(PublicationConflictException.Code.STALE_REPORT, error.code());
-                    em.getTransaction().rollback();
-                    em.clear();
-                    em.getTransaction().begin();
-                    var after = p.impact().calculate(4L);
-                    assertTrue(after.conflicts().isEmpty());
-                    p.service().publish(4L, 4L, after.candidateRevision(), after.fingerprint(), true);
+                    assertImpactUnavailable(p, 4L);
+                    assertPublicationUnavailable(p, 4L, 4L, 0);
                     em.getTransaction().commit();
+                    try (var c = source.getConnection(); var s = c.createStatement();
+                         var rows = s.executeQuery("select status from configuration_version where id in (1, 2, 4) order by id")) {
+                        assertTrue(rows.next()); assertEquals("DRAFT", rows.getString(1));
+                        assertTrue(rows.next()); assertEquals("PUBLISHED", rows.getString(1));
+                        assertTrue(rows.next()); assertEquals("DRAFT", rows.getString(1));
+                        assertFalse(rows.next());
+                    }
                 } finally {
                     if (em.getTransaction().isActive()) em.getTransaction().rollback();
                     em.close();
@@ -360,7 +348,7 @@ class RiskCharacteristicPublicationPostgresTest {
     }
 
     @Test
-    void applicabilitySectionCreationAndRuleReplacementInvalidateReviews() throws Exception {
+    void applicabilitySectionCreationAndRuleReplacementRespectUnavailablePublication() throws Exception {
         try (var db = database()) {
             var source = db.source();
             fixture(source);
@@ -382,9 +370,8 @@ class RiskCharacteristicPublicationPostgresTest {
                     org.mockito.Mockito.doReturn(identities).when(container).select(nl.saxion.e6.recondition.security.SecurityIdentity.class);
                     cdi.when(jakarta.enterprise.inject.spi.CDI::current).thenReturn(container);
                     var p = publisher(em);
-                    assertRevisionInvalidates(em, p, () -> p.service().updateApplicability(1L,
-                            p.impact().calculate(1L).candidateRevision(),
-                            nl.saxion.e6.recondition.domain.ApplicabilityModeType.ONLY_INCLUDED, java.util.List.of(1L)));
+                    assertRevisionInvalidates(em, p, () -> p.service().updateVersionSettings(1L,
+                            em.find(nl.saxion.e6.recondition.domain.entity.ConfigurationVersion.class, 1L).getVersion(), false, null));
                     assertRevisionInvalidates(em, p, () -> p.service().createSection(1L,
                             new nl.saxion.e6.recondition.service.dto.SectionWriteRequest("extra",
                                     nl.saxion.e6.recondition.domain.OverrideModeType.MERGE, true, 1, java.util.List.of(1L), null)));
@@ -401,7 +388,8 @@ class RiskCharacteristicPublicationPostgresTest {
 
     private static void assertRevisionInvalidates(EntityManager em, Publisher publisher, Runnable mutation) {
         em.getTransaction().begin();
-        var old = publisher.impact().calculate(1L);
+        int revision = em.find(nl.saxion.e6.recondition.domain.entity.ConfigurationVersion.class, 1L).getVersion();
+        assertImpactUnavailable(publisher, 1L);
         em.getTransaction().commit();
         em.clear();
         em.getTransaction().begin();
@@ -409,11 +397,9 @@ class RiskCharacteristicPublicationPostgresTest {
         em.getTransaction().commit();
         em.clear();
         em.getTransaction().begin();
-        var updated = publisher.impact().calculate(1L);
-        assertTrue(updated.candidateRevision() > old.candidateRevision());
-        var error = assertThrows(PublicationConflictException.class, () -> publisher.service().publish(
-                1L, 1L, old.candidateRevision(), old.fingerprint(), true));
-        assertEquals(PublicationConflictException.Code.STALE_REPORT, error.code());
+        assertTrue(em.find(nl.saxion.e6.recondition.domain.entity.ConfigurationVersion.class, 1L).getVersion() > revision);
+        assertImpactUnavailable(publisher, 1L);
+        assertPublicationUnavailable(publisher, 1L, 1L, revision);
         em.getTransaction().rollback();
         em.clear();
     }
@@ -422,7 +408,6 @@ class RiskCharacteristicPublicationPostgresTest {
         try (var c = source.getConnection(); var s = c.createStatement()) {
             s.execute("UPDATE configuration_set SET device_type_id = null, device_family_id = 1 WHERE id = 1");
             if (!removal) s.execute("UPDATE configuration_version SET status = 'RETIRED' WHERE id = 2");
-            if (removal) s.execute("UPDATE configuration_version SET applicability_mode = 'ONLY_INCLUDED' WHERE id = 1");
             s.execute("INSERT INTO configuration_set(id, device_family_id, scope_type, display_name, created_at, created_by) VALUES (4, 1, 'GLOBAL', 'other', now(), 1)");
             s.execute("INSERT INTO configuration_version(id, configuration_set_id, version_number, status, record_version, schema_version, created_at, created_by) VALUES (4, 4, 1, 'DRAFT', 0, '1.0.0', now(), 1)");
             s.execute("INSERT INTO configuration_section(id, configuration_version_id, section_definition, override_mode, record_version, created_at, created_by) VALUES (4, 4, 'check', 'MERGE', 0, now(), 1)");
@@ -443,9 +428,6 @@ class RiskCharacteristicPublicationPostgresTest {
         impact.types = types;
         impact.organizations = inject(new nl.saxion.e6.recondition.repository.OrganizationDao(), "em", em);
         impact.authorization = authorization;
-        var validator = new PublishedAssignmentValidator();
-        validator.versions = versions;
-        validator.types = types;
         inject(service, "versions", versions);
         inject(service, "sets", inject(new ConfigurationSetDao(), "em", em));
         inject(service, "sections", inject(new nl.saxion.e6.recondition.repository.ConfigurationSectionDao(), "em", em));
@@ -454,9 +436,18 @@ class RiskCharacteristicPublicationPostgresTest {
         inject(service, "ruleDao", inject(new nl.saxion.e6.recondition.repository.RuleDao(), "em", em));
         inject(service, "deviceTypes", types);
         inject(service, "authorization", authorization);
-        inject(service, "publicationImpact", impact);
-        inject(service, "assignmentValidator", validator);
         return new Publisher(service, impact);
+    }
+
+    private static void assertImpactUnavailable(Publisher publisher, long versionId) {
+        var error = assertThrows(IllegalStateException.class, () -> publisher.impact().calculate(versionId));
+        assertTrue(error.getMessage().contains("Publication impact is temporarily unavailable"));
+    }
+
+    private static void assertPublicationUnavailable(Publisher publisher, long setId, long versionId, int revision) {
+        var error = assertThrows(jakarta.ws.rs.ServiceUnavailableException.class,
+                () -> publisher.service().publish(setId, versionId, revision, "previous-review", true));
+        assertEquals(503, error.getResponse().getStatus());
     }
 
     private static PostgresTestDatabase database() throws Exception {

@@ -1,6 +1,7 @@
 package nl.saxion.e6.recondition.repository;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -122,8 +123,11 @@ class PublicationGatePostgresTest {
   }
 
   private static List<String> selectDraft(EntityManager em, ConfigurationVersionDao dao) {
-    return dao.findDrafts(em.find(DeviceType.class, 1L), null, ConfigSetScopeType.GLOBAL)
-        .stream().map(ConfigurationVersion::getChangeSummary).toList();
+    var type = em.find(DeviceType.class, 1L);
+    assertEquals("Configuration selection is temporarily unavailable", assertThrows(IllegalStateException.class,
+        () -> dao.findDrafts(type, null, ConfigSetScopeType.GLOBAL)).getMessage());
+    return dao.listBySet(1L).stream().filter(v -> v.getStatus() == ConfigVersionStateType.DRAFT)
+        .map(ConfigurationVersion::getChangeSummary).toList();
   }
 
   private void exercise(boolean publisherFirst) throws Exception {
@@ -209,8 +213,10 @@ class PublicationGatePostgresTest {
   }
 
   private static List<Long> select(EntityManager em, ConfigurationVersionDao dao) {
-    return dao.findPublished(em.find(DeviceType.class, 1L), null, ConfigSetScopeType.GLOBAL)
-        .stream().map(ConfigurationVersion::getId).toList();
+    var type = em.find(DeviceType.class, 1L);
+    assertEquals("Configuration selection is temporarily unavailable", assertThrows(IllegalStateException.class,
+        () -> dao.findPublished(type, null, ConfigSetScopeType.GLOBAL)).getMessage());
+    return dao.publishedBySet(1L).stream().map(ConfigurationVersion::getId).toList();
   }
 
   private static ConfigurationVersionDao dao(EntityManager em) throws Exception {

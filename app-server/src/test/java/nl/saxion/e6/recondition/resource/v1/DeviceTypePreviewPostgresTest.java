@@ -55,6 +55,7 @@ class DeviceTypePreviewPostgresTest {
   @Priority(Interceptor.Priority.PLATFORM_BEFORE + 200)
   public static class LocalTransactionInterceptor {
     static int commits;
+    static int rollbacks;
     @AroundInvoke
     public Object invoke(InvocationContext context) throws Exception {
       var transaction = Dependencies.em.getTransaction();
@@ -68,7 +69,10 @@ class DeviceTypePreviewPostgresTest {
         }
         return result;
       } catch (Exception e) {
-        if (owner && transaction.isActive()) transaction.rollback();
+        if (owner && transaction.isActive()) {
+          transaction.rollback();
+          rollbacks++;
+        }
         throw e;
       }
     }
@@ -77,16 +81,30 @@ class DeviceTypePreviewPostgresTest {
   @ApplicationScoped
   public static class Caller {
     @jakarta.inject.Inject DeviceTypesResource resource;
+    @jakarta.inject.Inject WorkflowSnapshotResolver resolver;
     @ActivateRequestContext
-    public DeviceTypesResource.PreviewSnapshotResponse preview() {
-      var response = resource.createPreviewSnapshot(1L);
-      assertEquals(200, response.getStatus(), () -> mockingDetails(Dependencies.logger).getInvocations().toString());
-      return (DeviceTypesResource.PreviewSnapshotResponse) response.getEntity();
+    public int preview() {
+      return resource.createPreviewSnapshot(1L).getStatus();
+    }
+
+    @ActivateRequestContext
+    public void previewOwnOrganization() {
+      var device = Dependencies.em.find(nl.saxion.e6.recondition.domain.entity.DeviceType.class, 1L);
+      var organization = Dependencies.em.find(Organization.class, 1L);
+      assertEquals("Workflow configuration preview is temporarily unavailable", assertThrows(IllegalStateException.class,
+          () -> resolver.previewAndPersist(device, organization)).getMessage());
+    }
+
+    @ActivateRequestContext
+    public void previewOtherOrganization() {
+      var device = Dependencies.em.find(nl.saxion.e6.recondition.domain.entity.DeviceType.class, 1L);
+      var other = Dependencies.em.find(Organization.class, 2L);
+      assertThrows(jakarta.ws.rs.ForbiddenException.class, () -> resolver.previewAndPersist(device, other));
     }
   }
 
   @Test
-  void previewCommitsSnapshotWithoutChangingOtherRecords() throws Exception {
+  void previewFailsClosedAndPreservesAuthorizationAndAllRecords() throws Exception {
     String url = System.getenv("TEST_POSTGRES_URL");
     assumeTrue(url != null && !url.isBlank(), "TEST_POSTGRES_URL not configured");
     try (var database = new PostgresTestDatabase(url)) {
@@ -97,6 +115,7 @@ class DeviceTypePreviewPostgresTest {
         s.execute("INSERT INTO device_family(id) VALUES (1)");
         s.execute("INSERT INTO device_type(id, device_family) VALUES (1, 1)");
         s.execute("INSERT INTO organization(id, code, display_name, email_domain, managed_id, status, record_version) VALUES (1, 'org', 'Org', 'org.test', 'org', 'ACTIVE', 0)");
+        s.execute("INSERT INTO organization(id, code, display_name, email_domain, managed_id, status, record_version) VALUES (2, 'other', 'Other', 'other.test', 'other', 'ACTIVE', 0)");
         s.execute("INSERT INTO app_user(id, organization_id, email, issuer, subject, status) VALUES (1, 1, 'a@b', 'i', 's', 'ACTIVE')");
         s.execute("INSERT INTO configuration_set(id, device_type_id, scope_type, display_name, created_at, created_by) VALUES (1, 1, 'GLOBAL', 'test', now(), 1)");
         s.execute("INSERT INTO configuration_version(id, configuration_set_id, version_number, status, record_version, schema_version, intake_photo_required, final_photo_required, created_at, created_by) VALUES (1, 1, 1, 'PUBLISHED', 0, '1.0.0', false, false, now(), 1)");
@@ -121,37 +140,30 @@ class DeviceTypePreviewPostgresTest {
         Dependencies.identity = mock(SecurityIdentity.class);
         when(Dependencies.identity.getRealUser()).thenReturn(user);
         LocalTransactionInterceptor.commits = 0;
+        LocalTransactionInterceptor.rollbacks = 0;
         try (var container = new Weld().disableDiscovery().addBeanClasses(Dependencies.class,
             LocalTransactionInterceptor.class, Caller.class, DeviceTypesResource.class,
             DeviceTypeDao.class, ConfigurationVersionDao.class, ConfigurationPayloadDao.class,
             ConfigurationAuthorization.class, WorkflowSnapshotResolver.class).initialize()) {
           var caller = container.select(Caller.class).get();
-          var first = caller.preview();
-          var second = caller.preview();
-          assertEquals(2, LocalTransactionInterceptor.commits);
-          assertTrue(first.preview());
-          assertEquals(first.snapshotId(), second.snapshotId());
-          assertEquals("1", first.snapshot().global().versionId());
-          assertEquals("workflow-snapshot/1", first.schemaVersion());
-          try (var connection = source.getConnection(); var query = connection.prepareStatement(
-              "select payload, schema_version, checksum from configuration_payload where id = ?")) {
-            query.setLong(1, first.snapshotId());
-            try (var rows = query.executeQuery()) {
-              assertTrue(rows.next(), "interceptor must commit before resource returns");
-              assertEquals(first.snapshot(), Dependencies.mapper.readValue(rows.getString(1),
-                  nl.saxion.e6.recondition.domain.workflow.WorkflowSnapshot.class));
-              assertEquals(first.schemaVersion(), rows.getString(2));
-              assertEquals(first.checksum(), rows.getString(3));
-              assertFalse(rows.next());
-            }
-          }
+          assertEquals(500, caller.preview());
+          assertEquals(500, caller.preview());
+          caller.previewOwnOrganization();
+          caller.previewOtherOrganization();
+          when(Dependencies.identity.isAnonymous()).thenReturn(true);
+          assertEquals(401, caller.preview());
+          when(Dependencies.identity.isAnonymous()).thenReturn(false);
+          user.setRoles(Set.of("OPERATOR"));
+          assertEquals(403, caller.preview());
+          assertEquals(0, LocalTransactionInterceptor.commits);
+          assertEquals(4, LocalTransactionInterceptor.rollbacks);
         }
       }
       assertEquals(before, contents(source), "existing table rows must be unchanged");
       try (var connection = source.getConnection(); var s = connection.createStatement();
           var rows = s.executeQuery("select count(*) from configuration_payload")) {
         assertTrue(rows.next());
-        assertEquals(2, rows.getLong(1));
+        assertEquals(1, rows.getLong(1));
       }
     }
   }
@@ -163,8 +175,7 @@ class DeviceTypePreviewPostgresTest {
       while (rows.next()) {
         String table = rows.getString(1);
         try (var query = connection.createStatement(); var data = query.executeQuery(
-            "select coalesce(string_agg(row_to_json(t)::text, E'\\n' order by row_to_json(t)::text), '') from \"" + table.replace("\"", "\"\"") + "\" t"
-                + (table.equals("configuration_payload") ? " where id = 987651" : ""))) {
+            "select coalesce(string_agg(row_to_json(t)::text, E'\\n' order by row_to_json(t)::text), '') from \"" + table.replace("\"", "\"\"") + "\" t")) {
           data.next();
           result.put(table, data.getString(1));
         }

@@ -653,27 +653,27 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/PublicationError'}
-  '/configuration-versions/{versionId}/applicability':
+  '/configuration-versions/{versionId}/settings':
     put:
       tags: [ConfigurationVersions]
-      operationId: updateConfigurationVersionApplicability
-      summary: Replace family draft applicability
+      operationId: updateConfigurationVersionSettings
+      summary: Update draft version selection settings
       parameters:
         - {name: versionId, in: path, required: true, schema: {type: integer, format: int64, minimum: 1}}
       requestBody:
         required: true
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/UpdateApplicabilityRequest'}
+            schema: {$ref: '#/components/schemas/UpdateVersionSettingsRequest'}
       responses:
         '200':
-          description: Updated version with its concurrency token.
+          description: Updated version ID and concurrency token.
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/ConfigurationVersionRead'}
-        '400': {description: Invalid applicability or device type IDs.}
+              schema: {$ref: '#/components/schemas/VersionSettingsWriteResponse'}
+        '400': {description: 'Invalid ID, revision or settings for the version scope.'}
         '403': {description: Not authorized.}
-        '404': {description: Version or device type not found.}
+        '404': {description: Version not found.}
         '409': {description: Stale revision or non-editable version.}
   '/configuration-versions/{versionId}':
     get:
@@ -2024,17 +2024,21 @@ components:
           type: array
           description: Links ordered by their section-specific sort order.
           items: {$ref: '#/components/schemas/ConfigurationSectionRuleRead'}
-    UpdateApplicabilityRequest:
+    UpdateVersionSettingsRequest:
       type: object
+      description: Exactly one setting must be non-null and match the version's target.
       additionalProperties: false
-      required: [recordVersion, applicabilityMode, deviceTypeIds]
+      required: [recordVersion]
       properties:
         recordVersion: {type: integer, format: int32, minimum: 0}
-        applicabilityMode: {type: string, enum: [ALL_EXCEPT, ONLY_INCLUDED]}
-        deviceTypeIds:
-          type: array
-          description: Each ID must be unique and belong to the target family.
-          items: {type: integer, format: int64, minimum: 1}
+        familyOnlyStart: {type: boolean, nullable: true, description: Applicable to family versions.}
+        typeUsesFamily: {type: boolean, nullable: true, description: Applicable to type versions.}
+    VersionSettingsWriteResponse:
+      type: object
+      required: [id, recordVersion]
+      properties:
+        id: {type: integer, format: int64}
+        recordVersion: {type: integer, format: int32, minimum: 0}
     ConfigurationVersionRead:
       type: object
       required: [id, recordVersion, configurationSetId, versionNumber, status, sections]
@@ -2044,10 +2048,8 @@ components:
         configurationSetId: {type: integer, format: int64}
         versionNumber: {type: integer}
         status: {$ref: '#/components/schemas/ConfigVersionState'}
-        applicabilityMode: {type: string, enum: [ALL_EXCEPT, ONLY_INCLUDED]}
-        applicabilityDeviceTypeIds:
-          type: array
-          items: {type: integer, format: int64}
+        familyOnlyStart: {type: boolean, nullable: true, description: Applicable to family versions.}
+        typeUsesFamily: {type: boolean, nullable: true, description: Applicable to type versions.}
         schemaVersion: {type: string}
         effectiveFrom: {type: string, format: date-time}
         effectiveTo: {type: string, format: date-time}

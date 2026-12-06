@@ -113,6 +113,7 @@ public class PublicationImpactService {
     var set = candidate.getConfigurationSet();
     Long ownerId = set.getOrganization() == null ? null : set.getOrganization().getId();
     authorization.authorize(set.getScopeType(), ownerId);
+    requireImpactAvailable();
     if (candidate.getStatus() != ConfigVersionStateType.DRAFT
         || (set.getScopeType() != ConfigSetScopeType.GLOBAL
             && set.getScopeType() != ConfigSetScopeType.ORGANIZATION)) {
@@ -149,6 +150,10 @@ public class PublicationImpactService {
       }
     }
     return new Report(candidate.getId(), candidate.getVersion(), changes, unavailable, conflicts);
+  }
+
+  private static void requireImpactAvailable() {
+    throw new IllegalStateException("Publication impact is temporarily unavailable");
   }
 
   private static void record(DeviceType type, ConfigSetScopeType scope, Long orgId,

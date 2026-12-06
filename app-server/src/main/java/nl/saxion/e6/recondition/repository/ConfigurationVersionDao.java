@@ -7,7 +7,6 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
-import nl.saxion.e6.recondition.domain.ApplicabilityModeType;
 import nl.saxion.e6.recondition.domain.ConfigSetScopeType;
 import nl.saxion.e6.recondition.domain.ConfigVersionStateType;
 import nl.saxion.e6.recondition.domain.entity.ConfigurationVersion;
@@ -59,11 +58,9 @@ public class ConfigurationVersionDao extends AbstractDao<ConfigurationVersion, L
         .setParameter("id", setId).setParameter("status", ConfigVersionStateType.PUBLISHED).getResultList();
   }
 
-  /** Published family candidates and type overrides in all layers, before applicability filtering. */
+  /** Assignment selection awaits the new configuration model. */
   public List<ConfigurationVersion> publishedForAssignment(DeviceType type, DeviceFamily family) {
-    return em.createQuery("select v from ConfigurationVersion v where v.status = :status and (v.configurationSet.deviceType = :type or (v.configurationSet.deviceType is null and v.configurationSet.deviceFamily = :family)) order by v.configurationSet.id", ConfigurationVersion.class)
-        .setParameter("status", ConfigVersionStateType.PUBLISHED)
-        .setParameter("type", type).setParameter("family", family).getResultList();
+    throw selectionUnavailable();
   }
 
   public boolean hasPublishedHistory(Long setId) {
@@ -74,25 +71,16 @@ public class ConfigurationVersionDao extends AbstractDao<ConfigurationVersion, L
 
   /** Call after lockPublicationGate in the same transaction. */
   public List<ConfigurationVersion> findPublished(DeviceType type, Organization organization, ConfigSetScopeType scope) {
-    return findCandidates(type, organization, scope, ConfigVersionStateType.PUBLISHED);
+    throw selectionUnavailable();
   }
 
   /** Call after lockPublicationGate in the same transaction. */
   public List<ConfigurationVersion> findDrafts(DeviceType type, Organization organization, ConfigSetScopeType scope) {
-    return em.createQuery("select v from ConfigurationVersion v where v.status = :status and v.configurationSet.scopeType = :scope and ((:organization is null and v.configurationSet.organization is null) or v.configurationSet.organization = :organization) and (v.configurationSet.deviceType = :type or (v.configurationSet.deviceType is null and v.configurationSet.deviceFamily = :family)) order by v.configurationSet.id", ConfigurationVersion.class)
-        .setParameter("status", ConfigVersionStateType.DRAFT).setParameter("scope", scope)
-        .setParameter("organization", organization).setParameter("type", type)
-        .setParameter("family", type.getDeviceFamily()).getResultList();
+    throw selectionUnavailable();
   }
 
-  private List<ConfigurationVersion> findCandidates(DeviceType type, Organization organization,
-      ConfigSetScopeType scope, ConfigVersionStateType status) {
-    return em.createQuery("select v from ConfigurationVersion v where v.status = :status and v.configurationSet.scopeType = :scope and ((:organization is null and v.configurationSet.organization is null) or v.configurationSet.organization = :organization) and (v.configurationSet.deviceType = :type or (v.configurationSet.deviceType is null and v.configurationSet.deviceFamily = :family and (((v.applicabilityMode is null or v.applicabilityMode = :allExcept) and :type not member of v.applicabilityDeviceTypes) or (v.applicabilityMode = :onlyIncluded and :type member of v.applicabilityDeviceTypes)))) order by v.configurationSet.id", ConfigurationVersion.class)
-        .setParameter("status", status).setParameter("scope", scope)
-        .setParameter("organization", organization).setParameter("type", type)
-        .setParameter("family", type.getDeviceFamily())
-        .setParameter("allExcept", ApplicabilityModeType.ALL_EXCEPT)
-        .setParameter("onlyIncluded", ApplicabilityModeType.ONLY_INCLUDED).getResultList();
+  private static IllegalStateException selectionUnavailable() {
+    return new IllegalStateException("Configuration selection is temporarily unavailable");
   }
 
   public int nextVersionNumber(Long setId) {
@@ -106,48 +94,12 @@ public class ConfigurationVersionDao extends AbstractDao<ConfigurationVersion, L
 
   public Optional<ConfigurationVersion> findEffective(
       DeviceType deviceType, Organization organization, ConfigSetScopeType scopeType) {
-    var q =
-        "select cv from ConfigurationVersion cv where cv.configurationSet.deviceType = :deviceType and "
-            + "((:organization is not null and cv.configurationSet.organization = :organization) or "
-            + "(:organization is null and cv.configurationSet.organization is null)) and "
-            + "cv.configurationSet.scopeType = :scopeType";
-    var tq = em.createQuery(q, ConfigurationVersion.class);
-    tq.setParameter("deviceType", deviceType);
-    tq.setParameter("organization", organization);
-    tq.setParameter("scopeType", scopeType);
-    var results = tq.getResultList();
-    if (results.size() > 1) {
-      throw new IllegalStateException(
-          String.format(
-              "Multiple ConfigurationVersions found for: type '%s', org '%s', scope '%s'",
-              deviceType.getDisplayName(),
-              organization != null ? organization.getCode() : "null",
-              scopeType));
-    }
-    return Optional.ofNullable(results.isEmpty() ? null : results.getFirst());
+    throw selectionUnavailable();
   }
 
   public Optional<ConfigurationVersion> findEffectiveForFamily(
       DeviceFamily family, Organization organization, ConfigSetScopeType scopeType) {
-    var q =
-        "select cv from ConfigurationVersion cv where cv.configurationSet.deviceFamily = :family and "
-            + "((:organization is not null and cv.configurationSet.organization = :organization) or "
-            + "(:organization is null and cv.configurationSet.organization is null)) and "
-            + "cv.configurationSet.scopeType = :scopeType";
-    var tq = em.createQuery(q, ConfigurationVersion.class);
-    tq.setParameter("family", family);
-    tq.setParameter("organization", organization);
-    tq.setParameter("scopeType", scopeType);
-    var results = tq.getResultList();
-    if (results.size() > 1) {
-      throw new IllegalStateException(
-          String.format(
-              "Multiple ConfigurationVersions found for: family '%s', org '%s', scope '%s'",
-              family.getDisplayName(),
-              organization != null ? organization.getCode() : "null",
-              scopeType));
-    }
-    return Optional.ofNullable(results.isEmpty() ? null : results.getFirst());
+    throw selectionUnavailable();
   }
 
   /**

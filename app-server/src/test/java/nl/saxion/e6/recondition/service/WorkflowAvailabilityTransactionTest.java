@@ -14,11 +14,7 @@ import jakarta.interceptor.Interceptor;
 import jakarta.interceptor.InvocationContext;
 import jakarta.transaction.Status;
 import jakarta.transaction.Transactional;
-import java.util.List;
 import java.util.Optional;
-import nl.saxion.e6.recondition.domain.ConfigSetScopeType;
-import nl.saxion.e6.recondition.domain.entity.ConfigurationSet;
-import nl.saxion.e6.recondition.domain.entity.ConfigurationVersion;
 import nl.saxion.e6.recondition.domain.entity.DeviceType;
 import nl.saxion.e6.recondition.domain.entity.Organization;
 import nl.saxion.e6.recondition.repository.ConfigurationPayloadDao;
@@ -70,7 +66,7 @@ class WorkflowAvailabilityTransactionTest {
   public static class NewTransactionInterceptor extends TransactionInterceptor {}
 
   @Test
-  void invalidResolverDoesNotMarkCallerTransactionRollbackOnly() throws Exception {
+  void unavailableResolverDoesNotMarkCallerTransactionRollbackOnly() throws Exception {
     try (var container = new Weld().disableDiscovery().addBeanClasses(Dependencies.class,
         WorkflowAvailabilityChecker.class, WorkflowSnapshotResolver.class, TransactionInterceptor.class,
         NewTransactionInterceptor.class).initialize()) {
@@ -78,15 +74,13 @@ class WorkflowAvailabilityTransactionTest {
       var org = new Organization();
       when(Dependencies.devices.findDeviceType(1L)).thenReturn(Optional.of(type));
       when(Dependencies.organizations.find(1L)).thenReturn(Optional.of(org));
-      var version = new ConfigurationVersion();
-      version.setConfigurationSet(new ConfigurationSet());
-      when(Dependencies.versions.findPublished(type, null, ConfigSetScopeType.GLOBAL)).thenReturn(List.of(version));
       var resolver = container.select(WorkflowAvailabilityChecker.class).get();
       var manager = TransactionManager.transactionManager();
       manager.begin();
       try {
         var outer = manager.getTransaction();
-        assertThrows(IllegalArgumentException.class, () -> resolver.available(1L, 1L));
+        var failure = assertThrows(IllegalStateException.class, () -> resolver.available(1L, 1L));
+        assertEquals("Workflow configuration selection is temporarily unavailable", failure.getMessage());
         assertSame(outer, manager.getTransaction());
         assertEquals(Status.STATUS_ACTIVE, manager.getStatus());
         manager.commit();
@@ -94,6 +88,7 @@ class WorkflowAvailabilityTransactionTest {
         if (manager.getTransaction() != null) manager.rollback();
       }
       verify(Dependencies.payloads, never()).insertIfAbsent(any(), any(), any());
+      verifyNoInteractions(Dependencies.versions);
     }
   }
 }

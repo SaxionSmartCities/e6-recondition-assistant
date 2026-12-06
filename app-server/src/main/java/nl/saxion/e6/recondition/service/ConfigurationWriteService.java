@@ -9,7 +9,6 @@ import jakarta.ws.rs.ClientErrorException;
 import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.core.Response;
 import java.math.BigDecimal;
-import nl.saxion.e6.recondition.domain.ApplicabilityModeType;
 import nl.saxion.e6.recondition.domain.ConfigSetScopeType;
 import nl.saxion.e6.recondition.domain.entity.ConfigSectionDefinition;
 import nl.saxion.e6.recondition.domain.entity.ConfigSectionRule;
@@ -23,7 +22,6 @@ import nl.saxion.e6.recondition.domain.entity.DeviceFamily;
 import nl.saxion.e6.recondition.domain.entity.Organization;
 import nl.saxion.e6.recondition.domain.PhotoRequiredType;
 import nl.saxion.e6.recondition.domain.entity.Rule;
-import nl.saxion.e6.recondition.mapping.WorkflowConfigValidator;
 import nl.saxion.e6.recondition.service.dto.ConfigurationSetWriteResult;
 import nl.saxion.e6.recondition.service.dto.DraftVersionWriteResult;
 import nl.saxion.e6.recondition.service.dto.SectionWriteRequest;
@@ -41,7 +39,6 @@ import nl.saxion.e6.recondition.repository.DeviceFamilyDao;
 import nl.saxion.e6.recondition.repository.OrganizationDao;
 
 import java.util.Objects;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -52,8 +49,6 @@ import java.util.Set;
 @ApplicationScoped
 @Transactional
 public class ConfigurationWriteService {
-    @Inject
-    private PublicationImpactService publicationImpact;
     public record RuleExecutionSettings(
             Boolean lockJobOnUnacceptableOutcome, Boolean fixable, String correctiveAction, PhotoRequiredType photoRequired,
             String lockedOutcomeMessage, boolean resetLockedOutcomeMessage, Boolean safetyRelated) {
@@ -85,8 +80,6 @@ public class ConfigurationWriteService {
     private RuleDao ruleDao;
     @Inject
     private ConfigurationAuthorization authorization;
-    @Inject
-    private PublishedAssignmentValidator assignmentValidator;
 
     public ConfigurationSetWriteResult createConfigurationSet(
             Long deviceTypeId, Long organizationId, ConfigSetScopeType scope, String name) {
@@ -110,7 +103,8 @@ public class ConfigurationWriteService {
                 .orElseThrow(() -> new NotFoundException("Device family not found"));
         Organization organization = organizationId == null ? null : organizations.find(organizationId)
                 .orElseThrow(() -> new NotFoundException("Organization not found"));
-        if (device != null && sets.exists(deviceTypeId, organizationId, scope)) {
+        if ((device != null && sets.exists(deviceTypeId, organizationId, scope))
+                || (family != null && sets.familyExists(familyId, organizationId, scope))) {
             throw conflict();
         }
         ConfigurationSet set = new ConfigurationSet();
@@ -148,49 +142,40 @@ public class ConfigurationWriteService {
         throw new BadRequestException("Publication report required");
     }
 
-    /** Revalidates a review under the publication gate before changing published state. */
+    /** Publication is unavailable until the replacement assignment model is implemented. */
     public void publish(Long setId, Long versionId, int recordVersion, String fingerprint, boolean confirmGaps) {
         if (setId == null || setId <= 0 || versionId == null || versionId <= 0 || recordVersion < 0
                 || fingerprint == null || fingerprint.isBlank()) {
             throw new BadRequestException("Invalid publication request");
         }
-        versions.lockPublicationGate();
-        ConfigurationSet set = sets.findForUpdate(setId)
-                .orElseThrow(() -> new NotFoundException("Configuration set not found"));
-        authorization.authorize(set.getScopeType(), set.getOrganization() == null ? null : set.getOrganization().getId());
-        ConfigurationVersion candidate = versions.findForUpdate(versionId)
-                .orElseThrow(() -> new NotFoundException("Version not found"));
-        if (!Objects.equals(setId, candidate.getConfigurationSet().getId())
-                || candidate.getStatus() != ConfigVersionStateType.DRAFT || candidate.getVersion() != recordVersion) {
-            throw new PublicationConflictException(PublicationConflictException.Code.STALE_REPORT, "Stale publication report", List.of());
-        }
-        var report = publicationImpact.calculate(versionId);
-        if (!Objects.equals(report.candidateId(), versionId) || report.candidateRevision() != recordVersion
-                || !report.fingerprint().equals(fingerprint)) {
-            throw new PublicationConflictException(PublicationConflictException.Code.STALE_REPORT, "Stale publication report", List.of());
-        }
-        if (!report.conflicts().isEmpty()) throw new PublicationConflictException(PublicationConflictException.Code.AMBIGUOUS_ASSIGNMENTS, "Ambiguous assignments", report.conflicts());
-        if (!confirmGaps && (!report.newlyUnavailable().isEmpty()
-                || report.changes().stream().anyMatch(PublicationImpactService.LayerChange::lost))) {
-            throw new PublicationConflictException(PublicationConflictException.Code.GAP_CONFIRMATION_REQUIRED, "Gap confirmation required", List.of());
-        }
-        try {
-            WorkflowConfigValidator.validateOccurrenceAware(candidate);
-        } catch (IllegalArgumentException ex) {
-            throw new BadRequestException("Invalid configuration version: " + ex.getMessage(), ex);
-        }
-        assignmentValidator.validateReplacement(candidate);
-        for (ConfigurationVersion previous : versions.publishedBySet(setId)) {
-            previous.setStatus(ConfigVersionStateType.RETIRED);
-        }
-        versions.flush();
-        candidate.setStatus(ConfigVersionStateType.PUBLISHED);
-        candidate.setPublishedAt(Instant.now());
-        versions.flush();
+        throw new jakarta.ws.rs.ServiceUnavailableException("Configuration publication is temporarily unavailable");
     }
 
     public DraftVersionWriteResult createDraft(Long setId, Long sourceVersionId) {
         return createDraft(setId, sourceVersionId, null);
+    }
+
+    public DraftVersionWriteResult updateVersionSettings(
+            Long id, int revision, Boolean familyOnlyStart, Boolean typeUsesFamily) {
+        if (id == null || id <= 0 || revision < 0 || (familyOnlyStart == null) == (typeUsesFamily == null)) {
+            throw new BadRequestException("Invalid version settings");
+        }
+        ConfigurationVersion version = draftForUpdate(id);
+        if (version.getVersion() != revision) throw conflict();
+        ConfigurationSet set = version.getConfigurationSet();
+        if (set.getDeviceFamily() != null && set.getDeviceType() == null && familyOnlyStart != null) {
+            version.setFamilyOnlyStart(familyOnlyStart);
+        } else if (set.getDeviceType() != null && set.getDeviceFamily() == null && typeUsesFamily != null) {
+            version.setTypeUsesFamily(typeUsesFamily);
+        } else {
+            throw new BadRequestException("Setting does not match configuration target");
+        }
+        try {
+            versions.flush();
+        } catch (OptimisticLockException ex) {
+            throw conflict();
+        }
+        return new DraftVersionWriteResult(version.getId(), version.getVersionNumber(), version.getVersion());
     }
 
     public DraftVersionWriteResult createDraft(Long setId, Long sourceVersionId, Map<String, String> instructions) {
@@ -227,12 +212,10 @@ public class ConfigurationWriteService {
         draft.setSchemaVersion(source == null ? "1.0.0" : source.getSchemaVersion());
         draft.setStatus(ConfigVersionStateType.DRAFT);
         if (source != null) {
-            draft.setApplicabilityMode(source.getApplicabilityMode());
-            draft.getApplicabilityDeviceTypes().addAll(source.getApplicabilityDeviceTypes());
+            draft.setFamilyOnlyStart(source.getFamilyOnlyStart());
+            draft.setTypeUsesFamily(source.getTypeUsesFamily());
             draft.setIntakePhotoRequired(source.getIntakePhotoRequired());
             draft.setFinalPhotoRequired(source.getFinalPhotoRequired());
-        } else if (set.getDeviceFamily() != null) {
-            draft.setApplicabilityMode(ApplicabilityModeType.ALL_EXCEPT);
         }
         var metadata = source == null || source.getMetadata() == null
                 ? new HashMap<String, Object>() : new HashMap<>(source.getMetadata());
@@ -505,34 +488,6 @@ public class ConfigurationWriteService {
             throw conflict();
         }
         return version;
-    }
-
-    public void updateApplicability(Long versionId, Integer recordVersion, ApplicabilityModeType mode, List<Long> ids) {
-        if (versionId == null || versionId <= 0 || recordVersion == null || recordVersion < 0
-                || mode == null || ids == null || ids.stream().anyMatch(id -> id == null || id <= 0)
-                || new HashSet<>(ids).size() != ids.size()) {
-            throw new BadRequestException("Invalid applicability");
-        }
-        ConfigurationVersion version = draftForUpdate(versionId);
-        DeviceFamily family = version.getConfigurationSet().getDeviceFamily();
-        if (family == null || version.getVersion() != recordVersion) throw conflict();
-        Set<DeviceType> selected = new HashSet<>();
-        for (Long id : ids) {
-            DeviceType type = deviceTypes.find(id).orElseThrow(() -> new NotFoundException("Device type not found"));
-            if (type.getDeviceFamily() == null || !Objects.equals(family.getId(), type.getDeviceFamily().getId())) {
-                throw new BadRequestException("Device type does not belong to family");
-            }
-            selected.add(type);
-        }
-        version.setApplicabilityMode(mode);
-        version.getApplicabilityDeviceTypes().clear();
-        version.getApplicabilityDeviceTypes().addAll(selected);
-        try {
-            versions.incrementRevision(version);
-            versions.flush();
-        } catch (OptimisticLockException ex) {
-            throw conflict();
-        }
     }
 
     private ConfigSectionDefinition resolveDefinition(ConfigurationVersion version, String key) {

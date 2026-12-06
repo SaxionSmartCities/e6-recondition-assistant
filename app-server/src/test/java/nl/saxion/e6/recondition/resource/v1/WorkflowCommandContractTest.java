@@ -15,8 +15,8 @@ class WorkflowCommandContractTest {
   void generatedEndpointAndJsonModelsMatchContract() throws Exception {
     var method = WorkflowJobsApi.class.getMethod("commandWorkflowJob", String.class, WorkflowCommandRequest.class);
     assertNotNull(method.getAnnotation(POST.class));
-    assertEquals("/workflow-jobs", WorkflowJobsApi.class.getAnnotation(Path.class).value());
-    assertEquals("/{jobId}/commands", method.getAnnotation(Path.class).value());
+    assertEquals("/workflow-jobs/{jobId}/commands",
+        WorkflowJobsApi.class.getAnnotation(Path.class).value() + method.getAnnotation(Path.class).value());
     var json = new ObjectMapper();
     for (String command : new String[] {"HELP", "TECH_REVIEW", "HOLD", "RESUME", "GO_BACK"}) {
       var request = json.readValue("{\"revision\":4,\"cursor\":{\"occurrenceId\":\"s\",\"ruleId\":\"r\"},\"command\":\""

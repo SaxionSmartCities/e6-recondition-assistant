@@ -20,12 +20,12 @@ import org.junit.jupiter.api.Test;
 /** Test-only simulations; production family publication is not exercised here. */
 class PublishedAssignmentValidatorConcurrencyPostgresTest {
   @Test
-  void committedSimulationMakesWaitingCandidateConflict() throws Exception {
+  void committedSimulationStillRejectsWaitingCandidate() throws Exception {
     exercise(true);
   }
 
   @Test
-  void rolledBackSimulationReleasesGateAndWaitingCandidateCanPublish() throws Exception {
+  void rolledBackSimulationReleasesGateButWaitingCandidateIsRejected() throws Exception {
     exercise(false);
   }
 
@@ -41,7 +41,8 @@ class PublishedAssignmentValidatorConcurrencyPostgresTest {
         s.execute("INSERT INTO device_type(id, device_family) VALUES (1, 1)");
         s.execute("INSERT INTO organization(id, code, display_name, email_domain, managed_id, status, record_version) VALUES (1, 'org', 'Org', 'org.test', 'org', 'ACTIVE', 0)");
         s.execute("INSERT INTO app_user(id, organization_id, email, issuer, subject, status) VALUES (1, 1, 'a@b', 'i', 's', 'ACTIVE')");
-        s.execute("INSERT INTO configuration_set(id, device_family_id, scope_type, display_name, created_at, created_by) VALUES (1, 1, 'GLOBAL', 'one', now(), 1), (2, 1, 'GLOBAL', 'two', now(), 1)");
+        s.execute("INSERT INTO configuration_set(id, device_family_id, scope_type, display_name, created_at, created_by) VALUES (1, 1, 'GLOBAL', 'one', now(), 1)");
+        s.execute("INSERT INTO configuration_set(id, device_type_id, scope_type, display_name, created_at, created_by) VALUES (2, 1, 'GLOBAL', 'two', now(), 1)");
         s.execute("INSERT INTO configuration_version(id, configuration_set_id, version_number, status, record_version, schema_version, intake_photo_required, final_photo_required, created_at, created_by) VALUES (1, 1, 1, 'DRAFT', 0, '1.0.0', false, false, now(), 1), (2, 2, 1, 'DRAFT', 0, '1.0.0', false, false, now(), 1)");
       }
       try (var factory = Persistence.createEntityManagerFactory("migration-metadata", Map.of("jakarta.persistence.nonJtaDataSource", source));
@@ -51,7 +52,9 @@ class PublishedAssignmentValidatorConcurrencyPostgresTest {
           first.getTransaction().begin();
           var firstValidator = validator(first);
           firstValidator.versions.lockPublicationGate();
-          firstValidator.validateReplacement(first.find(ConfigurationVersion.class, 1L));
+          assertEquals("Published assignment validation is temporarily unavailable", assertThrows(IllegalStateException.class,
+              () -> firstValidator.validateReplacement(first.find(ConfigurationVersion.class, 1L))).getMessage());
+          // Test-only write to verify commit/rollback visibility under the lock.
           simulatePublication(first, 1L);
           int blocker = pid(first);
           var waitingPid = new CompletableFuture<Integer>();
@@ -63,17 +66,13 @@ class PublishedAssignmentValidatorConcurrencyPostgresTest {
               waitingPid.complete(pid(second));
               secondValidator.versions.lockPublicationGate();
               var candidate = second.find(ConfigurationVersion.class, 2L);
-              if (commitFirst) {
-                var error = assertThrows(IllegalStateException.class,
-                    () -> secondValidator.validateReplacement(candidate));
-                assertTrue(error.getMessage().contains("[1, 2]"));
-                assertTrue(error.getMessage().contains("device type 1"));
-                second.getTransaction().rollback();
-              } else {
-                assertDoesNotThrow(() -> secondValidator.validateReplacement(candidate));
-                simulatePublication(second, 2L);
-                second.getTransaction().commit();
-              }
+              assertEquals(commitFirst ? "PUBLISHED" : "DRAFT",
+                  second.find(ConfigurationVersion.class, 1L).getStatus().name());
+              var error = assertThrows(IllegalStateException.class,
+                  () -> secondValidator.validateReplacement(candidate));
+              assertEquals("Published assignment validation is temporarily unavailable", error.getMessage());
+              assertEquals("DRAFT", candidate.getStatus().name());
+              second.getTransaction().commit();
               return null;
             } finally {
               if (second.getTransaction().isActive()) second.getTransaction().rollback();
@@ -92,7 +91,7 @@ class PublishedAssignmentValidatorConcurrencyPostgresTest {
             assertEquals(commitFirst ? "PUBLISHED" : "DRAFT", rows.getString(2));
             assertTrue(rows.next());
             assertEquals(2L, rows.getLong(1));
-            assertEquals(commitFirst ? "DRAFT" : "PUBLISHED", rows.getString(2));
+            assertEquals("DRAFT", rows.getString(2));
             assertFalse(rows.next());
           }
         } finally {

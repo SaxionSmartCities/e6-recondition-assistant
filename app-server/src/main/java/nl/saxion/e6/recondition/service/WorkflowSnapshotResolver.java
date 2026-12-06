@@ -17,9 +17,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
-import nl.saxion.e6.recondition.domain.ConfigSetScopeType;
-import nl.saxion.e6.recondition.domain.ApplicabilityModeType;
 import nl.saxion.e6.recondition.domain.OverrideModeType;
 import nl.saxion.e6.recondition.domain.entity.ConfigSectionRule;
 import nl.saxion.e6.recondition.domain.entity.Audit;
@@ -34,7 +31,7 @@ import nl.saxion.e6.recondition.exceptions.NotFoundException;
 import nl.saxion.e6.recondition.repository.ConfigurationVersionDao;
 import nl.saxion.e6.recondition.repository.ConfigurationPayloadDao;
 
-/** Isolated resolver for the new workflow model; not used by operational paths. */
+/** Resolves and persists workflow snapshots. */
 @ApplicationScoped
 public class WorkflowSnapshotResolver {
   @Inject ConfigurationVersionDao versions;
@@ -72,13 +69,7 @@ public class WorkflowSnapshotResolver {
   public WorkflowSnapshot resolve(DeviceType device, Organization organization) throws NotFoundException {
     Objects.requireNonNull(device, "device");
     Objects.requireNonNull(organization, "organization");
-    versions.lockPublicationGate();
-    ConfigurationVersion global = find(device, null, ConfigSetScopeType.GLOBAL).orElse(null);
-    ConfigurationVersion org = find(device, organization, ConfigSetScopeType.ORGANIZATION).orElse(null);
-    if (global == null && org == null) {
-      throw new NotFoundException("No applicable configuration found");
-    }
-    return resolveVersions(global, org);
+    throw new IllegalStateException("Workflow configuration selection is temporarily unavailable");
   }
 
   @Transactional
@@ -94,52 +85,7 @@ public class WorkflowSnapshotResolver {
     if (access.organizationId() == null || !Objects.equals(access.organizationId(), organization.getId())) {
       throw new jakarta.ws.rs.ForbiddenException();
     }
-    versions.lockPublicationGate();
-    ConfigurationVersion global = selectPreview(device, null, ConfigSetScopeType.GLOBAL, access.admin()).orElse(null);
-    ConfigurationVersion org = selectPreview(device, organization, ConfigSetScopeType.ORGANIZATION, true).orElse(null);
-    if (global == null && org == null) {
-      throw new NotFoundException("No applicable configuration found");
-    }
-    return resolveVersions(global, org);
-  }
-
-  private Optional<ConfigurationVersion> selectPreview(DeviceType device, Organization org,
-      ConfigSetScopeType scope, boolean includeDraft) {
-    var drafts = includeDraft ? versions.findDrafts(device, org, scope) : List.<ConfigurationVersion>of();
-    var latestDrafts = new HashMap<Long, ConfigurationVersion>();
-    var order = Comparator.comparing(ConfigurationVersion::getVersionNumber).thenComparing(ConfigurationVersion::getId);
-    for (var draft : drafts) {
-      latestDrafts.merge(draft.getConfigurationSet().getId(), draft,
-          (left, right) -> order.compare(left, right) >= 0 ? left : right);
-    }
-    var candidates = new ArrayList<>(versions.findPublished(device, org, scope).stream()
-        .filter(version -> !latestDrafts.containsKey(version.getConfigurationSet().getId())).toList());
-    candidates.addAll(latestDrafts.values().stream().filter(version -> applies(version, device)).toList());
-    return select(candidates);
-  }
-
-  private Optional<ConfigurationVersion> find(DeviceType device, Organization org, ConfigSetScopeType scope) {
-    return select(versions.findPublished(device, org, scope));
-  }
-
-  private static boolean applies(ConfigurationVersion version, DeviceType device) {
-    if (version.getConfigurationSet().getDeviceType() != null) return true;
-    boolean listed = version.getApplicabilityDeviceTypes().stream()
-        .anyMatch(type -> Objects.equals(type.getId(), device.getId()));
-    return version.getApplicabilityMode() == ApplicabilityModeType.ONLY_INCLUDED ? listed : !listed;
-  }
-
-  private static Optional<ConfigurationVersion> select(List<ConfigurationVersion> candidates) {
-    var type = candidates.stream().filter(v -> v.getConfigurationSet().getDeviceType() != null)
-        .max(Comparator.comparing(ConfigurationVersion::getPublishedAt, Comparator.nullsFirst(Comparator.naturalOrder()))
-            .thenComparing(ConfigurationVersion::getId));
-    if (type.isPresent()) return type;
-    var families = candidates.stream().map(v -> v.getConfigurationSet().getId()).distinct().sorted().toList();
-    if (families.size() > 1) {
-      throw new IllegalStateException("Ambiguous applicable family configuration sets: " + families);
-    }
-    return candidates.stream().max(Comparator.comparing(ConfigurationVersion::getPublishedAt,
-        Comparator.nullsFirst(Comparator.naturalOrder())).thenComparing(ConfigurationVersion::getId));
+    throw new IllegalStateException("Workflow configuration preview is temporarily unavailable");
   }
 
   WorkflowSnapshot resolveVersions(ConfigurationVersion global, ConfigurationVersion org) {
@@ -309,9 +255,8 @@ public class WorkflowSnapshotResolver {
       throw new IllegalArgumentException("Instructional media is unsupported");
     }
     var set = Objects.requireNonNull(version.getConfigurationSet(), "configuration set");
-    if (set.getId() == null || set.getId() <= 0 || version.getApplicabilityDeviceTypes().stream()
-        .anyMatch(type -> type.getId() == null || type.getId() <= 0)) {
-      throw new IllegalArgumentException("Persisted configuration set and applicability identities are required");
+    if (set.getId() == null || set.getId() <= 0) {
+      throw new IllegalArgumentException("Persisted configuration set identity is required");
     }
     var sectionKeys = new HashSet<String>();
     for (ConfigurationSection section : version.getConfigurationSections()) {
@@ -342,12 +287,11 @@ public class WorkflowSnapshotResolver {
 
   private static SourceSet sourceSet(ConfigurationVersion version) {
     var set = version.getConfigurationSet();
-    var types = version.getApplicabilityDeviceTypes().stream().map(DeviceType::getId).sorted().toList();
     return new SourceSet(set.getId(), set.getVersion(), set.getDisplayName(), set.getScopeType(),
         set.getDeviceType() == null ? null : set.getDeviceType().getId(),
         set.getDeviceFamily() == null ? null : set.getDeviceFamily().getId(),
         set.getOrganization() == null ? null : set.getOrganization().getId(),
-        version.getApplicabilityMode(), types, audit(set.getAudit()));
+        audit(set.getAudit()));
   }
 
   private static String instant(java.time.Instant value) {
@@ -391,8 +335,7 @@ public class WorkflowSnapshotResolver {
       String approvedAt, String publishedAt, String changeSummary, SourceAudit audit, SourceSet configurationSet,
       Object metadata, Boolean intakePhotoRequired, Boolean finalPhotoRequired, List<SourceSection> sections) {}
   private record SourceSet(Long id, long recordVersion, String displayName, Object scopeType,
-      Long deviceTypeId, Long deviceFamilyId, Long organizationId, Object applicabilityMode,
-      List<Long> applicabilityDeviceTypeIds, SourceAudit audit) {}
+      Long deviceTypeId, Long deviceFamilyId, Long organizationId, SourceAudit audit) {}
   private record SourceAudit(String createdAt, Long createdBy, String modifiedAt, Long modifiedBy) {}
   private record SourceDefinition(String key, int recordVersion, String name, Object phase,
       Long organizationId, SourceAudit audit) {}

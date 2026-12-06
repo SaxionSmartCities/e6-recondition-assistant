@@ -19,10 +19,13 @@ import nl.saxion.e6.recondition.api.v1.model.ConfigurationSectionRuleWrite;
 import nl.saxion.e6.recondition.api.v1.model.OverrideMode;
 import nl.saxion.e6.recondition.api.v1.model.SectionWriteResponse;
 import nl.saxion.e6.recondition.api.v1.model.UpdateSectionRequest;
+import nl.saxion.e6.recondition.api.v1.model.UpdateVersionSettingsRequest;
+import nl.saxion.e6.recondition.api.v1.model.VersionSettingsWriteResponse;
 import nl.saxion.e6.recondition.domain.OverrideModeType;
 import nl.saxion.e6.recondition.mapping.SectionWriteMapper;
 import nl.saxion.e6.recondition.service.dto.SectionWriteRequest;
 import nl.saxion.e6.recondition.service.dto.SectionWriteResult;
+import nl.saxion.e6.recondition.service.dto.DraftVersionWriteResult;
 import nl.saxion.e6.recondition.service.ConfigurationWriteService;
 import nl.saxion.e6.recondition.service.ConfigurationReadService;
 import org.junit.jupiter.api.Test;
@@ -47,6 +50,53 @@ class ConfigurationVersionsResourceTest {
     private SectionWriteMapper mapper = Mappers.getMapper(SectionWriteMapper.class);
     @InjectMocks
     private ConfigurationVersionsResource resource;
+
+    @Test
+    void settingsUpdateRejectsInvalidIdAndRevisionWithoutDelegating() {
+        var valid = new UpdateVersionSettingsRequest().recordVersion(0).familyOnlyStart(false);
+        assertEquals(400, resource.updateConfigurationVersionSettings(null, valid).getStatus());
+        assertEquals(400, resource.updateConfigurationVersionSettings(0L, valid).getStatus());
+        assertEquals(400, resource.updateConfigurationVersionSettings(1L, null).getStatus());
+        assertEquals(400, resource.updateConfigurationVersionSettings(1L, new UpdateVersionSettingsRequest()).getStatus());
+        assertEquals(400, resource.updateConfigurationVersionSettings(1L, new UpdateVersionSettingsRequest().recordVersion(-1)).getStatus());
+        verifyNoInteractions(service, readService);
+    }
+
+    @Test
+    void settingsUpdateDelegatesNullableFlagsAndReturnsRevision() {
+        when(service.updateVersionSettings(1L, 2, false, null)).thenReturn(new DraftVersionWriteResult(1L, 4, 3));
+        Response response = resource.updateConfigurationVersionSettings(1L,
+                new UpdateVersionSettingsRequest().recordVersion(2).familyOnlyStart(false));
+        assertEquals(200, response.getStatus());
+        var entity = (VersionSettingsWriteResponse) response.getEntity();
+        assertEquals(1L, entity.getId());
+        assertEquals(3, entity.getRecordVersion());
+        verify(service).updateVersionSettings(1L, 2, false, null);
+    }
+
+    @Test
+    void settingsUpdateDelegatesTypeSetting() {
+        when(service.updateVersionSettings(1L, 0, null, true)).thenReturn(new DraftVersionWriteResult(1L, 1, 1));
+        assertEquals(200, resource.updateConfigurationVersionSettings(1L,
+                new UpdateVersionSettingsRequest().recordVersion(0).typeUsesFamily(true)).getStatus());
+        verify(service).updateVersionSettings(1L, 0, null, true);
+    }
+
+    @Test
+    void settingsUpdatePropagatesServiceConflict() {
+        when(service.updateVersionSettings(1L, 2, null, false))
+                .thenThrow(new ClientErrorException(409));
+        var request = new UpdateVersionSettingsRequest().recordVersion(2).typeUsesFamily(false);
+        assertEquals(409, assertThrows(ClientErrorException.class,
+                () -> resource.updateConfigurationVersionSettings(1L, request)).getResponse().getStatus());
+    }
+
+    @Test
+    void publicationImpactIsUnavailable() {
+        assertEquals(503, resource.getPublicationImpact(1L).getStatus());
+        assertEquals(400, resource.getPublicationImpact(0L).getStatus());
+        verifyNoInteractions(service, readService);
+    }
 
     @Test
     void catalogValidatesIdAndDelegates() {

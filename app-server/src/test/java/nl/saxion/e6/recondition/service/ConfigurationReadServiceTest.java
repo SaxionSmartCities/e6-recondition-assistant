@@ -295,6 +295,25 @@ class ConfigurationReadServiceTest {
   }
 
   @Test
+  void readsOnlyTheFlagForTheVersionTarget() {
+    user(null).setRoles(java.util.Set.of("ADMINISTRATOR"));
+    ConfigurationSet set = set(ConfigSetScopeType.GLOBAL, null);
+    set.setDeviceFamily(new DeviceFamily());
+    ConfigurationVersion version = version(set, ConfigVersionStateType.DRAFT);
+    version.setFamilyOnlyStart(false);
+    version.setTypeUsesFamily(false);
+    when(em.find(ConfigurationVersion.class, 2L)).thenReturn(version);
+    var family = service.getVersion(2L);
+    assertEquals(false, family.getFamilyOnlyStart());
+    assertNull(family.getTypeUsesFamily());
+    set.setDeviceFamily(null);
+    set.setDeviceType(new DeviceType());
+    var type = service.getVersion(2L);
+    assertNull(type.getFamilyOnlyStart());
+    assertEquals(false, type.getTypeUsesFamily());
+  }
+
+  @Test
   void readsRuleTypeDefaultResponses() {
     Organization own = org(1, "own");
     user(own);

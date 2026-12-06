@@ -14,8 +14,6 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
-import jakarta.persistence.JoinTable;
-import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.SequenceGenerator;
@@ -27,10 +25,8 @@ import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * Immutable version record for a configuration set. Acts as a manifest that links to specific rule
@@ -67,16 +63,11 @@ public class ConfigurationVersion extends AbstractIdentifiable<Long> implements 
       foreignKey = @ForeignKey(name = "fk_config_version_set"))
   private ConfigurationSet configurationSet;
 
-  @Enumerated(EnumType.STRING)
-  @Column(name = "applicability_mode")
-  private ApplicabilityModeType applicabilityMode;
+  @Column(name = "family_only_start", nullable = false)
+  private boolean familyOnlyStart = true;
 
-  @ManyToMany(fetch = FetchType.LAZY)
-  @JoinTable(
-      name = "configuration_version_device_type",
-      joinColumns = @JoinColumn(name = "configuration_version_id"),
-      inverseJoinColumns = @JoinColumn(name = "device_type_id"))
-  private Set<DeviceType> applicabilityDeviceTypes = new HashSet<>();
+  @Column(name = "type_uses_family", nullable = false)
+  private boolean typeUsesFamily = true;
 
   /** The version number, unique within the configuration set. */
   @Column(name = "version_number", nullable = false)
@@ -167,20 +158,20 @@ public class ConfigurationVersion extends AbstractIdentifiable<Long> implements 
     this.configurationSet = configurationSet;
   }
 
-  public ApplicabilityModeType getApplicabilityMode() {
-    return applicabilityMode;
+  public boolean getFamilyOnlyStart() {
+    return familyOnlyStart;
   }
 
-  public void setApplicabilityMode(ApplicabilityModeType applicabilityMode) {
-    this.applicabilityMode = applicabilityMode;
+  public void setFamilyOnlyStart(boolean familyOnlyStart) {
+    this.familyOnlyStart = familyOnlyStart;
   }
 
-  public Set<DeviceType> getApplicabilityDeviceTypes() {
-    return applicabilityDeviceTypes;
+  public boolean getTypeUsesFamily() {
+    return typeUsesFamily;
   }
 
-  public void setApplicabilityDeviceTypes(Set<DeviceType> applicabilityDeviceTypes) {
-    this.applicabilityDeviceTypes = applicabilityDeviceTypes;
+  public void setTypeUsesFamily(boolean typeUsesFamily) {
+    this.typeUsesFamily = typeUsesFamily;
   }
 
   public Integer getVersionNumber() {

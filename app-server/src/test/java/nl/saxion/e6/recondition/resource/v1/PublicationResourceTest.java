@@ -4,9 +4,9 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import jakarta.ws.rs.ForbiddenException;
+import jakarta.ws.rs.ServiceUnavailableException;
 import java.util.List;
 import nl.saxion.e6.recondition.api.v1.model.PublicationError;
-import nl.saxion.e6.recondition.api.v1.model.PublicationImpactReport;
 import nl.saxion.e6.recondition.api.v1.model.PublishConfigurationRequest;
 import nl.saxion.e6.recondition.domain.ConfigSetScopeType;
 import nl.saxion.e6.recondition.service.ConfigurationWriteService;
@@ -20,36 +20,25 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 @ExtendWith(MockitoExtension.class)
 class PublicationResourceTest {
-    @Mock PublicationImpactService impact;
     @Mock ConfigurationWriteService write;
     @InjectMocks ConfigurationVersionsResource versions;
     @InjectMocks ConfigurationSetsResource sets;
 
     @Test
-    void mapsReportAndDelegatesAuthorization() {
-        var assignment = new PublicationImpactService.Assignment(4L, 5L, List.of());
-        var conflict = new PublicationImpactService.Conflict(8L, ConfigSetScopeType.ORGANIZATION, 7L, List.of(1L, 2L));
-        var report = new PublicationImpactService.Report(3L, 2,
-                List.of(new PublicationImpactService.LayerChange(8L, ConfigSetScopeType.ORGANIZATION, 7L,
-                        assignment, new PublicationImpactService.Assignment(null, null, List.of()), true)),
-                List.of(new PublicationImpactService.Context(8L, 7L)), List.of(conflict));
-        when(impact.calculate(3L)).thenReturn(report);
-        var result = (PublicationImpactReport) versions.getPublicationImpact(3L).getEntity();
-        assertEquals(report.fingerprint(), result.getFingerprint());
-        assertEquals(2, result.getCandidateRevision());
-        assertEquals(4L, result.getChanges().getFirst().getBefore().getSetId());
-        assertTrue(result.getChanges().getFirst().getLost());
-        assertEquals(7L, result.getNewlyUnavailable().getFirst().getOrganizationId());
-        assertEquals(List.of(1L, 2L), result.getConflicts().getFirst().getSetIds());
-        when(impact.calculate(9L)).thenThrow(new ForbiddenException());
-        assertThrows(ForbiddenException.class, () -> versions.getPublicationImpact(9L));
+    void impactFailsClosedWithoutExposingData() {
+        var response = versions.getPublicationImpact(3L);
+        assertEquals(503, response.getStatus());
+        assertNull(response.getEntity());
         assertEquals(400, versions.getPublicationImpact(0L).getStatus());
+        assertEquals(400, versions.getPublicationImpact(null).getStatus());
+        verifyNoInteractions(write);
     }
 
     @Test
-    void publishesOnlyWithCompleteRequest() {
+    void publicationFailsClosedAndRejectsIncompleteRequest() {
         var request = new PublishConfigurationRequest().candidateRevision(2).fingerprint("hash").confirmGaps(false);
-        assertEquals(204, sets.publishConfigurationVersion(1L, 3L, request).getStatus());
+        doThrow(new ServiceUnavailableException()).when(write).publish(1L, 3L, 2, "hash", false);
+        assertThrows(ServiceUnavailableException.class, () -> sets.publishConfigurationVersion(1L, 3L, request));
         verify(write).publish(1L, 3L, 2, "hash", false);
         request.setConfirmGaps(null);
         assertEquals(400, sets.publishConfigurationVersion(1L, 3L, request).getStatus());
