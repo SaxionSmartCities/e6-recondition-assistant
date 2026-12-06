@@ -6,6 +6,7 @@ import jakarta.ws.rs.ClientErrorException;
 import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.NotFoundException;
 import nl.saxion.e6.recondition.domain.ConfigSetScopeType;
+import nl.saxion.e6.recondition.domain.ApplicabilityModeType;
 import nl.saxion.e6.recondition.domain.entity.ConfigSectionDefinition;
 import nl.saxion.e6.recondition.domain.OverrideModeType;
 import nl.saxion.e6.recondition.domain.PhotoRequiredType;
@@ -84,6 +85,10 @@ class ConfigurationWriteServiceTest {
     RuleDao ruleDao;
     @Mock
     SecurityIdentity identity;
+    @Mock
+    PublishedAssignmentValidator assignmentValidator;
+    @Mock
+    PublicationImpactService publicationImpact;
     @InjectMocks
     ConfigurationWriteService service;
 
@@ -123,6 +128,64 @@ class ConfigurationWriteServiceTest {
         set.setOrganization(organization(2, "org"));
         set.setDisplayName("old");
         return set;
+    }
+
+    @Test
+    void authorizedAuthorCanCreateMultipleFamilySets() {
+        admin();
+        DeviceFamily family = new DeviceFamily();
+        family.setId(10L);
+        when(deviceFamilies.findForUpdate(10L)).thenReturn(Optional.of(family));
+        service.createConfigurationSet(null, 10L, null, ConfigSetScopeType.GLOBAL, "first");
+        service.createConfigurationSet(null, 10L, null, ConfigSetScopeType.GLOBAL, "second");
+        verify(sets, org.mockito.Mockito.times(2)).save(any(ConfigurationSet.class));
+    }
+
+    @Test
+    void unauthorizedAuthorCannotCreateFamilySet() {
+        activeUser();
+        assertThrows(ForbiddenException.class,
+                () -> service.createConfigurationSet(null, 10L, null, ConfigSetScopeType.GLOBAL, "family"));
+        verifyNoInteractions(deviceFamilies, sets);
+    }
+
+    @Test
+    void familyApplicabilityValidatesAndUpdatesDraft() {
+        admin();
+        ConfigurationSet set = organizationSet();
+        DeviceFamily family = new DeviceFamily();
+        family.setId(10L);
+        set.setDeviceFamily(family);
+        ConfigurationVersion draft = new ConfigurationVersion();
+        draft.setConfigurationSet(set);
+        draft.setStatus(ConfigVersionStateType.DRAFT);
+        when(versions.findForUpdate(7L)).thenReturn(Optional.of(draft));
+        DeviceType type = new DeviceType();
+        type.setId(11L);
+        type.setDeviceFamily(family);
+        when(deviceTypes.find(11L)).thenReturn(Optional.of(type));
+        assertThrows(BadRequestException.class, () -> service.updateApplicability(7L, 0, ApplicabilityModeType.ALL_EXCEPT, List.of(11L, 11L)));
+        assertEquals(409, assertThrows(ClientErrorException.class, () -> service.updateApplicability(7L, 1, ApplicabilityModeType.ALL_EXCEPT, List.of())).getResponse().getStatus());
+        service.updateApplicability(7L, 0, ApplicabilityModeType.ONLY_INCLUDED, List.of(11L));
+        assertEquals(ApplicabilityModeType.ONLY_INCLUDED, draft.getApplicabilityMode());
+        assertEquals(Set.of(type), draft.getApplicabilityDeviceTypes());
+        verify(versions).incrementRevision(draft);
+        DeviceFamily other = new DeviceFamily();
+        other.setId(12L);
+        type.setDeviceFamily(other);
+        assertThrows(BadRequestException.class, () -> service.updateApplicability(7L, 0, ApplicabilityModeType.ALL_EXCEPT, List.of(11L)));
+        assertEquals(ApplicabilityModeType.ONLY_INCLUDED, draft.getApplicabilityMode());
+        draft.setStatus(ConfigVersionStateType.PUBLISHED);
+        assertEquals(409, assertThrows(ClientErrorException.class, () -> service.updateApplicability(7L, 0, ApplicabilityModeType.ALL_EXCEPT, List.of())).getResponse().getStatus());
+        draft.setStatus(ConfigVersionStateType.DRAFT);
+        set.setDeviceFamily(null);
+        assertEquals(409, assertThrows(ClientErrorException.class, () -> service.updateApplicability(7L, 0, ApplicabilityModeType.ALL_EXCEPT, List.of())).getResponse().getStatus());
+    }
+
+    @Test
+    void unreviewedPublicationIsRejected() {
+        assertThrows(BadRequestException.class, () -> service.publish(5L, 7L, 0));
+        verify(versions, never()).flush();
     }
 
     @Test
@@ -388,6 +451,7 @@ class ConfigurationWriteServiceTest {
         doAnswer(invocation -> { ((ConfigurationSection) invocation.getArgument(0)).setId(3L); return invocation.getArgument(0); })
                 .when(sections).save(any());
         service.createSection(7L, sectionRequest(List.of(1L), null));
+        verify(versions).incrementRevision(draft);
         ArgumentCaptor<ConfigSectionRule> saved = ArgumentCaptor.forClass(ConfigSectionRule.class);
         verify(links).save(saved.capture());
         assertSame(rule, saved.getValue().getRule());
@@ -473,6 +537,7 @@ class ConfigurationWriteServiceTest {
         var conflict = new SectionWriteRequest("a", OverrideModeType.MERGE, true, 0, List.of(), 0,
                 BigDecimal.ONE, BigDecimal.TEN, null, null, true);
         assertThrows(BadRequestException.class, () -> service.updateSection(7L, 1L, conflict));
+        verify(versions, org.mockito.Mockito.times(2)).incrementRevision(draft);
     }
 
     @Test
@@ -498,6 +563,7 @@ class ConfigurationWriteServiceTest {
         doAnswer(invocation -> { ((Rule) invocation.getArgument(0)).setId(2L); return null; }).when(ruleDao).save(any());
         when(sections.incrementVersion(section, 0)).thenReturn(true);
         assertEquals(2L, service.updateRule(7L, 1L, ruleRequest(RuleType.SAFETY_GATE, 0)).id());
+        verify(versions).incrementRevision(draft);
         ArgumentCaptor<Rule> saved = ArgumentCaptor.forClass(Rule.class);
         verify(ruleDao).save(saved.capture());
         assertSame(original.getOrganization(), saved.getValue().getOrganization());
@@ -811,7 +877,8 @@ class ConfigurationWriteServiceTest {
         old.setStatus(ConfigVersionStateType.PUBLISHED);
         when(sets.findForUpdate(5L)).thenReturn(Optional.of(set));
         when(versions.findForUpdate(7L)).thenReturn(Optional.of(draft));
-        assertThrows(BadRequestException.class, () -> service.publish(5L, 7L, 0));
+        String fingerprint = emptyReport();
+        assertThrows(BadRequestException.class, () -> service.publish(5L, 7L, 0, fingerprint, false));
         assertEquals(ConfigVersionStateType.PUBLISHED, old.getStatus());
         assertEquals(ConfigVersionStateType.DRAFT, draft.getStatus());
         verify(versions, never()).flush();
@@ -821,6 +888,7 @@ class ConfigurationWriteServiceTest {
     void publishesDraftAndRetiresPreviousVersion() {
         admin();
         ConfigurationSet set = organizationSet();
+        set.setDeviceFamily(new DeviceFamily());
         ConfigurationVersion draft = new ConfigurationVersion();
         draft.setConfigurationSet(set);
         draft.setStatus(ConfigVersionStateType.DRAFT);
@@ -839,14 +907,47 @@ class ConfigurationWriteServiceTest {
         when(sets.findForUpdate(5L)).thenReturn(Optional.of(set));
         when(versions.findForUpdate(7L)).thenReturn(Optional.of(draft));
         when(versions.publishedBySet(5L)).thenReturn(List.of(old));
-        service.publish(5L, 7L, 0);
+        var report = new PublicationImpactService.Report(7L, 0, List.of(),
+                List.of(new PublicationImpactService.Context(1L, 2L)), List.of());
+        when(publicationImpact.calculate(7L)).thenReturn(report);
+        service.publish(5L, 7L, 0, report.fingerprint(), true);
         assertEquals(ConfigVersionStateType.RETIRED, old.getStatus());
         assertEquals(ConfigVersionStateType.PUBLISHED, draft.getStatus());
         assertTrue(draft.getPublishedAt() != null);
-        var order = org.mockito.Mockito.inOrder(versions, sets);
+        var order = org.mockito.Mockito.inOrder(versions, sets, assignmentValidator);
         order.verify(versions).lockPublicationGate();
         order.verify(sets).findForUpdate(5L);
         order.verify(versions).findForUpdate(7L);
+        order.verify(assignmentValidator).validateReplacement(draft);
+        order.verify(versions).publishedBySet(5L);
+    }
+
+    @Test
+    void publicationStopsBeforeStateChangesWhenAssignmentValidationFails() {
+        admin();
+        ConfigurationSet set = organizationSet();
+        ConfigurationVersion draft = new ConfigurationVersion();
+        draft.setConfigurationSet(set);
+        draft.setStatus(ConfigVersionStateType.DRAFT);
+        draft.setVersionNumber(1);
+        draft.setSchemaVersion("1.0.0");
+        ConfigSectionDefinition definition = new ConfigSectionDefinition();
+        definition.setSectionKey("inspection");
+        definition.setPhaseType(WorkflowPhaseType.INSPECTION);
+        ConfigurationSection section = new ConfigurationSection();
+        section.setSectionDefinition(definition);
+        section.setSortOrder(0);
+        section.setRules(List.of());
+        draft.setConfigurationSections(List.of(section));
+        when(sets.findForUpdate(5L)).thenReturn(Optional.of(set));
+        when(versions.findForUpdate(7L)).thenReturn(Optional.of(draft));
+        doThrow(new IllegalStateException("conflict")).when(assignmentValidator).validateReplacement(draft);
+        String fingerprint = emptyReport();
+        assertThrows(IllegalStateException.class, () -> service.publish(5L, 7L, 0, fingerprint, false));
+        assertEquals(ConfigVersionStateType.DRAFT, draft.getStatus());
+        assertNull(draft.getPublishedAt());
+        verify(versions, never()).publishedBySet(any());
+        verify(versions, never()).flush();
     }
 
     @Test
@@ -856,14 +957,89 @@ class ConfigurationWriteServiceTest {
         user.setOrganization(organization(3, "other"));
         ConfigurationSet set = organizationSet();
         when(sets.findForUpdate(5L)).thenReturn(Optional.of(set));
-        assertThrows(ForbiddenException.class, () -> service.publish(5L, 7L, 0));
+        assertThrows(ForbiddenException.class, () -> service.publish(5L, 7L, 0, "fingerprint", false));
         verify(versions, never()).findForUpdate(any());
         user.setRoles(Set.of("ADMINISTRATOR"));
         ConfigurationVersion draft = new ConfigurationVersion();
         draft.setConfigurationSet(set);
         draft.setStatus(ConfigVersionStateType.DRAFT);
         when(versions.findForUpdate(7L)).thenReturn(Optional.of(draft));
-        assertEquals(409, assertThrows(ClientErrorException.class, () -> service.publish(5L, 7L, 1)).getResponse().getStatus());
+        assertEquals(409, assertThrows(ClientErrorException.class, () -> service.publish(5L, 7L, 1, "fingerprint", false)).getResponse().getStatus());
+        verify(versions, never()).flush();
+        verifyNoInteractions(assignmentValidator);
+    }
+
+    @Test
+    void reviewedPublicationRechecksReportAndRequiresConfirmationWithoutPublishing() {
+        admin();
+        ConfigurationSet set = organizationSet();
+        ConfigurationVersion draft = new ConfigurationVersion();
+        draft.setConfigurationSet(set);
+        draft.setStatus(ConfigVersionStateType.DRAFT);
+        when(sets.findForUpdate(5L)).thenReturn(Optional.of(set));
+        when(versions.findForUpdate(7L)).thenReturn(Optional.of(draft));
+        var report = new PublicationImpactService.Report(7L, 0, List.of(),
+                List.of(new PublicationImpactService.Context(1L, 2L)), List.of());
+        when(publicationImpact.calculate(7L)).thenReturn(report);
+
+        assertEquals("Stale publication report", assertThrows(ClientErrorException.class,
+                () -> service.publish(5L, 7L, 0, "stale", false)).getMessage());
+        assertEquals("Gap confirmation required", assertThrows(ClientErrorException.class,
+                () -> service.publish(5L, 7L, 0, report.fingerprint(), false)).getMessage());
+        assertEquals(ConfigVersionStateType.DRAFT, draft.getStatus());
+        verify(versions, never()).publishedBySet(any());
+        verify(versions, never()).flush();
+        var order = org.mockito.Mockito.inOrder(versions, sets, publicationImpact);
+        order.verify(versions).lockPublicationGate();
+        order.verify(sets).findForUpdate(5L);
+        order.verify(versions).findForUpdate(7L);
+        order.verify(publicationImpact).calculate(7L);
+    }
+
+    @Test
+    void reviewedPublicationRejectsStaleRevisionBeforeCalculatingImpact() {
+        admin();
+        ConfigurationSet set = organizationSet();
+        ConfigurationVersion draft = new ConfigurationVersion();
+        draft.setConfigurationSet(set);
+        draft.setStatus(ConfigVersionStateType.DRAFT);
+        when(sets.findForUpdate(5L)).thenReturn(Optional.of(set));
+        when(versions.findForUpdate(7L)).thenReturn(Optional.of(draft));
+        assertThrows(ClientErrorException.class, () -> service.publish(5L, 7L, 1, "fingerprint", true));
+        verifyNoInteractions(publicationImpact);
+    }
+
+    @Test
+    void reviewedPublicationRejectsUnauthorizedBeforeReadingDraft() {
+        User user = activeUser();
+        user.setRoles(Set.of("SUPERVISOR"));
+        user.setOrganization(organization(3, "other"));
+        when(sets.findForUpdate(5L)).thenReturn(Optional.of(organizationSet()));
+        assertThrows(ForbiddenException.class, () -> service.publish(5L, 7L, 0, "fingerprint", true));
+        verify(versions, never()).findForUpdate(any());
+        verifyNoInteractions(publicationImpact);
+    }
+
+    @Test
+    void reviewedPublicationRejectsConflictsAndUnconfirmedLostLayers() {
+        admin();
+        ConfigurationSet set = organizationSet();
+        ConfigurationVersion draft = new ConfigurationVersion();
+        draft.setConfigurationSet(set);
+        draft.setStatus(ConfigVersionStateType.DRAFT);
+        when(sets.findForUpdate(5L)).thenReturn(Optional.of(set));
+        when(versions.findForUpdate(7L)).thenReturn(Optional.of(draft));
+        var conflict = new PublicationImpactService.Conflict(1L, ConfigSetScopeType.ORGANIZATION, 2L, List.of(5L, 6L));
+        var ambiguous = new PublicationImpactService.Report(7L, 0, List.of(), List.of(), List.of(conflict));
+        var before = new PublicationImpactService.Assignment(5L, 1L, List.of());
+        var after = new PublicationImpactService.Assignment(null, null, List.of());
+        var loss = new PublicationImpactService.LayerChange(1L, ConfigSetScopeType.ORGANIZATION, 2L, before, after, true);
+        var gaps = new PublicationImpactService.Report(7L, 0, List.of(loss), List.of(), List.of());
+        when(publicationImpact.calculate(7L)).thenReturn(ambiguous, gaps);
+        assertEquals("Ambiguous assignments", assertThrows(ClientErrorException.class,
+                () -> service.publish(5L, 7L, 0, ambiguous.fingerprint(), true)).getMessage());
+        assertEquals("Gap confirmation required", assertThrows(ClientErrorException.class,
+                () -> service.publish(5L, 7L, 0, gaps.fingerprint(), false)).getMessage());
         verify(versions, never()).flush();
     }
 
@@ -873,5 +1049,11 @@ class ConfigurationWriteServiceTest {
         when(sets.findForUpdate(5L)).thenReturn(Optional.of(organizationSet()));
         when(versions.hasPublishedHistory(5L)).thenReturn(true);
         assertEquals(409, assertThrows(ClientErrorException.class, () -> service.updateConfigurationSet(5L, "new", 0L)).getResponse().getStatus());
+    }
+
+    private String emptyReport() {
+        var report = new PublicationImpactService.Report(7L, 0, List.of(), List.of(), List.of());
+        when(publicationImpact.calculate(7L)).thenReturn(report);
+        return report.fingerprint();
     }
 }

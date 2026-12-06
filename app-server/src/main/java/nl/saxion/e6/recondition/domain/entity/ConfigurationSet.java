@@ -14,15 +14,11 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
-import jakarta.persistence.JoinTable;
-import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import jakarta.persistence.Version;
-import java.util.HashSet;
-import java.util.Set;
 
 /**
  * Represents a logical container for configuration versions targeting either a device type or a
@@ -32,8 +28,7 @@ import java.util.Set;
 @Table(
     name = "configuration_set",
     uniqueConstraints = {
-      @UniqueConstraint(columnNames = {"device_type_id", "organization_id", "scope_type"}),
-      @UniqueConstraint(columnNames = {"device_family_id", "organization_id", "scope_type"})
+      @UniqueConstraint(columnNames = {"device_type_id", "organization_id", "scope_type"})
     })
 @EntityListeners(AuditListener.class)
 public class ConfigurationSet extends AbstractIdentifiable<Long> implements Auditable {
@@ -69,18 +64,6 @@ public class ConfigurationSet extends AbstractIdentifiable<Long> implements Audi
       foreignKey = @ForeignKey(name = "fk_config_set_device_family"))
   private DeviceFamily deviceFamily;
 
-  /** Determines whether the listed device types are included or excluded for a family set. */
-  @Enumerated(EnumType.STRING)
-  @Column(name = "applicability_mode")
-  private ApplicabilityModeType applicabilityMode;
-
-  /** Device types included or excluded by the applicability mode of a family set. */
-  @ManyToMany(fetch = FetchType.LAZY)
-  @JoinTable(
-      name = "configuration_set_device_type",
-      joinColumns = @JoinColumn(name = "configuration_set_id"),
-      inverseJoinColumns = @JoinColumn(name = "device_type_id"))
-  private Set<DeviceType> applicabilityDeviceTypes = new HashSet<>();
 
   /** The organization this configuration set belongs to. Null for global base configurations. */
   @ManyToOne(fetch = FetchType.LAZY)
@@ -125,21 +108,6 @@ public class ConfigurationSet extends AbstractIdentifiable<Long> implements Audi
     this.deviceFamily = deviceFamily;
   }
 
-  public ApplicabilityModeType getApplicabilityMode() {
-    return applicabilityMode;
-  }
-
-  public void setApplicabilityMode(ApplicabilityModeType applicabilityMode) {
-    this.applicabilityMode = applicabilityMode;
-  }
-
-  public Set<DeviceType> getApplicabilityDeviceTypes() {
-    return applicabilityDeviceTypes;
-  }
-
-  public void setApplicabilityDeviceTypes(Set<DeviceType> applicabilityDeviceTypes) {
-    this.applicabilityDeviceTypes = applicabilityDeviceTypes;
-  }
 
   public Organization getOrganization() {
     return organization;

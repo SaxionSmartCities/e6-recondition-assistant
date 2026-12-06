@@ -6,6 +6,7 @@ import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.criteria.Predicate;
+import nl.saxion.e6.recondition.domain.entity.DeviceFamily;
 import nl.saxion.e6.recondition.domain.entity.DeviceType;
 import nl.saxion.e6.recondition.domain.entity.DeviceType_;
 import nl.saxion.e6.recondition.filter.DeviceTypeFilter;
@@ -34,6 +35,11 @@ public class DeviceTypeDao extends AbstractDao<DeviceType, Long> {
 
   public Optional<DeviceType> findForUpdate(Long id) {
     return Optional.ofNullable(em.find(DeviceType.class, id, LockModeType.PESSIMISTIC_WRITE));
+  }
+
+  public List<DeviceType> findByFamily(DeviceFamily family) {
+    return em.createQuery("select t from DeviceType t where t.deviceFamily = :family order by t.id", DeviceType.class)
+        .setParameter("family", family).getResultList();
   }
 
   public List<DeviceType> searchDeviceTypeByDisplayName(String contains) {

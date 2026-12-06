@@ -3,11 +3,11 @@ import { Link, useBlocker, useNavigate, useParams, useSearchParams } from 'react
 import { Alert, Badge, Breadcrumbs, Button, Checkbox, Container, Grid, Group, Select, Stack, Table, Text, TextInput, Title } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import axios from 'axios';
-import type { ConfigurationSetRead, ConfigurationVersionRead, DeviceType, OverrideMode, ConfigurationRuleRead, RuleType } from '@api/model';
+import type { ConfigurationSetRead, ConfigurationVersionRead, DeviceType, OverrideMode, ConfigurationRuleRead, RuleType, PublicationImpactReport, PublicationConflict, PublicationAssignment } from '@api/model';
 import { useAuth } from '../../context/useAuth';
 import { deviceTypesService } from '../../services/device-types.service';
 import { deviceFamiliesService } from '../../services/device-families.service';
-import { configurationSets, configurationVersions, configurationSections, configurationRules, rulesCatalog, sectionDefinitions } from '../../services/configurations.service';
+import { configurationSets, configurationVersions, configurationSections, configurationRules, rulesCatalog, sectionDefinitions, publicationImpact, publishVersion } from '../../services/configurations.service';
 import { usersService } from '../../services/users.service';
 
 function useCapabilities() {
@@ -219,6 +219,7 @@ export function VersionPage() {
     <Title>{t('configuration.version')} {result.data?.version.versionNumber}</Title>
     {result.loading && <Text>{t('busy')}</Text>}<Message error={result.error} retry={() => void result.reload()} />
     {result.data && <><Group><Badge>{result.data.version.status}</Badge><Text>{t('configuration.readOnly')}</Text>{writable && <Button component={Link} to={`/configurations/versions/${versionId}/edit${query}`}>{t('configuration.editable')}</Button>}</Group>
+      {writable && <PublicationReview key={result.data.version.id} setId={result.data.version.configurationSetId} versionId={result.data.version.id} onPublished={() => void result.reload()} />}
       {result.data.version.sections.length === 0 ? <Text>{t('configuration.emptySections')}</Text> : <Grid><Grid.Col span={{ base: 12, md: 4 }}><Stack><Title order={2}>{t('configuration.sections')}</Title>
         {[...result.data.version.sections].sort((a, b) => a.sortOrder - b.sortOrder).map((section) => <Button key={section.id} variant={selected?.id === section.id ? 'filled' : 'light'} aria-pressed={selected?.id === section.id} onClick={() => selectSection(section.id)}>{section.sortOrder}. {section.sectionDefinitionKey}</Button>)}
       </Stack></Grid.Col><Grid.Col span={{ base: 12, md: 8 }}><Stack>
@@ -226,6 +227,55 @@ export function VersionPage() {
       </Stack></Grid.Col></Grid>}
     </>}
   </Stack></Gate></Container>;
+}
+
+function PublicationReview({ setId, versionId, onPublished }: { setId: number; versionId: number; onPublished: () => void }) {
+  const { t } = useTranslation();
+  const [report, setReport] = useState<PublicationImpactReport>();
+  const [error, setError] = useState<unknown>();
+  const [notice, setNotice] = useState<'' | 'stale' | 'ambiguous' | 'confirmationRequired'>('');
+  const [conflicts, setConflicts] = useState<PublicationConflict[]>([]);
+  const [confirmed, setConfirmed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const hasGaps = !!report && (report.changes.some((change) => change.lost) || report.newlyUnavailable.length > 0);
+  async function review(stale = false) {
+    setBusy(true); setReport(undefined); setConfirmed(false); setError(undefined); setConflicts([]);
+    setNotice(stale ? 'stale' : '');
+    try { setReport(await publicationImpact(versionId)); } catch (e) { setError(e); } finally { setBusy(false); }
+  }
+  async function publish() {
+    if (!report || report.conflicts.length || conflicts.length || (hasGaps && !confirmed)) return;
+    setBusy(true); setError(undefined); setNotice('');
+    try {
+      await publishVersion(setId, versionId, { candidateRevision: report.candidateRevision, fingerprint: report.fingerprint, confirmGaps: confirmed });
+      setReport(undefined); onPublished();
+    } catch (e) {
+      const body = axios.isAxiosError(e) && e.response?.status === 409 ? e.response.data : undefined;
+      if (body?.code === 'STALE_REPORT') { await review(true); return; }
+      if (body?.code === 'AMBIGUOUS_ASSIGNMENTS') { setConflicts(body.conflicts ?? []); setNotice('ambiguous'); setReport(undefined); }
+      else if (body?.code === 'GAP_CONFIRMATION_REQUIRED') { setConfirmed(false); setNotice('confirmationRequired'); }
+      else setError(e);
+    } finally { setBusy(false); }
+  }
+  const assignment = (value: PublicationAssignment) => value.conflictingSetIds.length ? t('publication.sets', { ids: value.conflictingSetIds.join(', ') }) : value.setId == null ? t('publication.none') : t('publication.assignment', { set: value.setId, version: value.versionId });
+  const conflictList = (items: PublicationConflict[]) => items.map((item, index) => <Text key={index}>{t('publication.context', { type: item.typeId, layer: t(`publication.${item.layer}`), organization: item.organizationId ?? '—' })} — {t('publication.sets', { ids: item.setIds.join(', ') })}</Text>);
+  return <Stack>
+    <Button onClick={() => void review()} loading={busy} disabled={busy}>{t('publication.review')}</Button>
+    {notice && <Alert color="yellow" role="alert">{t(`publication.${notice}`)}</Alert>}
+    <Message error={error} retry={() => void review()} />
+    {conflicts.length > 0 && <Alert color="red">{conflictList(conflicts)}</Alert>}
+    {report && <Stack>
+      <Title order={2}>{t('publication.title')}</Title><Text>{t('publication.scopeNote')}</Text>
+      <Title order={3}>{t('publication.changes')}</Title>
+      {report.changes.length === 0 && <Text>{t('publication.noChanges')}</Text>}
+      {report.changes.map((change, index) => <Text key={index}>{t('publication.context', { type: change.typeId, layer: t(`publication.${change.layer}`), organization: change.organizationId ?? '—' })}: {assignment(change.before)} → {assignment(change.after)} {change.lost && t('publication.lost')}</Text>)}
+      <Title order={3}>{t('publication.unavailable')}</Title>
+      {report.newlyUnavailable.length === 0 ? <Text>{t('publication.noUnavailable')}</Text> : report.newlyUnavailable.map((context, index) => <Text key={index}>{t('publication.unavailableContext', { type: context.typeId, organization: context.organizationId })}</Text>)}
+      {report.conflicts.length > 0 && <Alert color="red"><Text>{t('publication.ambiguous')}</Text>{conflictList(report.conflicts)}</Alert>}
+      {hasGaps && <Checkbox label={t('publication.confirmGaps')} checked={confirmed} onChange={(e) => setConfirmed(e.currentTarget.checked)} />}
+      <Button disabled={busy || report.conflicts.length > 0 || (hasGaps && !confirmed)} loading={busy} onClick={() => void publish()}>{t('publication.publish')}</Button>
+    </Stack>}
+  </Stack>;
 }
 
 function ruleTypeForPhase(phaseType: string | undefined): RuleType | undefined {
@@ -253,7 +303,7 @@ export function DraftEditor() {
   const definitions = useRequest(loadDefinitions, !!user && !!versionId && result.data?.version.status === 'DRAFT');
   const loadRules = useCallback(async () => (await rulesCatalog.listRules()).data, []);
   const catalog = useRequest(loadRules, !!user && !!versionId && result.data?.version.status === 'DRAFT');
-  const loadDevice = useCallback(() => deviceTypesService.getDeviceType(result.data!.set!.deviceTypeId), [result.data?.set?.deviceTypeId]);
+  const loadDevice = useCallback(() => deviceTypesService.getDeviceType(result.data!.set!.deviceTypeId!), [result.data?.set?.deviceTypeId]);
   const device = useRequest(loadDevice, !!result.data?.set?.deviceTypeId && result.data.version.status === 'DRAFT');
   const [editing, setEditing] = useState<number | null>(null);
   const [order, setOrder] = useState('0');

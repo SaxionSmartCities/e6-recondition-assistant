@@ -68,8 +68,21 @@ class RiskCharacteristicPublicationPostgresTest {
                             var publisher = new ConfigurationWriteService();
                             inject(publisher, "versions", inject(new ConfigurationVersionDao(), "em", em));
                             inject(publisher, "sets", inject(new ConfigurationSetDao(), "em", em));
-                            inject(publisher, "authorization", mock(ConfigurationAuthorization.class));
-                            publisher.publish(1L, 1L, 0);
+                            var validator = new PublishedAssignmentValidator();
+                            validator.versions = inject(new ConfigurationVersionDao(), "em", em);
+                            validator.types = inject(new nl.saxion.e6.recondition.repository.DeviceTypeDao(), "em", em);
+                            inject(publisher, "assignmentValidator", validator);
+                            var authorization = mock(ConfigurationAuthorization.class);
+                            org.mockito.Mockito.when(authorization.access()).thenReturn(new ConfigurationAuthorization.Access(true, null));
+                            inject(publisher, "authorization", authorization);
+                            var impact = new PublicationImpactService();
+                            impact.versions = inject(new ConfigurationVersionDao(), "em", em);
+                            impact.types = inject(new nl.saxion.e6.recondition.repository.DeviceTypeDao(), "em", em);
+                            impact.organizations = inject(new nl.saxion.e6.recondition.repository.OrganizationDao(), "em", em);
+                            impact.authorization = authorization;
+                            inject(publisher, "publicationImpact", impact);
+                            var report = impact.calculate(1L);
+                            publisher.publish(1L, 1L, report.candidateRevision(), report.fingerprint(), true);
                             String observed = (String) em.createNativeQuery("select characteristic from risk_characteristic where id = 101").getSingleResult();
                             em.getTransaction().commit();
                             return observed;
@@ -146,6 +159,304 @@ class RiskCharacteristicPublicationPostgresTest {
                 }
             }
         }
+    }
+
+    @Test
+    void competingReviewedPublicationsSerializeAndRejectStaleDraft() throws Exception {
+        try (var db = database()) {
+            var source = db.source();
+            fixture(source);
+            try (var factory = Persistence.createEntityManagerFactory("migration-metadata", Map.of("jakarta.persistence.nonJtaDataSource", source));
+                 var executor = Executors.newSingleThreadExecutor()) {
+                var first = factory.createEntityManager();
+                var second = factory.createEntityManager();
+                try {
+                    first.getTransaction().begin();
+                    var firstPublisher = publisher(first);
+                    var secondPublisher = publisher(second);
+                    var firstReport = firstPublisher.impact().calculate(1L);
+                    first.getTransaction().commit();
+                    first.clear();
+                    second.getTransaction().begin();
+                    var secondReport = secondPublisher.impact().calculate(1L);
+                    second.getTransaction().commit();
+                    second.clear();
+                    first.getTransaction().begin();
+                    second.getTransaction().begin();
+                    firstPublisher.service().publish(1L, 1L, firstReport.candidateRevision(), firstReport.fingerprint(), true);
+                    int blocker = pid(first);
+                    int waitingPid = pid(second);
+                    var waiting = executor.submit(() -> assertThrows(PublicationConflictException.class,
+                            () -> secondPublisher.service().publish(1L, 1L, secondReport.candidateRevision(), secondReport.fingerprint(), true)));
+                    try {
+                        assertBlockedBy(source, waitingPid, blocker);
+                    } finally {
+                        first.getTransaction().commit();
+                    }
+                    assertEquals(PublicationConflictException.Code.STALE_REPORT, waiting.get(10, TimeUnit.SECONDS).code());
+                    second.getTransaction().rollback();
+                    try (var c = source.getConnection(); var s = c.createStatement();
+                         var rows = s.executeQuery("select id, status from configuration_version where id in (1, 2) order by id")) {
+                        assertTrue(rows.next());
+                        assertEquals("PUBLISHED", rows.getString(2));
+                        assertTrue(rows.next());
+                        assertEquals("RETIRED", rows.getString(2));
+                    }
+                } finally {
+                    if (first.getTransaction().isActive()) first.getTransaction().rollback();
+                    if (second.getTransaction().isActive()) second.getTransaction().rollback();
+                    first.close();
+                    second.close();
+                }
+            }
+        }
+    }
+
+    @Test
+    void reviewedPublicationRollsBackRetirementAndCandidate() throws Exception {
+        try (var db = database()) {
+            var source = db.source();
+            fixture(source);
+            try (var factory = Persistence.createEntityManagerFactory("migration-metadata", Map.of("jakarta.persistence.nonJtaDataSource", source))) {
+                var em = factory.createEntityManager();
+                try {
+                    em.getTransaction().begin();
+                    var publisher = publisher(em);
+                    var report = publisher.impact().calculate(1L);
+                    publisher.service().publish(1L, 1L, report.candidateRevision(), report.fingerprint(), true);
+                    em.getTransaction().rollback();
+                    try (var c = source.getConnection(); var s = c.createStatement();
+                         var rows = s.executeQuery("select status from configuration_version where id in (1, 2) order by id")) {
+                        assertTrue(rows.next());
+                        assertEquals("DRAFT", rows.getString(1));
+                        assertTrue(rows.next());
+                        assertEquals("PUBLISHED", rows.getString(1));
+                    }
+                } finally {
+                    if (em.getTransaction().isActive()) em.getTransaction().rollback();
+                    em.close();
+                }
+            }
+        }
+    }
+
+    @Test
+    void nestedSectionEditIncrementsRevisionAndRejectsOldReview() throws Exception {
+        try (var db = database()) {
+            var source = db.source();
+            fixture(source);
+            try (var factory = Persistence.createEntityManagerFactory("migration-metadata", Map.of("jakarta.persistence.nonJtaDataSource", source))) {
+                var em = factory.createEntityManager();
+                try {
+                    var publisher = publisher(em);
+                    em.getTransaction().begin();
+                    var report = publisher.impact().calculate(1L);
+                    em.getTransaction().commit();
+                    em.clear();
+                    em.getTransaction().begin();
+                    publisher.service().updateSection(1L, 1L, new nl.saxion.e6.recondition.service.dto.SectionWriteRequest(
+                            "check", nl.saxion.e6.recondition.domain.OverrideModeType.MERGE, true, 0, java.util.List.of(1L), 0));
+                    em.getTransaction().commit();
+                    em.clear();
+                    em.getTransaction().begin();
+                    var updated = publisher.impact().calculate(1L);
+                    assertTrue(updated.candidateRevision() > report.candidateRevision());
+                    var error = assertThrows(PublicationConflictException.class, () -> publisher.service().publish(
+                            1L, 1L, report.candidateRevision(), report.fingerprint(), true));
+                    assertEquals(PublicationConflictException.Code.STALE_REPORT, error.code());
+                    em.getTransaction().rollback();
+                } finally {
+                    if (em.getTransaction().isActive()) em.getTransaction().rollback();
+                    em.close();
+                }
+            }
+        }
+    }
+
+    @Test
+    void distinctFamilyPublicationsRevalidateImpactAfterGate() throws Exception {
+        try (var db = database()) {
+            var source = db.source();
+            fixture(source);
+            familyCandidates(source, false);
+            try (var factory = Persistence.createEntityManagerFactory("migration-metadata", Map.of("jakarta.persistence.nonJtaDataSource", source));
+                 var executor = Executors.newSingleThreadExecutor()) {
+                var first = factory.createEntityManager();
+                var second = factory.createEntityManager();
+                try {
+                    var a = publisher(first);
+                    var b = publisher(second);
+                    first.getTransaction().begin();
+                    var reviewA = a.impact().calculate(1L);
+                    first.getTransaction().commit();
+                    first.clear();
+                    second.getTransaction().begin();
+                    var reviewB = b.impact().calculate(4L);
+                    second.getTransaction().commit();
+                    second.clear();
+                    first.getTransaction().begin();
+                    a.service().publish(1L, 1L, reviewA.candidateRevision(), reviewA.fingerprint(), true);
+                    second.getTransaction().begin();
+                    int blocker = pid(first);
+                    int waiter = pid(second);
+                    var waiting = executor.submit(() -> assertThrows(PublicationConflictException.class,
+                            () -> b.service().publish(4L, 4L, reviewB.candidateRevision(), reviewB.fingerprint(), true)));
+                    try {
+                        assertBlockedBy(source, waiter, blocker);
+                    } finally {
+                        first.getTransaction().commit();
+                    }
+                    assertEquals(PublicationConflictException.Code.STALE_REPORT, waiting.get(10, TimeUnit.SECONDS).code());
+                    second.getTransaction().rollback();
+                    try (var c = source.getConnection(); var s = c.createStatement();
+                         var rows = s.executeQuery("select status from configuration_version where id in (1, 4) order by id")) {
+                        assertTrue(rows.next()); assertEquals("PUBLISHED", rows.getString(1));
+                        assertTrue(rows.next()); assertEquals("DRAFT", rows.getString(1));
+                    }
+                } finally {
+                    if (first.getTransaction().isActive()) first.getTransaction().rollback();
+                    if (second.getTransaction().isActive()) second.getTransaction().rollback();
+                    first.close(); second.close();
+                }
+            }
+        }
+    }
+
+    @Test
+    void removalFirstTransferUsesFreshReview() throws Exception {
+        try (var db = database()) {
+            var source = db.source();
+            fixture(source);
+            familyCandidates(source, true);
+            try (var factory = Persistence.createEntityManagerFactory("migration-metadata", Map.of("jakarta.persistence.nonJtaDataSource", source))) {
+                var em = factory.createEntityManager();
+                try {
+                    var p = publisher(em);
+                    em.getTransaction().begin();
+                    var before = p.impact().calculate(4L);
+                    assertFalse(before.conflicts().isEmpty());
+                    var removal = p.impact().calculate(1L);
+                    assertFalse(removal.newlyUnavailable().isEmpty());
+                    p.service().publish(1L, 1L, removal.candidateRevision(), removal.fingerprint(), true);
+                    em.getTransaction().commit();
+                    em.clear();
+                    em.getTransaction().begin();
+                    var error = assertThrows(PublicationConflictException.class,
+                            () -> p.service().publish(4L, 4L, before.candidateRevision(), before.fingerprint(), true));
+                    assertEquals(PublicationConflictException.Code.STALE_REPORT, error.code());
+                    em.getTransaction().rollback();
+                    em.clear();
+                    em.getTransaction().begin();
+                    var after = p.impact().calculate(4L);
+                    assertTrue(after.conflicts().isEmpty());
+                    p.service().publish(4L, 4L, after.candidateRevision(), after.fingerprint(), true);
+                    em.getTransaction().commit();
+                } finally {
+                    if (em.getTransaction().isActive()) em.getTransaction().rollback();
+                    em.close();
+                }
+            }
+        }
+    }
+
+    @Test
+    void applicabilitySectionCreationAndRuleReplacementInvalidateReviews() throws Exception {
+        try (var db = database()) {
+            var source = db.source();
+            fixture(source);
+            familyCandidates(source, false);
+            try (var c = source.getConnection(); var s = c.createStatement()) {
+                s.execute("INSERT INTO config_section_definition(section_key, display_name, phase_type, record_version, created_at, created_by) VALUES ('extra', 'Extra', 'SAFETY_CHECK', 0, now(), 1)");
+                s.execute("SELECT setval(pg_get_serial_sequence('configuration_section', 'id'), 100)");
+                s.execute("SELECT setval(pg_get_serial_sequence('rule', 'id'), 100)");
+            }
+            try (var factory = Persistence.createEntityManagerFactory("migration-metadata", Map.of("jakarta.persistence.nonJtaDataSource", source))) {
+                var em = factory.createEntityManager();
+                try (var cdi = org.mockito.Mockito.mockStatic(jakarta.enterprise.inject.spi.CDI.class)) {
+                    var identity = mock(nl.saxion.e6.recondition.security.SecurityIdentity.class);
+                    org.mockito.Mockito.when(identity.getRealUser()).thenReturn(em.find(nl.saxion.e6.recondition.domain.entity.User.class, 1L));
+                    jakarta.enterprise.inject.spi.CDI<Object> container = mock(jakarta.enterprise.inject.spi.CDI.class);
+                    jakarta.enterprise.inject.Instance<nl.saxion.e6.recondition.security.SecurityIdentity> identities = mock(jakarta.enterprise.inject.Instance.class);
+                    org.mockito.Mockito.when(identities.isResolvable()).thenReturn(true);
+                    org.mockito.Mockito.when(identities.get()).thenReturn(identity);
+                    org.mockito.Mockito.doReturn(identities).when(container).select(nl.saxion.e6.recondition.security.SecurityIdentity.class);
+                    cdi.when(jakarta.enterprise.inject.spi.CDI::current).thenReturn(container);
+                    var p = publisher(em);
+                    assertRevisionInvalidates(em, p, () -> p.service().updateApplicability(1L,
+                            p.impact().calculate(1L).candidateRevision(),
+                            nl.saxion.e6.recondition.domain.ApplicabilityModeType.ONLY_INCLUDED, java.util.List.of(1L)));
+                    assertRevisionInvalidates(em, p, () -> p.service().createSection(1L,
+                            new nl.saxion.e6.recondition.service.dto.SectionWriteRequest("extra",
+                                    nl.saxion.e6.recondition.domain.OverrideModeType.MERGE, true, 1, java.util.List.of(1L), null)));
+                    assertRevisionInvalidates(em, p, () -> p.service().updateRule(1L, 1L,
+                            new nl.saxion.e6.recondition.service.dto.RuleWriteRequest("draft",
+                                    nl.saxion.e6.recondition.domain.RuleType.SAFETY_GATE, "Changed", null, true, null, 0)));
+                } finally {
+                    if (em.getTransaction().isActive()) em.getTransaction().rollback();
+                    em.close();
+                }
+            }
+        }
+    }
+
+    private static void assertRevisionInvalidates(EntityManager em, Publisher publisher, Runnable mutation) {
+        em.getTransaction().begin();
+        var old = publisher.impact().calculate(1L);
+        em.getTransaction().commit();
+        em.clear();
+        em.getTransaction().begin();
+        mutation.run();
+        em.getTransaction().commit();
+        em.clear();
+        em.getTransaction().begin();
+        var updated = publisher.impact().calculate(1L);
+        assertTrue(updated.candidateRevision() > old.candidateRevision());
+        var error = assertThrows(PublicationConflictException.class, () -> publisher.service().publish(
+                1L, 1L, old.candidateRevision(), old.fingerprint(), true));
+        assertEquals(PublicationConflictException.Code.STALE_REPORT, error.code());
+        em.getTransaction().rollback();
+        em.clear();
+    }
+
+    private static void familyCandidates(DataSource source, boolean removal) throws Exception {
+        try (var c = source.getConnection(); var s = c.createStatement()) {
+            s.execute("UPDATE configuration_set SET device_type_id = null, device_family_id = 1 WHERE id = 1");
+            if (!removal) s.execute("UPDATE configuration_version SET status = 'RETIRED' WHERE id = 2");
+            if (removal) s.execute("UPDATE configuration_version SET applicability_mode = 'ONLY_INCLUDED' WHERE id = 1");
+            s.execute("INSERT INTO configuration_set(id, device_family_id, scope_type, display_name, created_at, created_by) VALUES (4, 1, 'GLOBAL', 'other', now(), 1)");
+            s.execute("INSERT INTO configuration_version(id, configuration_set_id, version_number, status, record_version, schema_version, created_at, created_by) VALUES (4, 4, 1, 'DRAFT', 0, '1.0.0', now(), 1)");
+            s.execute("INSERT INTO configuration_section(id, configuration_version_id, section_definition, override_mode, record_version, created_at, created_by) VALUES (4, 4, 'check', 'MERGE', 0, now(), 1)");
+            s.execute("INSERT INTO config_section_rule(configuration_section_id, rule_id) VALUES (4, 1)");
+        }
+    }
+
+    private record Publisher(ConfigurationWriteService service, PublicationImpactService impact) {}
+
+    private static Publisher publisher(EntityManager em) throws Exception {
+        var service = new ConfigurationWriteService();
+        var versions = inject(new ConfigurationVersionDao(), "em", em);
+        var types = inject(new nl.saxion.e6.recondition.repository.DeviceTypeDao(), "em", em);
+        var authorization = mock(ConfigurationAuthorization.class);
+        org.mockito.Mockito.when(authorization.access()).thenReturn(new ConfigurationAuthorization.Access(true, null));
+        var impact = new PublicationImpactService();
+        impact.versions = versions;
+        impact.types = types;
+        impact.organizations = inject(new nl.saxion.e6.recondition.repository.OrganizationDao(), "em", em);
+        impact.authorization = authorization;
+        var validator = new PublishedAssignmentValidator();
+        validator.versions = versions;
+        validator.types = types;
+        inject(service, "versions", versions);
+        inject(service, "sets", inject(new ConfigurationSetDao(), "em", em));
+        inject(service, "sections", inject(new nl.saxion.e6.recondition.repository.ConfigurationSectionDao(), "em", em));
+        inject(service, "links", inject(new nl.saxion.e6.recondition.repository.ConfigSectionRuleDao(), "em", em));
+        inject(service, "definitions", inject(new nl.saxion.e6.recondition.repository.ConfigSectionDefinitionDao(), "em", em));
+        inject(service, "ruleDao", inject(new nl.saxion.e6.recondition.repository.RuleDao(), "em", em));
+        inject(service, "deviceTypes", types);
+        inject(service, "authorization", authorization);
+        inject(service, "publicationImpact", impact);
+        inject(service, "assignmentValidator", validator);
+        return new Publisher(service, impact);
     }
 
     private static PostgresTestDatabase database() throws Exception {

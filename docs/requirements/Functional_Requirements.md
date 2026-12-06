@@ -112,9 +112,8 @@ Constraints:
 ## 5. Device Identification & Classification
 
 ### 5.1 Device Category Selection
-The application shall support selection of a device type, or a device family as a fallback when a type is not 
-selected. Selection may be image-based, but shall not require images. The operator shall also be able to manually 
-enter the device type and/or device family.
+The operator shall select a predefined device type before continuing; a family alone is not sufficient. Selection may
+be image-based, but shall not require images. The operator shall also be able to select the type without images.
 
 Device categories shall be taken from the UNU-keys list. See Appendix for details. An initial list of device types and 
 their relation with device families will be made available to the system administrator.
@@ -373,6 +372,8 @@ The system shall ensure that all changes to device configurations and workflows 
 ### 17.1 Versioning & Immutability
 - Every configuration change shall create a new version.
 - Published versions shall be immutable.
+- Family applicability, including its mode and type list, shall be versioned: draft edits shall not change the
+  applicability of a published version.
 
 ### 17.2 Approval Lifecycle
 Configuration approval is an optional future feature. When used, it shall support a multi-stage lifecycle:
@@ -401,18 +402,37 @@ The system shall support a layered configuration model to allow for both standar
     - **Merge/Append**: Combine base rules with organization-specific rules.
 4. **Effective Configuration Resolution**: The system shall automatically resolve the "effective" configuration for a job based on its device type and the operator's organization at runtime. For each layer, the system shall use the device-type configuration when available; otherwise, it shall fall back to the configuration for that device type's family. When both layers are present, they shall be combined using the applicable override modes. An organization section using `INHERIT`, `MERGE` or `APPEND` is invalid without a matching section in the selected global configuration. An organization section using `REPLACE` may provide its own content without a matching global section.
 
-For a normal job, select the latest applicable published version for each available layer: global and the job's
-organization. Select device type first and fall back to family separately for each
-layer, then select the version within that scope. Latest published means publication order; latest draft means version
-sequence. Both layers are optional individually: a valid global-only or organization-only configuration is allowed.
+A configuration set shall target a device type or a device family; a family is required when no type is set. A
+family-targeted set applies only to types in that family. Its `ALL_EXCEPT` mode applies to all family types except
+those listed; `ONLY_INCLUDED` applies only to listed family types. A missing mode defaults to `ALL_EXCEPT` and still
+honors the list: an empty list applies to all family types. An empty `ONLY_INCLUDED` list applies to none.
+Filter for applicability before selecting type-first and family-fallback configurations independently in the global
+and organization layers, for both normal jobs and previews.
+
+Within each layer, an eligible type-specific configuration overrides family configurations for that type. Otherwise,
+zero or one family set may apply; a gap is allowed, but multiple applicable family sets are ambiguous and must not be
+selected. Global and organization layers are checked independently.
+
+For a normal job, consider published versions in each layer: global and the job's organization. Select type first,
+otherwise select the sole applicable family set. Both layers are optional individually: a valid global-only or
+organization-only configuration is allowed.
 Reject the start with an error if neither applicable layer exists or the effective configuration is invalid.
 
-A supervisor may request a draft preview for their own organization: the organization layer uses the latest applicable
-draft if available, otherwise its latest published version; the global layer uses the latest published version. An
-administrator acting as supervisor in their own organization may also use the latest applicable global draft, falling
-back to the latest published global version. Apply the same type-first, family-fallback selection separately per layer;
-enforce these permissions server-side. Either layer may be absent, but reject the preview if neither is applicable or
-the effective configuration is invalid, including an organization section that requires a missing global section.
+A supervisor may request a draft preview for their own organization; an administrator acting as supervisor in their own
+organization may also preview global drafts. In each permitted layer, use the latest draft by version sequence for
+each set in place of that set's published version; otherwise use its published version. The global layer uses published
+versions only for a non-administrator. Apply applicability and type-first selection to these per-set candidates
+independently per layer; reject an ambiguous family fallback and identify the conflicting sets. Enforce permissions
+server-side. Either layer may be absent, but reject the preview if neither is applicable or the effective configuration
+is invalid, including an organization section that requires a missing global section.
+
+Before publication, show the author affected types, including lost layers and types becoming unavailable because
+neither layer remains. Allow publication with gaps after confirmation. Reject publication that would leave multiple
+published family sets applicable to a type without a published type-specific override in that layer; recheck and
+enforce this transactionally. Changes to device family membership or type-specific overrides must also preserve this
+no-ambiguity rule. A type may be moved between family sets by publishing its removal before its inclusion in the other
+set; the intervening gap is allowed and the two publications need not be atomic. A future GUI move action may assist
+the author with this sequence; it is not required for the MVP.
 
 After device type selection, indicate whether a valid, executable configuration is available for the organization.
 Keep device types visible, disable starting while the check is pending or unavailable, and distinguish an unavailable

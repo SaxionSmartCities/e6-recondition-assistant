@@ -79,13 +79,12 @@ Notation:
 ### EPIC 3 – Device Identification
 
 #### US‑3.1 Device type selection [M]
-**As an operator**, I want to select the device type or device family (e.g., via UNU-key), **so that** the 
-correct 
-workflow rules are applied.
+**As an operator**, I want to select the device type (e.g., via UNU-key), **so that** the correct workflow rules are applied.
 
 **Acceptance criteria**
-- Device type or family must be selected before continuing
-- Selection based on predefined list of device types or device families
+- A device type must be selected before continuing; a family alone is not sufficient.
+- Selection is based on a predefined list of device types and does not require images.
+- Applicable family-targeted configurations may be used for the selected type as specified in functional requirements §17.4.
 
 #### US‑3.2 Risk profiling [C]
 **Scope:** Deferred beyond the MVP.
@@ -318,6 +317,7 @@ workflow version, **so that** I have a complete and immutable audit trail.
 **Acceptance criteria**
 - CRUD operations for workflow configurations
 - Version control for changes
+- Family applicability changes are drafted independently of published assignments; publication warns of affected types and gaps, which may be confirmed. See functional requirements §17.4.
 
 #### US‑11.3 Layered Configuration Management [S]
 **As a supervisor**, I want to manage organization-level overrides system-wide, **so that** different organizations 
@@ -335,8 +335,9 @@ can have specific rules while sharing common standards.
 - Visible trace of which configuration layer was used
 - New jobs use the current configuration; each job retains its immutable effective snapshot when configurations change.
 - Administrators publish global versions; supervisors publish their own organization's versions. Publication is manual, immediate and atomic; scheduled activation is deferred beyond the MVP.
-- Normal jobs select the latest applicable published version for each available global and organization layer, using type-first, family-fallback per layer. Either layer may be used alone; reject configurations with neither layer or an invalid effective configuration.
-- Supervisors may preview with an organization draft and published global version; administrators acting in their own organization may also preview a global draft. Each permitted draft falls back to the latest published version if absent. See functional requirements §17.4 for selection and authorization details.
+- Normal jobs select published versions independently per layer, using type-first selection and otherwise zero or one applicable family set. Gaps are allowed; reject a start with neither layer or an invalid effective configuration.
+- Reject publication that creates ambiguous family fallback and enforce the invariant transactionally, including changes to family membership or type-specific overrides. Sequential transfers may leave a temporary gap.
+- Supervisors may preview organization drafts and published global versions; administrators acting in their own organization may also preview global drafts. A permitted set's latest draft replaces its published version; reject ambiguous family fallback and identify conflicting sets. See functional requirements §17.4 for details.
 - Previews are labeled simulations of the full workflow, not operational jobs; they do not affect real devices, operational lists, statistics, device history or real escalations. Pin a consistent validated snapshot and source versions, including during concurrent publication.
 
 #### US‑11.5 Configuration approval workflow [W]

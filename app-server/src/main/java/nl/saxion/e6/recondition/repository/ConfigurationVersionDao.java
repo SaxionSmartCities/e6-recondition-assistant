@@ -7,6 +7,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
+import nl.saxion.e6.recondition.domain.ApplicabilityModeType;
 import nl.saxion.e6.recondition.domain.ConfigSetScopeType;
 import nl.saxion.e6.recondition.domain.ConfigVersionStateType;
 import nl.saxion.e6.recondition.domain.entity.ConfigurationVersion;
@@ -43,6 +44,10 @@ public class ConfigurationVersionDao extends AbstractDao<ConfigurationVersion, L
     return Optional.ofNullable(em.find(ConfigurationVersion.class, id, LockModeType.PESSIMISTIC_WRITE));
   }
 
+  public void incrementRevision(ConfigurationVersion version) {
+    em.lock(version, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
+  }
+
   /** Hold until transaction completion before selecting or changing published versions. */
   public void lockPublicationGate() {
     em.createNativeQuery("select id from configuration_publication_gate where id = 1 for update")
@@ -54,6 +59,13 @@ public class ConfigurationVersionDao extends AbstractDao<ConfigurationVersion, L
         .setParameter("id", setId).setParameter("status", ConfigVersionStateType.PUBLISHED).getResultList();
   }
 
+  /** Published family candidates and type overrides in all layers, before applicability filtering. */
+  public List<ConfigurationVersion> publishedForAssignment(DeviceType type, DeviceFamily family) {
+    return em.createQuery("select v from ConfigurationVersion v where v.status = :status and (v.configurationSet.deviceType = :type or (v.configurationSet.deviceType is null and v.configurationSet.deviceFamily = :family)) order by v.configurationSet.id", ConfigurationVersion.class)
+        .setParameter("status", ConfigVersionStateType.PUBLISHED)
+        .setParameter("type", type).setParameter("family", family).getResultList();
+  }
+
   public boolean hasPublishedHistory(Long setId) {
     return em.createQuery("select count(v) from ConfigurationVersion v where v.configurationSet.id = :id and (v.status = :published or v.status = :retired)", Long.class)
         .setParameter("id", setId).setParameter("published", ConfigVersionStateType.PUBLISHED)
@@ -62,10 +74,7 @@ public class ConfigurationVersionDao extends AbstractDao<ConfigurationVersion, L
 
   /** Call after lockPublicationGate in the same transaction. */
   public List<ConfigurationVersion> findPublished(DeviceType type, Organization organization, ConfigSetScopeType scope) {
-    return em.createQuery("select v from ConfigurationVersion v where v.status = :status and v.configurationSet.scopeType = :scope and ((:organization is null and v.configurationSet.organization is null) or v.configurationSet.organization = :organization) and (v.configurationSet.deviceType = :type or (v.configurationSet.deviceType is null and v.configurationSet.deviceFamily = :family)) order by v.configurationSet.id", ConfigurationVersion.class)
-        .setParameter("status", ConfigVersionStateType.PUBLISHED).setParameter("scope", scope)
-        .setParameter("organization", organization).setParameter("type", type)
-        .setParameter("family", type.getDeviceFamily()).getResultList();
+    return findCandidates(type, organization, scope, ConfigVersionStateType.PUBLISHED);
   }
 
   /** Call after lockPublicationGate in the same transaction. */
@@ -74,6 +83,16 @@ public class ConfigurationVersionDao extends AbstractDao<ConfigurationVersion, L
         .setParameter("status", ConfigVersionStateType.DRAFT).setParameter("scope", scope)
         .setParameter("organization", organization).setParameter("type", type)
         .setParameter("family", type.getDeviceFamily()).getResultList();
+  }
+
+  private List<ConfigurationVersion> findCandidates(DeviceType type, Organization organization,
+      ConfigSetScopeType scope, ConfigVersionStateType status) {
+    return em.createQuery("select v from ConfigurationVersion v where v.status = :status and v.configurationSet.scopeType = :scope and ((:organization is null and v.configurationSet.organization is null) or v.configurationSet.organization = :organization) and (v.configurationSet.deviceType = :type or (v.configurationSet.deviceType is null and v.configurationSet.deviceFamily = :family and (((v.applicabilityMode is null or v.applicabilityMode = :allExcept) and :type not member of v.applicabilityDeviceTypes) or (v.applicabilityMode = :onlyIncluded and :type member of v.applicabilityDeviceTypes)))) order by v.configurationSet.id", ConfigurationVersion.class)
+        .setParameter("status", status).setParameter("scope", scope)
+        .setParameter("organization", organization).setParameter("type", type)
+        .setParameter("family", type.getDeviceFamily())
+        .setParameter("allExcept", ApplicabilityModeType.ALL_EXCEPT)
+        .setParameter("onlyIncluded", ApplicabilityModeType.ONLY_INCLUDED).getResultList();
   }
 
   public int nextVersionNumber(Long setId) {

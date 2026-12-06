@@ -18,6 +18,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import javax.sql.DataSource;
 import nl.saxion.e6.recondition.PostgresTestDatabase;
+import nl.saxion.e6.recondition.domain.ConfigSetScopeType;
 import nl.saxion.e6.recondition.domain.UserStatusType;
 import nl.saxion.e6.recondition.domain.OverrideModeType;
 import nl.saxion.e6.recondition.domain.entity.DeviceType;
@@ -38,6 +39,97 @@ import org.junit.jupiter.api.Test;
 /** Real PostgreSQL repositories and caller-managed transactions, without CDI interception. */
 class WorkflowSnapshotResolverPostgresTest {
   enum Mutation { CREATE, EDIT, PUBLISH }
+
+  @Test
+  void candidateQueriesFilterFamilyApplicabilityForPublishedAndDrafts() throws Exception {
+    String url = System.getenv("TEST_POSTGRES_URL");
+    assumeTrue(url != null && !url.isBlank(), "TEST_POSTGRES_URL not configured");
+    try (var database = new PostgresTestDatabase(url)) {
+      var source = database.source();
+      Flyway.configure().dataSource(source).locations("classpath:db/migration").load().migrate();
+      database.clearSeedData();
+      try (var connection = source.getConnection(); var s = connection.createStatement()) {
+        s.execute("INSERT INTO device_family(id) VALUES (1), (2)");
+        s.execute("INSERT INTO device_type(id, device_family) VALUES (1, 1), (2, 1), (3, 2)");
+        s.execute("INSERT INTO organization(id, code, display_name, email_domain, managed_id, status, record_version) VALUES (1, 'org', 'Org', 'org.test', 'org', 'ACTIVE', 0)");
+        s.execute("INSERT INTO app_user(id, organization_id, email, issuer, subject, status) VALUES (1, 1, 'a@b', 'i', 's', 'ACTIVE')");
+        s.execute("INSERT INTO configuration_set(id, device_family_id, scope_type, display_name, created_at, created_by) VALUES (1, 1, 'GLOBAL', 'family', now(), 1)");
+        s.execute("INSERT INTO configuration_version(id, configuration_set_id, version_number, status, record_version, schema_version, intake_photo_required, final_photo_required, created_at, created_by) VALUES (1, 1, 1, 'PUBLISHED', 0, '1.0.0', false, false, now(), 1), (2, 1, 2, 'DRAFT', 0, '1.0.0', false, false, now(), 1)");
+      }
+      try (var factory = Persistence.createEntityManagerFactory("migration-metadata", Map.of("jakarta.persistence.nonJtaDataSource", source))) {
+        var em = factory.createEntityManager();
+        try {
+          em.getTransaction().begin();
+          var dao = inject(new ConfigurationVersionDao(), "em", em);
+          dao.lockPublicationGate();
+          var type = em.find(DeviceType.class, 1L);
+          var otherFamily = em.find(DeviceType.class, 3L);
+          var published = em.find(nl.saxion.e6.recondition.domain.entity.ConfigurationVersion.class, 1L);
+          var draft = em.find(nl.saxion.e6.recondition.domain.entity.ConfigurationVersion.class, 2L);
+          var other = em.find(DeviceType.class, 2L);
+          for (var mode : new nl.saxion.e6.recondition.domain.ApplicabilityModeType[] {null,
+              nl.saxion.e6.recondition.domain.ApplicabilityModeType.ALL_EXCEPT,
+              nl.saxion.e6.recondition.domain.ApplicabilityModeType.ONLY_INCLUDED}) {
+            published.setApplicabilityMode(mode);
+            draft.setApplicabilityMode(mode);
+            for (int listed : List.of(0, 1, 2)) {
+              published.getApplicabilityDeviceTypes().clear();
+              draft.getApplicabilityDeviceTypes().clear();
+              if (listed == 1) { published.getApplicabilityDeviceTypes().add(type); draft.getApplicabilityDeviceTypes().add(type); }
+              if (listed == 2) { published.getApplicabilityDeviceTypes().add(other); draft.getApplicabilityDeviceTypes().add(other); }
+              em.flush();
+              boolean expected = mode == nl.saxion.e6.recondition.domain.ApplicabilityModeType.ONLY_INCLUDED
+                  ? listed == 1 : listed != 1;
+              assertEquals(expected, !dao.findPublished(type, null, ConfigSetScopeType.GLOBAL).isEmpty(), mode + " published " + listed);
+              assertEquals(List.of(2L), dao.findDrafts(type, null, ConfigSetScopeType.GLOBAL).stream().map(v -> v.getId()).toList(), mode + " draft " + listed);
+              assertTrue(dao.findPublished(otherFamily, null, ConfigSetScopeType.GLOBAL).isEmpty());
+              assertTrue(dao.findDrafts(otherFamily, null, ConfigSetScopeType.GLOBAL).isEmpty());
+            }
+          }
+          published.setApplicabilityMode(nl.saxion.e6.recondition.domain.ApplicabilityModeType.ONLY_INCLUDED);
+          published.getApplicabilityDeviceTypes().clear();
+          em.flush();
+          var resolver = new WorkflowSnapshotResolver();
+          resolver.versions = dao;
+          var org = em.find(Organization.class, 1L);
+          assertThrows(nl.saxion.e6.recondition.exceptions.NotFoundException.class, () -> resolver.resolve(type, org));
+
+          published.setApplicabilityMode(nl.saxion.e6.recondition.domain.ApplicabilityModeType.ALL_EXCEPT);
+          draft.setApplicabilityMode(nl.saxion.e6.recondition.domain.ApplicabilityModeType.ALL_EXCEPT);
+          draft.getApplicabilityDeviceTypes().clear();
+          draft.getApplicabilityDeviceTypes().add(type);
+          em.flush();
+          resolver.authorization = mock(ConfigurationAuthorization.class);
+          when(resolver.authorization.access()).thenReturn(new ConfigurationAuthorization.Access(true, 1L));
+          assertEquals(List.of(1L), dao.findPublished(type, null, ConfigSetScopeType.GLOBAL).stream().map(v -> v.getId()).toList());
+          assertThrows(nl.saxion.e6.recondition.exceptions.NotFoundException.class, () -> resolver.preview(type, org));
+
+          em.createNativeQuery("INSERT INTO configuration_set(id, device_family_id, scope_type, display_name, created_at, created_by) VALUES (9, 1, 'GLOBAL', 'overlap', now(), 1)").executeUpdate();
+          em.createNativeQuery("INSERT INTO configuration_version(id, configuration_set_id, version_number, status, record_version, schema_version, intake_photo_required, final_photo_required, created_at, created_by) VALUES (9, 9, 1, 'PUBLISHED', 0, '1.0.0', false, false, now(), 1)").executeUpdate();
+          var ambiguity = assertThrows(IllegalStateException.class, () -> resolver.resolve(type, org));
+          assertTrue(ambiguity.getMessage().contains("[1, 9]"));
+          em.createNativeQuery("DELETE FROM configuration_version WHERE id = 9").executeUpdate();
+          em.createNativeQuery("DELETE FROM configuration_set WHERE id = 9").executeUpdate();
+          published.setApplicabilityMode(nl.saxion.e6.recondition.domain.ApplicabilityModeType.ONLY_INCLUDED);
+          em.flush();
+
+          em.createNativeQuery("INSERT INTO configuration_set(id, device_type_id, scope_type, display_name, created_at, created_by) VALUES (2, 1, 'GLOBAL', 'type', now(), 1)").executeUpdate();
+          em.createNativeQuery("INSERT INTO configuration_set(id, device_family_id, organization_id, scope_type, display_name, created_at, created_by) VALUES (3, 1, 1, 'ORGANIZATION', 'org family', now(), 1)").executeUpdate();
+          em.createNativeQuery("INSERT INTO configuration_version(id, configuration_set_id, version_number, status, record_version, schema_version, intake_photo_required, final_photo_required, created_at, created_by) VALUES (3, 2, 1, 'PUBLISHED', 0, '1.0.0', false, false, now(), 1), (4, 3, 1, 'PUBLISHED', 0, '1.0.0', false, false, now(), 1)").executeUpdate();
+          em.createNativeQuery("UPDATE configuration_version SET applicability_mode = 'ONLY_INCLUDED' WHERE id = 4").executeUpdate();
+          em.createNativeQuery("INSERT INTO configuration_version_device_type(configuration_version_id, device_type_id) VALUES (4, 1)").executeUpdate();
+          assertEquals(List.of(3L), dao.findPublished(type, null, ConfigSetScopeType.GLOBAL).stream().map(v -> v.getId()).toList());
+          assertEquals(List.of(4L), dao.findPublished(type, org, ConfigSetScopeType.ORGANIZATION).stream().map(v -> v.getId()).toList());
+          assertTrue(dao.findPublished(other, org, ConfigSetScopeType.ORGANIZATION).isEmpty());
+          assertTrue(dao.findPublished(type, null, ConfigSetScopeType.ORGANIZATION).isEmpty());
+          em.getTransaction().rollback();
+        } finally {
+          if (em.getTransaction().isActive()) em.getTransaction().rollback();
+          em.close();
+        }
+      }
+    }
+  }
 
   @Test
   void previewSerializesWithAuthoringAndRollback() throws Exception {
@@ -180,11 +272,18 @@ class WorkflowSnapshotResolverPostgresTest {
     var service = new ConfigurationWriteService();
     inject(service, "sets", inject(new ConfigurationSetDao(), "em", em));
     inject(service, "versions", inject(new ConfigurationVersionDao(), "em", em));
+    var validator = new PublishedAssignmentValidator();
+    validator.versions = inject(new ConfigurationVersionDao(), "em", em);
+    validator.types = inject(new nl.saxion.e6.recondition.repository.DeviceTypeDao(), "em", em);
+    inject(service, "assignmentValidator", validator);
     inject(service, "sections", inject(new ConfigurationSectionDao(), "em", em));
     inject(service, "definitions", inject(new ConfigSectionDefinitionDao(), "em", em));
     inject(service, "links", inject(new ConfigSectionRuleDao(), "em", em));
     inject(service, "ruleDao", inject(new RuleDao(), "em", em));
-    inject(service, "authorization", inject(new ConfigurationAuthorization(), "identity", identity(em)));
+    var authorization = inject(new ConfigurationAuthorization(), "identity", identity(em));
+    inject(service, "authorization", authorization);
+    var impact = impact(em, authorization);
+    inject(service, "publicationImpact", impact);
     return switch (mutation) {
       case CREATE -> service.createDraft(1L, 1L).id();
       case EDIT -> {
@@ -192,7 +291,8 @@ class WorkflowSnapshotResolverPostgresTest {
         yield 2L;
       }
       case PUBLISH -> {
-        service.publish(1L, 2L, 0);
+        var report = impact.calculate(2L);
+        service.publish(1L, 2L, report.candidateRevision(), report.fingerprint(), true);
         yield 2L;
       }
     };
@@ -492,8 +592,24 @@ class WorkflowSnapshotResolverPostgresTest {
     var service = new ConfigurationWriteService();
     inject(service, "sets", inject(new ConfigurationSetDao(), "em", em));
     inject(service, "versions", inject(new ConfigurationVersionDao(), "em", em));
+    var validator = new PublishedAssignmentValidator();
+    validator.versions = inject(new ConfigurationVersionDao(), "em", em);
+    validator.types = inject(new nl.saxion.e6.recondition.repository.DeviceTypeDao(), "em", em);
+    inject(service, "assignmentValidator", validator);
     inject(service, "authorization", authorization);
-    service.publish(1L, 2L, 0);
+    var impact = impact(em, authorization);
+    inject(service, "publicationImpact", impact);
+    var report = impact.calculate(2L);
+    service.publish(1L, 2L, report.candidateRevision(), report.fingerprint(), true);
+  }
+
+  private static PublicationImpactService impact(EntityManager em, ConfigurationAuthorization authorization) throws Exception {
+    var impact = new PublicationImpactService();
+    impact.versions = inject(new ConfigurationVersionDao(), "em", em);
+    impact.types = inject(new nl.saxion.e6.recondition.repository.DeviceTypeDao(), "em", em);
+    impact.organizations = inject(new nl.saxion.e6.recondition.repository.OrganizationDao(), "em", em);
+    impact.authorization = authorization;
+    return impact;
   }
 
   private static long snapshot(EntityManager em) throws Exception {

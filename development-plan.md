@@ -24,14 +24,18 @@ The seven iterations and item numbers are retained for existing checklist links.
 ### Iteration 2: Workflow Configuration
 *Goal: Extend the existing layered configuration foundation to express the new workflow.*
 1.  **Persistence Layer**: Adapt configuration versions, device families and immutable effective payloads to the new section and rule model.
-2.  **Layered Resolution**: Extend resolution for ordered and empty section occurrences and mixed rule types in any phase. Validate that each `sectionKey` appears at most once per configuration version, while allowing a matching key across global and organization versions for overrides. Implement authorized manual publication, published and draft-preview selection, validation and consistent snapshot pinning per functional requirements §17. Verify publication/start races and existing snapshots; defer scheduled activation and in-application approval.
+2.  **Layered Resolution**: Extend resolution for ordered and empty section occurrences and mixed rule types in any phase. Validate that each `sectionKey` appears at most once per configuration version, while allowing a matching key across global and organization versions for overrides. Apply family inclusion/exclusion and type-first, family-fallback selection independently per layer, as specified in functional requirements §17. Implement authorized manual publication, published and draft-preview selection, validation and consistent snapshot pinning. Verify publication/start races and existing snapshots; defer scheduled activation and in-application approval.
 3.  **Configuration API**: Evolve the OpenAPI contract and endpoints for authoring and retrieving the new configuration, including immutable snapshots and a visible trace of the configuration layers used in resolution.
 4.  **Validation and Scoring Configuration**: Validate rule weights, section cutoffs, the section-level all-scored-rules-failed setting and safety priorities, including configurations without scored rules and configurations with no executable rules.
 5.  **Configuration UI Bridge**: Adapt the React configuration and workflow rendering boundaries to the resolved model while retaining the common shell. Support clearly labeled, authorized full-workflow previews isolated from operational jobs, device history, escalations and statistics.
 
+Version family applicability independently of published assignments, enforce unambiguous family fallback transactionally,
+and provide publication impact warnings and gap confirmation as specified in functional requirements §17.4. Reject
+ambiguous previews; a GUI-assisted move between family sets is an optional enhancement.
+
 ### Iteration 3: First End-to-End Workflow Slice
 *Goal: Create and complete a configured job through an authorized, safety-aware path.*
-1.  **Atomic Job Start**: Require a scanned or entered device ID and selection of a predefined device type or family; generate a job ID and create and start the job atomically at the first executable rule, skipping empty sections and rejecting configurations with no rules.
+1.  **Atomic Job Start**: Require a scanned or entered device ID and selection of a predefined device type; generate a job ID and create and start the job atomically at the first executable rule, skipping empty sections and rejecting configurations with no rules.
 2.  **Ordered Execution and History**: Execute rules in configuration order against the job's immutable snapshot, without operator-initiated skipping of included sections; record outcomes and transitions atomically with state changes and reject stale requests.
 3.  **Section Evaluation**: Implement weighted scoring with exact cutoff comparisons, configurable all-scored-rules-failed scrapping or normal escalation, and correct handling of unscored and empty sections.
 4.  **Immediate Safety Enforcement**: Enforce failed safety rules immediately, including configured escalation priority, before section evaluation.

@@ -264,6 +264,29 @@ class DraftCopyPostgresTest {
     }
 
     @Test
+    void copiesFamilyApplicabilityAndDefaultsEmptyFamilyDraft() throws Exception {
+        sql("INSERT INTO configuration_set(id, device_family_id, scope_type, display_name, created_at, created_by) VALUES (3, 1, 'GLOBAL', 'family', now(), 1)");
+        sql("INSERT INTO configuration_version(id, configuration_set_id, version_number, status, record_version, created_at, created_by, applicability_mode) VALUES (300, 3, 1, 'PUBLISHED', 0, now(), 1, 'ONLY_INCLUDED')");
+        sql("INSERT INTO configuration_version_device_type VALUES (300, 1)");
+        em.getTransaction().begin();
+        var copy = service.createDraft(3L, 300L);
+        var empty = service.createDraft(3L, null);
+        em.getTransaction().commit();
+        em.clear();
+        var cloned = em.find(ConfigurationVersion.class, copy.id());
+        var blank = em.find(ConfigurationVersion.class, empty.id());
+        assertEquals(nl.saxion.e6.recondition.domain.ApplicabilityModeType.ONLY_INCLUDED, cloned.getApplicabilityMode());
+        assertEquals(Set.of(1L), cloned.getApplicabilityDeviceTypes().stream().map(nl.saxion.e6.recondition.domain.entity.DeviceType::getId).collect(java.util.stream.Collectors.toSet()));
+        assertEquals(nl.saxion.e6.recondition.domain.ApplicabilityModeType.ALL_EXCEPT, blank.getApplicabilityMode());
+        assertTrue(blank.getApplicabilityDeviceTypes().isEmpty());
+        em.getTransaction().begin();
+        cloned.getApplicabilityDeviceTypes().clear();
+        em.getTransaction().commit();
+        em.clear();
+        assertEquals(1, em.find(ConfigurationVersion.class, 300L).getApplicabilityDeviceTypes().size());
+    }
+
+    @Test
     void copiesSectionsAndLinksWithoutTouchingSourceOrOtherSet() throws Exception {
         em.getTransaction().begin();
         var draft = service.createDraft(1L, 100L);

@@ -47,8 +47,8 @@ class JobWorkflowApplicationServicePostgresTest {
         s.execute("INSERT INTO user_role(user_id, role_name) VALUES (101, 'operator')");
         s.execute("INSERT INTO device_family(id) VALUES (101)");
         s.execute("INSERT INTO device_type(id, device_family) VALUES (101, 101)");
-        s.execute("INSERT INTO configuration_set(id, device_type_id, scope_type, organization_id, display_name, created_at, created_by) VALUES (101, 101, 'ORGANIZATION', 101, 'org', now(), 101)");
-        s.execute("INSERT INTO configuration_version(id, configuration_set_id, version_number, status, record_version, intake_photo_required, final_photo_required, created_at, created_by) VALUES (101, 101, 1, 'PUBLISHED', 0, false, false, now(), 101)");
+        s.execute("INSERT INTO configuration_set(id, device_family_id, scope_type, organization_id, display_name, created_at, created_by) VALUES (101, 101, 'ORGANIZATION', 101, 'org', now(), 101)");
+        s.execute("INSERT INTO configuration_version(id, configuration_set_id, version_number, status, record_version, intake_photo_required, final_photo_required, created_at, created_by, applicability_mode) VALUES (101, 101, 1, 'PUBLISHED', 0, false, false, now(), 101, 'ALL_EXCEPT')");
         s.execute("INSERT INTO config_section_definition(section_key, display_name, phase_type, record_version, created_at, created_by) VALUES ('check', 'Check', 'SAFETY_CHECK', 0, now(), 101)");
         s.execute("INSERT INTO rule(id, display_name, rule_key, rule_type, photo_required, hazardous_answer, record_version, created_at, created_by, global) VALUES (101, 'Check', 'check', 'SAFETY_GATE', 'NO', 'YES', 0, now(), 101, true)");
         s.execute("INSERT INTO configuration_section(id, configuration_version_id, section_definition, override_mode, sort_order, record_version, created_at, created_by) VALUES (101, 101, 'check', 'REPLACE', 1, 0, now(), 101)");
@@ -58,7 +58,9 @@ class JobWorkflowApplicationServicePostgresTest {
         var em = factory.createEntityManager();
         try {
           em.getTransaction().begin();
-          var start = service(em, 101, false).start(101, "serial", "serial");
+          var application = service(em, 101, false);
+          assertTrue(application.available(101L));
+          var start = application.start(101, "serial", "serial");
           em.getTransaction().commit();
           assertNotNull(start.state().cursor());
           assertEquals("START", start.history().getFirst().type());
@@ -72,6 +74,43 @@ class JobWorkflowApplicationServicePostgresTest {
             assertEquals("101", snapshot.path("organization").path("versionId").asText());
             assertEquals("check", snapshot.path("sections").get(0).path("rules").get(0).path("ruleId").asText());
           }
+          em.clear();
+          em.getTransaction().begin();
+          inject(new ConfigurationVersionDao(), "em", em).lockPublicationGate();
+          em.createNativeQuery("INSERT INTO configuration_version_device_type(configuration_version_id, device_type_id) VALUES (101, 101)").executeUpdate();
+          int blocker = pid(em);
+          var waitingPid = new CompletableFuture<Integer>();
+          try (var executor = Executors.newSingleThreadExecutor()) {
+            var waiting = executor.submit(() -> {
+              var other = factory.createEntityManager();
+              try {
+                other.getTransaction().begin();
+                var concurrent = service(other, 101, false);
+                waitingPid.complete(pid(other));
+                assertThrows(nl.saxion.e6.recondition.exceptions.NotFoundException.class,
+                    () -> concurrent.start(101, "another", "another"));
+              } finally {
+                if (other.getTransaction().isActive()) other.getTransaction().rollback();
+                other.close();
+              }
+              return null;
+            });
+            try { assertBlockedBy(source, waitingPid.get(10, TimeUnit.SECONDS), blocker); }
+            finally { em.getTransaction().commit(); }
+            waiting.get(20, TimeUnit.SECONDS);
+          }
+          em.clear();
+          em.getTransaction().begin();
+          application = service(em, 101, false);
+          assertFalse(application.available(101L));
+          em.getTransaction().rollback();
+          assertEquals(1, count(source, "job"));
+          assertEquals(1, count(source, "device"));
+          assertEquals(1, count(source, "job_start_request"));
+          em.clear();
+          em.getTransaction().begin();
+          assertEquals(start.state().snapshot(), service(em, 101, false).read(start.jobId()).state().snapshot());
+          em.getTransaction().commit();
         } finally {
           if (em.getTransaction().isActive()) em.getTransaction().rollback();
           em.close();
@@ -1043,6 +1082,10 @@ class JobWorkflowApplicationServicePostgresTest {
     service.revisions = inject(new JobRevisionBoundary(), "jobs", jobs);
     service.devices = inject(new DeviceDao(), "em", em); service.deviceService = deviceService;
     service.resolver = resolver; service.runtime = runtime; service.payloads = payloads;
+    service.availabilityResolver = new WorkflowAvailabilityChecker();
+    service.availabilityResolver.devices = deviceService;
+    service.availabilityResolver.organizations = inject(new OrganizationDao(), "em", em);
+    service.availabilityResolver.resolver = resolver;
     service.audit = audit; service.json = new ObjectMapper();
     return service;
   }

@@ -46,7 +46,7 @@ class ConfigurationSetsResourceTest {
         CreateConfigurationSetRequest request = createRequest(1L, 2L, ConfigSetScope.ORGANIZATION, "Set");
         ConfigurationSetWriteResult result = new ConfigurationSetWriteResult(3L, "Set", 0L);
         ConfigurationSetWriteResponse mapped = new ConfigurationSetWriteResponse();
-        when(configurationWriteService.createConfigurationSet(1L, 2L, ConfigSetScopeType.ORGANIZATION, "Set"))
+        when(configurationWriteService.createConfigurationSet(1L, null, 2L, ConfigSetScopeType.ORGANIZATION, "Set"))
                 .thenReturn(result);
         when(mapper.map(result)).thenReturn(mapped);
 
@@ -54,8 +54,18 @@ class ConfigurationSetsResourceTest {
 
         assertEquals(Response.Status.CREATED.getStatusCode(), response.getStatus());
         assertEquals(mapped, response.getEntity());
-        verify(configurationWriteService).createConfigurationSet(1L, 2L, ConfigSetScopeType.ORGANIZATION, "Set");
+        verify(configurationWriteService).createConfigurationSet(1L, null, 2L, ConfigSetScopeType.ORGANIZATION, "Set");
         verify(mapper).map(result);
+    }
+
+    @Test
+    void createsFamilySet() {
+        var request = createRequest(null, null, ConfigSetScope.GLOBAL, "Family").deviceFamilyId(2L);
+        var result = new ConfigurationSetWriteResult(3L, "Family", 0L);
+        when(configurationWriteService.createConfigurationSet(null, 2L, null, ConfigSetScopeType.GLOBAL, "Family")).thenReturn(result);
+        when(mapper.map(result)).thenReturn(new ConfigurationSetWriteResponse());
+        assertEquals(201, resource.createConfigurationSet(request).getStatus());
+        verify(configurationWriteService).createConfigurationSet(null, 2L, null, ConfigSetScopeType.GLOBAL, "Family");
     }
 
     @Test
@@ -63,7 +73,7 @@ class ConfigurationSetsResourceTest {
         CreateConfigurationSetRequest request = createRequest(1L, null, ConfigSetScope.GLOBAL, "Set");
         ConfigurationSetWriteResult result = new ConfigurationSetWriteResult(3L, "Set", 0L);
         ConfigurationSetWriteResponse mapped = new ConfigurationSetWriteResponse();
-        when(configurationWriteService.createConfigurationSet(1L, null, ConfigSetScopeType.GLOBAL, "Set"))
+        when(configurationWriteService.createConfigurationSet(1L, null, null, ConfigSetScopeType.GLOBAL, "Set"))
                 .thenReturn(result);
         when(mapper.map(result)).thenReturn(mapped);
 
@@ -71,7 +81,7 @@ class ConfigurationSetsResourceTest {
 
         assertEquals(Response.Status.CREATED.getStatusCode(), response.getStatus());
         assertEquals(mapped, response.getEntity());
-        verify(configurationWriteService).createConfigurationSet(1L, null, ConfigSetScopeType.GLOBAL, "Set");
+        verify(configurationWriteService).createConfigurationSet(1L, null, null, ConfigSetScopeType.GLOBAL, "Set");
     }
 
     @ParameterizedTest
@@ -87,6 +97,7 @@ class ConfigurationSetsResourceTest {
         return Stream.of(
                 Arguments.of((CreateConfigurationSetRequest) null),
                 Arguments.of(createRequest(null, null, ConfigSetScope.GLOBAL, "Set")),
+                Arguments.of(createRequest(1L, null, ConfigSetScope.GLOBAL, "Set").deviceFamilyId(2L)),
                 Arguments.of(createRequest(0L, null, ConfigSetScope.GLOBAL, "Set")),
                 Arguments.of(createRequest(-1L, null, ConfigSetScope.GLOBAL, "Set")),
                 Arguments.of(createRequest(1L, null, null, "Set")),

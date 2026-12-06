@@ -58,4 +58,5 @@ public class ConfigurationSetDao extends AbstractDao<ConfigurationSet, Long> {
     }
     return query.getSingleResult() > 0;
   }
+
 }

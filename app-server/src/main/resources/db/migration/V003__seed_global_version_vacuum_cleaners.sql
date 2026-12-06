@@ -98,9 +98,9 @@ VALUES (global_set_id, now(), user_id, now(), user_id,
         'Household vacuum cleaners', 'GLOBAL', NULL, vacuum_family_id);
 
 INSERT INTO public.configuration_version (id, record_version, created_at, created_by, modified_at, modified_by,
-                                          version_number, configuration_set_id, published_at, status, change_summary)
+                                          version_number, configuration_set_id, published_at, status, change_summary, applicability_mode)
 VALUES (global_version_id, 1, now(), user_id, now(), user_id,
-        1, global_set_id, now(), 'PUBLISHED', 'Initial version');
+        1, global_set_id, now(), 'PUBLISHED', 'Initial version', 'ALL_EXCEPT');
 
 
 INSERT INTO public.configuration_section (id, record_version, created_at, created_by, modified_at, modified_by,
@@ -137,10 +137,10 @@ VALUES (organization_set_id, now(), user_id, now(), user_id,
         'Saxion household vacuum cleaners', 'ORGANIZATION', organization_id, vacuum_family_id);
 
 INSERT INTO public.configuration_version (id, record_version, created_at, created_by, modified_at, modified_by,
-                                          version_number, configuration_set_id, published_at, status, change_summary)
+                                          version_number, configuration_set_id, published_at, status, change_summary, applicability_mode)
 VALUES (organization_version_id, 1, now(), user_id, now(), user_id,
         1, organization_set_id, now(), 'PUBLISHED',
-        'Saxion override: Added Serial Number check and restricted filter replacement.');
+        'Saxion override: Added Serial Number check and restricted filter replacement.', 'ALL_EXCEPT');
 INSERT INTO public.configuration_section (id, record_version, created_at, created_by, modified_at, modified_by,
                                           configuration_version_id, section_definition, override_mode, required, sort_order)
 VALUES (organization_visual_section_id, 1, now(), user_id, now(), user_id, organization_version_id, 'visual-inspection', 'APPEND', TRUE, 20),

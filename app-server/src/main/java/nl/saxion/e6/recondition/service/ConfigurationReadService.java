@@ -92,7 +92,8 @@ public class ConfigurationReadService {
   private ConfigurationSetRead mapSet(ConfigurationSet set) {
     return new ConfigurationSetRead().id(set.getId()).recordVersion(set.getVersion())
         .displayName(set.getDisplayName()).scopeType(ConfigSetScope.valueOf(set.getScopeType().name()))
-        .deviceTypeId(set.getDeviceType().getId())
+        .deviceTypeId(set.getDeviceType() == null ? null : set.getDeviceType().getId())
+        .deviceFamilyId(set.getDeviceFamily() == null ? null : set.getDeviceFamily().getId())
         .organizationId(set.getOrganization() == null ? null : set.getOrganization().getId());
   }
 
@@ -120,7 +121,10 @@ public class ConfigurationReadService {
         .status(ConfigVersionState.valueOf(version.getStatus().name())).schemaVersion(version.getSchemaVersion())
         .effectiveFrom(version.getEffectiveFrom() == null ? null : version.getEffectiveFrom().atOffset(ZoneOffset.UTC))
         .effectiveTo(version.getEffectiveTo() == null ? null : version.getEffectiveTo().atOffset(ZoneOffset.UTC))
-        .changeSummary(version.getChangeSummary()).metadata(version.getMetadata()).sections(sections);
+        .changeSummary(version.getChangeSummary()).metadata(version.getMetadata()).sections(sections)
+        .applicabilityMode(version.getApplicabilityMode() == null ? null
+            : ConfigurationVersionRead.ApplicabilityModeEnum.valueOf(version.getApplicabilityMode().name()))
+        .applicabilityDeviceTypeIds(version.getApplicabilityDeviceTypes().stream().map(t -> t.getId()).sorted().toList());
   }
 
   private ConfigurationSectionRead mapSection(ConfigurationSection section, ConfigurationSet set, Access access) {

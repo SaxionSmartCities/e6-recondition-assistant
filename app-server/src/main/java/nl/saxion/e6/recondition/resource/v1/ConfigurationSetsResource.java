@@ -8,10 +8,14 @@ import nl.saxion.e6.recondition.api.v1.ConfigurationSetsApi;
 import nl.saxion.e6.recondition.api.v1.model.CreateConfigurationSetRequest;
 import nl.saxion.e6.recondition.api.v1.model.CreateDraftVersionRequest;
 import nl.saxion.e6.recondition.api.v1.model.UpdateConfigurationSetRequest;
+import nl.saxion.e6.recondition.api.v1.model.PublishConfigurationRequest;
+import nl.saxion.e6.recondition.api.v1.model.PublicationError;
 import nl.saxion.e6.recondition.domain.ConfigSetScopeType;
 import nl.saxion.e6.recondition.mapping.ConfigurationSetWriteMapper;
+import nl.saxion.e6.recondition.mapping.PublicationImpactMapper;
 import nl.saxion.e6.recondition.service.ConfigurationReadService;
 import nl.saxion.e6.recondition.service.ConfigurationWriteService;
+import nl.saxion.e6.recondition.service.PublicationConflictException;
 
 @RequestScoped
 public class ConfigurationSetsResource implements ConfigurationSetsApi {
@@ -19,6 +23,23 @@ public class ConfigurationSetsResource implements ConfigurationSetsApi {
   @Inject private ConfigurationWriteService configurationWriteService;
   @Inject private ConfigurationSetWriteMapper mapper;
   @Inject private ConfigurationReadService configurationReadService;
+
+  @Override
+  public Response publishConfigurationVersion(Long setId, Long versionId, PublishConfigurationRequest request) {
+    if (setId == null || setId <= 0 || versionId == null || versionId <= 0 || request == null
+        || request.getCandidateRevision() == null || request.getCandidateRevision() < 0
+        || request.getFingerprint() == null || request.getFingerprint().isBlank() || request.getConfirmGaps() == null) {
+      return Response.status(Status.BAD_REQUEST).build();
+    }
+    try {
+      configurationWriteService.publish(setId, versionId, request.getCandidateRevision(), request.getFingerprint(), request.getConfirmGaps());
+      return Response.noContent().build();
+    } catch (PublicationConflictException ex) {
+      var error = new PublicationError().code(PublicationError.CodeEnum.valueOf(ex.code().name()))
+          .message(ex.getMessage()).conflicts(ex.conflicts().stream().map(PublicationImpactMapper::map).toList());
+      return Response.status(Status.CONFLICT).entity(error).build();
+    }
+  }
 
   @Override
   public Response listConfigurationSets() {
@@ -36,8 +57,9 @@ public class ConfigurationSetsResource implements ConfigurationSetsApi {
   @Override
   public Response createConfigurationSet(CreateConfigurationSetRequest request) {
     if (request == null
-        || request.getDeviceTypeId() == null
-        || request.getDeviceTypeId() <= 0
+        || (request.getDeviceTypeId() == null) == (request.getDeviceFamilyId() == null)
+        || (request.getDeviceTypeId() != null && request.getDeviceTypeId() <= 0)
+        || (request.getDeviceFamilyId() != null && request.getDeviceFamilyId() <= 0)
         || request.getScopeType() == null
         || request.getDisplayName() == null
         || request.getDisplayName().isBlank()
@@ -47,6 +69,7 @@ public class ConfigurationSetsResource implements ConfigurationSetsApi {
     var result =
         configurationWriteService.createConfigurationSet(
             request.getDeviceTypeId(),
+            request.getDeviceFamilyId(),
             request.getOrganizationId(),
             ConfigSetScopeType.valueOf(request.getScopeType().name()),
             request.getDisplayName());

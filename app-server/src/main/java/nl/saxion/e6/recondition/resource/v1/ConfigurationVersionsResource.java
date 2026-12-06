@@ -12,10 +12,14 @@ import nl.saxion.e6.recondition.api.v1.model.CreateRuleRequest;
 import nl.saxion.e6.recondition.api.v1.model.CreateSectionRequest;
 import nl.saxion.e6.recondition.api.v1.model.UpdateRuleRequest;
 import nl.saxion.e6.recondition.api.v1.model.UpdateSectionRequest;
+import nl.saxion.e6.recondition.api.v1.model.UpdateApplicabilityRequest;
+import nl.saxion.e6.recondition.domain.ApplicabilityModeType;
 import nl.saxion.e6.recondition.mapping.RuleWriteMapper;
+import nl.saxion.e6.recondition.mapping.PublicationImpactMapper;
 import nl.saxion.e6.recondition.mapping.SectionWriteMapper;
 import nl.saxion.e6.recondition.service.ConfigurationReadService;
 import nl.saxion.e6.recondition.service.ConfigurationWriteService;
+import nl.saxion.e6.recondition.service.PublicationImpactService;
 import nl.saxion.e6.recondition.service.ConfigurationWriteService.RuleExecutionSettings;
 import nl.saxion.e6.recondition.service.dto.RuleWriteRequest;
 import nl.saxion.e6.recondition.service.dto.SectionWriteRequest;
@@ -31,6 +35,24 @@ public class ConfigurationVersionsResource implements ConfigurationVersionsApi {
     private SectionWriteMapper mapper;
     @Inject
     private RuleWriteMapper ruleMapper;
+
+    @Inject
+    private PublicationImpactService publicationImpactService;
+
+    @Override
+    public Response getPublicationImpact(Long versionId) {
+        if (versionId == null || versionId <= 0) return Response.status(Status.BAD_REQUEST).build();
+        return Response.ok(PublicationImpactMapper.map(publicationImpactService.calculate(versionId))).build();
+    }
+
+    @Override
+    public Response updateConfigurationVersionApplicability(Long versionId, UpdateApplicabilityRequest request) {
+        if (request == null) return Response.status(Status.BAD_REQUEST).build();
+        configurationWriteService.updateApplicability(versionId, request.getRecordVersion(),
+                request.getApplicabilityMode() == null ? null : ApplicabilityModeType.valueOf(request.getApplicabilityMode().name()),
+                request.getDeviceTypeIds());
+        return Response.ok(configurationReadService.getVersion(versionId)).build();
+    }
 
     @Override
     public Response getConfigurationVersion(Long versionId) {

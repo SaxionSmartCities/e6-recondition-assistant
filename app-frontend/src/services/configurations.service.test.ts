@@ -4,7 +4,7 @@ import type { AxiosAdapter } from 'axios';
 vi.mock('../lib/keycloak', () => ({ default: { authenticated: true, token: 'token', updateToken: vi.fn() } }));
 import keycloak from '../lib/keycloak';
 import { api, appServerApi, AuthenticationError } from './api';
-import { configurationSets, configurationVersions, configurationSections, configurationRules, rulesCatalog, sectionDefinitions } from './configurations.service';
+import { configurationSets, configurationVersions, configurationSections, configurationRules, rulesCatalog, sectionDefinitions, publicationImpact, publishVersion } from './configurations.service';
 
 const adapter = vi.fn<AxiosAdapter>(async (config) => ({ data: [], status: 200, statusText: 'OK', headers: {}, config }));
 beforeEach(() => {
@@ -43,5 +43,14 @@ describe('configuration clients', () => {
     const data = [{ key: 'inspection', displayName: 'Inspection', phaseType: 'INSPECTION', organizationId: null }];
     adapter.mockImplementationOnce(async (config) => ({ data, status: 200, statusText: 'OK', headers: {}, config }));
     await expect(sectionDefinitions(42)).resolves.toEqual(data);
+  });
+
+  it('uses the generated authenticated publication endpoints and reviewed tokens', async () => {
+    await publicationImpact(42);
+    await publishVersion(7, 42, { candidateRevision: 3, fingerprint: 'review', confirmGaps: true });
+    expect(adapter.mock.calls[0][0].url).toMatch(/\/configuration-versions\/42\/publication-impact$/);
+    expect(adapter.mock.calls[1][0].url).toMatch(/\/configuration-sets\/7\/versions\/42\/publish$/);
+    expect(adapter.mock.calls[1][0].headers.Authorization).toBe('Bearer token');
+    expect(JSON.parse(adapter.mock.calls[1][0].data)).toEqual({ candidateRevision: 3, fingerprint: 'review', confirmGaps: true });
   });
 });

@@ -17,6 +17,8 @@ import java.util.Map;
 import java.util.Set;
 import nl.saxion.e6.recondition.PostgresTestDatabase;
 import nl.saxion.e6.recondition.domain.OverrideModeType;
+import nl.saxion.e6.recondition.domain.ConfigSetScopeType;
+import nl.saxion.e6.recondition.domain.ApplicabilityModeType;
 import nl.saxion.e6.recondition.domain.PhotoRequiredType;
 import nl.saxion.e6.recondition.domain.RuleType;
 import nl.saxion.e6.recondition.domain.entity.User;
@@ -54,7 +56,7 @@ class ConfigurationAuthoringPostgresTest {
     Flyway.configure().dataSource(source).locations("classpath:db/migration").load().migrate();
     database.clearSeedData();
     try (Connection connection = source.getConnection(); var sql = connection.createStatement()) {
-      sql.execute("INSERT INTO device_family(id) VALUES (1)");
+      sql.execute("INSERT INTO device_family(id, standard) VALUES (1, false)");
       sql.execute("INSERT INTO device_type(id, device_family) VALUES (1, 1)");
       sql.execute("INSERT INTO organization(id, code, display_name, email_domain, managed_id, status, record_version) VALUES (1, 'org', 'Org', 'org.test', 'org', 'ACTIVE', 0)");
       sql.execute("INSERT INTO app_user(id, organization_id, email, issuer, subject, status) VALUES (1, 1, 'a@b', 'i', 's', 'ACTIVE')");
@@ -83,6 +85,9 @@ class ConfigurationAuthoringPostgresTest {
     var rules = dao(new RuleDao());
     write = new ConfigurationWriteService();
     inject(write, "versions", versions);
+    inject(write, "sets", dao(new ConfigurationSetDao()));
+    inject(write, "deviceTypes", dao(new DeviceTypeDao()));
+    inject(write, "deviceFamilies", dao(new DeviceFamilyDao()));
     inject(write, "definitions", dao(new ConfigSectionDefinitionDao()));
     inject(write, "sections", dao(new ConfigurationSectionDao()));
     inject(write, "links", dao(new ConfigSectionRuleDao()));
@@ -103,6 +108,35 @@ class ConfigurationAuthoringPostgresTest {
     if (cdi != null) cdi.close();
     if (factory != null) factory.close();
     if (database != null) database.close();
+  }
+
+  @Test
+  void authorCreatesMultipleFamilySetsInOneLayer() {
+    em.getTransaction().begin();
+    var first = write.createConfigurationSet(null, 1L, null, ConfigSetScopeType.GLOBAL, "first");
+    var second = write.createConfigurationSet(null, 1L, null, ConfigSetScopeType.GLOBAL, "second");
+    em.getTransaction().commit();
+    assertNotEquals(first.id(), second.id());
+  }
+
+  @Test
+  void familyApplicabilityUpdatesIncrementRevisionAndPreservePublishedVersion() {
+    em.getTransaction().begin();
+    em.createNativeQuery("INSERT INTO configuration_set(id, device_family_id, scope_type, display_name, created_at, created_by) VALUES (10, 1, 'GLOBAL', 'Family', now(), 1)").executeUpdate();
+    em.createNativeQuery("INSERT INTO configuration_version(id, configuration_set_id, version_number, status, record_version, applicability_mode, created_at, created_by) VALUES (101, 10, 1, 'PUBLISHED', 0, 'ALL_EXCEPT', now(), 1), (102, 10, 2, 'DRAFT', 0, 'ALL_EXCEPT', now(), 1)").executeUpdate();
+    em.getTransaction().commit();
+    em.clear();
+    em.getTransaction().begin();
+    write.updateApplicability(102L, 0, ApplicabilityModeType.ALL_EXCEPT, List.of(1L));
+    em.getTransaction().commit();
+    em.clear();
+    em.getTransaction().begin();
+    var draft = read.getVersion(102L);
+    assertEquals(1, draft.getRecordVersion());
+    assertEquals(List.of(1L), draft.getApplicabilityDeviceTypeIds());
+    assertTrue(read.getVersion(101L).getApplicabilityDeviceTypeIds().isEmpty());
+    assertThrows(jakarta.ws.rs.ClientErrorException.class, () -> write.updateApplicability(102L, 0, ApplicabilityModeType.ONLY_INCLUDED, List.of()));
+    em.getTransaction().rollback();
   }
 
   @Test

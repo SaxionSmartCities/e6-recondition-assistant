@@ -315,9 +315,7 @@ CREATE TABLE public.configuration_set (
                                           organization_id bigint,
                                           record_version bigint DEFAULT 0 NOT NULL,
                                           device_family_id bigint,
-                                          applicability_mode character varying(255),
                                           CONSTRAINT ck_config_set_target CHECK (((device_type_id IS NOT NULL) <> (device_family_id IS NOT NULL))),
-                                          CONSTRAINT configuration_set_applicability_mode_check CHECK (((applicability_mode)::text = ANY ((ARRAY['ALL_EXCEPT'::character varying, 'ONLY_INCLUDED'::character varying])::text[]))),
                                           CONSTRAINT configuration_set_scope_type_check CHECK (((scope_type)::text = ANY ((ARRAY['GLOBAL'::character varying, 'ORGANIZATION'::character varying, 'SITE'::character varying])::text[])))
 );
 
@@ -326,16 +324,16 @@ ALTER TABLE public.configuration_set OWNER TO ra;
 
 --
 -- TOC entry 254 (class 1259 OID 146601)
--- Name: configuration_set_device_type; Type: TABLE; Schema: public; Owner: ra
+-- Name: configuration_version_device_type; Type: TABLE; Schema: public; Owner: ra
 --
 
-CREATE TABLE public.configuration_set_device_type (
-                                                      configuration_set_id bigint NOT NULL,
+CREATE TABLE public.configuration_version_device_type (
+                                                      configuration_version_id bigint NOT NULL,
                                                       device_type_id bigint NOT NULL
 );
 
 
-ALTER TABLE public.configuration_set_device_type OWNER TO ra;
+ALTER TABLE public.configuration_version_device_type OWNER TO ra;
 
 --
 -- TOC entry 224 (class 1259 OID 146181)
@@ -377,6 +375,8 @@ CREATE TABLE public.configuration_version (
                                               configuration_set_id bigint NOT NULL,
                                               intake_photo_required boolean,
                                               final_photo_required boolean,
+                                              applicability_mode character varying(255),
+                                              CONSTRAINT configuration_version_applicability_mode_check CHECK (((applicability_mode)::text = ANY ((ARRAY['ALL_EXCEPT'::character varying, 'ONLY_INCLUDED'::character varying])::text[]))),
                                               CONSTRAINT configuration_version_status_check CHECK (((status)::text = ANY ((ARRAY['DRAFT'::character varying, 'PENDING_APPROVAL'::character varying, 'APPROVED'::character varying, 'PUBLISHED'::character varying, 'RETIRED'::character varying])::text[])))
 );
 
@@ -800,11 +800,11 @@ ALTER TABLE ONLY public.configuration_set
 
 --
 -- TOC entry 4940 (class 2606 OID 146605)
--- Name: configuration_set_device_type configuration_set_device_type_pkey; Type: CONSTRAINT; Schema: public; Owner: ra
+-- Name: configuration_version_device_type configuration_version_device_type_pkey; Type: CONSTRAINT; Schema: public; Owner: ra
 --
 
-ALTER TABLE ONLY public.configuration_set_device_type
-    ADD CONSTRAINT configuration_set_device_type_pkey PRIMARY KEY (configuration_set_id, device_type_id);
+ALTER TABLE ONLY public.configuration_version_device_type
+    ADD CONSTRAINT configuration_version_device_type_pkey PRIMARY KEY (configuration_version_id, device_type_id);
 
 
 --
@@ -1015,22 +1015,6 @@ CREATE INDEX job_evidence_job_idx ON public.job_evidence USING btree (organizati
 
 
 --
--- TOC entry 4898 (class 1259 OID 146600)
--- Name: uq_configuration_set_family_global; Type: INDEX; Schema: public; Owner: ra
---
-
-CREATE UNIQUE INDEX uq_configuration_set_family_global ON public.configuration_set USING btree (device_family_id, scope_type) WHERE (organization_id IS NULL);
-
-
---
--- TOC entry 4899 (class 1259 OID 146599)
--- Name: uq_configuration_set_family_organization; Type: INDEX; Schema: public; Owner: ra
---
-
-CREATE UNIQUE INDEX uq_configuration_set_family_organization ON public.configuration_set USING btree (device_family_id, organization_id, scope_type) WHERE (organization_id IS NOT NULL);
-
-
---
 -- TOC entry 4900 (class 1259 OID 146505)
 -- Name: uq_configuration_set_global; Type: INDEX; Schema: public; Owner: ra
 --
@@ -1218,20 +1202,20 @@ ALTER TABLE ONLY public.configuration_set
 
 --
 -- TOC entry 4985 (class 2606 OID 146606)
--- Name: configuration_set_device_type fk_config_set_device_type_set; Type: FK CONSTRAINT; Schema: public; Owner: ra
+-- Name: configuration_version_device_type fk_config_version_device_type_version; Type: FK CONSTRAINT; Schema: public; Owner: ra
 --
 
-ALTER TABLE ONLY public.configuration_set_device_type
-    ADD CONSTRAINT fk_config_set_device_type_set FOREIGN KEY (configuration_set_id) REFERENCES public.configuration_set(id);
+ALTER TABLE ONLY public.configuration_version_device_type
+    ADD CONSTRAINT fk_config_version_device_type_version FOREIGN KEY (configuration_version_id) REFERENCES public.configuration_version(id);
 
 
 --
 -- TOC entry 4986 (class 2606 OID 146611)
--- Name: configuration_set_device_type fk_config_set_device_type_type; Type: FK CONSTRAINT; Schema: public; Owner: ra
+-- Name: configuration_version_device_type fk_config_version_device_type_type; Type: FK CONSTRAINT; Schema: public; Owner: ra
 --
 
-ALTER TABLE ONLY public.configuration_set_device_type
-    ADD CONSTRAINT fk_config_set_device_type_type FOREIGN KEY (device_type_id) REFERENCES public.device_type(id);
+ALTER TABLE ONLY public.configuration_version_device_type
+    ADD CONSTRAINT fk_config_version_device_type_type FOREIGN KEY (device_type_id) REFERENCES public.device_type(id);
 
 
 --

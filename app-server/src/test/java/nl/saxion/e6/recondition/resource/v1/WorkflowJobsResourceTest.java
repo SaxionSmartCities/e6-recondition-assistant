@@ -97,12 +97,27 @@ class WorkflowJobsResourceTest {
     assertThrows(BadRequestException.class, () -> resource.listWorkflowJobs(0, 0));
     assertThrows(BadRequestException.class, () -> resource.listWorkflowJobs(0, 101));
     assertThrows(BadRequestException.class, () -> resource.startWorkflowJob(new WorkflowStartRequest()));
+    assertThrows(BadRequestException.class, () -> resource.startWorkflowJob(new WorkflowStartRequest().deviceIdentifier("serial").idempotencyToken("token")));
+    assertThrows(BadRequestException.class, () -> resource.startWorkflowJob(new WorkflowStartRequest().deviceTypeId(0L).deviceIdentifier("serial").idempotencyToken("token")));
+    assertThrows(BadRequestException.class, () -> resource.startWorkflowJob(new WorkflowStartRequest().deviceTypeId(-1L).deviceIdentifier("serial").idempotencyToken("token")));
     assertThrows(BadRequestException.class, () -> resource.startWorkflowJob(new WorkflowStartRequest().deviceTypeId(1L).deviceIdentifier("serial")));
     assertThrows(BadRequestException.class, () -> resource.startWorkflowJob(new WorkflowStartRequest().deviceTypeId(1L).deviceIdentifier("serial").idempotencyToken("bad token")));
     assertThrows(BadRequestException.class, () -> resource.startWorkflowJob(new WorkflowStartRequest().deviceTypeId(1L).deviceIdentifier("serial").idempotencyToken("a".repeat(129))));
     assertThrows(BadRequestException.class, () -> resource.getWorkflowJob("invalid"));
     assertThrows(BadRequestException.class, () -> resource.answerWorkflowJob(UUID.randomUUID().toString(), new WorkflowAnswerRequest()));
     verifyNoInteractions(service, answers);
+  }
+
+  @Test
+  void availabilityDoesNotGuaranteeStartWhenSelectionChanges() throws Exception {
+    when(service.available(1L)).thenReturn(true, false);
+    when(service.start(1L, "serial", "token"))
+        .thenThrow(new nl.saxion.e6.recondition.exceptions.NotFoundException("No applicable configuration found"));
+    assertTrue(((WorkflowAvailability) resource.getWorkflowAvailability(1L).getEntity()).getAvailable());
+    var request = new WorkflowStartRequest().deviceTypeId(1L).deviceIdentifier("serial").idempotencyToken("token");
+    assertThrows(jakarta.ws.rs.NotFoundException.class, () -> resource.startWorkflowJob(request));
+    assertFalse(((WorkflowAvailability) resource.getWorkflowAvailability(1L).getEntity()).getAvailable());
+    verify(service).start(1L, "serial", "token");
   }
 
   @Test

@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import nl.saxion.e6.recondition.domain.ConfigSetScopeType;
+import nl.saxion.e6.recondition.domain.ApplicabilityModeType;
 import nl.saxion.e6.recondition.domain.OverrideModeType;
 import nl.saxion.e6.recondition.domain.entity.ConfigSectionRule;
 import nl.saxion.e6.recondition.domain.entity.Audit;
@@ -105,22 +106,40 @@ public class WorkflowSnapshotResolver {
   private Optional<ConfigurationVersion> selectPreview(DeviceType device, Organization org,
       ConfigSetScopeType scope, boolean includeDraft) {
     var drafts = includeDraft ? versions.findDrafts(device, org, scope) : List.<ConfigurationVersion>of();
-    var published = versions.findPublished(device, org, scope);
-    boolean useType = java.util.stream.Stream.concat(drafts.stream(), published.stream())
-        .anyMatch(version -> version.getConfigurationSet().getDeviceType() != null);
-    var draft = drafts.stream().filter(version -> (version.getConfigurationSet().getDeviceType() != null) == useType)
-        .max(Comparator.comparing(ConfigurationVersion::getVersionNumber).thenComparing(ConfigurationVersion::getId));
-    return draft.or(() -> published.stream()
-        .filter(version -> (version.getConfigurationSet().getDeviceType() != null) == useType)
-        .max(Comparator.comparing(ConfigurationVersion::getPublishedAt, Comparator.nullsFirst(Comparator.naturalOrder()))
-            .thenComparing(ConfigurationVersion::getId)));
+    var latestDrafts = new HashMap<Long, ConfigurationVersion>();
+    var order = Comparator.comparing(ConfigurationVersion::getVersionNumber).thenComparing(ConfigurationVersion::getId);
+    for (var draft : drafts) {
+      latestDrafts.merge(draft.getConfigurationSet().getId(), draft,
+          (left, right) -> order.compare(left, right) >= 0 ? left : right);
+    }
+    var candidates = new ArrayList<>(versions.findPublished(device, org, scope).stream()
+        .filter(version -> !latestDrafts.containsKey(version.getConfigurationSet().getId())).toList());
+    candidates.addAll(latestDrafts.values().stream().filter(version -> applies(version, device)).toList());
+    return select(candidates);
   }
 
   private Optional<ConfigurationVersion> find(DeviceType device, Organization org, ConfigSetScopeType scope) {
-    return versions.findPublished(device, org, scope).stream().max(
-        Comparator.comparing((ConfigurationVersion version) -> version.getConfigurationSet().getDeviceType() != null)
-            .thenComparing(ConfigurationVersion::getPublishedAt, Comparator.nullsFirst(Comparator.naturalOrder()))
+    return select(versions.findPublished(device, org, scope));
+  }
+
+  private static boolean applies(ConfigurationVersion version, DeviceType device) {
+    if (version.getConfigurationSet().getDeviceType() != null) return true;
+    boolean listed = version.getApplicabilityDeviceTypes().stream()
+        .anyMatch(type -> Objects.equals(type.getId(), device.getId()));
+    return version.getApplicabilityMode() == ApplicabilityModeType.ONLY_INCLUDED ? listed : !listed;
+  }
+
+  private static Optional<ConfigurationVersion> select(List<ConfigurationVersion> candidates) {
+    var type = candidates.stream().filter(v -> v.getConfigurationSet().getDeviceType() != null)
+        .max(Comparator.comparing(ConfigurationVersion::getPublishedAt, Comparator.nullsFirst(Comparator.naturalOrder()))
             .thenComparing(ConfigurationVersion::getId));
+    if (type.isPresent()) return type;
+    var families = candidates.stream().map(v -> v.getConfigurationSet().getId()).distinct().sorted().toList();
+    if (families.size() > 1) {
+      throw new IllegalStateException("Ambiguous applicable family configuration sets: " + families);
+    }
+    return candidates.stream().max(Comparator.comparing(ConfigurationVersion::getPublishedAt,
+        Comparator.nullsFirst(Comparator.naturalOrder())).thenComparing(ConfigurationVersion::getId));
   }
 
   WorkflowSnapshot resolveVersions(ConfigurationVersion global, ConfigurationVersion org) {
@@ -277,7 +296,7 @@ public class WorkflowSnapshotResolver {
               version.getSchemaVersion(), version.getStatus(), instant(version.getEffectiveFrom()),
               instant(version.getEffectiveTo()), version.getApprovedBy() == null ? null : version.getApprovedBy().getId(),
               instant(version.getApprovedAt()), instant(version.getPublishedAt()), version.getChangeSummary(),
-              audit(version.getAudit()), sourceSet(version.getConfigurationSet()), version.getMetadata(),
+              audit(version.getAudit()), sourceSet(version), version.getMetadata(),
               version.getIntakePhotoRequired(), version.getFinalPhotoRequired(), sections));
       return new WorkflowSnapshot.Source(version.getId().toString(), content);
     } catch (JsonProcessingException e) {
@@ -290,7 +309,7 @@ public class WorkflowSnapshotResolver {
       throw new IllegalArgumentException("Instructional media is unsupported");
     }
     var set = Objects.requireNonNull(version.getConfigurationSet(), "configuration set");
-    if (set.getId() == null || set.getId() <= 0 || set.getApplicabilityDeviceTypes().stream()
+    if (set.getId() == null || set.getId() <= 0 || version.getApplicabilityDeviceTypes().stream()
         .anyMatch(type -> type.getId() == null || type.getId() <= 0)) {
       throw new IllegalArgumentException("Persisted configuration set and applicability identities are required");
     }
@@ -321,13 +340,14 @@ public class WorkflowSnapshotResolver {
     }
   }
 
-  private static SourceSet sourceSet(ConfigurationSet set) {
-    var types = set.getApplicabilityDeviceTypes().stream().map(DeviceType::getId).sorted().toList();
+  private static SourceSet sourceSet(ConfigurationVersion version) {
+    var set = version.getConfigurationSet();
+    var types = version.getApplicabilityDeviceTypes().stream().map(DeviceType::getId).sorted().toList();
     return new SourceSet(set.getId(), set.getVersion(), set.getDisplayName(), set.getScopeType(),
         set.getDeviceType() == null ? null : set.getDeviceType().getId(),
         set.getDeviceFamily() == null ? null : set.getDeviceFamily().getId(),
         set.getOrganization() == null ? null : set.getOrganization().getId(),
-        set.getApplicabilityMode(), types, audit(set.getAudit()));
+        version.getApplicabilityMode(), types, audit(set.getAudit()));
   }
 
   private static String instant(java.time.Instant value) {

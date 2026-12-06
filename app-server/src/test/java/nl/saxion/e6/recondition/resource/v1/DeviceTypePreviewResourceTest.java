@@ -97,6 +97,38 @@ class DeviceTypePreviewResourceTest {
   }
 
   @Test
+  void checksMissingUserOrganizationIdAndRolesBeforeLookup() {
+    var user = user();
+    when(securityIdentity.getRealUser()).thenReturn(null, user, user, user);
+    assertEquals(401, resource.createPreviewSnapshot(1L).getStatus());
+    user.getOrganization().setId(null);
+    assertEquals(403, resource.createPreviewSnapshot(1L).getStatus());
+    user.getOrganization().setId(7L);
+    user.setRoles(Set.of());
+    assertEquals(403, resource.createPreviewSnapshot(1L).getStatus());
+    user.setRoles(Set.of("TECHNICIAN"));
+    assertEquals(403, resource.createPreviewSnapshot(1L).getStatus());
+    verifyNoInteractions(deviceTypeDao, resolver);
+  }
+
+  @Test
+  void acceptsAdministratorRoleCaseInsensitively() throws Exception {
+    var user = user();
+    user.setRoles(Set.of("administrator"));
+    var device = new DeviceType();
+    var stored = new ConfigurationPayload();
+    stored.setId(42L);
+    stored.setSchemaVersion("workflow-snapshot/1");
+    stored.setChecksum("checksum");
+    stored.setPayload("{\"formatVersion\":1,\"global\":{\"versionId\":\"3\",\"content\":\"original\"},\"organization\":null,\"sections\":[]}");
+    when(securityIdentity.getRealUser()).thenReturn(user);
+    when(deviceTypeDao.find(1L)).thenReturn(Optional.of(device));
+    when(resolver.previewAndPersist(device, user.getOrganization())).thenReturn(stored);
+    assertEquals(200, resource.createPreviewSnapshot(1L).getStatus());
+    verify(resolver).previewAndPersist(device, user.getOrganization());
+  }
+
+  @Test
   void mapsMissingForbiddenAndInvalidConfiguration() throws Exception {
     var user = user();
     var device = new DeviceType();

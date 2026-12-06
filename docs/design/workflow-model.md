@@ -68,6 +68,18 @@ invalid without a matching global section; `REPLACE` may provide organization-sp
 use published versions; draft-flagged runs are isolated previews, not jobs.
 Selection, publishing authority, draft fallback and errors are specified in
 [functional requirements §17](../requirements/Functional_Requirements.md#17-configuration-governance--approval-workflow).
+Starting a job or preview requires a predefined device type, not a family alone. A configuration set targets a type or
+a family; a family is required when no type is set. A family set applies only to its family's types: `ALL_EXCEPT`
+excludes listed types, while `ONLY_INCLUDED` includes only listed types. A missing mode defaults to `ALL_EXCEPT` and
+honors the list; an empty list therefore includes all family types, whereas an empty `ONLY_INCLUDED` list includes none.
+Filter applicability before selecting type-first, family-fallback configurations independently for the global and
+organization layers. A type-specific candidate overrides family candidates in its layer; otherwise zero or one family
+set may apply. Gaps are allowed, but ambiguous family fallback is rejected. Publication must check this transactionally;
+family membership and type-specific override changes must preserve the same invariant. Warn authors about affected
+types and gaps before publication and allow gaps after confirmation. Applicability is versioned so draft changes do not
+alter published assignments. Moving a type between family sets can use separate publications, removing it first; a GUI
+move feature is optional. For previews, each permitted set's latest draft replaces its published version before
+applicability and precedence are evaluated; reject ambiguity and identify the conflicting sets. See §17.4 for permissions.
 After device type selection, indicate whether an applicable configuration is available for the organization before
 the user proceeds. This indication is not a reservation; at job start, atomically recheck availability, select and
 validate the effective configuration, and pin the snapshot, rejecting the start if the recheck fails. Preview selection

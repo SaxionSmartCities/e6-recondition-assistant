@@ -22,6 +22,9 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import nl.saxion.e6.recondition.domain.entity.ConfigurationSet;
+import nl.saxion.e6.recondition.domain.entity.ConfigurationVersion;
+import nl.saxion.e6.recondition.domain.entity.DeviceType;
+import nl.saxion.e6.recondition.domain.ApplicabilityModeType;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -131,19 +134,49 @@ class ConfigurationSetPostgresTest {
     sql("INSERT INTO device_family(id) VALUES (900001), (900002)");
     sql("INSERT INTO device_type(id, device_family) VALUES (900002, 900001)");
     String base = "INSERT INTO configuration_set(id, device_type_id, device_family_id, "
-        + "applicability_mode, scope_type, display_name, created_at, created_by) VALUES ";
-    sql(base + "(900001, NULL, 900001, NULL, 'GLOBAL', 'family', now(), 900000)");
-    sql(base + "(900002, 900002, NULL, 'ALL_EXCEPT', 'GLOBAL', 'type', now(), 900000)");
-    sql(base + "(900003, NULL, 900002, 'ONLY_INCLUDED', 'GLOBAL', 'family', now(), 900000)");
-    assertThrows(SQLException.class, () -> sql(base + "(900004, NULL, NULL, NULL, 'GLOBAL', 'bad', now(), 900000)"));
-    assertThrows(SQLException.class, () -> sql(base + "(900004, 900002, 900001, NULL, 'GLOBAL', 'bad', now(), 900000)"));
-    assertThrows(SQLException.class, () -> sql(base + "(900004, NULL, 900001, 'INVALID', 'SITE', 'bad', now(), 900000)"));
-    assertThrows(SQLException.class, () -> sql(base + "(900004, NULL, 999999, NULL, 'GLOBAL', 'bad', now(), 900000)"));
-    assertThrows(SQLException.class, () -> sql(base + "(900004, NULL, 900001, NULL, 'GLOBAL', 'duplicate', now(), 900000)"));
-    sql("INSERT INTO configuration_set_device_type VALUES (900001, 900002)");
-    assertThrows(SQLException.class, () -> sql("INSERT INTO configuration_set_device_type VALUES (900001, 900002)"));
-    assertThrows(SQLException.class, () -> sql("INSERT INTO configuration_set_device_type VALUES (900001, 999999)"));
-    assertThrows(SQLException.class, () -> sql("INSERT INTO configuration_set_device_type VALUES (999999, 900002)"));
+        + "scope_type, display_name, created_at, created_by) VALUES ";
+    sql(base + "(900001, NULL, 900001, 'GLOBAL', 'family', now(), 900000)");
+    sql(base + "(900002, 900002, NULL, 'GLOBAL', 'type', now(), 900000)");
+    sql(base + "(900003, NULL, 900002, 'GLOBAL', 'family', now(), 900000)");
+    assertThrows(SQLException.class, () -> sql(base + "(900004, NULL, NULL, 'GLOBAL', 'bad', now(), 900000)"));
+    assertThrows(SQLException.class, () -> sql(base + "(900004, 900002, 900001, 'GLOBAL', 'bad', now(), 900000)"));
+    assertThrows(SQLException.class, () -> sql(base + "(900004, NULL, 999999, 'GLOBAL', 'bad', now(), 900000)"));
+    sql(base + "(900004, NULL, 900001, 'GLOBAL', 'second family set', now(), 900000)");
+    assertThrows(SQLException.class, () -> sql(base + "(900005, 900002, NULL, 'GLOBAL', 'duplicate type', now(), 900000)"));
+    String version = "INSERT INTO configuration_version(id, configuration_set_id, version_number, status, record_version, created_at, created_by, applicability_mode) VALUES ";
+    sql(version + "(900001, 900001, 1, 'PUBLISHED', 0, now(), 900000, 'ALL_EXCEPT')");
+    assertThrows(SQLException.class, () -> sql(version + "(900002, 900001, 2, 'DRAFT', 0, now(), 900000, 'INVALID')"));
+    sql("INSERT INTO configuration_version_device_type VALUES (900001, 900002)");
+    assertThrows(SQLException.class, () -> sql("INSERT INTO configuration_version_device_type VALUES (900001, 900002)"));
+    assertThrows(SQLException.class, () -> sql("INSERT INTO configuration_version_device_type VALUES (900001, 999999)"));
+    assertThrows(SQLException.class, () -> sql("INSERT INTO configuration_version_device_type VALUES (999999, 900002)"));
+  }
+
+  @Test
+  void applicabilityRoundTripsIndependentlyBetweenVersions() throws Exception {
+    flyway(null).migrate();
+    fixtures();
+    sql("INSERT INTO configuration_set(id, device_family_id, scope_type, display_name, created_at, created_by) VALUES (10, 900000, 'GLOBAL', 'family', now(), 900000)");
+    sql("INSERT INTO configuration_version(id, configuration_set_id, version_number, status, record_version, created_at, created_by, applicability_mode) VALUES (10, 10, 1, 'PUBLISHED', 0, now(), 900000, 'ALL_EXCEPT'), (11, 10, 2, 'DRAFT', 0, now(), 900000, 'ONLY_INCLUDED')");
+    sql("INSERT INTO configuration_version_device_type VALUES (10, 900000), (11, 900001)");
+    openFactory();
+    EntityManager em = factory.createEntityManager();
+    try {
+      em.getTransaction().begin();
+      var draft = em.find(ConfigurationVersion.class, 11L);
+      draft.setApplicabilityMode(ApplicabilityModeType.ONLY_INCLUDED);
+      draft.getApplicabilityDeviceTypes().clear();
+      em.getTransaction().commit();
+      em.clear();
+      var published = em.find(ConfigurationVersion.class, 10L);
+      draft = em.find(ConfigurationVersion.class, 11L);
+      assertEquals(ApplicabilityModeType.ALL_EXCEPT, published.getApplicabilityMode());
+      assertEquals(java.util.Set.of(900000L), published.getApplicabilityDeviceTypes().stream().map(DeviceType::getId).collect(java.util.stream.Collectors.toSet()));
+      assertEquals(ApplicabilityModeType.ONLY_INCLUDED, draft.getApplicabilityMode());
+      assertTrue(draft.getApplicabilityDeviceTypes().isEmpty());
+    } finally {
+      em.close();
+    }
   }
 
   @Test
