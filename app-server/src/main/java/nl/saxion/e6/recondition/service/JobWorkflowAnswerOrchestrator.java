@@ -7,6 +7,7 @@ import jakarta.persistence.OptimisticLockException;
 import jakarta.persistence.PessimisticLockException;
 import jakarta.transaction.Transactional;
 import jakarta.ws.rs.ForbiddenException;
+import java.util.Collection;
 import java.util.UUID;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -43,11 +44,20 @@ public class JobWorkflowAnswerOrchestrator {
   @Transactional(Transactional.TxType.NOT_SUPPORTED)
   public JobWorkflowApplicationService.Result answer(UUID jobId, long revision, WorkflowCursor cursor,
                                                      WorkflowOutcome.Answer answer) {
+    if (jobId == null || revision < 0 || cursor == null || answer == null)
+      throw new Rejected("Job, non-negative revision, cursor and answer required");
+    var attempt = new Attempt();
+    return execute(jobId, revision, attempt, () -> service.answer(jobId, revision, cursor, answer, attempt));
+  }
+
+  @Transactional(Transactional.TxType.NOT_SUPPORTED)
+  public JobWorkflowApplicationService.Result answer(UUID jobId, long revision, WorkflowCursor cursor,
+      WorkflowOutcome.Answer answer, Collection<UUID> defect, Collection<UUID> finals) {
     if (jobId == null || cursor == null || answer == null || revision < 0) {
       throw new Rejected("Job, non-negative revision, cursor and answer required");
     }
     var attempt = new Attempt();
-    return execute(jobId, revision, attempt, () -> service.answer(jobId, revision, cursor, answer, attempt));
+    return execute(jobId, revision, attempt, () -> service.answer(jobId, revision, cursor, answer, attempt, defect, finals));
   }
 
   @Transactional(Transactional.TxType.NOT_SUPPORTED)
@@ -66,6 +76,15 @@ public class JobWorkflowAnswerOrchestrator {
       throw new Rejected("Job, non-negative revision, decision and justification required");
     var attempt = new Attempt();
     return execute(jobId, revision, attempt, () -> service.review(jobId, revision, decision, justification, attempt));
+  }
+
+  @Transactional(Transactional.TxType.NOT_SUPPORTED)
+  public JobWorkflowApplicationService.Result review(UUID jobId, long revision, WorkflowExecution.Decision decision,
+      String justification, Collection<UUID> finals) {
+    if (jobId == null || revision < 0 || decision == null || justification == null || justification.isBlank())
+      throw new Rejected("Job, non-negative revision, decision and justification required");
+    var attempt = new Attempt();
+    return execute(jobId, revision, attempt, () -> service.review(jobId, revision, decision, justification, attempt, finals));
   }
 
   private JobWorkflowApplicationService.Result execute(UUID jobId, long revision, Attempt attempt,

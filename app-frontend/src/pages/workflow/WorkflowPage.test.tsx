@@ -1,12 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
 import { AxiosError } from 'axios';
+import { IDBFactory } from 'fake-indexeddb';
 import i18n from 'i18next';
 import type { WorkflowJobState } from '@api/model';
 import { workflowService } from '../../services/workflow.service';
 import { deviceTypesService } from '../../services/device-types.service';
 import WorkflowPage from './WorkflowPage';
+import en from '../../../public/locales/en/translation.json';
+import nl from '../../../public/locales/nl/translation.json';
 
 const getTechnicians = vi.hoisted(() => vi.fn<(jobId: string) => Promise<{ displayName: string }[]>>());
 const roles = vi.hoisted(() => ({ value: ['operator'] }));
@@ -32,13 +35,355 @@ function httpError(status: number) {
 describe('workflow', () => {
   beforeEach(() => {
     vi.restoreAllMocks(); sessionStorage.clear(); localStorage.clear();
+    Object.defineProperty(globalThis, 'indexedDB', { configurable: true, value: new IDBFactory() });
     roles.value = ['operator'];
     getTechnicians.mockReset().mockResolvedValue([]);
+    vi.spyOn(workflowService, 'evidence').mockResolvedValue([]);
+    vi.spyOn(workflowService, 'previewAnswer').mockImplementation(async (_id, request) => ({ revision: request.revision, disposition: null }));
     Object.defineProperty(navigator, 'locks', { configurable: true, value: { request: async (_name: string, _options: unknown, callback: (lock: object) => unknown) => callback({}) } });
     Object.defineProperty(crypto, 'randomUUID', { configurable: true, value: () => 'test-token' });
     vi.spyOn(workflowService, 'availability').mockResolvedValue({ available: true });
   });
   afterEach(() => { cleanup(); void i18n.changeLanguage('en'); });
+  it('provides both languages and matching interpolation parameters for every photo message', () => {
+    expect(Object.keys(nl.photo).sort()).toEqual(Object.keys(en.photo).sort());
+    expect(Object.keys(nl.photo.context).sort()).toEqual(Object.keys(en.photo.context).sort());
+    for (const key of Object.keys(en.photo).filter((key) => key !== 'context') as Exclude<keyof typeof en.photo, 'context'>[]) {
+      expect(nl.photo[key].trim()).not.toBe('');
+      expect((nl.photo[key].match(/{{\w+}}/g) ?? []).sort()).toEqual((en.photo[key].match(/{{\w+}}/g) ?? []).sort());
+    }
+  });
+  it('renders upload recovery and lock errors in Dutch', async () => {
+    await i18n.changeLanguage('nl');
+    localStorage.setItem('restricted-workflow-job-evidence:job-1', JSON.stringify({ jobId: 'job-1', revision: 1, photos: [{ id: 'p', name: 'a.png', type: 'image/png', storageKey: 'p', context: 'DEFECT' }], action: { kind: 'answer', cursor: state.cursor, answer: 'FAIL' } }));
+    vi.spyOn(workflowService, 'get').mockResolvedValue(state);
+    Object.defineProperty(navigator, 'locks', { configurable: true, value: undefined });
+    renderPage();
+    expect(await screen.findByText(nl.photo.uploadPending)).toBeInTheDocument();
+    fireEvent.click(screen.getByText(nl.photo.abandon));
+    expect(await screen.findByRole('alert')).toHaveTextContent(nl.photo.recoveryLockRequired);
+  });
+  it('abandons a lost upload under the job lock, reloads and allows a photo-free answer', async () => {
+    const inspection = { ...state, cursor: { occurrenceId: 's2', ruleId: 'r2' } };
+    const get = vi.spyOn(workflowService, 'get').mockResolvedValueOnce(inspection).mockResolvedValue({ ...inspection, revision: 2 });
+    vi.spyOn(workflowService, 'stageJobEvidence').mockRejectedValue(new Error('lost'));
+    const submit = vi.spyOn(workflowService, 'answer').mockResolvedValue({ ...inspection, revision: 3 });
+    const locks = vi.spyOn(navigator.locks, 'request');
+    renderPage(); await screen.findByText('Inspect'); fireEvent.click(screen.getByLabelText('Defect found'));
+    fireEvent.change(screen.getByLabelText('Choose or capture photos'), { target: { files: [new File(['x'], 'a.png', { type: 'image/png' })] } });
+    fireEvent.click(screen.getByText('Submit')); await screen.findByRole('alert');
+    fireEvent.click(screen.getByText('Abandon photos and reload'));
+    await waitFor(() => expect(localStorage.getItem('restricted-workflow-job-evidence:job-1')).toBeNull());
+    expect(get).toHaveBeenCalledTimes(2);
+    expect(locks).toHaveBeenCalledWith('restricted-workflow-job-evidence:job-1', { ifAvailable: true }, expect.any(Function));
+    fireEvent.click(screen.getByLabelText('Defect found')); fireEvent.click(screen.getByText('Submit'));
+    await waitFor(() => expect(submit).toHaveBeenCalledWith('job-1', { revision: 2, cursor: inspection.cursor, answer: 'FAIL' }));
+  });
+  it('requires investigation and explicit acknowledgment after an uncertain action, including after reload', async () => {
+    const inspection = { ...state, cursor: { occurrenceId: 's2', ruleId: 'r2' } };
+    const get = vi.spyOn(workflowService, 'get').mockResolvedValue(inspection);
+    vi.spyOn(workflowService, 'stageJobEvidence').mockResolvedValue({ revision: 2 } as never);
+    const submit = vi.spyOn(workflowService, 'answer').mockRejectedValue(new Error('lost'));
+    renderPage(); await screen.findByText('Inspect'); fireEvent.click(screen.getByLabelText('Defect found'));
+    fireEvent.change(screen.getByLabelText('Choose or capture photos'), { target: { files: [new File(['x'], 'a.png', { type: 'image/png' })] } });
+    fireEvent.click(screen.getByText('Submit')); await screen.findByText('Reload and investigate action');
+    cleanup(); renderPage(); fireEvent.click(await screen.findByText('Reload and investigate action'));
+    const acknowledge = await screen.findByText('I investigated; clear pending action');
+    expect(localStorage.getItem('restricted-workflow-job-evidence:job-1')).not.toBeNull();
+    fireEvent.click(acknowledge);
+    await waitFor(() => expect(localStorage.getItem('restricted-workflow-job-evidence:job-1')).toBeNull());
+    expect(get).toHaveBeenCalledTimes(4); expect(submit).toHaveBeenCalledTimes(1);
+  });
+  it('allows immediate photo-free safety escalation after abandoning a failed upload', async () => {
+    const inspection = { ...state, cursor: { occurrenceId: 's2', ruleId: 'r2' } };
+    vi.spyOn(workflowService, 'get').mockResolvedValueOnce(inspection).mockResolvedValue({ ...state, revision: 2 });
+    const stage = vi.spyOn(workflowService, 'stageJobEvidence').mockRejectedValue(new Error('lost'));
+    const submit = vi.spyOn(workflowService, 'answer').mockResolvedValue({ ...state, revision: 3, lifecycle: 'ESCALATED' });
+    renderPage(); await screen.findByText('Inspect'); fireEvent.click(screen.getByLabelText('Defect found'));
+    fireEvent.change(screen.getByLabelText('Choose or capture photos'), { target: { files: [new File(['x'], 'a.png', { type: 'image/png' })] } });
+    fireEvent.click(screen.getByText('Submit')); await screen.findByRole('alert');
+    fireEvent.click(screen.getByText('Abandon photos and reload')); await screen.findByText('Hazard?');
+    fireEvent.click(screen.getByLabelText('No')); fireEvent.click(screen.getByText('Submit'));
+    await waitFor(() => expect(submit).toHaveBeenCalledWith('job-1', { revision: 2, cursor: state.cursor, answer: 'FAIL' }));
+    expect(stage).toHaveBeenCalledTimes(1);
+  });
+  it('identifies definite action rejection and permits abandoning after reload', async () => {
+    const inspection = { ...state, cursor: { occurrenceId: 's2', ruleId: 'r2' } };
+    vi.spyOn(workflowService, 'get').mockResolvedValue(inspection);
+    vi.spyOn(workflowService, 'stageJobEvidence').mockResolvedValue({ revision: 2 } as never);
+    vi.spyOn(workflowService, 'answer').mockRejectedValue(httpError(409));
+    renderPage(); await screen.findByText('Inspect'); fireEvent.click(screen.getByLabelText('Defect found'));
+    fireEvent.change(screen.getByLabelText('Choose or capture photos'), { target: { files: [new File(['x'], 'a.png', { type: 'image/png' })] } });
+    fireEvent.click(screen.getByText('Submit')); await screen.findByText(/The action was rejected/);
+    expect(screen.queryByText('Reload and investigate action')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('Abandon photos and reload'));
+    await waitFor(() => expect(localStorage.getItem('restricted-workflow-job-evidence:job-1')).toBeNull());
+  });
+  it('keeps pending uploads when recovery cannot acquire the lock or reload the job', async () => {
+    const inspection = { ...state, cursor: { occurrenceId: 's2', ruleId: 'r2' } };
+    const get = vi.spyOn(workflowService, 'get').mockResolvedValueOnce(inspection).mockRejectedValue(new Error('offline'));
+    vi.spyOn(workflowService, 'stageJobEvidence').mockRejectedValue(new Error('lost'));
+    renderPage(); await screen.findByText('Inspect'); fireEvent.click(screen.getByLabelText('Defect found'));
+    fireEvent.change(screen.getByLabelText('Choose or capture photos'), { target: { files: [new File(['x'], 'a.png', { type: 'image/png' })] } });
+    fireEvent.click(screen.getByText('Submit')); await screen.findByRole('alert');
+    vi.spyOn(navigator.locks, 'request').mockImplementationOnce(async (_name, _options, callback) => callback(null) as never);
+    fireEvent.click(screen.getByText('Abandon photos and reload'));
+    await screen.findByText('An upload is already running in another tab.');
+    expect(get).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByText('Abandon photos and reload'));
+    await screen.findByText(en.photo.networkError);
+    expect(localStorage.getItem('restricted-workflow-job-evidence:job-1')).not.toBeNull();
+  });
+  it('uses the preview for a multi-rule version 2 scrap and retries the staged final photo', async () => {
+    const scored = { ...state, cursor: { occurrenceId: 's', ruleId: 'r2' }, snapshot: JSON.stringify({ formatVersion: 2, sections: [
+      { occurrenceId: 's', displayName: 'Scored', rules: [{ ruleId: 'r1', type: 'INSPECTION_POINT', displayName: 'First' }, { ruleId: 'r2', type: 'INSPECTION_POINT', displayName: 'Second' }] },
+    ] }) };
+    vi.spyOn(workflowService, 'get').mockResolvedValue(scored);
+    vi.mocked(workflowService.previewAnswer).mockResolvedValue({ revision: 1, disposition: 'SCRAPPED' });
+    const stage = vi.spyOn(workflowService, 'stageJobEvidence').mockRejectedValueOnce(new Error('lost')).mockResolvedValueOnce({ revision: 2 } as never);
+    const submit = vi.spyOn(workflowService, 'answer').mockResolvedValue({ ...scored, revision: 3, lifecycle: 'SCRAPPED' });
+    renderPage(); await screen.findByText('Second'); fireEvent.click(screen.getByLabelText('Defect found'));
+    const group = await screen.findByRole('group', { name: 'Final disposition photos (optional)' });
+    fireEvent.change(within(group).getByLabelText('Choose or capture photos'), { target: { files: [new File(['x'], 'final.png', { type: 'image/png' })] } });
+    fireEvent.click(screen.getByText('Submit')); await screen.findByText('Retry saved upload');
+    cleanup(); renderPage(); fireEvent.click(await screen.findByText('Retry saved upload'));
+    await waitFor(() => expect(submit).toHaveBeenCalledWith('job-1', { revision: 2, cursor: scored.cursor, answer: 'FAIL', finalEvidenceIds: ['test-token'] }));
+    expect(stage.mock.calls.map((call) => call.slice(0, 4))).toEqual([['job-1', 'test-token', 1, 'FINAL'], ['job-1', 'test-token', 1, 'FINAL']]);
+  });
+  it('never waits for a preview or uploads when a hazardous answer is selected', async () => {
+    vi.spyOn(workflowService, 'get').mockResolvedValue(state);
+    const preview = vi.mocked(workflowService.previewAnswer).mockImplementation(() => new Promise(() => {}));
+    const submit = vi.spyOn(workflowService, 'answer').mockResolvedValue({ ...state, lifecycle: 'ESCALATED' });
+    const stage = vi.spyOn(workflowService, 'stageJobEvidence');
+    renderPage(); await screen.findByText('Hazard?'); fireEvent.click(screen.getByLabelText('Yes'));
+    fireEvent.click(screen.getByLabelText('No')); fireEvent.click(screen.getByText('Submit'));
+    await waitFor(() => expect(submit).toHaveBeenCalledWith('job-1', { revision: 1, cursor: state.cursor, answer: 'FAIL' }));
+    expect(preview).toHaveBeenCalledTimes(1); expect(stage).not.toHaveBeenCalled();
+  });
+  it('ignores a late preview for a different answer', async () => {
+    const inspection = { ...state, cursor: { occurrenceId: 's2', ruleId: 'r2' } };
+    vi.spyOn(workflowService, 'get').mockResolvedValue(inspection);
+    let resolve!: (value: { revision: number; disposition: 'SCRAPPED' }) => void;
+    vi.mocked(workflowService.previewAnswer).mockImplementationOnce(() => new Promise((done) => { resolve = done; }))
+      .mockResolvedValueOnce({ revision: 1, disposition: null });
+    renderPage(); await screen.findByText('Inspect');
+    fireEvent.click(screen.getByLabelText('Defect found')); fireEvent.click(screen.getByLabelText('No defect found'));
+    await act(async () => { resolve({ revision: 1, disposition: 'SCRAPPED' }); });
+    expect(screen.queryByRole('group', { name: 'Final disposition photos (optional)' })).not.toBeInTheDocument();
+  });
+  it('allows retrying a failed preview or submitting without final photos', async () => {
+    const inspection = { ...state, cursor: { occurrenceId: 's2', ruleId: 'r2' } };
+    vi.spyOn(workflowService, 'get').mockResolvedValue(inspection);
+    vi.mocked(workflowService.previewAnswer).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ revision: 1, disposition: 'COMPLETED' });
+    renderPage(); await screen.findByText('Inspect'); fireEvent.click(screen.getByLabelText('No defect found'));
+    fireEvent.click(await screen.findByText('Retry preview'));
+    expect(await screen.findByRole('group', { name: 'Final disposition photos (optional)' })).toBeInTheDocument();
+  });
+  it('retries a lost job upload response after reload using the original id and revision', async () => {
+    const inspection = { ...state, cursor: { occurrenceId: 's2', ruleId: 'r2' } };
+    vi.spyOn(workflowService, 'get').mockResolvedValue(inspection);
+    const stage = vi.spyOn(workflowService, 'stageJobEvidence').mockRejectedValueOnce(new Error('lost response')).mockResolvedValueOnce({ revision: 2 } as never);
+    const submit = vi.spyOn(workflowService, 'answer').mockResolvedValue({ ...inspection, revision: 3 });
+    renderPage(); await screen.findByText('Inspect');
+    fireEvent.click(screen.getByLabelText('Defect found'));
+    fireEvent.change(screen.getByLabelText('Choose or capture photos'), { target: { files: [new File(['image'], 'defect.png', { type: 'image/png' })] } });
+    fireEvent.click(screen.getByText('Submit'));
+    await screen.findByText('Retry saved upload');
+    expect(localStorage.getItem('restricted-workflow-job-evidence:job-1')).not.toContain('aW1hZ2U=');
+    expect(submit).not.toHaveBeenCalled();
+    cleanup(); renderPage();
+    fireEvent.click(await screen.findByText('Retry saved upload'));
+    await waitFor(() => expect(submit).toHaveBeenCalledWith('job-1', { revision: 2, cursor: inspection.cursor, answer: 'FAIL', defectEvidenceIds: ['test-token'] }));
+    expect(stage.mock.calls[0].slice(0, 4)).toEqual(['job-1', 'test-token', 1, 'DEFECT']);
+    expect(stage.mock.calls[1].slice(0, 4)).toEqual(stage.mock.calls[0].slice(0, 4));
+    expect(stage.mock.calls[1][4]).toEqual(stage.mock.calls[0][4]);
+    expect(localStorage.getItem('restricted-workflow-job-evidence:job-1')).toBeNull();
+  });
+  it('does not upload or submit when durable photo storage is unavailable', async () => {
+    Object.defineProperty(globalThis, 'indexedDB', { configurable: true, value: undefined });
+    const inspection = { ...state, cursor: { occurrenceId: 's2', ruleId: 'r2' } };
+    vi.spyOn(workflowService, 'get').mockResolvedValue(inspection);
+    const stage = vi.spyOn(workflowService, 'stageJobEvidence');
+    const submit = vi.spyOn(workflowService, 'answer');
+    renderPage(); await screen.findByText('Inspect');
+    fireEvent.click(screen.getByLabelText('Defect found'));
+    fireEvent.change(screen.getByLabelText('Choose or capture photos'), { target: { files: [new File(['image'], 'defect.png', { type: 'image/png' })] } });
+    fireEvent.click(screen.getByText('Submit'));
+    await screen.findByRole('alert');
+    expect(stage).not.toHaveBeenCalled();
+    expect(submit).not.toHaveBeenCalled();
+  });
+  it('explains an uncertain action after reload and does not replay it', async () => {
+    const inspection = { ...state, cursor: { occurrenceId: 's2', ruleId: 'r2' } };
+    vi.spyOn(workflowService, 'get').mockResolvedValue(inspection);
+    vi.spyOn(workflowService, 'stageJobEvidence').mockResolvedValue({ revision: 2 } as never);
+    const submit = vi.spyOn(workflowService, 'answer').mockRejectedValue(new Error('lost response'));
+    renderPage(); await screen.findByText('Inspect');
+    fireEvent.click(screen.getByLabelText('Defect found'));
+    fireEvent.change(screen.getByLabelText('Choose or capture photos'), { target: { files: [new File(['image'], 'defect.png', { type: 'image/png' })] } });
+    fireEvent.click(screen.getByText('Submit'));
+    await screen.findByText(/The action may or may not have been applied/);
+    cleanup(); renderPage();
+    expect(await screen.findByText(/reloading alone does not resolve this uncertainty/)).toBeInTheDocument();
+    expect(screen.queryByText('Retry saved upload')).not.toBeInTheDocument();
+    expect(submit).toHaveBeenCalledTimes(1);
+  });
+  it('recovers a later review upload with its own original revision', async () => {
+    let id = 0;
+    Object.defineProperty(crypto, 'randomUUID', { configurable: true, value: () => `photo-${++id}` });
+    roles.value = ['technician'];
+    const escalated = { ...state, lifecycle: 'ESCALATED' };
+    vi.spyOn(workflowService, 'get').mockResolvedValue(escalated);
+    const stage = vi.spyOn(workflowService, 'stageJobEvidence').mockResolvedValueOnce({ revision: 2 } as never)
+      .mockRejectedValueOnce(new Error('lost')).mockResolvedValueOnce({ revision: 2 } as never).mockResolvedValueOnce({ revision: 3 } as never);
+    const review = vi.spyOn(workflowService, 'review').mockResolvedValue({ ...escalated, revision: 4, lifecycle: 'SCRAPPED' });
+    renderPage(); await screen.findByText('Review decision');
+    fireEvent.change(screen.getByLabelText('Review decision'), { target: { value: 'SCRAP_DEVICE' } });
+    fireEvent.change(screen.getByLabelText('Justification'), { target: { value: 'reason' } });
+    fireEvent.change(screen.getByLabelText('Choose or capture photos'), { target: { files: [new File(['a'], 'a.png', { type: 'image/png' }), new File(['b'], 'b.png', { type: 'image/png' })] } });
+    fireEvent.click(screen.getByText('Apply review decision'));
+    await screen.findByText('Retry saved upload');
+    cleanup(); renderPage(); fireEvent.click(await screen.findByText('Retry saved upload'));
+    await waitFor(() => expect(review).toHaveBeenCalledWith('job-1', { revision: 3, decision: 'SCRAP_DEVICE', justification: 'reason', finalEvidenceIds: ['photo-1', 'photo-2'] }));
+    expect(stage.mock.calls.map((call) => call.slice(1, 4))).toEqual([['photo-1', 1, 'FINAL'], ['photo-2', 2, 'FINAL'], ['photo-1', 1, 'FINAL'], ['photo-2', 2, 'FINAL']]);
+  });
+  it('stages an optional final photo before an unscored completing answer', async () => {
+    vi.mocked(workflowService.previewAnswer).mockResolvedValue({ revision: 1, disposition: 'COMPLETED' });
+    const completing = { ...state, cursor: { occurrenceId: 's', ruleId: 'r' }, snapshot: JSON.stringify({ formatVersion: 1, sections: [
+      { occurrenceId: 's', displayName: 'Final', rules: [{ ruleId: 'r', type: 'INSPECTION_POINT', displayName: 'Final check', weight: 0 }] },
+    ] }) };
+    vi.spyOn(workflowService, 'get').mockResolvedValue(completing);
+    const stage = vi.spyOn(workflowService, 'stageJobEvidence').mockResolvedValue({ revision: 2 } as never);
+    const submit = vi.spyOn(workflowService, 'answer').mockResolvedValue({ ...completing, revision: 3, lifecycle: 'COMPLETED' });
+    renderPage();
+    await screen.findByText('Final check');
+    fireEvent.click(screen.getByLabelText('No defect found'));
+    const file = new File(['image'], 'final.png', { type: 'image/png' });
+    fireEvent.change(await screen.findByLabelText('Choose or capture photos'), { target: { files: [file] } });
+    fireEvent.click(screen.getByText('Submit'));
+    await waitFor(() => expect(submit).toHaveBeenCalledWith('job-1', { revision: 2, cursor: completing.cursor, answer: 'PASS', finalEvidenceIds: ['test-token'] }));
+    expect(stage).toHaveBeenCalledWith('job-1', 'test-token', 1, 'FINAL', file);
+  });
+  it.each(['PASS', 'FAIL'] as const)('stages final evidence for a provable single-scored-rule %s disposition', async (answer) => {
+    vi.mocked(workflowService.previewAnswer).mockResolvedValue({ revision: 1, disposition: answer === 'PASS' ? 'COMPLETED' : 'SCRAPPED' });
+    const scored = { ...state, cursor: { occurrenceId: 's', ruleId: 'r' }, snapshot: JSON.stringify({ formatVersion: 1, sections: [
+      { occurrenceId: 's', displayName: 'Scored', scrapCutoff: 3, escalationCutoff: 7, rules: [{ ruleId: 'r', type: 'INSPECTION_POINT', displayName: 'Check', weight: 2 }] },
+      ...(answer === 'FAIL' ? [{ occurrenceId: 'later', displayName: 'Later', rules: [{ ruleId: 'later-rule', type: 'APPROVED_ACTION', displayName: 'Later action' }] }] : []),
+    ] }) };
+    vi.spyOn(workflowService, 'get').mockResolvedValue(scored);
+    const stage = vi.spyOn(workflowService, 'stageJobEvidence').mockResolvedValue({ revision: 2 } as never);
+    const submit = vi.spyOn(workflowService, 'answer').mockResolvedValue({ ...scored, revision: 3, lifecycle: answer === 'PASS' ? 'COMPLETED' : 'SCRAPPED' });
+    renderPage(); await screen.findByText('Check');
+    fireEvent.click(screen.getByLabelText(answer === 'PASS' ? 'No defect found' : 'Defect found'));
+    const file = new File(['image'], 'final.png', { type: 'image/png' });
+    fireEvent.change(within(await screen.findByRole('group', { name: 'Final disposition photos (optional)' })).getByLabelText('Choose or capture photos'), { target: { files: [file] } });
+    fireEvent.click(screen.getByText('Submit'));
+    await waitFor(() => expect(submit).toHaveBeenCalledWith('job-1', { revision: 2, cursor: scored.cursor, answer, finalEvidenceIds: ['test-token'] }));
+    expect(stage).toHaveBeenCalledWith('job-1', 'test-token', 1, 'FINAL', file);
+  });
+  it('does not offer final evidence for an all-failed section configured to escalate', async () => {
+    const scored = { ...state, cursor: { occurrenceId: 's', ruleId: 'r' }, snapshot: JSON.stringify({ formatVersion: 1, sections: [
+      { occurrenceId: 's', displayName: 'Scored', scrapCutoff: 3, escalationCutoff: 7, scrapOnAllScoredRulesFail: false, rules: [{ ruleId: 'r', type: 'INSPECTION_POINT', displayName: 'Check', weight: 1 }] },
+    ] }) };
+    vi.spyOn(workflowService, 'get').mockResolvedValue(scored);
+    const submit = vi.spyOn(workflowService, 'answer').mockResolvedValue({ ...scored, lifecycle: 'ESCALATED' });
+    const stage = vi.spyOn(workflowService, 'stageJobEvidence');
+    renderPage(); await screen.findByText('Check'); fireEvent.click(screen.getByLabelText('Defect found'));
+    expect(screen.queryByRole('group', { name: 'Final disposition photos (optional)' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('Submit'));
+    await waitFor(() => expect(submit).toHaveBeenCalledWith('job-1', { revision: 1, cursor: scored.cursor, answer: 'FAIL' }));
+    expect(stage).not.toHaveBeenCalled();
+  });
+  it('does not offer or stage final evidence for a hazardous safety answer', async () => {
+    const safety = { ...state, snapshot: JSON.stringify({ formatVersion: 1, sections: [
+      { occurrenceId: 's1', displayName: 'Safety', rules: [{ ruleId: 'r1', type: 'SAFETY_GATE', displayName: 'Hazard?', hazardousAnswer: 'NO' }] },
+    ] }) };
+    vi.spyOn(workflowService, 'get').mockResolvedValue(safety);
+    const stage = vi.spyOn(workflowService, 'stageJobEvidence');
+    const submit = vi.spyOn(workflowService, 'answer').mockResolvedValue({ ...safety, lifecycle: 'ESCALATED' });
+    renderPage();
+    await screen.findByText('Hazard?');
+    fireEvent.click(screen.getByLabelText('No'));
+    expect(screen.queryByLabelText('Choose or capture photos')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('Submit'));
+    await waitFor(() => expect(submit).toHaveBeenCalledWith('job-1', { revision: 1, cursor: safety.cursor, answer: 'FAIL' }));
+    expect(stage).not.toHaveBeenCalled();
+  });
+  it('retries an uncertain intake upload after reload with the same bytes and evidence ID before starting', async () => {
+    let id = 0;
+    Object.defineProperty(crypto, 'randomUUID', { configurable: true, value: () => `id-${++id}` });
+    vi.spyOn(deviceTypesService, 'searchDeviceTypes').mockResolvedValue([{ id: 12, displayName: 'Vacuum' }]);
+    const stage = vi.spyOn(workflowService, 'stageIntake').mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({} as never);
+    const start = vi.spyOn(workflowService, 'start').mockResolvedValue(state);
+    vi.spyOn(workflowService, 'get').mockResolvedValue(state);
+    renderPage('/workflow-jobs');
+    fireEvent.click(screen.getByText('Search')); await screen.findByText('Vacuum');
+    fireEvent.change(screen.getByLabelText('Device type'), { target: { value: '12' } });
+    fireEvent.change(screen.getByLabelText('Device identifier'), { target: { value: 'device' } });
+    fireEvent.change(screen.getByLabelText('Choose or capture photos'), { target: { files: [new File(['image'], 'intake.png', { type: 'image/png' })] } });
+    await waitFor(() => expect(screen.getByText('Start workflow')).toBeEnabled());
+    fireEvent.click(screen.getByText('Start workflow'));
+    await screen.findByRole('alert');
+    expect(start).not.toHaveBeenCalled();
+    expect(stage).toHaveBeenCalledTimes(1);
+    cleanup(); renderPage('/workflow-jobs');
+    fireEvent.click(screen.getByText('Retry saved start'));
+    await screen.findByText('Hazard?');
+    expect(stage).toHaveBeenCalledTimes(2);
+    expect(stage.mock.calls[0][0]).toBe('id-1');
+    expect(stage.mock.calls[1][0]).toBe('id-1');
+    expect(stage.mock.calls[1][1]).toBe('id-2');
+    expect(stage.mock.calls[1][2]).toEqual(stage.mock.calls[0][2]);
+    expect(start).toHaveBeenCalledWith({ deviceTypeId: 12, deviceIdentifier: 'device', idempotencyToken: 'id-2', intakeEvidenceIds: ['id-1'] });
+    expect(localStorage.getItem('restricted-workflow-start-pending')).toBeNull();
+  });
+  it('retries the same start after intake staging without uploading again', async () => {
+    vi.spyOn(deviceTypesService, 'searchDeviceTypes').mockResolvedValue([{ id: 12, displayName: 'Vacuum' }]);
+    const stage = vi.spyOn(workflowService, 'stageIntake').mockResolvedValue({} as never);
+    const start = vi.spyOn(workflowService, 'start').mockRejectedValueOnce(httpError(500)).mockResolvedValueOnce(state);
+    vi.spyOn(workflowService, 'get').mockResolvedValue(state);
+    renderPage('/workflow-jobs');
+    fireEvent.click(screen.getByText('Search')); await screen.findByText('Vacuum');
+    fireEvent.change(screen.getByLabelText('Device type'), { target: { value: '12' } });
+    fireEvent.change(screen.getByLabelText('Device identifier'), { target: { value: 'device' } });
+    fireEvent.change(screen.getByLabelText('Choose or capture photos'), { target: { files: [new File(['image'], 'intake.png', { type: 'image/png' })] } });
+    await waitFor(() => expect(screen.getByText('Start workflow')).toBeEnabled());
+    fireEvent.click(screen.getByText('Start workflow'));
+    await screen.findByRole('alert');
+    cleanup(); renderPage('/workflow-jobs');
+    fireEvent.click(screen.getByText('Retry saved start'));
+    await screen.findByText('Hazard?');
+    expect(stage).toHaveBeenCalledTimes(1);
+    expect(start).toHaveBeenCalledTimes(2);
+    expect(start.mock.calls[1][0]).toEqual(start.mock.calls[0][0]);
+  });
+  it('stages defect photos before submitting with the updated revision', async () => {
+    const inspection = { ...state, cursor: { occurrenceId: 's2', ruleId: 'r2' } };
+    vi.spyOn(workflowService, 'get').mockResolvedValue(inspection);
+    const stage = vi.spyOn(workflowService, 'stageJobEvidence').mockResolvedValue({ revision: 2 } as never);
+    const answer = vi.spyOn(workflowService, 'answer').mockResolvedValue({ ...inspection, revision: 3 });
+    renderPage();
+    await screen.findByText('Inspect');
+    fireEvent.click(screen.getByLabelText('Defect found'));
+    const file = new File(['image'], 'defect.png', { type: 'image/png' });
+    fireEvent.change(screen.getByLabelText('Choose or capture photos'), { target: { files: [file] } });
+    fireEvent.click(screen.getByText('Submit'));
+    await waitFor(() => expect(answer).toHaveBeenCalledWith('job-1', { revision: 2, cursor: inspection.cursor, answer: 'FAIL', defectEvidenceIds: ['test-token'] }));
+    expect(stage).toHaveBeenCalledWith('job-1', 'test-token', 1, 'DEFECT', file);
+  });
+  it('does not apply a final review when staging fails', async () => {
+    roles.value = ['supervisor'];
+    vi.spyOn(workflowService, 'get').mockResolvedValue({ ...state, lifecycle: 'ESCALATED' });
+    vi.spyOn(workflowService, 'stageJobEvidence').mockRejectedValue(new Error('offline'));
+    const review = vi.spyOn(workflowService, 'review');
+    renderPage();
+    fireEvent.change(await screen.findByLabelText('Review decision'), { target: { value: 'SCRAP_DEVICE' } });
+    fireEvent.change(screen.getByLabelText('Justification'), { target: { value: 'inspected' } });
+    fireEvent.change(screen.getByLabelText('Choose or capture photos'), { target: { files: [new File(['image'], 'final.jpg', { type: 'image/jpeg' })] } });
+    fireEvent.click(screen.getByText('Apply review decision'));
+    expect(await screen.findByRole('alert')).toHaveTextContent(en.photo.networkError);
+    expect(review).not.toHaveBeenCalled();
+  });
   it('submits review decisions with the current revision and reloads on conflict', async () => {
     roles.value = ['supervisor'];
     const escalated = { ...state, lifecycle: 'ESCALATED' };
@@ -108,7 +453,7 @@ describe('workflow', () => {
     const command = vi.spyOn(workflowService, 'command').mockRejectedValue(new Error('offline'));
     renderPage(); await screen.findByText('Inspect');
     fireEvent.click(screen.getByText('Ga terug'));
-    expect(await screen.findByRole('alert')).toHaveTextContent('uncertain');
+    expect(await screen.findByRole('alert')).toHaveTextContent(nl.photo.networkError);
     fireEvent.click(screen.getByText('Reload workflow'));
     await waitFor(() => expect(screen.getByText('Ga terug')).toBeDisabled());
     expect(command).toHaveBeenCalledTimes(1);
@@ -513,7 +858,7 @@ describe('workflow', () => {
   it('does not retry an old marker without request data', () => {
     localStorage.setItem('restricted-workflow-start-pending', 'pending');
     renderPage('/workflow-jobs');
-    expect(screen.getByRole('alert')).toHaveTextContent('no saved request');
+    expect(screen.getByRole('alert')).toHaveTextContent(en.photo.startUnreadable);
     expect(screen.getByText('Start workflow')).toBeDisabled();
   });
   it('opens a job by ID using server state', async () => {

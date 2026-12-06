@@ -80,6 +80,55 @@ class JobWorkflowApplicationServiceTest {
   }
 
   @Test
+  void previewIsReadOnlyAndChecksAuthorizationRevisionAndCursor() {
+    assertEquals(new JobWorkflowApplicationService.AnswerPreview(0, WorkflowExecution.Status.COMPLETED),
+        service.previewAnswer(id, 0, cursor, WorkflowOutcome.Answer.PASS));
+    assertThrows(OptimisticLockException.class, () -> service.previewAnswer(id, 1, cursor, WorkflowOutcome.Answer.PASS));
+    assertThrows(JobWorkflowAnswerOrchestrator.Rejected.class,
+        () -> service.previewAnswer(id, 0, new WorkflowCursor("s", "wrong"), WorkflowOutcome.Answer.PASS));
+    job.setOperatorId(99);
+    assertThrows(ForbiddenException.class, () -> service.previewAnswer(id, 0, cursor, WorkflowOutcome.Answer.PASS));
+    verify(service.runtime, never()).write(any(), anyLong(), anyLong(), any(), any(), any(), any(), anyList(), any());
+    verify(service.jobs, never()).flush();
+    verifyNoInteractions(service.audit);
+    assertEquals("IN_PROGRESS", job.getStatus());
+  }
+
+  @Test
+  void previewComputesScrapAndNonfinalOutcomes() {
+    var scored = snapshot.replace("\"weight\":0", "\"weight\":1")
+        .replace("\"phase\":\"INSPECTION\",", "\"phase\":\"INSPECTION\",\"scrapCutoff\":5,\"escalationCutoff\":5,");
+    var payload = new ConfigurationPayload(); payload.setPayload(scored); payload.setSchemaVersion("workflow-snapshot/1");
+    when(service.payloads.find(4L)).thenReturn(Optional.of(payload));
+    when(service.runtime.readState(id, 1)).thenReturn(Optional.of(new JobWorkflowPersistence.State(scored, WorkflowLifecycle.IN_PROGRESS, cursor, 0)));
+    assertEquals(WorkflowExecution.Status.SCRAPPED, service.previewAnswer(id, 0, cursor, WorkflowOutcome.Answer.FAIL).disposition());
+    assertEquals(WorkflowExecution.Status.COMPLETED, service.previewAnswer(id, 0, cursor, WorkflowOutcome.Answer.PASS).disposition());
+    verifyNoInteractions(service.audit);
+  }
+
+  @Test
+  void previewReplaysMultipleInvalidationsAndSafetyEscalation() throws Exception {
+    var safety = snapshot.replace("INSPECTION\",\"rules\":[", "SAFETY_CHECK\",\"rules\":[{\"ruleId\":\"one\",\"type\":\"INSPECTION_POINT\",\"displayName\":\"One\",\"weight\":0},{\"ruleId\":\"two\",\"type\":\"INSPECTION_POINT\",\"displayName\":\"Two\",\"weight\":0},")
+        .replace("\"type\":\"INSPECTION_POINT\",\"displayName\":\"R\",\"weight\":0", "\"type\":\"SAFETY_GATE\",\"displayName\":\"R\",\"weight\":0,\"hazardousAnswer\":\"YES\"");
+    var one = new WorkflowCursor("s", "one");
+    var two = new WorkflowCursor("s", "two");
+    var payload = new ConfigurationPayload(); payload.setPayload(safety); payload.setSchemaVersion("workflow-snapshot/1");
+    when(service.payloads.find(4L)).thenReturn(Optional.of(payload));
+    when(service.runtime.readState(id, 1)).thenReturn(Optional.of(new JobWorkflowPersistence.State(safety, WorkflowLifecycle.IN_PROGRESS, cursor, 0)));
+    var none = new WorkflowInvalidation(List.of());
+    when(service.runtime.readEvents(id, 1)).thenReturn(List.of(start,
+        new JobWorkflowPersistence.Event(2, "ANSWER", List.of(new WorkflowOutcome(one, WorkflowOutcome.Answer.PASS)), none),
+        new JobWorkflowPersistence.Event(3, "ANSWER", List.of(new WorkflowOutcome(two, WorkflowOutcome.Answer.PASS)), none),
+        new JobWorkflowPersistence.Event(4, "HOLD", List.of(), none, null, cursor),
+        new JobWorkflowPersistence.Event(5, "RESUME", List.of(), new WorkflowInvalidation(List.of(one, two)), null, cursor),
+        new JobWorkflowPersistence.Event(6, "ANSWER", List.of(new WorkflowOutcome(one, WorkflowOutcome.Answer.FAIL)), none),
+        new JobWorkflowPersistence.Event(7, "ANSWER", List.of(new WorkflowOutcome(two, WorkflowOutcome.Answer.PASS)), none)));
+    assertNull(service.previewAnswer(id, 0, cursor, WorkflowOutcome.Answer.FAIL).disposition());
+    assertEquals(WorkflowExecution.Status.COMPLETED, service.previewAnswer(id, 0, cursor, WorkflowOutcome.Answer.PASS).disposition());
+    verifyNoInteractions(service.audit);
+  }
+
+  @Test
   void technicianLookupRequiresAnActiveUrgentEscalationAndJobReadAccess() {
     when(service.jobs.find(id)).thenReturn(Optional.of(job));
     assertTrue(service.technicians(id).isEmpty());
@@ -229,6 +278,40 @@ class JobWorkflowApplicationServiceTest {
   }
 
   @Test
+  void reviewerScrapAssociatesFinalEvidenceWithReviewEvent() {
+    user.setRoles(Set.of("technician"));
+    job.setStatus("ESCALATED");
+    job.setEscalationContext("URGENT");
+    var state = new JobWorkflowPersistence.State(snapshot, WorkflowLifecycle.ESCALATED, cursor, 0);
+    var command = new JobWorkflowPersistence.Event(2, "HELP", List.of(), new WorkflowInvalidation(List.of()), null, cursor);
+    var event = new JobWorkflowPersistence.Event(3, "REVIEW", List.of(), new WorkflowInvalidation(List.of()));
+    when(service.runtime.readState(id, 1)).thenReturn(Optional.of(state));
+    when(service.runtime.readEvents(id, 1)).thenReturn(List.of(start, command), List.of(start, command, event), List.of(start, command));
+    service.evidence = mock(WorkflowEvidenceAssociationService.class);
+    var photo = UUID.randomUUID();
+    var orchestrator = new JobWorkflowAnswerOrchestrator();
+    orchestrator.service = service;
+    orchestrator.recorder = mock(JobWorkflowFailureRecorder.class);
+    orchestrator.review(id, 0, WorkflowExecution.Decision.SCRAP_DEVICE, "checked", Set.of(photo));
+    verify(service.evidence).associate(Set.of(photo), user, id, null, 3,
+        nl.saxion.e6.recondition.domain.EvidenceContext.FINAL, null, "SCRAPPED");
+  }
+
+  @Test
+  void completionAssociatesFinalEvidenceWithAnswerEvent() {
+    service.evidence = mock(WorkflowEvidenceAssociationService.class);
+    var event = new JobWorkflowPersistence.Event(2, "ANSWER", List.of(), new WorkflowInvalidation(List.of()));
+    when(service.runtime.readEvents(id, 1)).thenReturn(List.of(start), List.of(start, event));
+    var photo = UUID.randomUUID();
+    var orchestrator = new JobWorkflowAnswerOrchestrator();
+    orchestrator.service = service;
+    orchestrator.recorder = mock(JobWorkflowFailureRecorder.class);
+    orchestrator.answer(id, 0, cursor, WorkflowOutcome.Answer.PASS, Set.of(), Set.of(photo));
+    verify(service.evidence).associate(Set.of(photo), user, id, null, 2,
+        nl.saxion.e6.recondition.domain.EvidenceContext.FINAL, null, "COMPLETED");
+  }
+
+  @Test
   void replayRetainsFailedAnswerAndAppliesDecisionInvalidation() throws Exception {
     String safetySnapshot = snapshot.replace("INSPECTION_POINT", "SAFETY_GATE")
         .replace("\"weight\":0", "\"weight\":0,\"hazardousAnswer\":\"YES\"");
@@ -249,6 +332,8 @@ class JobWorkflowApplicationServiceTest {
 
   @Test
   void retriesUsePersistedStartAndRejectChangedParameters() throws Exception {
+    service.evidence = new WorkflowEvidenceAssociationService();
+    service.evidence.associations = mock(nl.saxion.e6.recondition.repository.WorkflowEvidenceAssociationDao.class);
     when(service.startIdempotency.find(1L, 2L, "token"))
         .thenReturn(new JobStartRequestDetails(101L, "serial", id));
     assertEquals(id, service.start(101L, "serial", "token").jobId());
@@ -258,6 +343,24 @@ class JobWorkflowApplicationServiceTest {
     job.setOperatorId(99);
     assertThrows(ForbiddenException.class, () -> service.start(101L, "serial", "token"));
     verifyNoInteractions(service.deviceService, service.resolver);
+  }
+
+  @Test
+  void startRetryRequiresTheSameIntakeEvidence() throws Exception {
+    service.evidence = new WorkflowEvidenceAssociationService();
+    service.evidence.associations = mock(nl.saxion.e6.recondition.repository.WorkflowEvidenceAssociationDao.class);
+    var association = mock(nl.saxion.e6.recondition.domain.entity.WorkflowEvidenceAssociation.class);
+    var staged = mock(nl.saxion.e6.recondition.domain.entity.StagedWorkflowEvidence.class);
+    var photo = UUID.randomUUID();
+    when(association.getContext()).thenReturn(nl.saxion.e6.recondition.domain.EvidenceContext.INTAKE);
+    when(association.getEvidence()).thenReturn(staged);
+    when(staged.getId()).thenReturn(photo);
+    when(service.evidence.associations.findByJob(id)).thenReturn(List.of(association));
+    when(service.startIdempotency.find(1L, 2L, "token")).thenReturn(new JobStartRequestDetails(101L, "serial", id));
+    assertEquals(id, service.start(101L, "serial", "token", Set.of(photo)).jobId());
+    assertThrows(JobWorkflowApplicationService.StartConflict.class, () -> service.start(101L, "serial", "token"));
+    assertThrows(JobWorkflowApplicationService.StartConflict.class,
+        () -> service.start(101L, "serial", "token", Set.of(UUID.randomUUID())));
   }
 
   @Test

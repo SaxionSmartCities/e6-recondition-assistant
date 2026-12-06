@@ -45,4 +45,11 @@ public class WorkflowEvidenceAssociation {
     this.ruleId = ruleId;
     this.disposition = disposition;
   }
+
+  public StagedWorkflowEvidence getEvidence() { return evidence; }
+  public JobWorkflowEvent getEvent() { return event; }
+  public EvidenceContext getContext() { return context; }
+  public String getOccurrenceId() { return occurrenceId; }
+  public String getRuleId() { return ruleId; }
+  public String getDisposition() { return disposition; }
 }

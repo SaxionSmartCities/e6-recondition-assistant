@@ -4,6 +4,7 @@ import jakarta.persistence.Cacheable;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EntityListeners;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -29,6 +30,7 @@ import java.util.Objects;
 import java.util.Random;
 
 @Entity
+@EntityListeners(AuditListener.class)
 @NamedEntityGraph(
         name = FileDescriptor.DEFAULT_GRAPH
 )

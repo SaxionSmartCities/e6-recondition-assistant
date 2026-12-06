@@ -34,6 +34,173 @@ import org.junit.jupiter.api.Test;
 /** Real PostgreSQL DAOs with caller-managed transactions; CDI interceptors are not active. */
 class JobWorkflowApplicationServicePostgresTest {
   @Test
+  void evidenceActionTransactionsAndConcurrentSubmissions() throws Exception {
+    String url = System.getenv("TEST_POSTGRES_URL");
+    assumeTrue(url != null && !url.isBlank(), "TEST_POSTGRES_URL not configured");
+    try (var db = new PostgresTestDatabase(url)) {
+      var source = db.source();
+      Flyway.configure().dataSource(source).load().migrate();
+      db.clearSeedData();
+      try (var c = source.getConnection(); var s = c.createStatement()) {
+        s.execute("INSERT INTO organization(id, code, display_name, email_domain, managed_id, status, record_version) VALUES (101, 'org', 'Org', 'org.test', 'org', 'ACTIVE', 0)");
+        s.execute("INSERT INTO app_user(id, organization_id, email, issuer, subject, status) VALUES (101, 101, 'a@org.test', 'i', 'a', 'ACTIVE'), (102, 101, 'b@org.test', 'i', 'b', 'ACTIVE')");
+        s.execute("INSERT INTO user_role(user_id, role_name) VALUES (101, 'operator'), (102, 'technician')");
+        s.execute("INSERT INTO device_family(id) VALUES (101)");
+        s.execute("INSERT INTO device_type(id, device_family) VALUES (101, 101)");
+        s.execute("INSERT INTO configuration_set(id, device_family_id, scope_type, organization_id, display_name, created_at, created_by) VALUES (101, 101, 'ORGANIZATION', 101, 'org', now(), 101)");
+        s.execute("INSERT INTO configuration_version(id, configuration_set_id, version_number, status, record_version, intake_photo_required, final_photo_required, created_at, created_by) VALUES (101, 101, 1, 'PUBLISHED', 0, false, false, now(), 101)");
+        s.execute("INSERT INTO config_section_definition(section_key, display_name, phase_type, record_version, created_at, created_by) VALUES ('check', 'Check', 'SAFETY_CHECK', 0, now(), 101)");
+        s.execute("INSERT INTO rule(id, display_name, rule_key, rule_type, photo_required, hazardous_answer, record_version, created_at, created_by, global) VALUES (101, 'Check', 'check', 'SAFETY_GATE', 'NO', 'YES', 0, now(), 101, true)");
+        s.execute("INSERT INTO configuration_section(id, configuration_version_id, section_definition, override_mode, sort_order, record_version, created_at, created_by) VALUES (101, 101, 'check', 'REPLACE', 1, 0, now(), 101)");
+        s.execute("INSERT INTO config_section_rule(configuration_section_id, rule_id, sort_order) VALUES (101, 101, 1)");
+      }
+      try (var factory = Persistence.createEntityManagerFactory("migration-metadata", Map.of("jakarta.persistence.nonJtaDataSource", source));
+           var executor = Executors.newSingleThreadExecutor()) {
+        var em = factory.createEntityManager();
+        try {
+          var intake = stage(source, 1, 101, null, "start-token", "INTAKE");
+          var extra = stage(source, 2, 101, null, "start-token", "INTAKE");
+          em.getTransaction().begin();
+          assertThrows(IllegalStateException.class,
+              () -> service(em, 101, true).start(101, "serial", "start-token", Set.of(intake)));
+          em.getTransaction().rollback();
+          assertEquals(2, count(source, "staged_workflow_evidence"));
+          assertEquals(0, count(source, "workflow_evidence_association"));
+          assertEquals(0, count(source, "job_start_request"));
+          assertEquals(0, count(source, "job_workflow_event"));
+          em.clear();
+          em.getTransaction().begin();
+          var started = service(em, 101, false).start(101, "serial", "start-token", Set.of(intake));
+          int blocker = pid(em);
+          var startPid = new CompletableFuture<Integer>();
+          var retry = executor.submit(() -> {
+            var other = factory.createEntityManager();
+            try {
+              other.getTransaction().begin();
+              var application = service(other, 101, false);
+              startPid.complete(pid(other));
+              var result = application.start(101, "serial", "start-token", Set.of(intake));
+              other.getTransaction().commit();
+              return result;
+            } finally {
+              if (other.getTransaction().isActive()) other.getTransaction().rollback();
+              other.close();
+            }
+          });
+          try { assertBlockedBy(source, startPid.get(10, TimeUnit.SECONDS), blocker); }
+          finally { em.getTransaction().commit(); }
+          assertEquals(started, retry.get(20, TimeUnit.SECONDS));
+          em.clear();
+          em.getTransaction().begin();
+          assertThrows(JobWorkflowApplicationService.StartConflict.class,
+              () -> service(em, 101, false).start(101, "serial", "start-token", Set.of(extra)));
+          assertThrows(JobWorkflowApplicationService.StartConflict.class,
+              () -> service(em, 101, false).start(101, "serial", "start-token", Set.of()));
+          em.getTransaction().rollback();
+
+          var defect = stage(source, 3, 101, started.jobId(), null, "DEFECT");
+          var finalPhoto = stage(source, 4, 101, started.jobId(), null, "FINAL");
+          em.clear();
+          em.getTransaction().begin();
+          var previewService = service(em, 101, false);
+          var preview = previewService.previewAnswer(started.jobId(), started.state().revision(), started.state().cursor(), WorkflowOutcome.Answer.PASS);
+          assertEquals(nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.Status.COMPLETED, preview.disposition());
+          assertNull(previewService.previewAnswer(started.jobId(), started.state().revision(), started.state().cursor(), WorkflowOutcome.Answer.FAIL).disposition());
+          em.getTransaction().commit();
+          assertEquals(4, count(source, "staged_workflow_evidence"));
+          assertEquals(1, count(source, "workflow_evidence_association"));
+          assertEquals(1, count(source, "job_workflow_event"));
+          assertEquals(0, count(source, "job_workflow_rule_answer"));
+          assertEquals(1, count(source, "job_audit_event"));
+          em.clear();
+          em.getTransaction().begin();
+          var failing = new JobWorkflowAnswerOrchestrator();
+          failing.service = service(em, 101, true); failing.recorder = mock(JobWorkflowFailureRecorder.class);
+          assertThrows(IllegalStateException.class, () -> failing.answer(started.jobId(), started.state().revision(),
+              started.state().cursor(), WorkflowOutcome.Answer.PASS, Set.of(defect), Set.of(finalPhoto)));
+          em.getTransaction().rollback();
+          assertEquals(4, count(source, "staged_workflow_evidence"));
+          assertEquals(1, count(source, "workflow_evidence_association"));
+          assertEquals(1, count(source, "job_workflow_event"));
+          assertEquals(0, count(source, "job_workflow_rule_answer"));
+          assertEquals(1, count(source, "job_audit_event"));
+          em.clear();
+          em.getTransaction().begin();
+          assertEquals(started, service(em, 101, false).read(started.jobId()));
+          var winner = new JobWorkflowAnswerOrchestrator();
+          winner.service = service(em, 101, false); winner.recorder = mock(JobWorkflowFailureRecorder.class);
+          var completed = winner.answer(started.jobId(), started.state().revision(), started.state().cursor(),
+              WorkflowOutcome.Answer.PASS, Set.of(defect), Set.of(finalPhoto));
+          blocker = pid(em);
+          var actionPid = new CompletableFuture<Integer>();
+          var rival = executor.submit(() -> {
+            var other = factory.createEntityManager();
+            try {
+              other.getTransaction().begin();
+              var competing = new JobWorkflowAnswerOrchestrator();
+              competing.service = service(other, 101, false); competing.recorder = mock(JobWorkflowFailureRecorder.class);
+              actionPid.complete(pid(other));
+              assertThrows(OptimisticLockException.class, () -> competing.answer(started.jobId(), started.state().revision(),
+                  started.state().cursor(), WorkflowOutcome.Answer.PASS, Set.of(defect), Set.of(finalPhoto)));
+            } finally {
+              if (other.getTransaction().isActive()) other.getTransaction().rollback();
+              other.close();
+            }
+            return null;
+          });
+          try { assertBlockedBy(source, actionPid.get(10, TimeUnit.SECONDS), blocker); }
+          finally { em.getTransaction().commit(); }
+          rival.get(20, TimeUnit.SECONDS);
+          assertEquals("COMPLETED", completed.state().lifecycle().name());
+          assertEvidence(source, started.jobId(), "ANSWER", "DEFECT", null, 1);
+          assertEvidence(source, started.jobId(), "ANSWER", "FINAL", "COMPLETED", 1);
+
+          for (var decision : List.of(nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.Decision.SCRAP_DEVICE,
+              nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.Decision.TERMINATE)) {
+            em.clear();
+            em.getTransaction().begin();
+            var reviewStart = service(em, 101, false).start(101, "review-" + decision, "review-" + decision);
+            var operator = new JobWorkflowAnswerOrchestrator();
+            operator.service = service(em, 101, false); operator.recorder = mock(JobWorkflowFailureRecorder.class);
+            var escalated = operator.command(reviewStart.jobId(), reviewStart.state().revision(), reviewStart.state().cursor(),
+                nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.Command.HELP);
+            em.getTransaction().commit();
+            var reviewPhoto = stage(source, decision == nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.Decision.SCRAP_DEVICE ? 5 : 6,
+                102, reviewStart.jobId(), null, "FINAL");
+            em.clear();
+            em.getTransaction().begin();
+            var reviewer = new JobWorkflowAnswerOrchestrator();
+            reviewer.service = service(em, 102, false); reviewer.recorder = mock(JobWorkflowFailureRecorder.class);
+            var reviewed = reviewer.review(reviewStart.jobId(), escalated.state().revision(), decision, "reviewed", Set.of(reviewPhoto));
+            em.getTransaction().commit();
+            String disposition = decision == nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.Decision.SCRAP_DEVICE ? "SCRAPPED" : "TERMINATED";
+            assertEquals(disposition, reviewed.state().lifecycle().name());
+            assertEvidence(source, reviewStart.jobId(), "REVIEW", "FINAL", disposition, 1);
+          }
+        } finally {
+          if (em.getTransaction().isActive()) em.getTransaction().rollback();
+          em.close();
+        }
+      }
+    }
+  }
+
+  private static UUID stage(javax.sql.DataSource source, int number, long actor, UUID job, String token, String context) throws Exception {
+    UUID id = UUID.randomUUID();
+    try (var c = source.getConnection(); var s = c.createStatement()) {
+      s.execute("INSERT INTO file_descriptor(id, owned_by, index_key, filename, file_size, system_file, temp_file, created_at, created_by) VALUES (" + number + ", 101, 'abcd', 'file" + number + ".png', 10, false, false, now(), " + actor + ")");
+      s.execute("INSERT INTO staged_workflow_evidence(evidence_id, organization_id, actor_id, job_id, start_token, context, content_type, sha256, file_id, expected_revision) VALUES ('" + id + "', 101, " + actor + ", " + (job == null ? "NULL" : "'" + job + "'") + ", " + (token == null ? "NULL" : "'" + token + "'") + ", '" + context + "', 'image/png', 'digest', " + number + ", " + (job == null ? "NULL" : "0") + ")");
+    }
+    return id;
+  }
+
+  private static void assertEvidence(javax.sql.DataSource source, UUID job, String event, String context, String disposition, int expected) throws Exception {
+    try (var c = source.getConnection(); var s = c.prepareStatement("SELECT count(*) FROM workflow_evidence_association a JOIN job_workflow_event e ON e.id = a.event_id WHERE a.job_id = ? AND e.event_type = ? AND a.context = ? AND a.disposition IS NOT DISTINCT FROM ?")) {
+      s.setObject(1, job); s.setString(2, event); s.setString(3, context); s.setString(4, disposition);
+      try (var rows = s.executeQuery()) { rows.next(); assertEquals(expected, rows.getInt(1)); }
+    }
+  }
+  @Test
   void publishedVersionIsUsedByWaitingStartAndExistingSnapshotRemainsPinned() throws Exception {
     String url = System.getenv("TEST_POSTGRES_URL");
     assumeTrue(url != null && !url.isBlank(), "TEST_POSTGRES_URL not configured");
@@ -1226,6 +1393,8 @@ class JobWorkflowApplicationServicePostgresTest {
     service.availabilityResolver.organizations = inject(new OrganizationDao(), "em", em);
     service.availabilityResolver.resolver = resolver;
     service.audit = audit; service.json = new ObjectMapper();
+    service.evidence = new WorkflowEvidenceAssociationService();
+    service.evidence.associations = inject(new WorkflowEvidenceAssociationDao(), "em", em);
     return service;
   }
 

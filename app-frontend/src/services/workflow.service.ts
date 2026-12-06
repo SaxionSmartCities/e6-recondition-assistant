@@ -1,7 +1,22 @@
-import type { WorkflowAnswerRequest, WorkflowCommandRequest, WorkflowReviewRequest, WorkflowStartRequest } from '@api/model';
+import type { WorkflowAnswerPreviewRequest, WorkflowAnswerRequest, WorkflowCommandRequest, WorkflowReviewRequest, WorkflowStartRequest } from '@api/model';
 import { appServerApi } from './api';
 
 export const workflowService = {
+  async evidence(jobId: string) {
+    const response = await appServerApi.workflowEvidenceAssociations.listWorkflowEvidenceAssociations(jobId);
+    if (!Array.isArray(response.data)) throw new Error('Invalid workflow evidence response');
+    return response.data;
+  },
+  async stageIntake(evidenceId: string, startToken: string, file: File) {
+    return (await appServerApi.stagedWorkflowEvidence.stagePreStartEvidence(
+      evidenceId, startToken, 'INTAKE', file, { headers: { 'Content-Type': file.type } },
+    )).data;
+  },
+  async stageJobEvidence(jobId: string, evidenceId: string, revision: number, context: 'DEFECT' | 'FINAL', file: File) {
+    return (await appServerApi.stagedWorkflowEvidence.stageJobEvidence(
+      jobId, evidenceId, revision, context, file, { headers: { 'Content-Type': file.type } },
+    )).data;
+  },
   async availability(deviceTypeId: number) {
     const response = await appServerApi.workflowJobs.getWorkflowAvailability(deviceTypeId);
     if (typeof response.data?.available !== 'boolean') throw new Error('Invalid availability response');
@@ -28,6 +43,11 @@ export const workflowService = {
   },
   async answer(jobId: string, request: WorkflowAnswerRequest) {
     return (await appServerApi.workflowJobs.answerWorkflowJob(jobId, request)).data;
+  },
+  async previewAnswer(jobId: string, request: WorkflowAnswerPreviewRequest) {
+    const data = (await appServerApi.workflowJobs.previewWorkflowAnswer(jobId, request)).data;
+    if (!data || data.revision !== request.revision || ![null, undefined, 'COMPLETED', 'SCRAPPED'].includes(data.disposition)) throw new Error('Invalid answer preview');
+    return data;
   },
   async command(jobId: string, request: WorkflowCommandRequest) {
     return (await appServerApi.workflowJobs.commandWorkflowJob(jobId, request)).data;

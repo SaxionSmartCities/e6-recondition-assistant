@@ -7,9 +7,12 @@ import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import jakarta.ws.rs.ForbiddenException;
 import java.time.OffsetDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import nl.saxion.e6.recondition.domain.EvidenceContext;
 import nl.saxion.e6.recondition.domain.entity.Job;
 import nl.saxion.e6.recondition.domain.entity.User;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowCursor;
@@ -26,7 +29,7 @@ import nl.saxion.e6.recondition.repository.JobDao;
 import nl.saxion.e6.recondition.repository.JobStartRequestDao;
 import nl.saxion.e6.recondition.repository.UserDao;
 
-/** Transactional application boundary for the evidence-free linear workflow. */
+/** Transactional application boundary for the linear workflow. */
 @ApplicationScoped
 public class JobWorkflowApplicationService {
   @Inject JobAuthorization authorization;
@@ -45,6 +48,7 @@ public class JobWorkflowApplicationService {
   @Inject ConfigurationPayloadDao payloads;
   @Inject JobAuditService audit;
   @Inject ObjectMapper json;
+  @Inject WorkflowEvidenceAssociationService evidence;
 
   public record Result(UUID jobId, JobWorkflowPersistence.State state,
                         List<JobWorkflowPersistence.Event> history, WorkflowExecution.Priority safetyEscalationPriority,
@@ -109,7 +113,15 @@ public class JobWorkflowApplicationService {
 
   @Transactional(rollbackOn = Exception.class)
   public Result start(long deviceTypeId, String deviceIdentifier, String token) throws NotFoundException {
+    return start(deviceTypeId, deviceIdentifier, token, Set.of());
+  }
+
+  @Transactional(rollbackOn = Exception.class)
+  public Result start(long deviceTypeId, String deviceIdentifier, String token, Collection<UUID> evidenceIds) throws NotFoundException {
     User actor = authorization.access(false);
+    if (evidenceIds != null && evidenceIds.stream().anyMatch(Objects::isNull))
+      throw new JobWorkflowAnswerOrchestrator.Rejected("Invalid evidence identifiers");
+    var intake = evidenceIds == null ? Set.<UUID>of() : Set.copyOf(evidenceIds);
     if (deviceTypeId <= 0 || deviceIdentifier == null || deviceIdentifier.isBlank()
         || token == null || !token.matches("[A-Za-z0-9._~-]{1,128}"))
       throw new IllegalArgumentException("Device type, identifier and valid idempotency token required");
@@ -121,6 +133,8 @@ public class JobWorkflowApplicationService {
       var existing = jobs.lock(existingStart.jobId(), actor.getOrganization().getId())
           .orElseThrow(() -> new IllegalStateException("Idempotent workflow job missing"));
       authorization.authorizeAssigned(actor, existing);
+      if (!evidence.intakeIds(existing.getId()).equals(intake))
+        throw new StartConflict("Idempotency token already used with different evidence");
       return result(existing);
     }
     var type = deviceService.findDeviceType(deviceTypeId)
@@ -139,6 +153,8 @@ public class JobWorkflowApplicationService {
     }
     runtime.write(job.getId(), job.getOrganizationId(), job.getVersion(), payload.getPayload(),
         WorkflowLifecycle.IN_PROGRESS, adapter.identity(next.cursor()), "START", List.of(), new WorkflowInvalidation(List.of()));
+    if (!intake.isEmpty()) evidence.associate(intake, actor, jobId, token,
+        runtime.readEvents(jobId, job.getOrganizationId()).getLast().id(), EvidenceContext.INTAKE, null, null);
     audit.appendHuman(job, actor, "WORKFLOW_STARTED", write(new Transition(null, next.status().name(), null, adapter.identity(next.cursor()), null)));
     return result(job);
   }
@@ -154,11 +170,60 @@ public class JobWorkflowApplicationService {
   @Transactional(rollbackOn = Exception.class)
   public Result answer(UUID jobId, long revision, WorkflowCursor cursor, WorkflowOutcome.Answer answer,
       JobWorkflowAnswerOrchestrator.Attempt attempt) {
+    return answer(jobId, revision, cursor, answer, attempt, Set.of(), Set.of());
+  }
+
+  @Transactional(rollbackOn = Exception.class)
+  public Result answer(UUID jobId, long revision, WorkflowCursor cursor, WorkflowOutcome.Answer answer,
+      JobWorkflowAnswerOrchestrator.Attempt attempt, Collection<UUID> defect, Collection<UUID> finals) {
     Objects.requireNonNull(attempt, "Orchestrator attempt required");
-    return answerInternal(jobId, revision, cursor, answer, attempt);
+    return answerInternal(jobId, revision, cursor, answer, attempt, defect, finals);
   }
 
   private Result answerInternal(UUID jobId, long revision, WorkflowCursor cursor, WorkflowOutcome.Answer answer,
+      JobWorkflowAnswerOrchestrator.Attempt attempt) {
+    return answerInternal(jobId, revision, cursor, answer, attempt, Set.of(), Set.of());
+  }
+
+  private Result answerInternal(UUID jobId, long revision, WorkflowCursor cursor, WorkflowOutcome.Answer answer,
+      JobWorkflowAnswerOrchestrator.Attempt attempt, Collection<UUID> defect, Collection<UUID> finals) {
+    var calculation = calculateAnswer(jobId, revision, cursor, answer, attempt);
+    var actor = calculation.actor();
+    var job = calculation.job();
+    var state = calculation.state();
+    var adapter = calculation.adapter();
+    var previous = calculation.previous();
+    var next = calculation.next();
+    if (finals != null && !finals.isEmpty() && !List.of(WorkflowExecution.Status.COMPLETED, WorkflowExecution.Status.SCRAPPED).contains(next.status()))
+      throw new JobWorkflowAnswerOrchestrator.Rejected("No final disposition produced");
+    runtime.write(jobId, job.getOrganizationId(), revision, state.snapshot(), WorkflowLifecycle.valueOf(next.status().name()),
+        adapter.identity(next.cursor()), "ANSWER", List.of(new WorkflowOutcome(cursor, answer)), new WorkflowInvalidation(List.of()));
+    if ((defect != null && !defect.isEmpty()) || (finals != null && !finals.isEmpty())) {
+      long eventId = runtime.readEvents(jobId, job.getOrganizationId()).getLast().id();
+      evidence.associate(defect, actor, jobId, null, eventId, EvidenceContext.DEFECT, cursor, null);
+      evidence.associate(finals, actor, jobId, null, eventId, EvidenceContext.FINAL, null, next.status().name());
+    }
+    sync(job, adapter, next);
+    jobs.flush();
+    audit.appendHuman(job, actor, "WORKFLOW_ANSWERED", write(new Transition(previous.status().name(), next.status().name(),
+        cursor, adapter.identity(next.cursor()), next.priority() == null ? null : next.priority().name())));
+    return result(job);
+  }
+
+  public record AnswerPreview(long revision, WorkflowExecution.Status disposition) {}
+
+  @Transactional(rollbackOn = Exception.class)
+  public AnswerPreview previewAnswer(UUID jobId, long revision, WorkflowCursor cursor, WorkflowOutcome.Answer answer) {
+    var next = calculateAnswer(jobId, revision, cursor, answer, null).next();
+    var disposition = List.of(WorkflowExecution.Status.COMPLETED, WorkflowExecution.Status.SCRAPPED).contains(next.status())
+        ? next.status() : null;
+    return new AnswerPreview(revision, disposition);
+  }
+
+  private record AnswerCalculation(User actor, Job job, JobWorkflowPersistence.State state,
+      WorkflowRehydration adapter, WorkflowExecution.State previous, WorkflowExecution.State next) {}
+
+  private AnswerCalculation calculateAnswer(UUID jobId, long revision, WorkflowCursor cursor, WorkflowOutcome.Answer answer,
       JobWorkflowAnswerOrchestrator.Attempt attempt) {
     if (jobId == null || revision < 0 || cursor == null || answer == null)
       throw new JobWorkflowAnswerOrchestrator.Rejected("Job, non-negative revision, cursor and answer required");
@@ -167,7 +232,6 @@ public class JobWorkflowApplicationService {
         .orElseThrow(() -> new ForbiddenException("Job access denied"));
     authorization.authorizeAssigned(actor, job);
     revisions.requireRevision(job, revision);
-    if (cursor == null || answer == null) throw new JobWorkflowAnswerOrchestrator.Rejected("Answer and cursor required");
     if (attempt != null) attempt.authorized(job.getOrganizationId(), actor.getIssuer(), actor.getSubject());
     var state = runtime.readState(jobId, job.getOrganizationId()).orElseThrow(() -> new IllegalStateException("Workflow not initialized"));
     if (state.lifecycle() != WorkflowLifecycle.IN_PROGRESS)
@@ -183,13 +247,7 @@ public class JobWorkflowApplicationService {
     if (!Objects.equals(cursor, state.cursor())) throw new JobWorkflowAnswerOrchestrator.Rejected("Not the current rule");
     var next = WorkflowExecution.answer(previous, adapter.position(cursor),
         WorkflowExecution.Outcome.valueOf(Objects.requireNonNull(answer).name()), false);
-    runtime.write(jobId, job.getOrganizationId(), revision, state.snapshot(), WorkflowLifecycle.valueOf(next.status().name()),
-        adapter.identity(next.cursor()), "ANSWER", List.of(new WorkflowOutcome(cursor, answer)), new WorkflowInvalidation(List.of()));
-    sync(job, adapter, next);
-    jobs.flush();
-    audit.appendHuman(job, actor, "WORKFLOW_ANSWERED", write(new Transition(previous.status().name(), next.status().name(),
-        cursor, adapter.identity(next.cursor()), next.priority() == null ? null : next.priority().name())));
-    return result(job);
+    return new AnswerCalculation(actor, job, state, adapter, previous, next);
   }
 
   @Transactional(rollbackOn = Exception.class)
@@ -255,6 +313,12 @@ public class JobWorkflowApplicationService {
   @Transactional(rollbackOn = Exception.class)
   public Result review(UUID jobId, long revision, WorkflowExecution.Decision decision, String justification,
       JobWorkflowAnswerOrchestrator.Attempt attempt) {
+    return review(jobId, revision, decision, justification, attempt, Set.of());
+  }
+
+  @Transactional(rollbackOn = Exception.class)
+  public Result review(UUID jobId, long revision, WorkflowExecution.Decision decision, String justification,
+      JobWorkflowAnswerOrchestrator.Attempt attempt, Collection<UUID> finals) {
     Objects.requireNonNull(attempt, "Orchestrator attempt required");
     if (jobId == null || revision < 0 || decision == null || justification == null || justification.isBlank())
       throw new JobWorkflowAnswerOrchestrator.Rejected("Job, non-negative revision, decision and justification required");
@@ -279,10 +343,14 @@ public class JobWorkflowApplicationService {
     var invalidation = new WorkflowInvalidation(decision == WorkflowExecution.Decision.RESUME
         && active.size() > previous.cursor().rule() ? List.of(state.cursor()) : List.of());
     var next = WorkflowExecution.review(previous, previous.cursor(), decision, justification);
+    if (finals != null && !finals.isEmpty() && !List.of(WorkflowExecution.Status.SCRAPPED, WorkflowExecution.Status.TERMINATED).contains(next.status()))
+      throw new JobWorkflowAnswerOrchestrator.Rejected("No final disposition produced");
     var review = new JobWorkflowPersistence.Review(state.cursor(), decision, previous.priority(),
         actor.getIssuer(), actor.getSubject(), justification);
     runtime.write(jobId, job.getOrganizationId(), revision, state.snapshot(), WorkflowLifecycle.valueOf(next.status().name()),
         adapter.identity(next.cursor()), "REVIEW", List.of(), invalidation, review);
+    if (finals != null && !finals.isEmpty()) evidence.associate(finals, actor, jobId, null,
+        runtime.readEvents(jobId, job.getOrganizationId()).getLast().id(), EvidenceContext.FINAL, null, next.status().name());
     sync(job, adapter, next);
     jobs.flush();
     audit.appendHuman(job, actor, "WORKFLOW_REVIEWED", write(review));

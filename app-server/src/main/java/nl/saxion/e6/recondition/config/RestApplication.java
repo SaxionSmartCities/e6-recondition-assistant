@@ -27,6 +27,7 @@ import nl.saxion.e6.recondition.resource.v1.RulesResource;
 import nl.saxion.e6.recondition.resource.v1.StagedWorkflowEvidenceResource;
 import nl.saxion.e6.recondition.resource.v1.UsersResource;
 import nl.saxion.e6.recondition.resource.v1.WorkflowJobsResource;
+import nl.saxion.e6.recondition.resource.v1.WorkflowEvidenceAssociationsResource;
 import nl.saxion.e6.recondition.resource.v1.WorkflowPreviewsResource;
 import nl.saxion.e6.recondition.resource.v1.WorkflowPreviewSizeFilter;
 import nl.saxion.e6.recondition.security.SecurityIdentityFilter;
@@ -81,6 +82,7 @@ public class RestApplication extends Application {
     resources.add(StagedWorkflowEvidenceResource.class);
     resources.add(UsersResource.class);
     resources.add(WorkflowJobsResource.class);
+    resources.add(WorkflowEvidenceAssociationsResource.class);
     resources.add(WorkflowPreviewsResource.class);
     resources.add(WorkflowPreviewSizeFilter.class);
 

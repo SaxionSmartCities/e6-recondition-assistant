@@ -282,6 +282,31 @@ paths:
         '403': {description: Access denied.}
         '404': {description: Workflow job not found.}
         '409': {description: 'Stale revision, rejected answer, or invalid, consumed or mismatched evidence.'}
+  '/workflow-jobs/{jobId}/answer-preview':
+    parameters:
+      - name: jobId
+        in: path
+        required: true
+        schema: {type: string}
+    post:
+      tags: [WorkflowJobs]
+      operationId: previewWorkflowAnswer
+      summary: Preview the disposition of an answer without changing the job
+      description: Advisory only; no state is reserved. Uploads and concurrent changes can advance the revision. The answer submission independently validates and recomputes the transition. Safety escalation must not wait for preview or photos.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/WorkflowAnswerPreviewRequest'}
+      responses:
+        '200':
+          description: The checked revision and optional final disposition.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WorkflowAnswerPreview'}
+        '400': {description: Invalid request.}
+        '403': {description: Access denied.}
+        '409': {description: Stale revision or rejected answer.}
   '/workflow-jobs/{jobId}/evidence-associations':
     get:
       tags: [WorkflowEvidenceAssociations]
@@ -1512,6 +1537,22 @@ components:
       properties:
         occurrenceId: {type: string, minLength: 1}
         ruleId: {type: string, minLength: 1}
+    WorkflowAnswerPreviewRequest:
+      type: object
+      required: [revision, cursor, answer]
+      properties:
+        revision: {type: integer, format: int64, minimum: 0}
+        cursor: {$ref: '#/components/schemas/WorkflowRuleCursor'}
+        answer: {type: string, enum: [PASS, FAIL]}
+    WorkflowAnswerPreview:
+      type: object
+      required: [revision]
+      properties:
+        revision: {type: integer, format: int64}
+        disposition:
+          type: string
+          nullable: true
+          enum: [COMPLETED, SCRAPPED]
     WorkflowAnswerRequest:
       type: object
       required: [revision, cursor, answer]

@@ -52,4 +52,5 @@ public class JobWorkflowEvent {
   }
 
   public Long getId() { return id; }
+  public OffsetDateTime getRecordedAt() { return recordedAt; }
 }

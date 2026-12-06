@@ -6,12 +6,13 @@ import static org.mockito.Mockito.*;
 import jakarta.persistence.OptimisticLockException;
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.ForbiddenException;
-import jakarta.ws.rs.ServiceUnavailableException;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowAnswerRequest;
+import nl.saxion.e6.recondition.api.v1.model.WorkflowAnswerPreview;
+import nl.saxion.e6.recondition.api.v1.model.WorkflowAnswerPreviewRequest;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowAvailability;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowCommandRequest;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowJobState;
@@ -46,23 +47,52 @@ class WorkflowJobsResourceTest {
   }
 
   @Test
-  void rejectsUnimplementedEvidenceReferencesInsteadOfIgnoringThem() {
+  void previewValidatesAndMapsConflictsWithoutCallingOrchestrator() {
+    var id = UUID.randomUUID();
+    var cursor = new WorkflowCursor("s", "r");
+    var request = new WorkflowAnswerPreviewRequest().revision(0L)
+        .cursor(new WorkflowRuleCursor().occurrenceId("s").ruleId("r"))
+        .answer(WorkflowAnswerPreviewRequest.AnswerEnum.PASS);
+    assertThrows(BadRequestException.class, () -> resource.previewWorkflowAnswer(id.toString(), null));
+    assertThrows(BadRequestException.class, () -> resource.previewWorkflowAnswer("invalid", request));
+    when(service.previewAnswer(id, 0, cursor, WorkflowOutcome.Answer.PASS))
+        .thenReturn(new JobWorkflowApplicationService.AnswerPreview(0, WorkflowExecution.Status.SCRAPPED))
+        .thenThrow(new OptimisticLockException()).thenThrow(new ForbiddenException());
+    var response = resource.previewWorkflowAnswer(id.toString(), request);
+    assertEquals(200, response.getStatus());
+    assertEquals(WorkflowAnswerPreview.DispositionEnum.SCRAPPED, ((WorkflowAnswerPreview) response.getEntity()).getDisposition());
+    assertEquals(409, resource.previewWorkflowAnswer(id.toString(), request).getStatus());
+    assertThrows(ForbiddenException.class, () -> resource.previewWorkflowAnswer(id.toString(), request));
+    verifyNoInteractions(answers);
+  }
+
+  @Test
+  void forwardsEvidenceReferencesAndReportsRejectedAssociations() throws Exception {
     var photo = UUID.randomUUID();
-    var job = UUID.randomUUID().toString();
+    var id = UUID.randomUUID();
+    var job = id.toString();
     var cursor = new WorkflowRuleCursor().occurrenceId("occurrence").ruleId("rule");
-    assertThrows(ServiceUnavailableException.class, () -> resource.startWorkflowJob(
+    var domainCursor = new WorkflowCursor("occurrence", "rule");
+    var rejected = new JobWorkflowAnswerOrchestrator.Rejected("invalid evidence");
+    when(service.start(1L, "serial", "token", Set.of(photo))).thenThrow(rejected);
+    when(answers.answer(eq(id), eq(0L), eq(domainCursor), any(), any(), any())).thenThrow(rejected);
+    when(answers.review(eq(id), eq(0L), any(), eq("reason"), eq(Set.of(photo)))).thenThrow(rejected);
+    assertEquals(409, resource.startWorkflowJob(
         new WorkflowStartRequest().deviceTypeId(1L).deviceIdentifier("serial").idempotencyToken("token")
-            .intakeEvidenceIds(Set.of(photo))));
-    assertThrows(ServiceUnavailableException.class, () -> resource.answerWorkflowJob(job,
+            .intakeEvidenceIds(Set.of(photo))).getStatus());
+    assertEquals(409, resource.answerWorkflowJob(job,
         new WorkflowAnswerRequest().revision(0L).cursor(cursor).answer(WorkflowAnswerRequest.AnswerEnum.FAIL)
-            .defectEvidenceIds(Set.of(photo))));
-    assertThrows(ServiceUnavailableException.class, () -> resource.answerWorkflowJob(job,
+            .defectEvidenceIds(Set.of(photo))).getStatus());
+    assertEquals(409, resource.answerWorkflowJob(job,
         new WorkflowAnswerRequest().revision(0L).cursor(cursor).answer(WorkflowAnswerRequest.AnswerEnum.PASS)
-            .finalEvidenceIds(Set.of(photo))));
-    assertThrows(ServiceUnavailableException.class, () -> resource.reviewWorkflowJob(job,
+            .finalEvidenceIds(Set.of(photo))).getStatus());
+    assertEquals(409, resource.reviewWorkflowJob(job,
         new WorkflowReviewRequest().revision(0L).decision(WorkflowReviewRequest.DecisionEnum.SCRAP_DEVICE)
-            .justification("reason").finalEvidenceIds(Set.of(photo))));
-    verifyNoInteractions(service, answers);
+            .justification("reason").finalEvidenceIds(Set.of(photo))).getStatus());
+    verify(service).start(1L, "serial", "token", Set.of(photo));
+    verify(answers).answer(id, 0, domainCursor, WorkflowOutcome.Answer.FAIL, Set.of(photo), Set.of());
+    verify(answers).answer(id, 0, domainCursor, WorkflowOutcome.Answer.PASS, Set.of(), Set.of(photo));
+    verify(answers).review(id, 0, WorkflowExecution.Decision.SCRAP_DEVICE, "reason", Set.of(photo));
   }
 
   @Test

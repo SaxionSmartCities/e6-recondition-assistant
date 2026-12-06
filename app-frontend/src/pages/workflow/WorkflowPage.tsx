@@ -6,17 +6,76 @@ import type { DeviceType, WorkflowCommandRequest, WorkflowJobState, WorkflowRevi
 import { workflowService } from '../../services/workflow.service';
 import { deviceTypesService } from '../../services/device-types.service';
 import { useAuth } from '../../context/useAuth';
+import { PhotoCapture, type Photo } from './PhotoCapture';
+import { EvidenceLinks } from './EvidenceLinks';
+import { deletePhoto, getPhoto, putPhoto } from './photoStore';
+import type translations from '../../../public/locales/en/translation.json';
 
 export const START_PENDING = 'restricted-workflow-start-pending';
 
-export function readPendingStart(): WorkflowStartRequest | 'unrecoverable' | null {
+type SavedIntake = { id: string; name: string; type: string; data?: string; storageKey?: string };
+type PendingStart = WorkflowStartRequest & { intakePhotos?: SavedIntake[]; intakeStaged?: boolean };
+
+type PendingJob = {
+  jobId: string; revision: number; photos: (SavedIntake & { context: 'DEFECT' | 'FINAL'; revision?: number })[];
+  action: { kind: 'answer'; cursor: NonNullable<WorkflowJobState['cursor']>; answer: 'PASS' | 'FAIL' } |
+    { kind: 'review'; decision: WorkflowReviewRequest['decision']; justification: string };
+  actionStarted?: boolean;
+  actionRejected?: boolean;
+};
+const jobPendingKey = (id: string) => `restricted-workflow-job-evidence:${id}`;
+
+class PhotoError extends Error {
+  constructor(public key: `photo.${Exclude<keyof typeof translations.photo, 'context'>}`) { super(key); }
+}
+
+function readPendingJob(id: string): PendingJob | 'unrecoverable' | null {
+  const saved = localStorage.getItem(jobPendingKey(id));
+  if (!saved) return null;
+  try {
+    const value = JSON.parse(saved);
+    if (value.jobId === id && Number.isSafeInteger(value.revision) && value.revision >= 0 &&
+        Array.isArray(value.photos) && value.photos.length > 0 && value.photos.every((p: PendingJob['photos'][number]) =>
+          p && typeof p.id === 'string' && typeof p.name === 'string' && typeof p.type === 'string' && (typeof p.data === 'string' || typeof p.storageKey === 'string') &&
+          ['DEFECT', 'FINAL'].includes(p.context) && (p.revision === undefined || (Number.isSafeInteger(p.revision) && p.revision >= 0))) &&
+        ((value.action?.kind === 'answer' && ['PASS', 'FAIL'].includes(value.action.answer) &&
+          typeof value.action.cursor?.occurrenceId === 'string' && typeof value.action.cursor?.ruleId === 'string') ||
+         (value.action?.kind === 'review' && ['SCRAP_DEVICE', 'TERMINATE'].includes(value.action.decision) && typeof value.action.justification === 'string' && value.action.justification.trim())) &&
+        (value.actionStarted === undefined || typeof value.actionStarted === 'boolean') &&
+        (value.actionRejected === undefined || typeof value.actionRejected === 'boolean')) return value;
+  } catch { /* Do not discard an unreadable pending upload. */ }
+  return 'unrecoverable';
+}
+
+async function savePhoto(photo: Photo): Promise<SavedIntake> {
+  try {
+    const storageKey = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('');
+    await putPhoto(storageKey, photo.file);
+    return { id: photo.id, name: photo.file.name, type: photo.file.type, storageKey };
+  } catch { throw new PhotoError('photo.storageSaveError'); }
+}
+
+async function restorePhoto(photo: SavedIntake): Promise<File> {
+  try {
+    if (photo.storageKey) return new File([await getPhoto(photo.storageKey)], photo.name, { type: photo.type });
+    const encoded = photo.data?.split(',')[1];
+    if (!encoded) throw new Error();
+    const bytes = Uint8Array.from(atob(encoded), (char) => char.charCodeAt(0));
+    return new File([bytes], photo.name, { type: photo.type });
+  } catch { throw new PhotoError('photo.storageReadError'); }
+}
+
+export function readPendingStart(): PendingStart | 'unrecoverable' | null {
   const saved = localStorage.getItem(START_PENDING);
   if (saved === null) return null;
   try {
     const request = JSON.parse(saved);
     if (Number.isSafeInteger(request.deviceTypeId) && request.deviceTypeId > 0 &&
         typeof request.deviceIdentifier === 'string' && request.deviceIdentifier.trim() &&
-        typeof request.idempotencyToken === 'string' && /^[a-zA-Z0-9._~-]{1,128}$/.test(request.idempotencyToken)) return request;
+        typeof request.idempotencyToken === 'string' && /^[a-zA-Z0-9._~-]{1,128}$/.test(request.idempotencyToken) &&
+        (request.intakePhotos === undefined || (Array.isArray(request.intakePhotos) && request.intakePhotos.every((photo: SavedIntake) =>
+          photo && typeof photo.id === 'string' && typeof photo.name === 'string' && typeof photo.type === 'string' && (typeof photo.data === 'string' || typeof photo.storageKey === 'string')))) &&
+        (request.intakeStaged === undefined || typeof request.intakeStaged === 'boolean')) return request;
   } catch { /* Older pending markers do not contain a recoverable request. */ }
   return 'unrecoverable';
 }
@@ -32,7 +91,7 @@ function hasInstruction(status: string): status is typeof instructionStatuses[nu
 function currentRule(state: WorkflowJobState): { section: Section; rule: Rule } | null {
   try {
     const snapshot = JSON.parse(state.snapshot);
-    if (snapshot.formatVersion !== 1 || !Array.isArray(snapshot.sections) || !state.cursor) return null;
+    if (![1, 2].includes(snapshot.formatVersion) || !Array.isArray(snapshot.sections) || !state.cursor) return null;
     const section = snapshot.sections.find((item: Section) => item.occurrenceId === state.cursor?.occurrenceId);
     if (!section || !Array.isArray(section.rules)) return null;
     const rule = section.rules.find((item: Rule) => item.ruleId === state.cursor?.ruleId);
@@ -43,10 +102,11 @@ function currentRule(state: WorkflowJobState): { section: Section; rule: Rule } 
   }
 }
 
+
 function canGoBack(state: WorkflowJobState): boolean {
   try {
     const snapshot = JSON.parse(state.snapshot);
-    if (snapshot?.formatVersion !== 1 || !Array.isArray(snapshot.sections) ||
+    if (![1, 2].includes(snapshot?.formatVersion) || !Array.isArray(snapshot.sections) ||
         typeof state.cursor?.occurrenceId !== 'string' || !state.cursor.occurrenceId.trim() ||
         typeof state.cursor.ruleId !== 'string' || !state.cursor.ruleId.trim()) return false;
     const occurrences = new Set<string>();
@@ -70,18 +130,18 @@ function canGoBack(state: WorkflowJobState): boolean {
   }
 }
 
-function errorText(error: unknown): string {
-  if (axios.isAxiosError(error)) {
-    const status = error.response?.status;
-    if (status === 409) return 'Stale workflow state. Reload before continuing.';
-    if (status === 404) return 'Workflow unavailable: the requested resource was not found.';
-    if (status && status >= 400 && status < 500) return `Request rejected (${status}).`;
-  }
-  return 'Server or network error. The result may be uncertain; reload before continuing.';
-}
-
 export default function WorkflowPage() {
   const { t } = useTranslation();
+  const errorText = useCallback((error: unknown): string => {
+    if (error instanceof PhotoError) return t(error.key);
+    if (axios.isAxiosError(error)) {
+      const status = error.response?.status;
+      if (status === 409) return t('photo.stale');
+      if (status === 404) return t('photo.notFound');
+      if (status && status >= 400 && status < 500) return t('photo.rejected', { status });
+    }
+    return t('photo.networkError');
+  }, [t]);
   const { user } = useAuth();
   const { jobId } = useParams();
   const navigate = useNavigate();
@@ -90,19 +150,41 @@ export default function WorkflowPage() {
   const [busy, setBusy] = useState(false);
   const [deviceTypeId, setDeviceTypeId] = useState('');
   const [deviceIdentifier, setDeviceIdentifier] = useState('');
+  const [intakePhotos, setIntakePhotos] = useState<Photo[]>([]);
   const [search, setSearch] = useState('');
   const [deviceTypes, setDeviceTypes] = useState<DeviceType[]>([]);
   const [searchError, setSearchError] = useState('');
   const [resumeId, setResumeId] = useState('');
   const [answer, setAnswer] = useState<string>('');
+  const [preview, setPreview] = useState<{ key: string; status: 'ready' | 'error'; final: boolean } | null>(null);
+  const [previewRetry, setPreviewRetry] = useState(0);
   const [decision, setDecision] = useState<WorkflowReviewRequest['decision']>('RESUME');
   const [justification, setJustification] = useState('');
+  const [defectPhotos, setDefectPhotos] = useState<Photo[]>([]);
+  const [finalPhotos, setFinalPhotos] = useState<Photo[]>([]);
   const [blocked, setBlocked] = useState(false);
   const [pendingStart, setPendingStart] = useState(readPendingStart);
+  const [pendingJob, setPendingJob] = useState<PendingJob | 'unrecoverable' | null>(() => jobId ? readPendingJob(jobId) : null);
+  const [investigatedPending, setInvestigatedPending] = useState<string | null>(null);
   const [availability, setAvailability] = useState<{ id: string; status: 'pending' | 'available' | 'unavailable' | 'error' } | null>(null);
   const [availabilityRetry, setAvailabilityRetry] = useState(0);
   const [technicians, setTechnicians] = useState<{ jobId: string; status: 'loading' | 'loaded' | 'error'; names: string[] } | null>(null);
   const flight = useRef(false);
+  const previewRule = state && state.lifecycle === 'IN_PROGRESS' ? currentRule(state) : null;
+  const hazardous = previewRule?.rule.type === 'SAFETY_GATE' && answer === previewRule.rule.hazardousAnswer;
+  const previewResult = previewRule?.rule.type === 'SAFETY_GATE' ? (hazardous ? 'FAIL' : 'PASS') : answer;
+  const previewKey = state && state.jobId === jobId && state.cursor && answer && previewRule && !hazardous && ['PASS', 'FAIL'].includes(previewResult)
+    ? JSON.stringify([state.jobId, state.revision, state.cursor.occurrenceId, state.cursor.ruleId, previewResult]) : '';
+  useEffect(() => {
+    if (!previewKey) return;
+    let active = true;
+    const [id, revision, occurrenceId, ruleId, result] = JSON.parse(previewKey);
+    void workflowService.previewAnswer(id, { revision, cursor: { occurrenceId, ruleId }, answer: result }).then((value) => {
+      if (active) setPreview({ key: previewKey, status: 'ready', final: value.disposition === 'COMPLETED' || value.disposition === 'SCRAPPED' });
+    }).catch(() => { if (active) setPreview({ key: previewKey, status: 'error', final: false }); });
+    return () => { active = false; };
+  }, [previewKey, previewRetry]);
+  const activePreview = preview?.key === previewKey && previewKey ? preview : null;
   const uncertainKey = `restricted-workflow-uncertain:${jobId}`;
   const load = useCallback(async () => {
     if (!jobId) return;
@@ -117,8 +199,14 @@ export default function WorkflowPage() {
     }
     catch (e) { setState(null); setError(errorText(e)); setBlocked(true); }
     finally { setBusy(false); }
-  }, [jobId, uncertainKey, t]);
+  }, [jobId, uncertainKey, t, errorText]);
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => { setPendingJob(jobId ? readPendingJob(jobId) : null); }, [jobId]);
+  useEffect(() => {
+    const sync = (event: StorageEvent) => { if (jobId && (event.key === jobPendingKey(jobId) || event.key === null)) setPendingJob(readPendingJob(jobId)); };
+    window.addEventListener('storage', sync);
+    return () => window.removeEventListener('storage', sync);
+  }, [jobId]);
 
   const urgent = state?.jobId === jobId && state?.lifecycle === 'ESCALATED' && state.escalationPriority === 'URGENT';
   useEffect(() => {
@@ -155,23 +243,35 @@ export default function WorkflowPage() {
     if (flight.current) return;
     flight.current = true; setBusy(true); setError('');
     try {
-      if (!navigator.locks || !crypto.randomUUID) throw new Error('Safe start requires browser lock and secure random support.');
+      if (!navigator.locks || !crypto.randomUUID) throw new PhotoError('photo.startUnsupported');
       await navigator.locks.request(START_PENDING, { ifAvailable: true }, async (lock) => {
-        if (!lock) { setError('A start is already running in another tab. Try again shortly.'); return; }
+        if (!lock) { setError(t('photo.startBusy')); return; }
         let request = readPendingStart();
         setPendingStart(request);
-        if (request === 'unrecoverable') { setError('The previous start has no recoverable request. Check it independently before clearing browser storage.'); return; }
+        if (request === 'unrecoverable') { setError(t('photo.startUnreadable')); return; }
         const fresh = request === null;
         if (!request) {
           if (!deviceTypes.some((type) => String(type.id) === deviceTypeId) || !deviceIdentifier.trim() || availability?.id !== deviceTypeId || availability.status !== 'available') return;
-          request = { deviceTypeId: Number(deviceTypeId), deviceIdentifier: deviceIdentifier.trim(), idempotencyToken: crypto.randomUUID() };
+          const photos = await Promise.all(intakePhotos.map(savePhoto));
+          request = { deviceTypeId: Number(deviceTypeId), deviceIdentifier: deviceIdentifier.trim(), idempotencyToken: crypto.randomUUID(),
+            ...(photos.length ? { intakePhotos: photos } : {}) };
           localStorage.setItem(START_PENDING, JSON.stringify(request));
           setPendingStart(request);
         }
+        if (request.intakePhotos?.length && !request.intakeStaged) {
+          try {
+            for (const photo of request.intakePhotos) await workflowService.stageIntake(photo.id, request.idempotencyToken, await restorePhoto(photo));
+            request = { ...request, intakeStaged: true };
+            localStorage.setItem(START_PENDING, JSON.stringify(request));
+            setPendingStart(request);
+          } catch (e) { setError(errorText(e)); return; }
+        }
         try {
-          const result = await workflowService.start(request);
+          const { intakePhotos: photos, intakeStaged: _staged, ...startRequest } = request;
+          const result = await workflowService.start({ ...startRequest, ...(photos?.length ? { intakeEvidenceIds: photos.map((photo) => photo.id) as unknown as Set<string> } : {}) });
           localStorage.removeItem(START_PENDING);
           setPendingStart(null);
+          for (const photo of photos ?? []) if (photo.storageKey) void deletePhoto(photo.storageKey).catch(() => {});
           navigate(`/workflow-jobs/${result.jobId}`);
         } catch (e) {
           const status = axios.isAxiosError(e) ? e.response?.status : undefined;
@@ -179,24 +279,114 @@ export default function WorkflowPage() {
             localStorage.removeItem(START_PENDING);
             setPendingStart(null);
           }
-          setError(status === 409 ? 'Start token conflict. The saved request has been retained; investigate before clearing browser storage.' : errorText(e));
+          setError(status === 409 ? t('photo.startConflict') : errorText(e));
         }
       });
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Unable to safely save or coordinate the start request.');
+      setError(e instanceof PhotoError ? t(e.key) : t('photo.startStorageError'));
     }
     finally { flight.current = false; setBusy(false); }
   };
 
+  const runPendingJob = async (initial: PendingJob, fresh = false) => {
+    if (!navigator.locks) throw new PhotoError('photo.uploadLockRequired');
+    await navigator.locks.request(jobPendingKey(initial.jobId), { ifAvailable: true }, async (lock) => {
+      if (!lock) throw new PhotoError('photo.uploadBusy');
+      let pending = readPendingJob(initial.jobId);
+      if (fresh) {
+        if (pending) throw new PhotoError('photo.uploadExists');
+        localStorage.setItem(jobPendingKey(initial.jobId), JSON.stringify(initial));
+        pending = initial; setPendingJob(initial);
+      }
+      if (!pending || pending === 'unrecoverable' || pending.actionStarted) throw new PhotoError('photo.uploadCannotResume');
+      const persist = () => { localStorage.setItem(jobPendingKey(initial.jobId), JSON.stringify(pending)); setPendingJob(pending); };
+      for (const photo of pending.photos) {
+        photo.revision ??= pending.revision;
+        persist();
+        const staged = await workflowService.stageJobEvidence(pending.jobId, photo.id, photo.revision, photo.context, await restorePhoto(photo));
+        if (!Number.isSafeInteger(staged.revision) || staged.revision! < 0) throw new PhotoError('photo.missingRevision');
+        pending.revision = staged.revision!;
+        persist();
+      }
+      pending.actionStarted = true;
+      persist();
+      const ids = (context: 'DEFECT' | 'FINAL') => pending!.photos.filter((photo) => photo.context === context).map((photo) => photo.id) as unknown as Set<string>;
+      const action = pending.action;
+      let next: WorkflowJobState;
+      try { next = action.kind === 'answer'
+        ? await workflowService.answer(pending.jobId, { revision: pending.revision, cursor: action.cursor, answer: action.answer,
+          ...(pending.photos.some((p) => p.context === 'DEFECT') ? { defectEvidenceIds: ids('DEFECT') } : {}),
+          ...(pending.photos.some((p) => p.context === 'FINAL') ? { finalEvidenceIds: ids('FINAL') } : {}) })
+        : await workflowService.review(pending.jobId, { revision: pending.revision, decision: action.decision, justification: action.justification, finalEvidenceIds: ids('FINAL') });
+      } catch (e) {
+        const status = axios.isAxiosError(e) ? e.response?.status : undefined;
+        if (status && [400, 403, 404, 409, 422].includes(status)) { pending.actionRejected = true; persist(); }
+        throw e;
+      }
+      localStorage.removeItem(jobPendingKey(initial.jobId));
+      for (const photo of pending.photos) if (photo.storageKey) void deletePhoto(photo.storageKey).catch(() => {});
+      setPendingJob(null); setState(next); setAnswer(''); setDefectPhotos([]); setFinalPhotos([]); setJustification('');
+    });
+  };
+
+  const retryJob = async () => {
+    if (!pendingJob || pendingJob === 'unrecoverable' || pendingJob.actionStarted || flight.current || busy) return;
+    flight.current = true; setBusy(true); setError('');
+    try { await runPendingJob(pendingJob); }
+    catch (e) { setError(errorText(e)); setPendingJob(readPendingJob(pendingJob.jobId)); }
+    finally { flight.current = false; setBusy(false); }
+  };
+
+  const recoverJob = async (mode: 'abandon' | 'investigate' | 'acknowledge') => {
+    if (!jobId || flight.current || busy) return;
+    flight.current = true; setBusy(true); setError('');
+    try {
+      if (!navigator.locks) throw new PhotoError('photo.recoveryLockRequired');
+      await navigator.locks.request(jobPendingKey(jobId), { ifAvailable: true }, async (lock) => {
+        if (!lock) throw new PhotoError('photo.uploadBusy');
+        const raw = localStorage.getItem(jobPendingKey(jobId));
+        const pending = readPendingJob(jobId);
+        if (!raw || !pending || pending === 'unrecoverable') throw new PhotoError('photo.recoveryUnavailable');
+        if (mode === 'abandon' && pending.actionStarted && !pending.actionRejected) throw new PhotoError('photo.investigateFirst');
+        if (mode !== 'abandon' && (!pending.actionStarted || pending.actionRejected)) throw new PhotoError('photo.actionNotUncertain');
+        if (mode === 'acknowledge' && investigatedPending !== raw) throw new PhotoError('photo.reloadFirst');
+        const next = await workflowService.get(jobId);
+        if (localStorage.getItem(jobPendingKey(jobId)) !== raw) throw new PhotoError('photo.uploadChanged');
+        const savedUncertainty = sessionStorage.getItem(uncertainKey);
+        const stillUncertain = savedUncertainty !== null && next.revision <= Number(savedUncertainty);
+        if (!stillUncertain) sessionStorage.removeItem(uncertainKey);
+        setState(next); setBlocked(stillUncertain); setAnswer(''); setDefectPhotos([]); setFinalPhotos([]); setJustification('');
+        if (stillUncertain) setError(t('workflow.uncertain'));
+        if (mode === 'investigate') { setInvestigatedPending(raw); return; }
+        localStorage.removeItem(jobPendingKey(jobId));
+        setPendingJob(null); setInvestigatedPending(null);
+        for (const photo of pending.photos) if (photo.storageKey) void deletePhoto(photo.storageKey).catch(() => {});
+      });
+    } catch (e) { setInvestigatedPending(null); setError(errorText(e)); }
+    finally { flight.current = false; setBusy(false); }
+  };
+
   const submit = async () => {
-    if (state?.lifecycle !== 'IN_PROGRESS' || !state.cursor || !answer || flight.current || blocked || busy) return;
+    if (state?.lifecycle !== 'IN_PROGRESS' || !state.cursor || !answer || flight.current || blocked || busy || pendingJob || readPendingJob(state.jobId)) return;
     const current = currentRule(state);
     if (!current) return;
     const result = current.rule.type === 'SAFETY_GATE' ? (answer === current.rule.hazardousAnswer ? 'FAIL' : 'PASS') : answer;
     if (result !== 'PASS' && result !== 'FAIL') return;
     flight.current = true; setBusy(true); setError('');
-    try { setState(await workflowService.answer(state.jobId, { revision: state.revision, cursor: state.cursor, answer: result })); setAnswer(''); }
+    try {
+      const photos = [
+        ...(current.rule.type === 'INSPECTION_POINT' && result === 'FAIL' ? defectPhotos.map((photo) => ({ photo, context: 'DEFECT' as const })) : []),
+        ...(activePreview?.final && !hazardous ? finalPhotos.map((photo) => ({ photo, context: 'FINAL' as const })) : []),
+      ];
+      if (photos.length) {
+        const saved: PendingJob = { jobId: state.jobId, revision: state.revision, photos: await Promise.all(photos.map(async ({ photo, context }) => ({ ...await savePhoto(photo), context }))), action: { kind: 'answer', cursor: state.cursor, answer: result } };
+        await runPendingJob(saved, true); return;
+      }
+      setState(await workflowService.answer(state.jobId, { revision: state.revision, cursor: state.cursor, answer: result }));
+      setAnswer(''); setDefectPhotos([]); setFinalPhotos([]);
+    }
     catch (e) {
+      if (readPendingJob(state.jobId)) { setPendingJob(readPendingJob(state.jobId)); setError(errorText(e)); return; }
       const status = axios.isAxiosError(e) ? e.response?.status : undefined;
       if (!status || status >= 500) sessionStorage.setItem(uncertainKey, String(state.revision));
       setError(errorText(e)); setBlocked(true);
@@ -204,7 +394,7 @@ export default function WorkflowPage() {
     finally { flight.current = false; setBusy(false); }
   };
   const command = async (value: WorkflowCommandRequest['command']) => {
-    if (!state || (value === 'RESUME' ? state.lifecycle !== 'ON_HOLD' : state.lifecycle !== 'IN_PROGRESS') || !state.cursor?.occurrenceId || !state.cursor.ruleId || (value === 'GO_BACK' && !canGoBack(state)) || flight.current || blocked || busy) return;
+    if (!state || pendingJob || readPendingJob(state.jobId) || (value === 'RESUME' ? state.lifecycle !== 'ON_HOLD' : state.lifecycle !== 'IN_PROGRESS') || !state.cursor?.occurrenceId || !state.cursor.ruleId || (value === 'GO_BACK' && !canGoBack(state)) || flight.current || blocked || busy) return;
     flight.current = true; setBusy(true); setError('');
     try { setState(await workflowService.command(state.jobId, { revision: state.revision, cursor: state.cursor, command: value })); setAnswer(''); }
     catch (e) {
@@ -215,13 +405,30 @@ export default function WorkflowPage() {
     finally { flight.current = false; setBusy(false); }
   };
   const review = async () => {
-    if (!state || state.lifecycle !== 'ESCALATED' || !justification.trim() || flight.current || blocked || busy ||
+    if (!state || pendingJob || readPendingJob(state.jobId) || state.lifecycle !== 'ESCALATED' || !justification.trim() || flight.current || blocked || busy ||
         !user?.roles.some((role) => ['technician', 'supervisor', 'administrator'].includes(role))) return;
     flight.current = true; setBusy(true); setError('');
     try {
-      setState(await workflowService.review(state.jobId, { revision: state.revision, decision, justification: justification.trim() }));
+      if ((decision === 'SCRAP_DEVICE' || decision === 'TERMINATE') && finalPhotos.length) {
+        const saved: PendingJob = { jobId: state.jobId, revision: state.revision, photos: await Promise.all(finalPhotos.map(async (photo) => ({ ...await savePhoto(photo), context: 'FINAL' as const }))), action: { kind: 'review', decision, justification: justification.trim() } };
+        await runPendingJob(saved, true); return;
+      }
+      let revision = state.revision;
+      const ids: string[] = [];
+      if (decision === 'SCRAP_DEVICE' || decision === 'TERMINATE') {
+        for (const photo of finalPhotos) {
+          photo.revision ??= revision;
+          const staged = await workflowService.stageJobEvidence(state.jobId, photo.id, photo.revision, 'FINAL', photo.file);
+          if (staged.revision == null) throw new PhotoError('photo.missingRevision');
+          revision = staged.revision;
+          ids.push(photo.id);
+        }
+      }
+      setState(await workflowService.review(state.jobId, { revision, decision, justification: justification.trim(), ...(ids.length ? { finalEvidenceIds: ids as unknown as Set<string> } : {}) }));
       setJustification('');
+      setFinalPhotos([]);
     } catch (e) {
+      if (readPendingJob(state.jobId)) { setPendingJob(readPendingJob(state.jobId)); setError(errorText(e)); return; }
       const status = axios.isAxiosError(e) ? e.response?.status : undefined;
       if (!status || status >= 500) sessionStorage.setItem(uncertainKey, String(state.revision));
       setError(errorText(e)); setBlocked(true);
@@ -260,14 +467,20 @@ export default function WorkflowPage() {
         {(availability.status === 'error' || availability.status === 'unavailable') && <button type="button" onClick={() => { setAvailability({ id: deviceTypeId, status: 'pending' }); setAvailabilityRetry((value) => value + 1); }}>Retry availability</button>}
       </>}
       <label>Device identifier <input disabled={!!pendingStart} value={deviceIdentifier} onChange={(e) => setDeviceIdentifier(e.target.value)} /></label>{' '}
-      {pendingStart === 'unrecoverable' ? <p role="alert">An older start has no saved request. Check it independently before clearing browser storage.</p> : pendingStart && <p>The start result may be unknown. Retry the saved request for device {pendingStart.deviceIdentifier} (type {pendingStart.deviceTypeId}); it will reuse the same token.</p>}
-      <button type="button" disabled={busy || pendingStart === 'unrecoverable' || (!pendingStart && (!deviceIdentifier.trim() || !deviceTypes.some((type) => String(type.id) === deviceTypeId) || availability?.id !== deviceTypeId || availability.status !== 'available'))} onClick={() => void start()}>{pendingStart && pendingStart !== 'unrecoverable' ? 'Retry saved start' : 'Start workflow'}</button>
+      <PhotoCapture label={t('photoIntake')} photos={intakePhotos} onChange={setIntakePhotos} disabled={busy || !!pendingStart} />
+      {pendingStart === 'unrecoverable' ? <p role="alert">{t('photo.startUnreadable')}</p> : pendingStart && <p>{t('photo.startPending', { device: pendingStart.deviceIdentifier, type: pendingStart.deviceTypeId })}</p>}
+      <button type="button" disabled={busy || pendingStart === 'unrecoverable' || (!pendingStart && (!deviceIdentifier.trim() || !deviceTypes.some((type) => String(type.id) === deviceTypeId) || availability?.id !== deviceTypeId || availability.status !== 'available'))} onClick={() => void start()}>{pendingStart && pendingStart !== 'unrecoverable' ? t('photo.retryStart') : 'Start workflow'}</button>
       <div><label>Resume job ID <input value={resumeId} onChange={(e) => setResumeId(e.target.value)} /></label>{' '}
         <button type="button" disabled={!resumeId.trim()} onClick={() => navigate(`/workflow-jobs/${encodeURIComponent(resumeId.trim())}`)}>Open workflow</button></div>
     </section> : <section className="space-y-4">
       <p>Job {jobId}</p>
+      {pendingJob && <div role="status"><p>{t(pendingJob === 'unrecoverable' ? 'photo.uploadUnreadable' : pendingJob.actionRejected ? 'photo.actionRejected' : pendingJob.actionStarted ? 'photo.actionUncertain' : 'photo.uploadPending')}</p>
+        {pendingJob !== 'unrecoverable' && !pendingJob.actionStarted && <button type="button" disabled={busy} onClick={() => void retryJob()}>{t('photo.retryUpload')}</button>}
+        {pendingJob !== 'unrecoverable' && (!pendingJob.actionStarted || pendingJob.actionRejected) && <button type="button" disabled={busy} onClick={() => void recoverJob('abandon')}>{t('photo.abandon')}</button>}
+        {pendingJob !== 'unrecoverable' && pendingJob.actionStarted && !pendingJob.actionRejected && <><button type="button" disabled={busy} onClick={() => void recoverJob('investigate')}>{t('photo.investigate')}</button>{investigatedPending && <button type="button" disabled={busy} onClick={() => void recoverJob('acknowledge')}>{t('photo.acknowledge')}</button>}</>}</div>}
       {busy && <p role="status">Loading…</p>}
-      {state && <><p>Status: {state.lifecycle}</p>
+      {state && <fieldset disabled={!!pendingJob}><p>Status: {state.lifecycle}</p>
+        <EvidenceLinks jobId={state.jobId} revision={state.revision} />
         {state.lifecycle !== 'IN_PROGRESS' && state.lifecycle !== 'ON_HOLD' && <p role="status">Workflow stopped: {state.lifecycle}. {state.lifecycle === 'ESCALATED' && user?.roles.some((role) => ['technician', 'supervisor', 'administrator'].includes(role)) ? 'Review is available below.' : 'No further actions are available here.'}</p>}
         {hasInstruction(state.lifecycle) && <p>{!['REPAIRED', 'FAILED', 'TERMINATED'].includes(state.lifecycle) && state.statusInstruction?.trim() ? state.statusInstruction : t(`workflowPresentation.statusInstruction.${state.lifecycle}`)}</p>}
         {state.lifecycle === 'ESCALATED' && state.safetyEscalationPriority && <p>{t('workflow.safetyPriority')}: {t(`workflow.priority.${state.safetyEscalationPriority}`)}</p>}
@@ -278,6 +491,7 @@ export default function WorkflowPage() {
             <option value="RESUME">Resume</option><option value="REPAIR">Repair</option><option value="SCRAP_DEVICE">Scrap device</option><option value="TERMINATE">Terminate</option>
           </select></label>{' '}
           <label>Justification <textarea value={justification} onChange={(e) => setJustification(e.target.value)} /></label>{' '}
+          {['SCRAP_DEVICE', 'TERMINATE'].includes(decision) && <PhotoCapture label={t('photo.final')} photos={finalPhotos} onChange={setFinalPhotos} disabled={busy || blocked} />}
           <button type="button" disabled={busy || blocked || !justification.trim()} onClick={() => void review()}>Apply review decision</button>
         </div>}
         {urgent && <div>
@@ -288,7 +502,11 @@ export default function WorkflowPage() {
         </div>}
         {state.lifecycle === 'IN_PROGRESS' && !supported && <p role="alert">Unsupported or invalid pinned workflow rule; answering is unavailable.</p>}
         {supported && current && <><h2>{current.section.displayName}</h2><h3>{current.rule.displayName}</h3><p>{current.rule.instructions}</p>
-          <fieldset disabled={busy || blocked}><legend>Answer</legend>{labels.map(([value, label]) => <label key={value}><input type="radio" name="answer" checked={answer === value} onChange={() => setAnswer(value)} /> {label} </label>)}</fieldset>
+          <fieldset disabled={busy || blocked}><legend>Answer</legend>{labels.map(([value, label]) => <label key={value}><input type="radio" name="answer" checked={answer === value} onChange={() => { setAnswer(value); setFinalPhotos([]); }} /> {label} </label>)}</fieldset>
+          {current.rule.type === 'INSPECTION_POINT' && answer === 'FAIL' && <PhotoCapture label={t('photo.defect')} photos={defectPhotos} onChange={setDefectPhotos} disabled={busy || blocked} />}
+          {previewKey && !activePreview && <p role="status">{t('photo.previewLoading')}</p>}
+          {activePreview?.status === 'error' && <p role="alert">{t('photo.previewError')} <button type="button" onClick={() => { setPreview(null); setPreviewRetry((value) => value + 1); }}>{t('photo.previewRetry')}</button></p>}
+          {activePreview?.final && !hazardous && <PhotoCapture label={t('photo.final')} photos={finalPhotos} onChange={setFinalPhotos} disabled={busy || blocked} />}
           <button type="button" disabled={busy || blocked || !answer} onClick={() => void submit()}>Submit</button>
         </>}
         {state.lifecycle === 'IN_PROGRESS' && <div>
@@ -297,7 +515,7 @@ export default function WorkflowPage() {
           <button type="button" disabled={busy || blocked || !state.cursor?.occurrenceId || !state.cursor.ruleId} onClick={() => void command('TECH_REVIEW')}>{t('workflow.requestReview')}</button>
         </div>}
         {canHandover && ['IN_PROGRESS', 'ON_HOLD'].includes(state.lifecycle) && <button type="button" disabled={busy || blocked || !state.cursor?.occurrenceId || !state.cursor.ruleId} onClick={() => void command(state.lifecycle === 'ON_HOLD' ? 'RESUME' : 'HOLD')}>{t(state.lifecycle === 'ON_HOLD' ? 'workflow.resume' : 'workflow.hold')}</button>}
-      </>}
+      </fieldset>}
       <button type="button" disabled={busy} onClick={() => { setError(''); void load(); }}>Reload workflow</button>
     </section>}
   </div>;

@@ -53,19 +53,19 @@ Add frontend tests for file and camera selection, optional submission, capture f
 
 # Delivery Steps
 
-### ! Step 1: Implement durable staged evidence uploads
+### ✓ Step 1: Implement durable staged evidence uploads
 Authorized users can stage validated photos before a job start or against an existing open job.
 - Extend the OpenAPI specification and regenerate clients for scoped staging, action references, association reads and public file paths.
 - Update the evidence DAO, service, resource and Flyway schema for bounded images stored via `FileManager`, actor and scope metadata, and typed associations; leave orphan cleanup out of scope.
 - Lock and revision-protect existing-job staging; return the updated revision and cover upload replay, authorization, validation and persistence with focused tests.
 
-###   Step 2: Associate staged evidence with workflow events
+### ✓ Step 2: Associate staged evidence with workflow events
 Workflow actions atomically associate staged photos with the events they create.
 - Integrate start-token-scoped intake, occurrence-specific defect and final disposition references into `JobWorkflowApplicationService` and `WorkflowJobsResource`, validating scope and single use under transaction.
 - Include evidence identifiers in replay and conflict checks; preserve immediate escalation, closed-job locking and the evidence-required fail-closed validator.
 - Test rollback leaving staged uploads intact, contention, replay and automatic as well as reviewer-initiated dispositions against PostgreSQL.
 
-###   Step 3: Add photo capture to workflow screens
+### ✓ Step 3: Add photo capture to workflow screens
 Operators can optionally capture or upload photos at supported workflow points.
 - Connect reusable file and camera controls to intake, inspection and finalizing flows through the generated client and `workflow.service.ts`; stage first and submit identifiers with the latest revision. Resolve public photo paths using `VITE_FILE_SYSTEM_URL`.
 - Add localized error and retry states and test capture, failed uploads, action retries and no-photo paths.

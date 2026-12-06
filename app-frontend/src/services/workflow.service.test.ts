@@ -4,6 +4,26 @@ import { workflowService } from './workflow.service';
 
 afterEach(() => vi.restoreAllMocks());
 
+it('forwards answer previews and rejects stale or invalid responses', async () => {
+  const request = { revision: 7, cursor: { occurrenceId: 's', ruleId: 'r' }, answer: 'FAIL' as const };
+  const api = vi.spyOn(appServerApi.workflowJobs, 'previewWorkflowAnswer').mockResolvedValueOnce({ data: { revision: 7, disposition: 'SCRAPPED' } } as never)
+    .mockResolvedValueOnce({ data: { revision: 8, disposition: 'COMPLETED' } } as never);
+  await expect(workflowService.previewAnswer('job', request)).resolves.toEqual({ revision: 7, disposition: 'SCRAPPED' });
+  expect(api).toHaveBeenCalledWith('job', request);
+  await expect(workflowService.previewAnswer('job', request)).rejects.toThrow('Invalid answer preview');
+});
+
+it('forwards intake and job uploads with their original scope, revision and media type', async () => {
+  const file = new File(['image'], 'photo.png', { type: 'image/png' });
+  const metadata = { evidenceId: 'evidence', revision: 8 };
+  const intake = vi.spyOn(appServerApi.stagedWorkflowEvidence, 'stagePreStartEvidence').mockResolvedValue({ data: metadata } as never);
+  const job = vi.spyOn(appServerApi.stagedWorkflowEvidence, 'stageJobEvidence').mockResolvedValue({ data: metadata } as never);
+  await expect(workflowService.stageIntake('evidence', 'token', file)).resolves.toEqual(metadata);
+  await expect(workflowService.stageJobEvidence('job', 'evidence', 7, 'FINAL', file)).resolves.toEqual(metadata);
+  expect(intake).toHaveBeenCalledWith('evidence', 'token', 'INTAKE', file, { headers: { 'Content-Type': 'image/png' } });
+  expect(job).toHaveBeenCalledWith('job', 'evidence', 7, 'FINAL', file, { headers: { 'Content-Type': 'image/png' } });
+});
+
 it('loads workflow technicians for the requested job, including an empty list', async () => {
   const api = vi.spyOn(appServerApi.workflowJobs, 'getWorkflowTechnicians')
     .mockResolvedValueOnce({ data: [{ displayName: 'Alex' }] } as never)

@@ -2,6 +2,8 @@ import axios from 'axios';
 import { toast } from 'react-toastify';
 import keycloak from '../lib/keycloak';
 import { WorkflowJobsApi } from '@api/api/workflow-jobs-api';
+import { StagedWorkflowEvidenceApi } from '@api/api/staged-workflow-evidence-api';
+import { WorkflowEvidenceAssociationsApi } from '@api/api/workflow-evidence-associations-api';
 import { WorkflowDashboardApi } from '@api/api/workflow-dashboard-api';
 import { WorkflowPreviewsApi } from '@api/api/workflow-previews-api';
 import { UsersApi } from '@api/api/users-api';
@@ -68,6 +70,8 @@ export const appServerApi = {
   deviceTypes: typesApi,
   organizations: new OrganizationsApi(config, undefined, api),
   workflowJobs: new WorkflowJobsApi(config, undefined, api),
+  stagedWorkflowEvidence: new StagedWorkflowEvidenceApi(config, undefined, api),
+  workflowEvidenceAssociations: new WorkflowEvidenceAssociationsApi(config, undefined, api),
   workflowDashboard: new WorkflowDashboardApi(config, undefined, api),
   workflowPreviews: new WorkflowPreviewsApi(config, undefined, api),
 };
