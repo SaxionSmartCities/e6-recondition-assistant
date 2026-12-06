@@ -14,18 +14,30 @@ import nl.saxion.e6.recondition.domain.WorkflowPhaseType;
  */
 public record WorkflowSnapshot(
         int formatVersion, Source global, Source organization, List<Section> sections,
-        Map<String, String> statusInstructions) {
+        Map<String, String> statusInstructions, Source family, Source type) {
     public static final int FORMAT_VERSION = 1;
+    public static final int FAMILY_TYPE_FORMAT_VERSION = 2;
+
+    public WorkflowSnapshot(int formatVersion, Source global, Source organization, List<Section> sections,
+                            Map<String, String> statusInstructions) {
+        this(formatVersion, global, organization, sections, statusInstructions, null, null);
+    }
+
+    public static WorkflowSnapshot familyType(Source family, Source type, List<Section> sections,
+                                              Map<String, String> statusInstructions) {
+        return new WorkflowSnapshot(FAMILY_TYPE_FORMAT_VERSION, null, null, sections, statusInstructions, family, type);
+    }
 
     public WorkflowSnapshot(int formatVersion, Source global, Source organization, List<Section> sections) {
         this(formatVersion, global, organization, sections, Map.of());
     }
 
     public WorkflowSnapshot {
-        if (formatVersion != FORMAT_VERSION) {
+        if (formatVersion != FORMAT_VERSION && formatVersion != FAMILY_TYPE_FORMAT_VERSION) {
             throw new IllegalArgumentException("Invalid snapshot format version");
         }
-        if (global == null && organization == null) {
+        if ((formatVersion == FORMAT_VERSION && (global == null && organization == null || family != null || type != null))
+                || (formatVersion == FAMILY_TYPE_FORMAT_VERSION && (family == null && type == null || global != null || organization != null))) {
             throw new IllegalArgumentException("At least one source is required");
         }
         sections = List.copyOf(sections);

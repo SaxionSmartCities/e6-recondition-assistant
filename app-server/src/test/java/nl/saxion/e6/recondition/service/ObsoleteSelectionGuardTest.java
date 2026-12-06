@@ -48,7 +48,7 @@ class ObsoleteSelectionGuardTest {
     assertThrows(jakarta.ws.rs.ForbiddenException.class, () -> service.calculate(1L));
   }
   @Test
-  void resolverRejectsSelectionAndPreviewBeforeWriting() {
+  void resolverRejectsMissingSelectionAndPreviewBeforeWriting() {
     var resolver = new WorkflowSnapshotResolver();
     resolver.versions = mock(ConfigurationVersionDao.class);
     resolver.payloads = mock(ConfigurationPayloadDao.class);
@@ -57,11 +57,13 @@ class ObsoleteSelectionGuardTest {
     org.setId(1L);
     when(resolver.authorization.access()).thenReturn(new ConfigurationAuthorization.Access(false, 1L));
     var type = new DeviceType();
-    assertThrows(IllegalStateException.class, () -> resolver.resolve(type, org));
-    assertThrows(IllegalStateException.class, () -> resolver.resolveAndPersist(type, org));
+    assertThrows(nl.saxion.e6.recondition.exceptions.NotFoundException.class, () -> resolver.resolve(type, org));
+    assertThrows(nl.saxion.e6.recondition.exceptions.NotFoundException.class, () -> resolver.resolveAndPersist(type, org));
     assertThrows(IllegalStateException.class, () -> resolver.preview(type, org));
     assertThrows(IllegalStateException.class, () -> resolver.previewAndPersist(type, org));
-    verifyNoInteractions(resolver.versions, resolver.payloads);
+    verify(resolver.versions, times(2)).lockPublicationGate();
+    verify(resolver.versions, times(2)).publishedForOrganization(type, org);
+    verifyNoInteractions(resolver.payloads);
   }
 
   @Test

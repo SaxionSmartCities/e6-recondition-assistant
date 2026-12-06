@@ -6,15 +6,29 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import nl.saxion.e6.recondition.domain.RuleType;
 import nl.saxion.e6.recondition.domain.WorkflowPhaseType;
 import org.junit.jupiter.api.Test;
 
 class WorkflowCoreTest {
+    @Test
+    void snapshotFormatsPreserveSourceProvenance() throws Exception {
+        var mapper = new ObjectMapper();
+        var old = mapper.readValue("{\"formatVersion\":1,\"global\":{\"versionId\":\"old\",\"content\":\"{}\"},\"sections\":[]}", WorkflowSnapshot.class);
+        assertEquals("old", old.global().versionId());
+        var family = new WorkflowSnapshot.Source("family", "{}");
+        var type = new WorkflowSnapshot.Source("type", "{}");
+        var current = WorkflowSnapshot.familyType(family, type, List.of(), Map.of());
+        assertEquals(current, mapper.readValue(mapper.writeValueAsString(current), WorkflowSnapshot.class));
+        assertThrows(IllegalArgumentException.class, () -> WorkflowSnapshot.familyType(null, null, List.of(), Map.of()));
+    }
+
     private static WorkflowSnapshot.Rule inspection() {
         return new WorkflowSnapshot.Rule("rule", RuleType.INSPECTION_POINT, "Inspect", "Look",
                 BigDecimal.ONE, null, null);

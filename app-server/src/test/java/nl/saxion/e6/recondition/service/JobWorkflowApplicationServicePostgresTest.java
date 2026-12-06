@@ -58,9 +58,9 @@ class JobWorkflowApplicationServicePostgresTest {
         var em = factory.createEntityManager();
         try {
           em.getTransaction().begin();
-          var unavailableService = service(em, 101, false);
-          var unavailable = assertThrows(IllegalStateException.class, () -> unavailableService.start(101, "serial", "serial"));
-          assertEquals("Workflow configuration selection is temporarily unavailable", unavailable.getMessage());
+          var unavailableService = service(em, 101, true);
+          assertEquals("injected failure", assertThrows(IllegalStateException.class,
+              () -> unavailableService.start(101, "serial", "serial")).getMessage());
           em.getTransaction().rollback();
           assertEquals(0, count(source, "job_start_request"));
           assertEquals(0, count(source, "device"));
@@ -71,9 +71,30 @@ class JobWorkflowApplicationServicePostgresTest {
           em.clear();
           em.getTransaction().begin();
           var application = service(em, 101, false);
-          assertThrows(IllegalStateException.class, () -> application.available(101L));
-          var start = pinnedJob(em, 101, "serial", "serial", true);
-          em.getTransaction().commit();
+          assertTrue(application.available(101L));
+          var start = application.start(101, "serial", "serial");
+          int blocker = pid(em);
+          var waitingPid = new CompletableFuture<Integer>();
+          try (var executor = Executors.newSingleThreadExecutor()) {
+            var publication = executor.submit(() -> {
+              var other = factory.createEntityManager();
+              try {
+                other.getTransaction().begin();
+                waitingPid.complete(pid(other));
+                // Production publication is blocked; simulate its gate and retirement only.
+                inject(new ConfigurationVersionDao(), "em", other).lockPublicationGate();
+                other.createNativeQuery("UPDATE configuration_version SET status = 'RETIRED' WHERE id = 101").executeUpdate();
+                other.getTransaction().commit();
+              } finally {
+                if (other.getTransaction().isActive()) other.getTransaction().rollback();
+                other.close();
+              }
+              return null;
+            });
+            try { assertBlockedBy(source, waitingPid.get(10, TimeUnit.SECONDS), blocker); }
+            finally { em.getTransaction().commit(); }
+            publication.get(10, TimeUnit.SECONDS);
+          }
           assertNotNull(start.state().cursor());
           assertEquals("START", start.history().getFirst().type());
           assertEquals(1, count(source, "job"));
@@ -83,17 +104,15 @@ class JobWorkflowApplicationServicePostgresTest {
             assertTrue(rows.next());
             var snapshot = new ObjectMapper().readTree(rows.getString(1));
             assertTrue(snapshot.path("global").isNull());
-            assertEquals("101", snapshot.path("organization").path("versionId").asText());
+            assertEquals("101", snapshot.path("family").path("versionId").asText());
             assertEquals("check", snapshot.path("sections").get(0).path("rules").get(0).path("ruleId").asText());
           }
           em.clear();
           em.getTransaction().begin();
-          em.createNativeQuery("UPDATE configuration_version SET status = 'RETIRED' WHERE id = 101").executeUpdate();
-          em.getTransaction().commit();
-          em.clear();
-          em.getTransaction().begin();
           var retiredApplication = service(em, 101, false);
-          assertThrows(IllegalStateException.class, () -> retiredApplication.available(101L));
+          assertFalse(retiredApplication.available(101L));
+          assertThrows(nl.saxion.e6.recondition.exceptions.NotFoundException.class,
+              () -> retiredApplication.start(101, "rejected", "rejected"));
           em.getTransaction().rollback();
           assertEquals(1, count(source, "job"));
           assertEquals(1, count(source, "device"));
@@ -101,6 +120,19 @@ class JobWorkflowApplicationServicePostgresTest {
           em.clear();
           em.getTransaction().begin();
           assertEquals(start.state().snapshot(), service(em, 101, false).read(start.jobId()).state().snapshot());
+          em.getTransaction().commit();
+          try (var c = source.getConnection(); var s = c.createStatement()) {
+            s.execute("INSERT INTO configuration_version(id, configuration_set_id, version_number, status, record_version, intake_photo_required, final_photo_required, created_at, created_by) VALUES (102, 101, 2, 'PUBLISHED', 0, false, false, now(), 101)");
+            s.execute("INSERT INTO configuration_section(id, configuration_version_id, section_definition, override_mode, sort_order, record_version, created_at, created_by) VALUES (102, 102, 'check', 'REPLACE', 1, 0, now(), 101)");
+            s.execute("INSERT INTO config_section_rule(configuration_section_id, rule_id, sort_order) VALUES (102, 101, 1)");
+          }
+          em.clear();
+          em.getTransaction().begin();
+          var next = service(em, 101, false).start(101, "next-device", "next-token");
+          var mapper = new ObjectMapper();
+          assertEquals("102", mapper.readTree(next.state().snapshot()).path("family").path("versionId").asText());
+          assertEquals("101", mapper.readTree(service(em, 101, false).read(start.jobId()).state().snapshot())
+              .path("family").path("versionId").asText());
           em.getTransaction().commit();
         } finally {
           if (em.getTransaction().isActive()) em.getTransaction().rollback();
@@ -124,12 +156,12 @@ class JobWorkflowApplicationServicePostgresTest {
         s.execute("INSERT INTO user_role(user_id, role_name) VALUES (101, 'operator'), (102, 'operator'), (103, 'operator')");
         s.execute("INSERT INTO device_family(id) VALUES (101)");
         s.execute("INSERT INTO device_type(id, device_family) VALUES (101, 101)");
-        s.execute("INSERT INTO configuration_set(id, device_type_id, scope_type, organization_id, display_name, created_at, created_by) VALUES (101, 101, 'GLOBAL', null, 'global', now(), 101)");
-        s.execute("INSERT INTO configuration_version(id, configuration_set_id, version_number, status, record_version, intake_photo_required, final_photo_required, created_at, created_by) VALUES (101, 101, 1, 'PUBLISHED', 0, false, false, now(), 101)");
+        s.execute("INSERT INTO configuration_set(id, device_type_id, scope_type, organization_id, display_name, created_at, created_by) VALUES (101, 101, 'ORGANIZATION', 101, 'type', now(), 101), (102, 101, 'ORGANIZATION', 102, 'other', now(), 103)");
+        s.execute("INSERT INTO configuration_version(id, configuration_set_id, version_number, status, record_version, intake_photo_required, final_photo_required, type_uses_family, created_at, created_by) VALUES (101, 101, 1, 'PUBLISHED', 0, false, false, false, now(), 101), (102, 102, 1, 'PUBLISHED', 0, false, false, false, now(), 103)");
         s.execute("INSERT INTO config_section_definition(section_key, display_name, phase_type, record_version, created_at, created_by) VALUES ('check', 'Check', 'SAFETY_CHECK', 0, now(), 101)");
         s.execute("INSERT INTO rule(id, display_name, rule_key, rule_type, photo_required, hazardous_answer, record_version, created_at, created_by, global) VALUES (101, 'Check', 'check', 'SAFETY_GATE', 'NO', 'YES', 0, now(), 101, true)");
         s.execute("INSERT INTO rule(id, display_name, rule_key, rule_type, photo_required, hazardous_answer, record_version, created_at, created_by, global) VALUES (102, 'Second', 'second', 'SAFETY_GATE', 'NO', 'YES', 0, now(), 101, true)");
-        s.execute("INSERT INTO configuration_section(id, configuration_version_id, section_definition, override_mode, sort_order, record_version, created_at, created_by) VALUES (101, 101, 'check', 'MERGE', 1, 0, now(), 101)");
+        s.execute("INSERT INTO configuration_section(id, configuration_version_id, section_definition, override_mode, sort_order, record_version, created_at, created_by) VALUES (101, 101, 'check', 'REPLACE', 1, 0, now(), 101)");
         s.execute("INSERT INTO config_section_rule(configuration_section_id, rule_id, sort_order) VALUES (101, 101, 1)");
         s.execute("INSERT INTO config_section_rule(configuration_section_id, rule_id, sort_order) VALUES (101, 102, 2)");
       }
@@ -148,7 +180,7 @@ class JobWorkflowApplicationServicePostgresTest {
 
           em.clear();
           em.getTransaction().begin();
-          var start = pinnedJob(em, 101, "serial", "serial", false);
+          var start = service(em, 101, false).start(101, "serial", "serial");
           em.getTransaction().commit();
           assertEquals(1, start.history().size());
           assertEquals("START", start.history().getFirst().type());
@@ -979,14 +1011,16 @@ class JobWorkflowApplicationServicePostgresTest {
       var version = em.find(nl.saxion.e6.recondition.domain.entity.ConfigurationVersion.class, 101L);
       var unsupported = assertThrows(IllegalArgumentException.class, () -> resolver.resolveVersions(version, null));
       assertTrue(unsupported.getMessage().toLowerCase(java.util.Locale.ROOT).contains(testCase[1]));
-      var rejection = assertThrows(IllegalStateException.class, () -> resource.startWorkflowJob(
+      var rejection = resource.startWorkflowJob(
           new nl.saxion.e6.recondition.api.v1.model.WorkflowStartRequest()
-              .deviceTypeId(101L).deviceIdentifier("resource-test").idempotencyToken(testCase[1])));
-      assertEquals("Workflow configuration selection is temporarily unavailable", rejection.getMessage());
+              .deviceTypeId(101L).deviceIdentifier("resource-test").idempotencyToken(testCase[1]));
+      assertEquals(422, rejection.getStatus());
+      assertTrue(rejection.getEntity().toString().toLowerCase(java.util.Locale.ROOT).contains(testCase[1]));
       em.getTransaction().rollback();
       em.clear();
       em.getTransaction().begin();
       em.createNativeQuery("update configuration_version set intake_photo_required = false where id = 101").executeUpdate();
+      em.createNativeQuery("delete from rule_media_reference where rule_id = 101").executeUpdate();
       em.getTransaction().commit();
     }
   }

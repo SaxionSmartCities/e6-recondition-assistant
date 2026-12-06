@@ -102,8 +102,8 @@ class WorkflowSnapshotResolverTest {
     var org = new Organization();
     org.setId(1L);
     when(resolver.authorization.access()).thenReturn(new ConfigurationAuthorization.Access(false, 1L));
-    assertEquals("Workflow configuration selection is temporarily unavailable",
-        assertThrows(IllegalStateException.class, () -> resolver.resolveAndPersist(device, org)).getMessage());
+    assertThrows(nl.saxion.e6.recondition.exceptions.NotFoundException.class,
+        () -> resolver.resolveAndPersist(device, org));
     assertEquals("Workflow configuration preview is temporarily unavailable",
         assertThrows(IllegalStateException.class, () -> resolver.previewAndPersist(device, org)).getMessage());
     assertThrows(NullPointerException.class, () -> resolver.resolve(null, org));
@@ -112,7 +112,9 @@ class WorkflowSnapshotResolverTest {
     assertThrows(NullPointerException.class, () -> resolver.preview(device, null));
     org.setId(2L);
     assertThrows(jakarta.ws.rs.ForbiddenException.class, () -> resolver.previewAndPersist(device, org));
-    verifyNoInteractions(resolver.versions, resolver.payloads);
+    verify(resolver.versions).lockPublicationGate();
+    verify(resolver.versions).publishedForOrganization(device, org);
+    verifyNoInteractions(resolver.payloads);
     verify(resolver.authorization, times(2)).access();
   }
 
@@ -189,8 +191,9 @@ class WorkflowSnapshotResolverTest {
     when(resolver.versions.findPublished(device, null, ConfigSetScopeType.GLOBAL)).thenReturn(List.of(published));
     when(resolver.versions.findDrafts(device, null, ConfigSetScopeType.GLOBAL)).thenReturn(List.of(latestDraft, olderDraft));
     assertThrows(IllegalStateException.class, () -> resolver.preview(device, org));
-    assertThrows(IllegalStateException.class, () -> resolver.resolve(device, org));
-    verifyNoInteractions(resolver.versions, resolver.payloads);
+    assertThrows(nl.saxion.e6.recondition.exceptions.NotFoundException.class, () -> resolver.resolve(device, org));
+    verify(resolver.versions).publishedForOrganization(device, org);
+    verifyNoInteractions(resolver.payloads);
   }
 
   @Test
@@ -277,8 +280,9 @@ class WorkflowSnapshotResolverTest {
     assertEquals(List.of("global-published", "org-published"),
         published.sections().stream().map(s -> s.displayName()).toList());
     assertThrows(IllegalStateException.class, () -> resolver.preview(device, org));
-    assertThrows(IllegalStateException.class, () -> resolver.resolve(device, org));
-    verifyNoInteractions(resolver.versions, resolver.payloads);
+    assertThrows(nl.saxion.e6.recondition.exceptions.NotFoundException.class, () -> resolver.resolve(device, org));
+    verify(resolver.versions).publishedForOrganization(device, org);
+    verifyNoInteractions(resolver.payloads);
   }
 
   @Test
@@ -363,8 +367,9 @@ class WorkflowSnapshotResolverTest {
     section.getSectionDefinition().setDisplayName("changed");
     assertEquals(content, snapshot.organization().content());
     assertEquals("inspection", snapshot.sections().getFirst().displayName());
-    assertThrows(IllegalStateException.class, () -> resolver.resolve(device, org));
-    verifyNoInteractions(resolver.versions, resolver.payloads);
+    assertThrows(nl.saxion.e6.recondition.exceptions.NotFoundException.class, () -> resolver.resolve(device, org));
+    verify(resolver.versions).publishedForOrganization(device, org);
+    verifyNoInteractions(resolver.payloads);
     assertThrows(IllegalArgumentException.class, () -> resolver.resolveVersions(null, null));
     assertThrows(IllegalArgumentException.class,
         () -> new WorkflowSnapshot(WorkflowSnapshot.FORMAT_VERSION, null, null, List.of()));
@@ -773,7 +778,7 @@ class WorkflowSnapshotResolverTest {
     var family = new DeviceFamily();
     var org = new Organization();
     device.setDeviceFamily(family);
-    assertThrows(IllegalStateException.class, () -> resolver.resolve(device, org));
+    assertThrows(nl.saxion.e6.recondition.exceptions.NotFoundException.class, () -> resolver.resolve(device, org));
     var global = version(1, executableSection(1, "inspection"));
     var organization = version(2);
     global.getConfigurationSet().setDeviceFamily(family);
@@ -783,8 +788,9 @@ class WorkflowSnapshotResolverTest {
     var snapshot = resolver.resolveVersions(global, organization);
     assertEquals("1", snapshot.global().versionId());
     assertEquals("2", snapshot.organization().versionId());
-    assertThrows(IllegalStateException.class, () -> resolver.resolve(device, org));
-    verifyNoInteractions(resolver.versions, resolver.payloads);
+    assertThrows(nl.saxion.e6.recondition.exceptions.NotFoundException.class, () -> resolver.resolve(device, org));
+    verify(resolver.versions, times(2)).publishedForOrganization(device, org);
+    verifyNoInteractions(resolver.payloads);
   }
 
   @Test
@@ -808,8 +814,9 @@ class WorkflowSnapshotResolverTest {
     var snapshot = resolver.resolveVersions(newer, null);
     assertEquals("3", snapshot.global().versionId());
     assertNull(snapshot.organization());
-    assertThrows(IllegalStateException.class, () -> resolver.resolve(device, org));
-    verifyNoInteractions(resolver.versions, resolver.payloads);
+    assertThrows(nl.saxion.e6.recondition.exceptions.NotFoundException.class, () -> resolver.resolve(device, org));
+    verify(resolver.versions).publishedForOrganization(device, org);
+    verifyNoInteractions(resolver.payloads);
   }
 
   @Test
@@ -828,9 +835,11 @@ class WorkflowSnapshotResolverTest {
     second.setPublishedAt(first.getPublishedAt());
     when(resolver.versions.findPublished(device, null, ConfigSetScopeType.GLOBAL)).thenReturn(List.of(global));
     when(resolver.versions.findPublished(device, org, ConfigSetScopeType.ORGANIZATION)).thenReturn(List.of(second, first));
+    when(resolver.versions.publishedForOrganization(device, org)).thenReturn(List.of(second, first));
     var error = assertThrows(IllegalStateException.class, () -> resolver.resolve(device, org));
-    assertEquals("Workflow configuration selection is temporarily unavailable", error.getMessage());
-    verifyNoInteractions(resolver.versions, resolver.payloads);
+    assertEquals("Multiple published family configurations", error.getMessage());
+    verify(resolver.versions).lockPublicationGate();
+    verifyNoInteractions(resolver.payloads);
     assertNotNull(WorkflowSnapshotResolver.class.getMethod("resolve", DeviceType.class, Organization.class)
         .getAnnotation(jakarta.transaction.Transactional.class));
   }
@@ -852,8 +861,79 @@ class WorkflowSnapshotResolverTest {
     when(resolver.versions.findPublished(device, org, ConfigSetScopeType.ORGANIZATION)).thenReturn(List.of(published));
     when(resolver.versions.findDrafts(device, org, ConfigSetScopeType.ORGANIZATION)).thenReturn(List.of(oldDraft, newDraft));
     assertThrows(IllegalStateException.class, () -> resolver.preview(device, org));
-    assertThrows(IllegalStateException.class, () -> resolver.resolve(device, org));
-    verifyNoInteractions(resolver.versions, resolver.payloads);
+    assertThrows(nl.saxion.e6.recondition.exceptions.NotFoundException.class, () -> resolver.resolve(device, org));
+    verify(resolver.versions).publishedForOrganization(device, org);
+    verifyNoInteractions(resolver.payloads);
+  }
+
+  @Test
+  void selectsFamilyAndTypeUnderPublicationGate() throws Exception {
+    var device = new DeviceType();
+    var family = new DeviceFamily();
+    device.setDeviceFamily(family);
+    var org = new Organization();
+    var base = version(1, executableSection(1, "inspection"));
+    base.getConfigurationSet().setDeviceFamily(family);
+    base.setFamilyOnlyStart(false);
+    var override = version(2, executableSection(2, "inspection"));
+    override.getConfigurationSet().setDeviceType(device);
+    when(resolver.versions.publishedForOrganization(device, org)).thenReturn(List.of(override, base));
+
+    var snapshot = resolver.resolve(device, org);
+    var json = resolver.objectMapper.valueToTree(snapshot);
+    assertEquals("1", json.path("family").path("versionId").asText());
+    assertEquals("2", json.path("type").path("versionId").asText());
+    assertTrue(json.path("global").isMissingNode() || json.path("global").isNull());
+    assertFalse(resolver.objectMapper.readTree(json.path("family").path("content").asText())
+        .path("familyOnlyStart").asBoolean());
+    assertEquals("section:2", snapshot.sections().getFirst().occurrenceId());
+    var order = inOrder(resolver.versions);
+    order.verify(resolver.versions).lockPublicationGate();
+    order.verify(resolver.versions).publishedForOrganization(device, org);
+    verifyNoMoreInteractions(resolver.versions);
+  }
+
+  @Test
+  void selectsStandaloneTypeAndPermittedFamilyOnly() throws Exception {
+    var device = new DeviceType();
+    var family = new DeviceFamily();
+    device.setDeviceFamily(family);
+    var org = new Organization();
+    var base = version(1, executableSection(1, "family"));
+    base.getConfigurationSet().setDeviceFamily(family);
+    var type = version(2, executableSection(2, "type"));
+    type.getConfigurationSet().setDeviceType(device);
+    type.setTypeUsesFamily(false);
+    when(resolver.versions.publishedForOrganization(device, org))
+        .thenReturn(List.of(base, type), List.of(base), List.of(type));
+
+    var typeJson = resolver.objectMapper.valueToTree(resolver.resolve(device, org));
+    assertTrue(typeJson.path("family").isMissingNode() || typeJson.path("family").isNull());
+    assertEquals("2", typeJson.path("type").path("versionId").asText());
+    var familyJson = resolver.objectMapper.valueToTree(resolver.resolve(device, org));
+    assertEquals("1", familyJson.path("family").path("versionId").asText());
+    assertTrue(familyJson.path("type").isMissingNode() || familyJson.path("type").isNull());
+    assertEquals("2", resolver.objectMapper.valueToTree(resolver.resolve(device, org))
+        .path("type").path("versionId").asText());
+  }
+
+  @Test
+  void rejectsMissingRequiredFamilyAndDisabledFamilyOnly() {
+    var device = new DeviceType();
+    var org = new Organization();
+    var family = version(1, executableSection(1, "family"));
+    family.setFamilyOnlyStart(false);
+    var type = version(2, executableSection(2, "type"));
+    type.getConfigurationSet().setDeviceType(device);
+    when(resolver.versions.publishedForOrganization(device, org))
+        .thenReturn(List.of(type), List.of(family), List.of());
+    for (int i = 0; i < 3; i++) {
+      assertThrows(nl.saxion.e6.recondition.exceptions.NotFoundException.class,
+          () -> resolver.resolve(device, org));
+    }
+    verify(resolver.versions, times(3)).lockPublicationGate();
+    verify(resolver.versions, times(3)).publishedForOrganization(device, org);
+    verifyNoMoreInteractions(resolver.versions);
   }
 
   private static ConfigurationVersion version(long id, ConfigurationSection... sections) {

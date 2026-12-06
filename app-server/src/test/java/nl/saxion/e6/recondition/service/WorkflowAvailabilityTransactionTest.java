@@ -79,8 +79,7 @@ class WorkflowAvailabilityTransactionTest {
       manager.begin();
       try {
         var outer = manager.getTransaction();
-        var failure = assertThrows(IllegalStateException.class, () -> resolver.available(1L, 1L));
-        assertEquals("Workflow configuration selection is temporarily unavailable", failure.getMessage());
+        assertThrows(nl.saxion.e6.recondition.exceptions.NotFoundException.class, () -> resolver.available(1L, 1L));
         assertSame(outer, manager.getTransaction());
         assertEquals(Status.STATUS_ACTIVE, manager.getStatus());
         manager.commit();
@@ -88,7 +87,8 @@ class WorkflowAvailabilityTransactionTest {
         if (manager.getTransaction() != null) manager.rollback();
       }
       verify(Dependencies.payloads, never()).insertIfAbsent(any(), any(), any());
-      verifyNoInteractions(Dependencies.versions);
+      verify(Dependencies.versions).lockPublicationGate();
+      verify(Dependencies.versions).publishedForOrganization(type, org);
     }
   }
 }

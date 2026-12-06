@@ -69,7 +69,29 @@ public class WorkflowSnapshotResolver {
   public WorkflowSnapshot resolve(DeviceType device, Organization organization) throws NotFoundException {
     Objects.requireNonNull(device, "device");
     Objects.requireNonNull(organization, "organization");
-    throw new IllegalStateException("Workflow configuration selection is temporarily unavailable");
+    versions.lockPublicationGate();
+    ConfigurationVersion family = null;
+    ConfigurationVersion type = null;
+    for (var candidate : versions.publishedForOrganization(device, organization)) {
+      var set = candidate.getConfigurationSet();
+      if (set.getDeviceType() != null) {
+        if (type != null) {
+          throw new IllegalStateException("Multiple published type configurations");
+        }
+        type = candidate;
+      } else {
+        if (family != null) {
+          throw new IllegalStateException("Multiple published family configurations");
+        }
+        family = candidate;
+      }
+    }
+    if (type != null && !type.getTypeUsesFamily()) {
+      family = null;
+    } else if (family == null || (type == null && !family.getFamilyOnlyStart())) {
+      throw new NotFoundException("No usable published configuration for device type and organization");
+    }
+    return resolveFamilyType(family, type);
   }
 
   @Transactional
@@ -89,6 +111,15 @@ public class WorkflowSnapshotResolver {
   }
 
   WorkflowSnapshot resolveVersions(ConfigurationVersion global, ConfigurationVersion org) {
+    return resolveVersions(global, org, false);
+  }
+
+  private WorkflowSnapshot resolveFamilyType(ConfigurationVersion family, ConfigurationVersion type) {
+    return resolveVersions(family, type, true);
+  }
+
+  private WorkflowSnapshot resolveVersions(ConfigurationVersion global, ConfigurationVersion org,
+      boolean familyType) {
     if (global == null && org == null) {
       throw new IllegalArgumentException("At least one configuration is required");
     }
@@ -139,8 +170,12 @@ public class WorkflowSnapshotResolver {
     if (result.stream().allMatch(section -> section.getRules().isEmpty())) {
       throw new IllegalArgumentException("Workflow has no executable rules");
     }
-    return new WorkflowSnapshot(WorkflowSnapshot.FORMAT_VERSION, globalSource, orgSource,
-        result.stream().map(this::section).toList(), statusInstructions(global, org));
+    var sections = result.stream().map(this::section).toList();
+    var instructions = statusInstructions(global, org);
+    return familyType
+        ? WorkflowSnapshot.familyType(globalSource, orgSource, sections, instructions)
+        : new WorkflowSnapshot(WorkflowSnapshot.FORMAT_VERSION, globalSource, orgSource,
+            sections, instructions);
   }
 
   private static Map<String, String> statusInstructions(ConfigurationVersion global, ConfigurationVersion org) {
@@ -243,7 +278,8 @@ public class WorkflowSnapshotResolver {
               instant(version.getEffectiveTo()), version.getApprovedBy() == null ? null : version.getApprovedBy().getId(),
               instant(version.getApprovedAt()), instant(version.getPublishedAt()), version.getChangeSummary(),
               audit(version.getAudit()), sourceSet(version), version.getMetadata(),
-              version.getIntakePhotoRequired(), version.getFinalPhotoRequired(), sections));
+              version.getIntakePhotoRequired(), version.getFinalPhotoRequired(),
+              version.getFamilyOnlyStart(), version.getTypeUsesFamily(), sections));
       return new WorkflowSnapshot.Source(version.getId().toString(), content);
     } catch (JsonProcessingException e) {
       throw new IllegalArgumentException("Cannot serialize source configuration", e);
@@ -333,7 +369,8 @@ public class WorkflowSnapshotResolver {
   private record SourceContent(int formatVersion, Long id, Integer versionNumber, int recordVersion,
       String schemaVersion, Object status, String effectiveFrom, String effectiveTo, Long approvedBy,
       String approvedAt, String publishedAt, String changeSummary, SourceAudit audit, SourceSet configurationSet,
-      Object metadata, Boolean intakePhotoRequired, Boolean finalPhotoRequired, List<SourceSection> sections) {}
+      Object metadata, Boolean intakePhotoRequired, Boolean finalPhotoRequired, boolean familyOnlyStart,
+      boolean typeUsesFamily, List<SourceSection> sections) {}
   private record SourceSet(Long id, long recordVersion, String displayName, Object scopeType,
       Long deviceTypeId, Long deviceFamilyId, Long organizationId, SourceAudit audit) {}
   private record SourceAudit(String createdAt, Long createdBy, String modifiedAt, Long modifiedBy) {}

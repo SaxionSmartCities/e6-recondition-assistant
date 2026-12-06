@@ -58,6 +58,22 @@ public class ConfigurationVersionDao extends AbstractDao<ConfigurationVersion, L
         .setParameter("id", setId).setParameter("status", ConfigVersionStateType.PUBLISHED).getResultList();
   }
 
+  /** Call after lockPublicationGate in the same transaction. */
+  public List<ConfigurationVersion> publishedForOrganization(DeviceType type, Organization organization) {
+    return em.createQuery(
+            "select v from ConfigurationVersion v where v.status = :status"
+                + " and v.configurationSet.scopeType = :scope"
+                + " and v.configurationSet.organization = :organization"
+                + " and (v.configurationSet.deviceType = :type"
+                + " or v.configurationSet.deviceFamily = :family)", ConfigurationVersion.class)
+        .setParameter("status", ConfigVersionStateType.PUBLISHED)
+        .setParameter("scope", ConfigSetScopeType.ORGANIZATION)
+        .setParameter("organization", organization)
+        .setParameter("type", type)
+        .setParameter("family", type.getDeviceFamily())
+        .getResultList();
+  }
+
   /** Assignment selection awaits the new configuration model. */
   public List<ConfigurationVersion> publishedForAssignment(DeviceType type, DeviceFamily family) {
     throw selectionUnavailable();
