@@ -84,7 +84,8 @@ public class UserService {
         result = createUser(tokenUser);
       } else {
         User user = existing.get();
-        boolean changed = !Objects.equals(user.getOrganization(), organization)
+        boolean changed = user.getOrganization() == null
+            || !Objects.equals(user.getOrganization().getId(), organization.getId())
             || !Objects.equals(user.getDisplayName(), tokenUser.getDisplayName())
             || !Objects.equals(user.getEmail(), tokenUser.getEmail())
             || !Objects.equals(user.getRoles(), tokenUser.getRoles());

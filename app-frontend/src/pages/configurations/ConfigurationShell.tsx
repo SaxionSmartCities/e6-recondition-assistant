@@ -10,6 +10,7 @@ export default function ConfigurationShell() {
         <NavLink to="/configurations" end>{t('configuration.deviceTypes', 'Device types')}</NavLink>
         <NavLink to="/configurations/rules">{t('configuration.rules', 'Rules')}</NavLink>
         <NavLink to="/configurations/effective">{t('configuration.effective', 'Effective configuration')}</NavLink>
+        <NavLink to="/configurations/preview">{t('preview.nav')}</NavLink>
       </Group>
     </Container>
     <Outlet />

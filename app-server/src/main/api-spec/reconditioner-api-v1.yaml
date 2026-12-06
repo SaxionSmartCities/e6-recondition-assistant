@@ -20,6 +20,49 @@ servers:
 security:
   - Bearer-only: [ ]
 paths:
+  /device-types/{deviceTypeId}/workflow-previews:
+    post:
+      tags: [WorkflowPreviews]
+      operationId: createWorkflowPreview
+      summary: Create an authenticated, evidence-free workflow preview
+      parameters:
+        - name: deviceTypeId
+          in: path
+          required: true
+          schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: A pinned preview and its initial state.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WorkflowPreviewCreated'}
+        '401': {description: Authentication required.}
+        '403': {description: Access denied.}
+        '404': {description: Device type or configuration not found.}
+        '422': {description: Configuration cannot be previewed.}
+        '500': {description: Preview creation failed.}
+  /workflow-previews/replay:
+    post:
+      tags: [WorkflowPreviews]
+      operationId: replayWorkflowPreview
+      summary: Replay an evidence-free preview history
+      description: Evidence, repair and other lifecycle events are not supported. Requests are limited to 1048576 bytes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/WorkflowPreviewRequest'}
+      responses:
+        '200':
+          description: Replayed preview state.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WorkflowPreviewState'}
+        '400': {description: 'Invalid token, event or stale history.'}
+        '401': {description: Authentication required.}
+        '403': {description: Access denied.}
+        '413': {description: Request body too large.}
+        '500': {description: Preview replay failed.}
   /workflow-jobs/queue:
     get:
       tags: [WorkflowDashboard]
@@ -2166,6 +2209,64 @@ components:
         publishedAt:
           format: date-time
           type: string
+    WorkflowPreviewCreated:
+      type: object
+      required: [token, snapshot, state]
+      properties:
+        token: {type: string}
+        snapshot: {$ref: '#/components/schemas/ResolvedWorkflowSnapshot'}
+        state: {$ref: '#/components/schemas/WorkflowPreviewState'}
+    WorkflowPreviewCursor:
+      type: object
+      required: [occurrenceId, ruleId]
+      properties:
+        occurrenceId: {type: string, minLength: 1}
+        ruleId: {type: string, minLength: 1}
+    WorkflowPreviewEvent:
+      type: object
+      required: [type, cursor]
+      properties:
+        type: {type: string, enum: [ANSWER, COMMAND, REVIEW]}
+        cursor: {$ref: '#/components/schemas/WorkflowPreviewCursor'}
+        outcome: {type: string, enum: [PASS, FAIL]}
+        command: {type: string, enum: [HELP, TECH_REVIEW, HOLD, RESUME, GO_BACK]}
+        decision: {type: string, enum: [RESUME, SCRAP_DEVICE, TERMINATE]}
+        justification: {type: string, maxLength: 4096}
+    WorkflowPreviewRequest:
+      type: object
+      required: [token, events]
+      properties:
+        token: {type: string, minLength: 1}
+        events:
+          type: array
+          maxItems: 1000
+          items: {$ref: '#/components/schemas/WorkflowPreviewEvent'}
+    WorkflowPreviewScore:
+      type: object
+      required: [numerator, denominator]
+      properties:
+        numerator: {type: number}
+        denominator: {type: number}
+    WorkflowPreviewState:
+      type: object
+      required: [cursor, status, priority, intendedDisposition, outcomes, scores]
+      properties:
+        cursor:
+          allOf: [{$ref: '#/components/schemas/WorkflowPreviewCursor'}]
+          nullable: true
+        status: {type: string, enum: [IN_PROGRESS, ESCALATED, ON_HOLD, IN_REPAIR, PENDING_EVIDENCE, COMPLETED, SCRAPPED, TERMINATED]}
+        priority: {type: string, nullable: true, enum: [NORMAL, URGENT]}
+        intendedDisposition: {type: string, nullable: true, enum: [IN_PROGRESS, ESCALATED, ON_HOLD, IN_REPAIR, PENDING_EVIDENCE, COMPLETED, SCRAPPED, TERMINATED]}
+        outcomes:
+          type: array
+          items:
+            type: array
+            items: {type: string, nullable: true, enum: [PASS, FAIL]}
+        scores:
+          type: array
+          items:
+            allOf: [{$ref: '#/components/schemas/WorkflowPreviewScore'}]
+            nullable: true
     PreviewSnapshot:
       type: object
       required: [preview, snapshotId, schemaVersion, checksum, snapshot]
@@ -2177,14 +2278,20 @@ components:
         snapshot: {$ref: '#/components/schemas/ResolvedWorkflowSnapshot'}
     ResolvedWorkflowSnapshot:
       type: object
-      required: [formatVersion, global, organization, sections]
-      description: At least one of global and organization is present. Sections and rules are ordered.
+      required: [formatVersion, sections]
+      description: Version 1 has global or organization sources; version 2 has family or type sources. Sections and rules are ordered.
       properties:
-        formatVersion: {type: integer, enum: [1]}
+        formatVersion: {type: integer, enum: [1, 2]}
         global:
           allOf: [{$ref: '#/components/schemas/ResolvedWorkflowSource'}]
           nullable: true
         organization:
+          allOf: [{$ref: '#/components/schemas/ResolvedWorkflowSource'}]
+          nullable: true
+        family:
+          allOf: [{$ref: '#/components/schemas/ResolvedWorkflowSource'}]
+          nullable: true
+        type:
           allOf: [{$ref: '#/components/schemas/ResolvedWorkflowSource'}]
           nullable: true
         sections:

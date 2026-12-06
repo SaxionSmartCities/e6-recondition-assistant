@@ -13,6 +13,7 @@ import {
 import ConfigurationShell from './pages/configurations/ConfigurationShell';
 import RulesPage from './pages/configurations/RulesPage';
 import EffectiveConfigurationPage from './pages/configurations/EffectiveConfigurationPage';
+import WorkflowPreviewPage from './pages/configurations/WorkflowPreviewPage';
 
 const router = createBrowserRouter([
   {
@@ -27,6 +28,7 @@ const router = createBrowserRouter([
           { path: '/configurations', element: <SetsPage /> },
           { path: '/configurations/rules', element: <RulesPage /> },
           { path: '/configurations/effective', element: <EffectiveConfigurationPage /> },
+          { path: '/configurations/preview', element: <WorkflowPreviewPage /> },
           { path: '/configurations/sets/:setId', element: <VersionsPage /> },
           { path: '/configurations/versions/:versionId', element: <VersionPage /> },
           { path: '/configurations/versions/:versionId/edit', element: <DraftEditor /> },

@@ -109,3 +109,34 @@ refreshed claims. Equal timestamps cannot order conflicting claims.
 
 The updated HTTP integration assertions passed on an isolated WildFly 40 and
 PostgreSQL 17 deployment. Provider configuration and issuance are outside this harness.
+
+### Deployed workflow preview integration
+
+Run from the project root with JDK 21, Node.js 18+ (including `fetch`) and a
+working Docker engine able to pull `postgres:17` and
+`quay.io/wildfly/wildfly:40.0.0.Final-jdk21`:
+
+```powershell
+.\gradlew.bat ':app-server:war' ':app-server:stageMigrationWildflyDriver'
+node 'app-server\src\test\wildfly\preview-test.cjs'
+```
+
+The staged driver directory must contain exactly one `postgresql-*.jar`.
+The script creates a disposable network, PostgreSQL database and WildFly server,
+binds HTTP to loopback, configures a generated JWT verification key and preview
+signing key, deploys the production WAR and loads `fixture.sql`. WildFly startup
+cleans the database and the fixture is destructive; never point this harness at
+an existing database. The script removes its containers, network and local public
+key in its `finally` block.
+
+The deployed HTTP checks cover creation and replay, stale history, a tampered
+preview token, cross-organization and role denial, an invalid JWT signature, and
+an oversized chunked request. They check that replay remains unchanged after a
+configuration edit, and compare counts in `job`, `job_workflow_event`,
+`job_workflow_rule_answer` and `job_audit_event` before and after preview calls.
+These checks passed on WildFly 40 and PostgreSQL 17.
+
+Count comparisons do not prove that existing rows or other operational tables
+are unchanged. The harness uses synthetic signed JWTs rather than a real OIDC
+provider, and does not verify container-managed rollback when preview creation
+fails or exhaustively test authorization and error cases.

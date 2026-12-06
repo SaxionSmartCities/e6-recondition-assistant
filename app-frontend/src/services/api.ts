@@ -3,6 +3,7 @@ import { toast } from 'react-toastify';
 import keycloak from '../lib/keycloak';
 import { WorkflowJobsApi } from '@api/api/workflow-jobs-api';
 import { WorkflowDashboardApi } from '@api/api/workflow-dashboard-api';
+import { WorkflowPreviewsApi } from '@api/api/workflow-previews-api';
 import { UsersApi } from '@api/api/users-api';
 import { DeviceFamiliesApi } from '@api/api/device-families-api';
 import { DashboardApi } from '@api/api/dashboard-api';
@@ -68,4 +69,5 @@ export const appServerApi = {
   organizations: new OrganizationsApi(config, undefined, api),
   workflowJobs: new WorkflowJobsApi(config, undefined, api),
   workflowDashboard: new WorkflowDashboardApi(config, undefined, api),
+  workflowPreviews: new WorkflowPreviewsApi(config, undefined, api),
 };
