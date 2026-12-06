@@ -6,6 +6,7 @@ import jakarta.inject.Inject;
 import jakarta.persistence.OptimisticLockException;
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.NotFoundException;
+import jakarta.ws.rs.ServiceUnavailableException;
 import jakarta.ws.rs.core.Response;
 import java.util.UUID;
 import nl.saxion.e6.recondition.api.v1.WorkflowJobsApi;
@@ -55,6 +56,7 @@ public class WorkflowJobsResource implements WorkflowJobsApi {
         || request.getDeviceIdentifier() == null || request.getDeviceIdentifier().isBlank()
         || request.getIdempotencyToken() == null || !request.getIdempotencyToken().matches("[A-Za-z0-9._~-]{1,128}"))
       throw new BadRequestException("Device type, identifier and valid idempotency token required");
+    rejectEvidence(request.getIntakeEvidenceIds());
     try {
       return Response.status(Response.Status.CREATED)
           .entity(map(service.start(request.getDeviceTypeId(), request.getDeviceIdentifier(), request.getIdempotencyToken()))).build();
@@ -86,6 +88,8 @@ public class WorkflowJobsResource implements WorkflowJobsApi {
         || request.getCursor().getOccurrenceId() == null || request.getCursor().getOccurrenceId().isBlank()
         || request.getCursor().getRuleId() == null || request.getCursor().getRuleId().isBlank())
       throw new BadRequestException("Revision, cursor and answer required");
+    rejectEvidence(request.getDefectEvidenceIds());
+    rejectEvidence(request.getFinalEvidenceIds());
     var cursor = new WorkflowCursor(request.getCursor().getOccurrenceId(), request.getCursor().getRuleId());
     try {
       return Response.ok(map(answers.answer(id, request.getRevision(), cursor,
@@ -120,12 +124,18 @@ public class WorkflowJobsResource implements WorkflowJobsApi {
     if (request == null || request.getRevision() == null || request.getRevision() < 0
         || request.getDecision() == null || request.getJustification() == null || request.getJustification().isBlank())
       throw new BadRequestException("Revision, decision and nonblank justification required");
+    rejectEvidence(request.getFinalEvidenceIds());
     try {
       return Response.ok(map(answers.review(id, request.getRevision(),
           WorkflowExecution.Decision.valueOf(request.getDecision().name()), request.getJustification()))).build();
     } catch (OptimisticLockException | JobWorkflowAnswerOrchestrator.Rejected e) {
       return Response.status(Response.Status.CONFLICT).entity(e.getMessage()).build();
     }
+  }
+
+  private void rejectEvidence(java.util.Collection<?> evidence) {
+    if (evidence != null && !evidence.isEmpty())
+      throw new ServiceUnavailableException("Workflow evidence association is not yet available");
   }
 
   private UUID id(String value) {

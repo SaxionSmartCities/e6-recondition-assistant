@@ -6,8 +6,10 @@ import static org.mockito.Mockito.*;
 import jakarta.persistence.OptimisticLockException;
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.ForbiddenException;
+import jakarta.ws.rs.ServiceUnavailableException;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowAnswerRequest;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowAvailability;
@@ -41,6 +43,26 @@ class WorkflowJobsResourceTest {
     resource = new WorkflowJobsResource();
     resource.service = service = mock(JobWorkflowApplicationService.class);
     resource.answers = answers = mock(JobWorkflowAnswerOrchestrator.class);
+  }
+
+  @Test
+  void rejectsUnimplementedEvidenceReferencesInsteadOfIgnoringThem() {
+    var photo = UUID.randomUUID();
+    var job = UUID.randomUUID().toString();
+    var cursor = new WorkflowRuleCursor().occurrenceId("occurrence").ruleId("rule");
+    assertThrows(ServiceUnavailableException.class, () -> resource.startWorkflowJob(
+        new WorkflowStartRequest().deviceTypeId(1L).deviceIdentifier("serial").idempotencyToken("token")
+            .intakeEvidenceIds(Set.of(photo))));
+    assertThrows(ServiceUnavailableException.class, () -> resource.answerWorkflowJob(job,
+        new WorkflowAnswerRequest().revision(0L).cursor(cursor).answer(WorkflowAnswerRequest.AnswerEnum.FAIL)
+            .defectEvidenceIds(Set.of(photo))));
+    assertThrows(ServiceUnavailableException.class, () -> resource.answerWorkflowJob(job,
+        new WorkflowAnswerRequest().revision(0L).cursor(cursor).answer(WorkflowAnswerRequest.AnswerEnum.PASS)
+            .finalEvidenceIds(Set.of(photo))));
+    assertThrows(ServiceUnavailableException.class, () -> resource.reviewWorkflowJob(job,
+        new WorkflowReviewRequest().revision(0L).decision(WorkflowReviewRequest.DecisionEnum.SCRAP_DEVICE)
+            .justification("reason").finalEvidenceIds(Set.of(photo))));
+    verifyNoInteractions(service, answers);
   }
 
   @Test

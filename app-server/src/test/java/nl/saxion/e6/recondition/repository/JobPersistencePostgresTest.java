@@ -24,6 +24,12 @@ import nl.saxion.e6.recondition.domain.entity.JobAttempt;
 import nl.saxion.e6.recondition.domain.entity.JobEscalationHistory;
 import nl.saxion.e6.recondition.domain.entity.JobIdempotencyResult;
 import nl.saxion.e6.recondition.domain.entity.JobStep;
+import nl.saxion.e6.recondition.domain.entity.JobWorkflowEvent;
+import nl.saxion.e6.recondition.domain.entity.JobWorkflowRuleAnswer;
+import nl.saxion.e6.recondition.domain.entity.StagedWorkflowEvidence;
+import nl.saxion.e6.recondition.domain.entity.WorkflowEvidenceAssociation;
+import nl.saxion.e6.recondition.domain.workflow.WorkflowCursor;
+import nl.saxion.e6.recondition.domain.workflow.WorkflowOutcome;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.postgresql.ds.PGSimpleDataSource;
@@ -123,6 +129,13 @@ class JobPersistencePostgresTest {
           em.getTransaction().begin();
           assertEquals(new StagedWorkflowEvidenceDao.Entry(jobEvidenceId, 987651, 987651, null, id,
               EvidenceContext.DEFECT, "image/jpeg", "hash", 987651L, 0L, 1L), evidence.find(jobEvidenceId));
+          var event = new JobWorkflowEvent(id, "ANSWER");
+          em.persist(event);
+          em.persist(new JobWorkflowRuleAnswer(event.getId(), id,
+              new WorkflowOutcome(new WorkflowCursor("occurrence", "rule"), WorkflowOutcome.Answer.FAIL)));
+          em.flush();
+          em.persist(new WorkflowEvidenceAssociation(em.getReference(StagedWorkflowEvidence.class, jobEvidenceId),
+              em.getReference(Job.class, id), event, EvidenceContext.DEFECT, "occurrence", "rule", null));
           assertTrue(jobs.find(id, 987652).isEmpty());
           assertEquals(987651, jobs.lock(id, 987651).orElseThrow().getConfigurationPayloadId());
           assertEquals("{\"step\":1}", jobs.find(id, 987651).orElseThrow().getCurrentAction());
@@ -136,6 +149,11 @@ class JobPersistencePostgresTest {
         }
       }
       try (Connection c = source.getConnection(); var s = c.createStatement()) {
+        try (var rows = s.executeQuery("SELECT count(*) FROM workflow_evidence_association")) {
+          assertTrue(rows.next());
+          assertEquals(1, rows.getInt(1));
+        }
+        assertEquals("P0001", assertThrows(SQLException.class, () -> s.executeUpdate("DELETE FROM workflow_evidence_association")).getSQLState());
         assertEquals("P0001", assertThrows(SQLException.class, () -> s.executeUpdate("DELETE FROM job_attempt")).getSQLState());
         assertEquals("P0001", assertThrows(SQLException.class, () -> s.executeUpdate("DELETE FROM job_escalation_history")).getSQLState());
         assertEquals("P0001", assertThrows(SQLException.class, () -> s.executeUpdate("DELETE FROM job_idempotency_result")).getSQLState());

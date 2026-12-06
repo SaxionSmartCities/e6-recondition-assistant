@@ -1637,6 +1637,25 @@ CREATE TABLE public.staged_workflow_evidence (
         OR (start_token IS NULL AND job_id IS NOT NULL AND expected_revision IS NOT NULL))
 );
 
+CREATE TABLE public.workflow_evidence_association (
+    evidence_id uuid PRIMARY KEY REFERENCES public.staged_workflow_evidence(evidence_id),
+    job_id uuid NOT NULL REFERENCES public.job(id),
+    event_id bigint NOT NULL,
+    context varchar(16) NOT NULL CHECK (context IN ('INTAKE', 'DEFECT', 'FINAL')),
+    occurrence_id varchar,
+    rule_id varchar,
+    disposition varchar,
+    FOREIGN KEY (event_id, job_id) REFERENCES public.job_workflow_event(id, job_id),
+    FOREIGN KEY (event_id, occurrence_id, rule_id)
+        REFERENCES public.job_workflow_rule_answer(event_id, occurrence_id, rule_id),
+    CHECK ((context = 'DEFECT' AND occurrence_id IS NOT NULL AND rule_id IS NOT NULL AND disposition IS NULL)
+        OR (context = 'INTAKE' AND occurrence_id IS NULL AND rule_id IS NULL AND disposition IS NULL)
+        OR (context = 'FINAL' AND occurrence_id IS NULL AND rule_id IS NULL AND disposition IS NOT NULL AND disposition IN ('COMPLETED', 'SCRAPPED', 'TERMINATED')))
+);
+CREATE INDEX workflow_evidence_association_job_idx ON public.workflow_evidence_association(job_id, event_id);
+CREATE TRIGGER workflow_evidence_association_immutable BEFORE UPDATE OR DELETE ON public.workflow_evidence_association
+    FOR EACH ROW EXECUTE FUNCTION public.reject_job_history_mutation();
+
 
 -- Completed on 2026-11-28 19:54:45
 

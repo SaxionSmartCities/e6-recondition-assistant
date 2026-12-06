@@ -25,7 +25,7 @@ paths:
       tags: [StagedWorkflowEvidence]
       operationId: stagePreStartEvidence
       summary: Stage intake evidence before starting a job
-      description: Upload 1 byte to 5 MiB of JPEG or PNG with a matching signature. The upload is scoped to the authenticated actor, organization and start token. An identical retry returns the original metadata; reuse of the evidence ID with different parameters conflicts.
+      description: Upload 1 byte to 5 MiB of JPEG or PNG with a matching signature and valid image data. The upload is scoped to the authenticated actor, organization and start token. An identical retry (same evidence ID, scope, context, content type and image bytes) returns the original metadata; reuse of the evidence ID with any different parameter conflicts.
       parameters:
         - {name: evidenceId, in: path, required: true, schema: {type: string, format: uuid}}
         - {name: startToken, in: query, required: true, schema: {type: string, pattern: '^[A-Za-z0-9._~-]{1,128}$'}}
@@ -50,7 +50,7 @@ paths:
       tags: [StagedWorkflowEvidence]
       operationId: stageJobEvidence
       summary: Stage evidence against a workflow job
-      description: Upload 1 byte to 5 MiB of JPEG or PNG with a matching signature. The upload is scoped to the authenticated actor and job. An identical retry returns the original metadata and revision; reuse of the evidence ID with different parameters conflicts. A new upload requires an open initialized job and the current revision, which it advances.
+      description: Upload 1 byte to 5 MiB of JPEG or PNG with a matching signature and valid image data. The upload is scoped to the authenticated actor, organization and job. An identical retry (same evidence ID, scope, context, content type, image bytes and expected revision) returns the original metadata and resulting revision, even if the current job revision has since changed or the job has closed; reuse with any different parameter conflicts. A new upload requires an open initialized job and the current revision, which it advances once.
       parameters:
         - {name: jobId, in: path, required: true, schema: {type: string, format: uuid}}
         - {name: evidenceId, in: path, required: true, schema: {type: string, format: uuid}}
@@ -198,7 +198,7 @@ paths:
       tags: [WorkflowJobs]
       operationId: startWorkflowJob
       summary: Start a workflow job
-      description: Reuse the same token and identical parameters to reconcile an uncertain start. Tokens are scoped to the current organization and actor. A retry returns the job's current persisted state, not the original response.
+      description: Reuse the same token and identical parameters, including the same intake evidence identifiers, to reconcile an uncertain start. Tokens are scoped to the current organization and actor. An identical retry returns the job's current persisted state without creating duplicate associations; different parameters or evidence identifiers conflict.
       requestBody:
         required: true
         content:
@@ -213,7 +213,7 @@ paths:
         '400': {description: Invalid request.}
         '403': {description: Access denied.}
         '404': {description: Device type not found.}
-        '409': {description: Token already used with different start parameters.}
+        '409': {description: 'Token reused with different start parameters or evidence identifiers, or invalid, consumed or mismatched evidence.'}
         '422': {description: Unsupported or invalid configuration.}
   '/workflow-jobs/{jobId}':
     parameters:
@@ -266,6 +266,7 @@ paths:
       tags: [WorkflowJobs]
       operationId: answerWorkflowJob
       summary: Answer the current workflow rule
+      description: Reload the job to reconcile an uncertain submission; retrying an old revision is rejected, even with identical evidence identifiers. Evidence must be staged for this job and actor with the matching context and must be unconsumed. A rejected action leaves staged evidence unassociated. Photos are optional and immediate safety escalation must not wait for an upload.
       requestBody:
         required: true
         content:
@@ -280,7 +281,27 @@ paths:
         '400': {description: Invalid request.}
         '403': {description: Access denied.}
         '404': {description: Workflow job not found.}
-        '409': {description: Stale revision or rejected answer.}
+        '409': {description: 'Stale revision, rejected answer, or invalid, consumed or mismatched evidence.'}
+  '/workflow-jobs/{jobId}/evidence-associations':
+    get:
+      tags: [WorkflowEvidenceAssociations]
+      operationId: listWorkflowEvidenceAssociations
+      summary: List associated workflow evidence metadata
+      description: Requires verified membership. Non-administrators can read jobs in their own organization; administrators can read jobs across organizations. Metadata is protected, but the file paths identify publicly accessible photos. Staged evidence not associated with an event is excluded.
+      parameters:
+        - {name: jobId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Typed associations for the job, including for closed jobs.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/WorkflowEvidenceAssociation'}
+        '400': {description: Invalid job ID.}
+        '401': {description: Authentication required.}
+        '403': {description: Access denied.}
+        '404': {description: Workflow job not found.}
   '/workflow-jobs/{jobId}/commands':
     parameters:
       - name: jobId
@@ -317,7 +338,7 @@ paths:
       tags: [WorkflowJobs]
       operationId: reviewWorkflowJob
       summary: Resolve an active escalation
-      description: Requires a same-organization technician, supervisor or administrator. Reload to reconcile an uncertain submission; retrying an old revision is rejected.
+      description: Requires a same-organization technician, supervisor or administrator. Reload to reconcile an uncertain submission; retrying an old revision is rejected, even with identical evidence identifiers. Final evidence must be staged for this job and actor, with FINAL context, and unconsumed. A rejected action leaves staged evidence unassociated.
       requestBody:
         required: true
         content:
@@ -332,7 +353,7 @@ paths:
         '400': {description: Invalid request.}
         '403': {description: Access denied.}
         '404': {description: Workflow job not found.}
-        '409': {description: Stale revision or rejected decision.}
+        '409': {description: 'Stale revision, rejected decision, or invalid, consumed or mismatched evidence.'}
   /risk-characteristics:
     get:
       tags: [RiskManagement]
@@ -1480,6 +1501,11 @@ components:
         deviceTypeId: {type: integer, format: int64, minimum: 1}
         deviceIdentifier: {type: string, minLength: 1}
         idempotencyToken: {type: string, minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9._~-]+$', description: Client-generated token; reuse only for the same start request.}
+        intakeEvidenceIds:
+          type: array
+          uniqueItems: true
+          description: Optional unconsumed INTAKE uploads scoped to this actor, organization and start token; omitted and empty are equivalent and identifier order is immaterial for retries.
+          items: {type: string, format: uuid}
     WorkflowRuleCursor:
       type: object
       required: [occurrenceId, ruleId]
@@ -1493,6 +1519,16 @@ components:
         revision: {type: integer, format: int64, minimum: 0}
         cursor: {$ref: '#/components/schemas/WorkflowRuleCursor'}
         answer: {type: string, enum: [PASS, FAIL]}
+        defectEvidenceIds:
+          type: array
+          uniqueItems: true
+          description: Optional DEFECT uploads associated with this exact cursor and answer; omitted and empty are equivalent.
+          items: {type: string, format: uuid}
+        finalEvidenceIds:
+          type: array
+          uniqueItems: true
+          description: Optional FINAL uploads for a disposition produced by this answer; omit or leave empty if no final disposition is produced.
+          items: {type: string, format: uuid}
     WorkflowCommandRequest:
       type: object
       required: [revision, cursor, command]
@@ -1507,6 +1543,11 @@ components:
         revision: {type: integer, format: int64, minimum: 0}
         decision: {type: string, enum: [RESUME, REPAIR, SCRAP_DEVICE, TERMINATE]}
         justification: {type: string, minLength: 1, pattern: '\S', description: Nonblank justification.}
+        finalEvidenceIds:
+          type: array
+          uniqueItems: true
+          description: Optional FINAL uploads for a final disposition decision (SCRAP_DEVICE or TERMINATE); omitted and empty are equivalent. Do not supply for non-final decisions.
+          items: {type: string, format: uuid}
     WorkflowReviewHistory:
       type: object
       required: [cursor, decision, priority, issuer, subject, justification]
@@ -2760,13 +2801,32 @@ components:
       properties:
         evidenceId: {type: string, format: uuid}
         context: {type: string, enum: [INTAKE, DEFECT, FINAL]}
-        filePath: {type: string, description: Public file path.}
+        filePath: {type: string, description: 'Public file path relative to the configured file URL prefix (VITE_FILE_SYSTEM_URL); anyone knowing the URL can access the photo.'}
         contentType: {type: string, enum: [image/jpeg, image/png]}
         sha256: {type: string, description: Lowercase hexadecimal SHA-256 digest.}
         size: {type: integer, format: int32, description: Image size in bytes.}
         width: {type: integer, format: int32, nullable: true}
         height: {type: integer, format: int32, nullable: true}
         revision: {type: integer, format: int64, nullable: true, description: Resulting job revision; null for pre-start uploads.}
+    WorkflowEvidenceAssociation:
+      type: object
+      description: Association to the workflow event that consumed a staged upload. DEFECT includes the exact cursor and answer; FINAL includes the recorded disposition. INTAKE has neither.
+      required: [evidenceId, jobId, eventId, context, filePath, contentType, sha256, size, actorIssuer, actorSubject, recordedAt]
+      properties:
+        evidenceId: {type: string, format: uuid}
+        jobId: {type: string, format: uuid}
+        eventId: {type: integer, format: int64, description: Workflow event ID.}
+        context: {type: string, enum: [INTAKE, DEFECT, FINAL]}
+        filePath: {type: string, description: 'Public file path relative to VITE_FILE_SYSTEM_URL; anyone knowing the URL can access the photo.'}
+        contentType: {type: string, enum: [image/jpeg, image/png]}
+        sha256: {type: string, description: Lowercase hexadecimal SHA-256 digest.}
+        size: {type: integer, format: int32, description: Image size in bytes.}
+        actorIssuer: {type: string}
+        actorSubject: {type: string}
+        recordedAt: {type: string, format: date-time}
+        cursor: {$ref: '#/components/schemas/WorkflowRuleCursor'}
+        answer: {type: string, enum: [PASS, FAIL], description: Present for DEFECT associations.}
+        disposition: {type: string, enum: [COMPLETED, SCRAPPED, TERMINATED], description: Present for FINAL associations.}
     JobEvidenceMetadata:
       type: object
       required: [evidenceId, jobId, organizationId, contentType, sha256, size]
