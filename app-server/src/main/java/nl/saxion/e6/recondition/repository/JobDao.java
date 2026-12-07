@@ -48,7 +48,7 @@ public class JobDao {
 
   private static final List<String> CLOSED = List.of("COMPLETED", "SCRAPPED", "REJECTED", "FAILED");
   private static final String WORKFLOW = "(j.workflowWriteCount > 0 or exists (select p.id from ConfigurationPayload p"
-      + " where p.id = j.configurationPayloadId and p.schemaVersion = 'workflow-snapshot/1')"
+      + " where p.id = j.configurationPayloadId and p.schemaVersion = 'workflow-snapshot/3')"
       + " or exists (select s.jobId from JobWorkflowState s where s.jobId = j.id)"
       + " or exists (select e.id from JobWorkflowEvent e where e.jobId = j.id))";
 

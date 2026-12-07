@@ -174,8 +174,8 @@ class DeviceTypesResourceTest {
     user.setOrganization(organization);
 
     ConfigurationPayload domPayload = new ConfigurationPayload();
-    String jsonConfig = "{\"formatVersion\":1,\"global\":{\"versionId\":\"3\","
-        + "\"content\":\"café\"},\"organization\":null,\"sections\":[]}";
+    String jsonConfig = "{\"formatVersion\":3,\"sourceConfigurations\":[{\"id\":3,"
+        + "\"versionNumber\":1,\"status\":\"PUBLISHED\",\"configurationSet\":{\"id\":2,\"displayName\":\"café\",\"scopeType\":\"GLOBAL\"}}],\"sections\":[]}";
     domPayload.setPayload(jsonConfig);
     when(deviceTypeDao.find(deviceTypeId)).thenReturn(Optional.of(deviceType));
     when(securityIdentity.getRealUser()).thenReturn(user);

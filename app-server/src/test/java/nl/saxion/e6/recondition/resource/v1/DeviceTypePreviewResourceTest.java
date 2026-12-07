@@ -54,9 +54,9 @@ class DeviceTypePreviewResourceTest {
     var device = new DeviceType();
     var stored = new ConfigurationPayload();
     stored.setId(42L);
-    stored.setSchemaVersion("workflow-snapshot/1");
+    stored.setSchemaVersion("workflow-snapshot/3");
     stored.setChecksum("checksum");
-    stored.setPayload("{\"formatVersion\":1,\"global\":{\"versionId\":\"3\",\"content\":\"original\"},\"organization\":null,\"sections\":[]}");
+    stored.setPayload("{\"formatVersion\":3,\"sourceConfigurations\":[{\"id\":3,\"versionNumber\":1,\"status\":\"PUBLISHED\",\"configurationSet\":{\"id\":4,\"displayName\":\"original\",\"scopeType\":\"ORGANIZATION\"}}],\"sections\":[],\"statusInstructions\":{},\"intakePhotoRequired\":false,\"finalPhotoRequired\":false}");
     when(securityIdentity.getRealUser()).thenReturn(user);
     when(deviceTypeDao.find(1L)).thenReturn(Optional.of(device));
     when(resolver.previewAndPersist(device, user.getOrganization())).thenReturn(stored);
@@ -67,8 +67,8 @@ class DeviceTypePreviewResourceTest {
     assertTrue(body.preview());
     assertEquals(42L, body.snapshotId());
     assertEquals("checksum", body.checksum());
-    assertEquals("3", body.snapshot().global().versionId());
-    assertEquals("original", body.snapshot().global().content());
+    assertEquals(3L, body.snapshot().sourceConfigurations().getFirst().id());
+    assertEquals("original", body.snapshot().sourceConfigurations().getFirst().configurationSet().displayName());
     verify(resolver).previewAndPersist(device, user.getOrganization());
   }
 
@@ -118,9 +118,9 @@ class DeviceTypePreviewResourceTest {
     var device = new DeviceType();
     var stored = new ConfigurationPayload();
     stored.setId(42L);
-    stored.setSchemaVersion("workflow-snapshot/1");
+    stored.setSchemaVersion("workflow-snapshot/3");
     stored.setChecksum("checksum");
-    stored.setPayload("{\"formatVersion\":1,\"global\":{\"versionId\":\"3\",\"content\":\"original\"},\"organization\":null,\"sections\":[]}");
+    stored.setPayload("{\"formatVersion\":3,\"sourceConfigurations\":[{\"id\":3,\"versionNumber\":1,\"status\":\"PUBLISHED\",\"configurationSet\":{\"id\":4,\"displayName\":\"original\",\"scopeType\":\"ORGANIZATION\"}}],\"sections\":[],\"statusInstructions\":{},\"intakePhotoRequired\":false,\"finalPhotoRequired\":false}");
     when(securityIdentity.getRealUser()).thenReturn(user);
     when(deviceTypeDao.find(1L)).thenReturn(Optional.of(device));
     when(resolver.previewAndPersist(device, user.getOrganization())).thenReturn(stored);

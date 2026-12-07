@@ -147,8 +147,8 @@ class WorkflowRehydrationTest {
                 rule("two", RuleType.APPROVED_ACTION, "0", null));
         var section = new WorkflowSnapshot.Section("safety", "shared", "safety", WorkflowPhaseType.SAFETY_CHECK,
                 rules, null, null, true);
-        var adapter = new WorkflowRehydration(new WorkflowSnapshot(1, new WorkflowSnapshot.Source("v", "{}"),
-                null, List.of(section)));
+        var adapter = new WorkflowRehydration(new WorkflowSnapshot(3, List.of(new WorkflowSnapshot.SourceConfiguration(1L, 1, null, new WorkflowSnapshot.SourceConfigurationSet(1L, "Source", null))),
+                List.of(section), java.util.Map.of(), false, false));
         var one = cursor("safety", "one");
         var two = cursor("safety", "two");
         var first = new WorkflowRehydration.AnswerEvent(new WorkflowOutcome(one, WorkflowOutcome.Answer.PASS));
@@ -294,8 +294,8 @@ class WorkflowRehydrationTest {
                 rule("three", RuleType.APPROVED_ACTION, "0", null));
         var safety = new WorkflowSnapshot.Section("safety", "shared", "safety", WorkflowPhaseType.SAFETY_CHECK,
                 rules, null, null, true);
-        var adapter = new WorkflowRehydration(new WorkflowSnapshot(1, new WorkflowSnapshot.Source("v", "{}"),
-                null, List.of(safety)));
+        var adapter = new WorkflowRehydration(new WorkflowSnapshot(3, List.of(new WorkflowSnapshot.SourceConfiguration(1L, 1, null, new WorkflowSnapshot.SourceConfigurationSet(1L, "Source", null))),
+                List.of(safety), java.util.Map.of(), false, false));
         var one = cursor("safety", "one");
         var two = cursor("safety", "two");
         var three = cursor("safety", "three");
@@ -333,8 +333,8 @@ class WorkflowRehydrationTest {
                 rule("two", RuleType.SAFETY_GATE, "0", WorkflowSnapshot.HazardousAnswer.YES));
         var section = new WorkflowSnapshot.Section("safety", "shared", "safety", WorkflowPhaseType.SAFETY_CHECK,
                 rules, null, null, true);
-        var adapter = new WorkflowRehydration(new WorkflowSnapshot(1, new WorkflowSnapshot.Source("v", "{}"),
-                null, List.of(section)));
+        var adapter = new WorkflowRehydration(new WorkflowSnapshot(3, List.of(new WorkflowSnapshot.SourceConfiguration(1L, 1, null, new WorkflowSnapshot.SourceConfigurationSet(1L, "Source", null))),
+                List.of(section), java.util.Map.of(), false, false));
         var one = cursor("safety", "one");
         var two = cursor("safety", "two");
         var first = new WorkflowRehydration.AnswerEvent(new WorkflowOutcome(one, WorkflowOutcome.Answer.PASS));
@@ -388,8 +388,8 @@ class WorkflowRehydrationTest {
         var second = section("second", List.of(rule("same", RuleType.INSPECTION_POINT, "1", null),
                 rule("next", RuleType.APPROVED_ACTION, "2", null)), "3.3333333333333333333333333333",
                 "3.3333333333333333333333333334");
-        return new WorkflowRehydration(new WorkflowSnapshot(1, new WorkflowSnapshot.Source("v", "{}"),
-                null, List.of(empty, first, emptySection(), second)));
+        return new WorkflowRehydration(new WorkflowSnapshot(3, List.of(new WorkflowSnapshot.SourceConfiguration(1L, 1, null, new WorkflowSnapshot.SourceConfigurationSet(1L, "Source", null))),
+                List.of(empty, first, emptySection(), second), java.util.Map.of(), false, false));
     }
 
     private static WorkflowSnapshot.Section emptySection() {

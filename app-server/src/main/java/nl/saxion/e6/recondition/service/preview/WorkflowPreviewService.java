@@ -89,7 +89,7 @@ public class WorkflowPreviewService {
     try {
       String digest = Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256")
           .digest(payload.getPayload().getBytes(StandardCharsets.UTF_8)));
-      if (!"workflow-snapshot/1".equals(payload.getSchemaVersion())
+      if (!WorkflowSnapshotResolver.SNAPSHOT_SCHEMA.equals(payload.getSchemaVersion())
           || !Objects.equals(expected, payload.getChecksum()) || !Objects.equals(expected, digest)) {
         throw new IllegalStateException("Preview snapshot integrity failure");
       }

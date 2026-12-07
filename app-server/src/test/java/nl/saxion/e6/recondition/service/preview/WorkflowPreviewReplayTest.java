@@ -24,7 +24,9 @@ class WorkflowPreviewReplayTest {
         new WorkflowSnapshot.Rule("second", RuleType.INSPECTION_POINT, "Second", "", BigDecimal.ONE, null, null));
     var section = new WorkflowSnapshot.Section("section", "section", "Section", WorkflowPhaseType.INSPECTION,
         rules, BigDecimal.valueOf(3), BigDecimal.valueOf(7), scrap);
-    return new WorkflowSnapshot(1, new WorkflowSnapshot.Source("version", "{}"), null, List.of(section));
+    return new WorkflowSnapshot(3, List.of(new WorkflowSnapshot.SourceConfiguration(1L, 1,
+        nl.saxion.e6.recondition.domain.ConfigVersionStateType.PUBLISHED,
+        new WorkflowSnapshot.SourceConfigurationSet(1L, "Source", nl.saxion.e6.recondition.domain.ConfigSetScopeType.ORGANIZATION))), List.of(section), java.util.Map.of(), false, false);
   }
 
   private WorkflowPreviewReplay.Result run(boolean scrap, WorkflowPreviewReplay.Event... events) {

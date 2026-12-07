@@ -28,7 +28,8 @@ import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 
 class JobWorkflowPersistencePostgresTest {
-  private static final String SNAPSHOT = "{\"formatVersion\":1,\"global\":{\"versionId\":\"v1\",\"content\":\"{}\"},\"organization\":null,\"sections\":[]}";
+  private static final String SOURCE = "{\"id\":1,\"versionNumber\":1,\"status\":\"PUBLISHED\",\"configurationSet\":{\"id\":1,\"displayName\":\"Test\",\"scopeType\":\"GLOBAL\"}}";
+  private static final String SNAPSHOT = "{\"formatVersion\":3,\"sourceConfigurations\":[" + SOURCE + "],\"sections\":[]}";
   @Test
   void preservesLegacyJobAndProtectsAllWrites() throws Exception {
     String url = System.getenv("TEST_POSTGRES_URL");
@@ -64,7 +65,7 @@ class JobWorkflowPersistencePostgresTest {
           var outcome = new WorkflowOutcome(cursor, WorkflowOutcome.Answer.FAIL);
           var invalidation = new WorkflowInvalidation(List.of(otherOccurrence));
           em.getTransaction().begin();
-          for (String invalid : List.of("snapshot", "{}", SNAPSHOT + " {}", SNAPSHOT.replace("1,", "\"1\","), SNAPSHOT.replace("1,", "2,"), SNAPSHOT.replace("\"v1\"", "\"\""), "{\"formatVersion\":1,\"sections\":[]}")) {
+          for (String invalid : List.of("snapshot", "{}", SNAPSHOT + " {}", SNAPSHOT.replace("\"formatVersion\":3", "\"formatVersion\":\"3\""), SNAPSHOT.replace("\"formatVersion\":3", "\"formatVersion\":2"), SNAPSHOT.replace("[" + SOURCE + "]", "[]"), "{\"formatVersion\":3,\"sections\":[]}")) {
             assertThrows(IllegalArgumentException.class, () -> writer.write(id, 987651, 0, invalid, WorkflowLifecycle.IN_PROGRESS, cursor, "INVALID", List.of(), invalidation));
           }
           long revision = writer.write(id, 987651, 0, SNAPSHOT, WorkflowLifecycle.IN_PROGRESS, cursor, "ANSWER", List.of(outcome), invalidation);
@@ -85,7 +86,7 @@ class JobWorkflowPersistencePostgresTest {
           assertEquals(invalidation, writer.readEvents(id, 987651).getFirst().invalidation());
           assertNotEquals(cursor, writer.readEvents(id, 987651).getFirst().invalidation().rules().getFirst());
           assertTrue(writer.readState(id, 987652).isEmpty());
-          assertThrows(IllegalArgumentException.class, () -> writer.write(id, 987651, next, SNAPSHOT.replace("v1", "v2"), WorkflowLifecycle.IN_PROGRESS, cursor, "CHANGE", List.of(), invalidation));
+          assertThrows(IllegalArgumentException.class, () -> writer.write(id, 987651, next, SNAPSHOT.replace("\"id\":1,\"versionNumber\"", "\"id\":2,\"versionNumber\""), WorkflowLifecycle.IN_PROGRESS, cursor, "CHANGE", List.of(), invalidation));
           em.getTransaction().rollback();
           em.clear();
           em.getTransaction().begin();

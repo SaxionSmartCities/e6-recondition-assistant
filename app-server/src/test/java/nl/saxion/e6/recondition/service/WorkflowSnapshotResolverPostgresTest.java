@@ -206,15 +206,12 @@ class WorkflowSnapshotResolverPostgresTest {
   private static void assertPreviewContent(DataSource source, long id, Mutation mutation, boolean committed)
       throws Exception {
     var json = new ObjectMapper().readTree(payload(source, id));
-    var type = json.path("type");
+    var type = json.path("sourceConfigurations").get(0);
     String expectedVersion = mutation == Mutation.CREATE ? (committed ? "3" : "1") : "2";
-    assertEquals(expectedVersion, type.path("versionId").asText());
-    var content = new ObjectMapper().readTree(type.path("content").asText());
-    assertEquals(mutation == Mutation.CREATE && !committed || mutation == Mutation.PUBLISH && committed
-        ? "PUBLISHED" : "DRAFT", content.path("status").asText());
+    assertEquals(expectedVersion, type.path("id").asText());
     assertEquals(mutation == Mutation.EDIT && committed ? "new" : "old",
         json.path("sections").get(0).path("rules").get(0).path("ruleId").asText());
-    assertTrue(json.path("family").isNull());
+    assertEquals(1, json.path("sourceConfigurations").size());
   }
 
   private static org.mockito.MockedStatic<CDI> auditCdi(EntityManager em) {
@@ -276,23 +273,6 @@ class WorkflowSnapshotResolverPostgresTest {
     };
   }
 
-  private static void verifyPreview(DataSource source, long id, String version, String rule, String status) throws Exception {
-    try (var connection = source.getConnection(); var statement = connection.prepareStatement("select payload from configuration_payload where id = ?")) {
-      statement.setLong(1, id);
-      try (var rows = statement.executeQuery()) {
-        assertTrue(rows.next(), "preview must be committed");
-        var json = new ObjectMapper().readTree(rows.getString(1));
-        var global = json.path("global");
-        var content = new ObjectMapper().readTree(global.path("content").asText());
-        assertEquals(version, global.path("versionId").asText());
-        assertEquals(version, content.path("id").asText());
-        assertEquals(status, content.path("status").asText());
-        assertEquals(rule, content.path("sections").get(0).path("rules").get(0).path("key").asText());
-        assertEquals(rule, json.path("sections").get(0).path("rules").get(0).path("ruleId").asText());
-        assertTrue(json.path("organization").isNull());
-      }
-    }
-  }
 
   private static void assertPayloadAbsent(DataSource source, long id) throws Exception {
     try (var connection = source.getConnection(); var statement = connection.prepareStatement("select 1 from configuration_payload where id = ?")) {
@@ -338,9 +318,10 @@ class WorkflowSnapshotResolverPostgresTest {
         long id = preview(em);
         em.getTransaction().commit();
         var json = new ObjectMapper().readTree(payload(source, id));
-        assertEquals("1", json.path("family").path("versionId").asText());
-        assertEquals("4", json.path("type").path("versionId").asText());
-        assertEquals("DRAFT", new ObjectMapper().readTree(json.path("type").path("content").asText()).path("status").asText());
+        assertEquals(2, json.path("sourceConfigurations").size());
+        assertEquals("1", json.path("sourceConfigurations").get(0).path("id").asText());
+        assertEquals("4", json.path("sourceConfigurations").get(1).path("id").asText());
+        assertEquals(3, json.path("sourceConfigurations").get(1).path("versionNumber").asInt());
         assertEquals("check", json.path("sections").get(0).path("rules").get(0).path("ruleId").asText());
       }
     }
@@ -437,26 +418,13 @@ class WorkflowSnapshotResolverPostgresTest {
     }
   }
 
-  private static void assertOrganizationPayload(DataSource source, long id, String version) throws Exception {
-    try (var connection = source.getConnection();
-        var statement = connection.prepareStatement("select payload, schema_version from configuration_payload where id = ?")) {
-      statement.setLong(1, id);
-      try (var rows = statement.executeQuery()) {
-        assertTrue(rows.next());
-        var json = new ObjectMapper().readTree(rows.getString(1));
-        assertEquals("workflow-snapshot/1", rows.getString(2));
-        assertTrue(json.path("global").isNull());
-        assertEquals(version, json.path("organization").path("versionId").asText());
-        assertEquals(version, new ObjectMapper().readTree(json.path("organization").path("content").asText()).path("id").asText());
-        assertEquals("check", json.path("sections").get(0).path("rules").get(0).path("ruleId").asText());
-      }
-    }
-  }
 
   private static void assertSelectedPayload(DataSource source, long id, String sourceName, String version) throws Exception {
     var json = new ObjectMapper().readTree(payload(source, id));
-    assertEquals(2, json.path("formatVersion").asInt());
-    assertEquals(version, json.path(sourceName).path("versionId").asText());
+    assertEquals(3, json.path("formatVersion").asInt());
+    assertEquals(1, json.path("sourceConfigurations").size());
+    assertEquals(version, json.path("sourceConfigurations").get(0).path("id").asText());
+    assertEquals(sourceName, json.path("sourceConfigurations").get(0).path("configurationSet").path("displayName").asText());
     assertFalse(json.path("sections").get(0).path("rules").isEmpty());
   }
 
@@ -595,15 +563,15 @@ class WorkflowSnapshotResolverPostgresTest {
             first.getTransaction().commit();
           }
           long secondPayload = waiting.get(10, TimeUnit.SECONDS);
-          assertSelectedPayload(source, publisherFirst ? secondPayload : firstPayload, "type", publisherFirst ? "2" : "1");
+          assertSelectedPayload(source, publisherFirst ? secondPayload : firstPayload, "test", publisherFirst ? "2" : "1");
           assertEquals(publisherFirst ? "new" : "old", new ObjectMapper().readTree(payload(source,
               publisherFirst ? secondPayload : firstPayload)).path("sections").get(0).path("rules").get(0).path("ruleId").asText());
           first.clear();
           first.getTransaction().begin();
           long latest = snapshot(first);
           first.getTransaction().commit();
-          assertSelectedPayload(source, latest, "type", "2");
-          assertSelectedPayload(source, publisherFirst ? secondPayload : firstPayload, "type", publisherFirst ? "2" : "1");
+          assertSelectedPayload(source, latest, "test", "2");
+          assertSelectedPayload(source, publisherFirst ? secondPayload : firstPayload, "test", publisherFirst ? "2" : "1");
           try (var connection = source.getConnection(); var statement = connection.createStatement();
               var rows = statement.executeQuery("select id, status from configuration_version order by id")) {
             assertTrue(rows.next());
@@ -698,8 +666,8 @@ class WorkflowSnapshotResolverPostgresTest {
       try (var rows = statement.executeQuery()) {
         assertTrue(rows.next(), "snapshot must be committed");
         var json = new ObjectMapper().readTree(rows.getString(1));
-        assertEquals("workflow-snapshot/1", rows.getString(2));
-        assertEquals(version, json.path("global").path("versionId").asText());
+        assertEquals("workflow-snapshot/3", rows.getString(2));
+        assertEquals(version, json.path("sourceConfigurations").get(0).path("id").asText());
         assertEquals(rule, json.path("sections").get(0).path("rules").get(0).path("ruleId").asText());
         assertFalse(rows.next());
       }

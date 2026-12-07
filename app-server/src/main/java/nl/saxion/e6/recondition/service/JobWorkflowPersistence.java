@@ -285,8 +285,7 @@ public class JobWorkflowPersistence {
       var root = SNAPSHOT_MAPPER.readTree(snapshot);
       if (root == null || !root.isObject() || !root.path("formatVersion").isIntegralNumber()
           || !root.path("formatVersion").canConvertToInt()
-          || (root.path("formatVersion").intValue() != WorkflowSnapshot.FORMAT_VERSION
-              && root.path("formatVersion").intValue() != WorkflowSnapshot.FAMILY_TYPE_FORMAT_VERSION)) {
+          || root.path("formatVersion").intValue() != WorkflowSnapshot.FORMAT_VERSION) {
         throw new IllegalArgumentException("Unsupported workflow snapshot format");
       }
       SNAPSHOT_MAPPER.treeToValue(root, WorkflowSnapshot.class);

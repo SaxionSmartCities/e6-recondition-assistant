@@ -16,7 +16,20 @@ import nl.saxion.e6.recondition.repository.JobWorkflowStateDao;
 import org.junit.jupiter.api.Test;
 
 class JobWorkflowPersistencePendingTest {
-  private static final String SNAPSHOT = "{\"formatVersion\":1,\"global\":{\"versionId\":\"v1\",\"content\":\"{}\"},\"organization\":null,\"sections\":[]}";
+  private static final String SOURCE = "{\"id\":1,\"versionNumber\":1,\"status\":\"PUBLISHED\",\"configurationSet\":{\"id\":1,\"displayName\":\"Test\",\"scopeType\":\"GLOBAL\"}}";
+  private static final String SNAPSHOT = "{\"formatVersion\":3,\"sourceConfigurations\":[" + SOURCE + "],\"sections\":[]}";
+
+  @Test
+  void rejectsMalformedSnapshots() {
+    JobWorkflowPersistence.validateSnapshot(SNAPSHOT);
+    for (String invalid : List.of("snapshot", "{}", SNAPSHOT + " {}",
+        SNAPSHOT.replace("\"formatVersion\":3", "\"formatVersion\":\"3\""),
+        SNAPSHOT.replace("\"formatVersion\":3", "\"formatVersion\":1"),
+        SNAPSHOT.replace("[" + SOURCE + "]", "[]"),
+        "{\"formatVersion\":3,\"sections\":[]}")) {
+      assertThrows(IllegalArgumentException.class, () -> JobWorkflowPersistence.validateSnapshot(invalid), invalid);
+    }
+  }
 
   @Test
   void recordsPendingAnswerAndReviewAndRejectsOtherEvents() throws Exception {

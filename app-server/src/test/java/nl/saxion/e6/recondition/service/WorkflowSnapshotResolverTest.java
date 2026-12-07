@@ -49,8 +49,7 @@ class WorkflowSnapshotResolverTest {
         .thenReturn(List.of(latestDraft, oldDraft));
 
     var snapshot = resolver.preview(device, org);
-    assertEquals("1", snapshot.family().versionId());
-    assertEquals("4", snapshot.type().versionId());
+    assertEquals(List.of(1L, 4L), snapshot.sourceConfigurations().stream().map(s -> s.id()).toList());
     var order = inOrder(resolver.versions);
     order.verify(resolver.versions).lockPublicationGate();
     order.verify(resolver.versions).publishedForOrganization(device, org);
@@ -74,8 +73,7 @@ class WorkflowSnapshotResolverTest {
     when(resolver.versions.publishedForOrganization(device, org)).thenReturn(List.of(family, type));
     when(resolver.versions.findDrafts(device, org, ConfigSetScopeType.ORGANIZATION)).thenReturn(List.of(draft));
     var snapshot = resolver.preview(device, org);
-    assertNull(snapshot.family());
-    assertEquals("3", snapshot.type().versionId());
+    assertEquals(List.of(3L), snapshot.sourceConfigurations().stream().map(s -> s.id()).toList());
     draft.setFinalPhotoRequired(null);
     assertFalse(resolver.preview(device, org).finalPhotoRequired());
     draft.setFinalPhotoRequired(false);
@@ -127,7 +125,7 @@ class WorkflowSnapshotResolverTest {
     var standalone = resolver.resolveSelection(selection);
     assertFalse(standalone.intakePhotoRequired());
     assertFalse(standalone.finalPhotoRequired());
-    assertNull(standalone.family());
+    assertEquals(List.of(2L), standalone.sourceConfigurations().stream().map(s -> s.id()).toList());
   }
 
   @Test
@@ -155,7 +153,7 @@ class WorkflowSnapshotResolverTest {
     assertEquals(expected, snapshot.statusInstructions());
     var json = resolver.objectMapper.writeValueAsString(snapshot);
     assertEquals(expected, resolver.objectMapper.readValue(json, WorkflowSnapshot.class).statusInstructions());
-    assertTrue(snapshot.global().content().contains("preserved"));
+    assertEquals(List.of(1L, 2L), snapshot.sourceConfigurations().stream().map(s -> s.id()).toList());
   }
 
   @Test
@@ -182,7 +180,8 @@ class WorkflowSnapshotResolverTest {
     assertEquals(Map.of(), resolver.resolveVersions(null, org).statusInstructions());
 
     var mutable = new HashMap<>(Map.of("ON_HOLD", "original"));
-    var snapshot = new WorkflowSnapshot(1, new WorkflowSnapshot.Source("1", "{}"), null, List.of(), mutable);
+    var source = resolver.resolveVersions(null, org).sourceConfigurations().getFirst();
+    var snapshot = new WorkflowSnapshot(WorkflowSnapshot.FORMAT_VERSION, List.of(source), List.of(), mutable, false, false);
     mutable.put("ON_HOLD", "changed");
     assertEquals("original", snapshot.statusInstructions().get("ON_HOLD"));
   }
@@ -229,12 +228,12 @@ class WorkflowSnapshotResolverTest {
     typePublished.getConfigurationSet().setDeviceType(device);
     when(resolver.versions.findDrafts(device, org, ConfigSetScopeType.ORGANIZATION)).thenReturn(List.of(familyDraft));
     when(resolver.versions.findPublished(device, org, ConfigSetScopeType.ORGANIZATION)).thenReturn(List.of(typePublished));
-    assertEquals("2", resolver.resolveVersions(null, typePublished).organization().versionId());
+    assertEquals(2L, resolver.resolveVersions(null, typePublished).sourceConfigurations().getFirst().id());
     var typeDraft = version(3, executableSection(3, "draft"));
     typeDraft.getConfigurationSet().setDeviceType(device);
     when(resolver.versions.findDrafts(device, org, ConfigSetScopeType.ORGANIZATION)).thenReturn(List.of(familyDraft, typeDraft));
-    assertEquals("3", resolver.resolveVersions(null, typeDraft).organization().versionId());
-    assertEquals("3", resolver.preview(device, org).type().versionId());
+    assertEquals(3L, resolver.resolveVersions(null, typeDraft).sourceConfigurations().getFirst().id());
+    assertEquals(3L, resolver.preview(device, org).sourceConfigurations().getLast().id());
     verifyNoInteractions(resolver.payloads);
   }
 
@@ -248,10 +247,10 @@ class WorkflowSnapshotResolverTest {
     var draft = version(1, section);
     when(resolver.versions.findDrafts(device, null, ConfigSetScopeType.GLOBAL)).thenReturn(List.of(draft));
     var snapshot = resolver.resolveVersions(draft, null);
-    assertEquals("1", snapshot.global().versionId());
-    var content = snapshot.global().content();
+    assertEquals(1L, snapshot.sourceConfigurations().getFirst().id());
+    var content = snapshot.sections().getFirst().displayName();
     section.getSectionDefinition().setDisplayName("changed");
-    assertEquals(content, snapshot.global().content());
+    assertEquals(content, snapshot.sections().getFirst().displayName());
     assertThrows(nl.saxion.e6.recondition.exceptions.NotFoundException.class, () -> resolver.preview(device, org));
     verifyNoInteractions(resolver.payloads);
   }
@@ -267,10 +266,10 @@ class WorkflowSnapshotResolverTest {
     var draft = version(2, executableSection(2, "draft"));
     draft.setConfigurationSet(published.getConfigurationSet());
     when(resolver.versions.findPublished(device, org, ConfigSetScopeType.ORGANIZATION)).thenReturn(List.of(published));
-    assertEquals("1", resolver.resolveVersions(null, published).organization().versionId());
+    assertEquals(1L, resolver.resolveVersions(null, published).sourceConfigurations().getFirst().id());
     when(resolver.versions.findDrafts(device, org, ConfigSetScopeType.ORGANIZATION)).thenReturn(List.of(draft));
-    assertEquals("2", resolver.resolveVersions(null, draft).organization().versionId());
-    assertEquals("2", resolver.preview(device, org).family().versionId());
+    assertEquals(2L, resolver.resolveVersions(null, draft).sourceConfigurations().getFirst().id());
+    assertEquals(2L, resolver.preview(device, org).sourceConfigurations().getFirst().id());
     verifyNoInteractions(resolver.payloads);
   }
 
@@ -328,7 +327,7 @@ class WorkflowSnapshotResolverTest {
     when(resolver.authorization.access()).thenReturn(new ConfigurationAuthorization.Access(false, 1L));
     var published = version(1, executableSection(1, "global"));
     when(resolver.versions.findPublished(device, null, ConfigSetScopeType.GLOBAL)).thenReturn(List.of(published));
-    assertEquals("1", resolver.resolveVersions(published, null).global().versionId());
+    assertEquals(1L, resolver.resolveVersions(published, null).sourceConfigurations().getFirst().id());
     assertThrows(nl.saxion.e6.recondition.exceptions.NotFoundException.class, () -> resolver.preview(device, org));
     var other = new Organization();
     other.setId(2L);
@@ -354,31 +353,23 @@ class WorkflowSnapshotResolverTest {
 
     when(resolver.authorization.access()).thenReturn(new ConfigurationAuthorization.Access(false, 1L));
     var supervisor = resolver.resolveVersions(globalPublished, orgDraft);
-    assertEquals("10", supervisor.global().versionId());
-    assertEquals("21", supervisor.organization().versionId());
-    assertTrue(supervisor.global().content().contains("global-published"));
-    assertTrue(supervisor.organization().content().contains("org-draft"));
+    assertEquals(List.of(10L, 21L), supervisor.sourceConfigurations().stream().map(s -> s.id()).toList());
     assertEquals(List.of("global-published", "org-draft"),
         supervisor.sections().stream().map(s -> s.displayName()).toList());
-    assertEquals("21", resolver.preview(device, org).family().versionId());
+    assertEquals(21L, resolver.preview(device, org).sourceConfigurations().getFirst().id());
 
     when(resolver.authorization.access()).thenReturn(new ConfigurationAuthorization.Access(true, 1L));
     var admin = resolver.resolveVersions(globalDraft, orgDraft);
-    assertEquals("11", admin.global().versionId());
-    assertEquals("21", admin.organization().versionId());
-    assertTrue(admin.global().content().contains("global-draft"));
-    assertTrue(admin.organization().content().contains("org-draft"));
+    assertEquals(List.of(11L, 21L), admin.sourceConfigurations().stream().map(s -> s.id()).toList());
     globalDraft.getConfigurationSections().getFirst().getSectionDefinition().setDisplayName("changed");
     orgDraft.getConfigurationSections().getFirst().getSectionDefinition().setDisplayName("changed");
-    assertTrue(admin.global().content().contains("global-draft"));
-    assertTrue(admin.organization().content().contains("org-draft"));
+    assertEquals(List.of("global-draft", "org-draft"), admin.sections().stream().map(s -> s.displayName()).toList());
 
     var published = resolver.resolveVersions(globalPublished, orgPublished);
-    assertEquals("10", published.global().versionId());
-    assertEquals("20", published.organization().versionId());
+    assertEquals(List.of(10L, 20L), published.sourceConfigurations().stream().map(s -> s.id()).toList());
     assertEquals(List.of("global-published", "org-published"),
         published.sections().stream().map(s -> s.displayName()).toList());
-    assertEquals("21", resolver.preview(device, org).family().versionId());
+    assertEquals(21L, resolver.preview(device, org).sourceConfigurations().getFirst().id());
     assertThrows(nl.saxion.e6.recondition.exceptions.NotFoundException.class, () -> resolver.resolve(device, org));
     verify(resolver.versions, times(3)).publishedForOrganization(device, org);
     verifyNoInteractions(resolver.payloads);
@@ -413,8 +404,7 @@ class WorkflowSnapshotResolverTest {
         .thenReturn(List.of(orgTypeDraftTie, orgTypeDraftOld, orgTypeDraftNew));
     when(resolver.versions.findPublished(device, org, ConfigSetScopeType.ORGANIZATION)).thenReturn(List.of(orgFamilyPublished));
     var snapshot = resolver.resolveVersions(globalTypePublished, orgTypeDraftTie);
-    assertEquals("2", snapshot.global().versionId());
-    assertEquals("6", snapshot.organization().versionId());
+    assertEquals(List.of(2L, 6L), snapshot.sourceConfigurations().stream().map(s -> s.id()).toList());
     assertEquals(List.of("type-published", "type-draft-tie"),
         snapshot.sections().stream().map(s -> s.displayName()).toList());
     assertThrows(IllegalStateException.class, () -> resolver.preview(device, org));
@@ -431,15 +421,13 @@ class WorkflowSnapshotResolverTest {
     var global = version(1, executableSection(1, "global"));
     when(resolver.versions.findPublished(device, null, ConfigSetScopeType.GLOBAL)).thenReturn(List.of(global));
     var globalOnly = resolver.resolveVersions(global, null);
-    assertEquals("1", globalOnly.global().versionId());
-    assertNull(globalOnly.organization());
+    assertEquals(List.of(1L), globalOnly.sourceConfigurations().stream().map(s -> s.id()).toList());
 
     when(resolver.versions.findPublished(device, null, ConfigSetScopeType.GLOBAL)).thenReturn(List.of());
     var organization = version(2, executableSection(2, "organization"));
     when(resolver.versions.findPublished(device, org, ConfigSetScopeType.ORGANIZATION)).thenReturn(List.of(organization));
     var orgOnly = resolver.resolveVersions(null, organization);
-    assertNull(orgOnly.global());
-    assertEquals("2", orgOnly.organization().versionId());
+    assertEquals(List.of(2L), orgOnly.sourceConfigurations().stream().map(s -> s.id()).toList());
     var invalid = executableSection(3, "unmatched");
     invalid.setOverrideMode(OverrideModeType.MERGE);
     var invalidDraft = version(3, invalid);
@@ -462,18 +450,17 @@ class WorkflowSnapshotResolverTest {
     var version = version(2, section);
     when(resolver.versions.findPublished(device, org, ConfigSetScopeType.ORGANIZATION)).thenReturn(List.of(version));
     var snapshot = resolver.resolveVersions(null, version);
-    assertNull(snapshot.global());
-    assertEquals("2", snapshot.organization().versionId());
-    String content = snapshot.organization().content();
+    assertEquals(List.of(2L), snapshot.sourceConfigurations().stream().map(s -> s.id()).toList());
+    String content = snapshot.sections().getFirst().displayName();
     section.getSectionDefinition().setDisplayName("changed");
-    assertEquals(content, snapshot.organization().content());
+    assertEquals(content, snapshot.sections().getFirst().displayName());
     assertEquals("inspection", snapshot.sections().getFirst().displayName());
     assertThrows(nl.saxion.e6.recondition.exceptions.NotFoundException.class, () -> resolver.resolve(device, org));
     verify(resolver.versions).publishedForOrganization(device, org);
     verifyNoInteractions(resolver.payloads);
     assertThrows(IllegalArgumentException.class, () -> resolver.resolveVersions(null, null));
     assertThrows(IllegalArgumentException.class,
-        () -> new WorkflowSnapshot(WorkflowSnapshot.FORMAT_VERSION, null, null, List.of()));
+        () -> new WorkflowSnapshot(WorkflowSnapshot.FORMAT_VERSION, List.of(), List.of(), Map.of(), false, false));
   }
 
   @Test
@@ -551,7 +538,7 @@ class WorkflowSnapshotResolverTest {
     var snapshot = resolver.resolveVersions(global, null);
     assertEquals(List.of("section:1", "section:2"), snapshot.sections().stream().map(s -> s.occurrenceId()).toList());
     assertEquals(snapshot, resolver.resolveVersions(version(1, executableSection(1, "inspection"), section(2, "other")), null));
-    assertTrue(snapshot.global().content().contains("\"formatVersion\":3"));
+    assertEquals(WorkflowSnapshot.FORMAT_VERSION, snapshot.formatVersion());
   }
 
   @Test
@@ -605,7 +592,7 @@ class WorkflowSnapshotResolverTest {
     assertEquals(new BigDecimal("2"), snapshot.sections().getFirst().rules().getFirst().weight());
     assertTrue(snapshot.sections().getFirst().scrapOnAllScoredRulesFail());
     assertEquals(WorkflowSnapshot.HazardousAnswer.YES, snapshot.sections().getFirst().rules().getLast().hazardousAnswer());
-    assertTrue(snapshot.global().content().contains("hazardousAnswer"));
+    assertEquals(List.of(1L, 2L), snapshot.sourceConfigurations().stream().map(s -> s.id()).toList());
     when(resolver.payloads.insertIfAbsent(anyString(), anyString(), anyString())).thenAnswer(invocation -> {
       var payload = new ConfigurationPayload();
       payload.setPayload(invocation.getArgument(0));
@@ -614,10 +601,10 @@ class WorkflowSnapshotResolverTest {
       return payload;
     });
     var json = resolver.objectMapper.readTree(resolver.persist(snapshot).getPayload());
-    assertEquals(1, json.path("formatVersion").asInt());
-    assertEquals("1", json.path("global").path("versionId").asText());
-    assertEquals("2", json.path("organization").path("versionId").asText());
-    assertTrue(json.path("global").path("content").asText().contains("hazardousAnswer"));
+    assertEquals(3, json.path("formatVersion").asInt());
+    assertEquals(1L, json.path("sourceConfigurations").get(0).path("id").asLong());
+    assertEquals(2L, json.path("sourceConfigurations").get(1).path("id").asLong());
+    assertTrue(json.path("global").isMissingNode());
     var mixed = json.path("sections").get(0);
     assertEquals("section:1", mixed.path("occurrenceId").asText());
     assertEquals("INSPECTION", mixed.path("phase").asText());
@@ -694,7 +681,7 @@ class WorkflowSnapshotResolverTest {
   }
 
   @Test
-  void capturesRiskCharacteristicContentsAndKeepsOriginalSnapshot() throws Exception {
+  void riskCharacteristicChangesDoNotAlterEffectiveWorkflow() throws Exception {
     var section = executableSection(1, "inspection");
     var risk = new RiskCharacteristic();
     risk.setId(42L);
@@ -706,33 +693,21 @@ class WorkflowSnapshotResolverTest {
     var version = version(1, section);
     var original = resolver.resolveVersions(version, null);
     var mapper = new ObjectMapper();
-    var source = mapper.readTree(original.global().content());
-    assertEquals(3, source.path("formatVersion").asInt());
-    var rule = source.path("sections").get(0).path("rules").get(0);
-    var expected = mapper.readTree("""
-        {"id":42,"code":"BATTERY","characteristic":"Swollen battery",
-         "potentialHazard":"Fire","example":"Bulging case"}
-        """);
-    assertEquals(expected, rule.path("riskCharacteristic"));
+    var tree = mapper.valueToTree(original);
+    assertEquals(3, tree.path("formatVersion").asInt());
+    assertEquals("YES", tree.path("sections").get(0).path("rules").get(0).path("hazardousAnswer").asText());
+    assertTrue(tree.path("sections").get(0).path("rules").get(0).path("riskCharacteristic").isMissingNode());
 
     risk.setCode("CHANGED");
     risk.setCharacteristic("Changed");
     risk.setPotentialHazard(null);
     risk.setExample(null);
     var changed = resolver.resolveVersions(version, null);
-    assertEquals(expected, mapper.readTree(original.global().content()).path("sections").get(0)
-        .path("rules").get(0).path("riskCharacteristic"));
-    assertEquals(mapper.readTree("""
-        {"id":42,"code":"CHANGED","characteristic":"Changed",
-         "potentialHazard":null,"example":null}
-        """), mapper.readTree(changed.global().content()).path("sections").get(0)
-        .path("rules").get(0).path("riskCharacteristic"));
-    assertNotEquals(original.global().content(), changed.global().content());
+    assertEquals(original, changed);
 
     section.getRules().getFirst().getRule().setRiskCharacteristic(null);
     var absent = resolver.resolveVersions(version, null);
-    assertTrue(mapper.readTree(absent.global().content()).path("sections").get(0)
-        .path("rules").get(0).path("riskCharacteristic").isNull());
+    assertEquals(original, absent);
   }
 
   @Test
@@ -757,12 +732,11 @@ class WorkflowSnapshotResolverTest {
     var snapshot = resolver.resolveVersions(version(1, first, second), null);
     assertEquals(new BigDecimal("2"), snapshot.sections().getFirst().rules().getFirst().weight());
     assertEquals(new BigDecimal("5"), snapshot.sections().getLast().rules().getFirst().weight());
-    assertTrue(snapshot.global().content().contains("\"weight\":2"));
-    assertTrue(snapshot.global().content().contains("\"weight\":5"));
+    assertEquals(1L, snapshot.sourceConfigurations().getFirst().id());
     other.setScoreWeight(null);
     var unscored = resolver.resolveVersions(version(1, first, second), null);
     assertNull(unscored.sections().getLast().rules().getFirst().weight());
-    assertTrue(unscored.global().content().contains("\"weight\":null"));
+    assertEquals(1L, unscored.sourceConfigurations().getFirst().id());
   }
 
   @Test
@@ -871,7 +845,7 @@ class WorkflowSnapshotResolverTest {
   }
 
   @Test
-  void capturesGovernanceDefinitionAndAuditInSource() {
+  void capturesSourceDescriptorIndependentlyOfGovernanceMetadata() {
     var section = executableSection(1, "inspection");
     var version = version(1, section);
     version.setChangeSummary("summary");
@@ -879,11 +853,10 @@ class WorkflowSnapshotResolverTest {
     var audit = new Audit();
     audit.setCreatedAt(java.time.Instant.parse("2025-01-01T00:00:00Z"));
     section.getSectionDefinition().setAudit(audit);
-    String content = resolver.resolveVersions(version, null).global().content();
-    assertTrue(content.contains("set name"));
-    assertTrue(content.contains("summary"));
-    assertTrue(content.contains("2025-01-01T00:00:00Z"));
-    assertTrue(content.contains("\"definition\""));
+    var source = resolver.resolveVersions(version, null).sourceConfigurations().getFirst();
+    assertEquals("set name", source.configurationSet().displayName());
+    assertEquals(1L, source.id());
+    assertEquals(1L, source.configurationSet().id());
   }
 
   private static ConfigSectionRule link(String key, String name, int order) {
@@ -911,8 +884,7 @@ class WorkflowSnapshotResolverTest {
     when(resolver.versions.findPublished(device, null, ConfigSetScopeType.GLOBAL)).thenReturn(List.of(global));
     when(resolver.versions.findPublished(device, org, ConfigSetScopeType.ORGANIZATION)).thenReturn(List.of(organization));
     var snapshot = resolver.resolveVersions(global, organization);
-    assertEquals("1", snapshot.global().versionId());
-    assertEquals("2", snapshot.organization().versionId());
+    assertEquals(List.of(1L, 2L), snapshot.sourceConfigurations().stream().map(s -> s.id()).toList());
     assertThrows(nl.saxion.e6.recondition.exceptions.NotFoundException.class, () -> resolver.resolve(device, org));
     verify(resolver.versions, times(2)).publishedForOrganization(device, org);
     verifyNoInteractions(resolver.payloads);
@@ -937,8 +909,7 @@ class WorkflowSnapshotResolverTest {
     when(resolver.versions.findPublished(device, null, ConfigSetScopeType.GLOBAL))
         .thenReturn(List.of(familyVersion, newer, older));
     var snapshot = resolver.resolveVersions(newer, null);
-    assertEquals("3", snapshot.global().versionId());
-    assertNull(snapshot.organization());
+    assertEquals(List.of(3L), snapshot.sourceConfigurations().stream().map(s -> s.id()).toList());
     assertThrows(nl.saxion.e6.recondition.exceptions.NotFoundException.class, () -> resolver.resolve(device, org));
     verify(resolver.versions).publishedForOrganization(device, org);
     verifyNoInteractions(resolver.payloads);
@@ -985,7 +956,7 @@ class WorkflowSnapshotResolverTest {
     newDraft.setVersionNumber(3);
     when(resolver.versions.findPublished(device, org, ConfigSetScopeType.ORGANIZATION)).thenReturn(List.of(published));
     when(resolver.versions.findDrafts(device, org, ConfigSetScopeType.ORGANIZATION)).thenReturn(List.of(oldDraft, newDraft));
-    assertEquals("3", resolver.preview(device, org).family().versionId());
+    assertEquals(3L, resolver.preview(device, org).sourceConfigurations().getFirst().id());
     assertThrows(nl.saxion.e6.recondition.exceptions.NotFoundException.class, () -> resolver.resolve(device, org));
     verify(resolver.versions, times(2)).publishedForOrganization(device, org);
     verifyNoInteractions(resolver.payloads);
@@ -1006,11 +977,10 @@ class WorkflowSnapshotResolverTest {
 
     var snapshot = resolver.resolve(device, org);
     var json = resolver.objectMapper.valueToTree(snapshot);
-    assertEquals("1", json.path("family").path("versionId").asText());
-    assertEquals("2", json.path("type").path("versionId").asText());
-    assertTrue(json.path("global").isMissingNode() || json.path("global").isNull());
-    assertFalse(resolver.objectMapper.readTree(json.path("family").path("content").asText())
-        .path("familyOnlyStart").asBoolean());
+    assertEquals(1L, json.path("sourceConfigurations").get(0).path("id").asLong());
+    assertEquals(2L, json.path("sourceConfigurations").get(1).path("id").asLong());
+    assertTrue(json.path("global").isMissingNode());
+    assertTrue(json.path("family").isMissingNode());
     assertEquals("section:2", snapshot.sections().getFirst().occurrenceId());
     var order = inOrder(resolver.versions);
     order.verify(resolver.versions).lockPublicationGate();
@@ -1033,13 +1003,13 @@ class WorkflowSnapshotResolverTest {
         .thenReturn(List.of(base, type), List.of(base), List.of(type));
 
     var typeJson = resolver.objectMapper.valueToTree(resolver.resolve(device, org));
-    assertTrue(typeJson.path("family").isMissingNode() || typeJson.path("family").isNull());
-    assertEquals("2", typeJson.path("type").path("versionId").asText());
+    assertEquals(1, typeJson.path("sourceConfigurations").size());
+    assertEquals(2L, typeJson.path("sourceConfigurations").get(0).path("id").asLong());
     var familyJson = resolver.objectMapper.valueToTree(resolver.resolve(device, org));
-    assertEquals("1", familyJson.path("family").path("versionId").asText());
-    assertTrue(familyJson.path("type").isMissingNode() || familyJson.path("type").isNull());
-    assertEquals("2", resolver.objectMapper.valueToTree(resolver.resolve(device, org))
-        .path("type").path("versionId").asText());
+    assertEquals(1, familyJson.path("sourceConfigurations").size());
+    assertEquals(1L, familyJson.path("sourceConfigurations").get(0).path("id").asLong());
+    assertEquals(2L, resolver.objectMapper.valueToTree(resolver.resolve(device, org))
+        .path("sourceConfigurations").get(0).path("id").asLong());
   }
 
   @Test

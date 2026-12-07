@@ -82,8 +82,10 @@ review; previews remain isolated and must not silently use global examples.
 After device type selection, indicate whether an applicable configuration is available for the organization before
 the user proceeds. This indication is not a reservation; at job start, atomically recheck availability, select and
 validate the effective configuration, and pin the snapshot, rejecting the start if the recheck fails. Preview selection
-and snapshot pinning must also be consistent even when publication occurs concurrently. Retain exact source
-versions and contents; later edits or publications never change a running job or preview. Existing snapshot machinery
+and snapshot pinning must also be consistent even when publication occurs concurrently. Retain source version
+headers, including their status at snapshot creation and configuration set identity, alongside the effective contents.
+Draft headers do not preserve earlier draft contents; published version identities provide provenance. Later edits or
+publications never change a running job or preview. Existing snapshot machinery
 is a foundation, not evidence that these selection and concurrency rules are implemented.
 
 A supervisor may run a clearly labeled preview for their own organization; an administrator may do so acting as a

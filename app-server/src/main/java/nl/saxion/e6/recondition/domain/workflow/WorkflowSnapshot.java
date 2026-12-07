@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
+import nl.saxion.e6.recondition.domain.ConfigSetScopeType;
+import nl.saxion.e6.recondition.domain.ConfigVersionStateType;
 import nl.saxion.e6.recondition.domain.RuleType;
 import nl.saxion.e6.recondition.domain.WorkflowPhaseType;
 
@@ -13,44 +15,17 @@ import nl.saxion.e6.recondition.domain.WorkflowPhaseType;
  * An independent, ordered effective configuration and its exact source versions.
  */
 public record WorkflowSnapshot(
-        int formatVersion, Source global, Source organization, List<Section> sections,
-        Map<String, String> statusInstructions, Source family, Source type,
+        int formatVersion, List<SourceConfiguration> sourceConfigurations, List<Section> sections,
+        Map<String, String> statusInstructions,
         boolean intakePhotoRequired, boolean finalPhotoRequired) {
-    public static final int FORMAT_VERSION = 1;
-    public static final int FAMILY_TYPE_FORMAT_VERSION = 2;
-
-    public WorkflowSnapshot(int formatVersion, Source global, Source organization, List<Section> sections,
-                            Map<String, String> statusInstructions) {
-        this(formatVersion, global, organization, sections, statusInstructions, null, null, false, false);
-    }
-
-    public WorkflowSnapshot(int formatVersion, Source global, Source organization, List<Section> sections,
-                            Map<String, String> statusInstructions, Source family, Source type) {
-        this(formatVersion, global, organization, sections, statusInstructions, family, type, false, false);
-    }
-
-    public static WorkflowSnapshot familyType(Source family, Source type, List<Section> sections,
-                                              Map<String, String> statusInstructions) {
-        return familyType(family, type, sections, statusInstructions, false, false);
-    }
-
-    public static WorkflowSnapshot familyType(Source family, Source type, List<Section> sections,
-                                              Map<String, String> statusInstructions,
-                                              boolean intakePhotoRequired, boolean finalPhotoRequired) {
-        return new WorkflowSnapshot(FAMILY_TYPE_FORMAT_VERSION, null, null, sections, statusInstructions,
-                family, type, intakePhotoRequired, finalPhotoRequired);
-    }
-
-    public WorkflowSnapshot(int formatVersion, Source global, Source organization, List<Section> sections) {
-        this(formatVersion, global, organization, sections, Map.of());
-    }
+    public static final int FORMAT_VERSION = 3;
 
     public WorkflowSnapshot {
-        if (formatVersion != FORMAT_VERSION && formatVersion != FAMILY_TYPE_FORMAT_VERSION) {
+        if (formatVersion != FORMAT_VERSION) {
             throw new IllegalArgumentException("Invalid snapshot format version");
         }
-        if ((formatVersion == FORMAT_VERSION && (global == null && organization == null || family != null || type != null))
-                || (formatVersion == FAMILY_TYPE_FORMAT_VERSION && (family == null && type == null || global != null || organization != null))) {
+        sourceConfigurations = List.copyOf(sourceConfigurations);
+        if (sourceConfigurations.isEmpty() || sourceConfigurations.size() > 2) {
             throw new IllegalArgumentException("At least one source is required");
         }
         sections = List.copyOf(sections);
@@ -63,15 +38,11 @@ public record WorkflowSnapshot(
         }
     }
 
-    /**
-     * Exact serialized source content is retained alongside its version identity.
-     */
-    public record Source(String versionId, String content) {
-        public Source {
-            requireText(versionId, "versionId");
-            Objects.requireNonNull(content, "content");
-        }
-    }
+
+    public record SourceConfiguration(Long id, Integer versionNumber, ConfigVersionStateType status,
+                                      SourceConfigurationSet configurationSet) {}
+
+    public record SourceConfigurationSet(Long id, String displayName, ConfigSetScopeType scopeType) {}
 
     public record Section(
             String occurrenceId,

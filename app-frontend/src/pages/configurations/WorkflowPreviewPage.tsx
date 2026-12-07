@@ -76,7 +76,7 @@ export default function WorkflowPreviewPage() {
     </>}
     {preview && state && <>
       <Title order={2}>{t('preview.provenance')}</Title>
-      {(['family', 'type', 'organization', 'global'] as const).map((key) => preview.snapshot[key] && <div key={key}><Text>{t(`preview.sources.${key}`)}: {preview.snapshot[key]?.versionId}</Text><details><summary>{t('preview.sourceContent')}</summary><pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{preview.snapshot[key]?.content}</pre></details></div>)}
+      {preview.snapshot.sourceConfigurations.map((source) => <Text key={source.id}>{source.configurationSet.displayName}: {source.versionNumber}</Text>)}
       <Text>{t('preview.status')}: {t(`preview.values.${state.status}`, { defaultValue: state.status })}</Text>
       {state.priority && <Text>{t('preview.priority')}: {t(`preview.values.${state.priority}`, { defaultValue: state.priority })}</Text>}
       {state.intendedDisposition && <Text>{t('preview.disposition')}: {t(`preview.values.${state.intendedDisposition}`, { defaultValue: state.intendedDisposition })}</Text>}

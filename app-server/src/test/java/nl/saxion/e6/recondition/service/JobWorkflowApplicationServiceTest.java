@@ -38,7 +38,7 @@ class JobWorkflowApplicationServiceTest {
   private final JobWorkflowApplicationService service = new JobWorkflowApplicationService();
   private final UUID id = UUID.randomUUID();
   private final WorkflowCursor cursor = new WorkflowCursor("s", "r");
-  private final String snapshot = "{\"formatVersion\":1,\"global\":{\"versionId\":\"1\",\"content\":\"{}\"},\"sections\":[{\"occurrenceId\":\"s\",\"sectionKey\":\"s\",\"displayName\":\"S\",\"phase\":\"INSPECTION\",\"rules\":[{\"ruleId\":\"r\",\"type\":\"INSPECTION_POINT\",\"displayName\":\"R\",\"weight\":0}]}]}";
+  private final String snapshot = "{\"formatVersion\":3,\"sourceConfigurations\":[{\"id\":1,\"versionNumber\":1,\"status\":\"PUBLISHED\",\"configurationSet\":{\"id\":1,\"displayName\":\"Test\",\"scopeType\":\"GLOBAL\"}}],\"sections\":[{\"occurrenceId\":\"s\",\"sectionKey\":\"s\",\"displayName\":\"S\",\"phase\":\"INSPECTION\",\"rules\":[{\"ruleId\":\"r\",\"type\":\"INSPECTION_POINT\",\"displayName\":\"R\",\"weight\":0}]}]}";
   private Job job;
   private User user;
   private JobWorkflowPersistence.Event start;
@@ -77,7 +77,7 @@ class JobWorkflowApplicationServiceTest {
     job = new Job(id, 1, 3, 2, 4, "IN_PROGRESS", OffsetDateTime.now());
     job.setCursor(service.json.writeValueAsString(cursor));
     when(service.jobs.lock(id, 1)).thenReturn(Optional.of(job));
-    var payload = new ConfigurationPayload(); payload.setPayload(snapshot); payload.setSchemaVersion("workflow-snapshot/1");
+    var payload = new ConfigurationPayload(); payload.setPayload(snapshot); payload.setSchemaVersion("workflow-snapshot/3");
     when(service.payloads.find(4L)).thenReturn(Optional.of(payload));
     when(service.runtime.readState(id, 1)).thenReturn(Optional.of(new JobWorkflowPersistence.State(snapshot, WorkflowLifecycle.IN_PROGRESS, cursor, 0)));
     start = new JobWorkflowPersistence.Event(1, "START", List.of(), new WorkflowInvalidation(List.of()));
@@ -216,7 +216,7 @@ class JobWorkflowApplicationServiceTest {
     var payload = new ConfigurationPayload();
     payload.setId(4L);
     when(service.resolver.resolveAndPersist(type, user.getOrganization())).thenReturn(payload);
-    var required = snapshot.replace("\"formatVersion\":1", "\"formatVersion\":1,\"intakePhotoRequired\":true,\"finalPhotoRequired\":true")
+    var required = snapshot.replace("\"formatVersion\":3", "\"formatVersion\":3,\"intakePhotoRequired\":true,\"finalPhotoRequired\":true")
         .replace("\"weight\":0", "\"weight\":0,\"photoRequired\":true");
     payload.setPayload(required);
     var device = mock(nl.saxion.e6.recondition.domain.entity.Device.class);
@@ -253,7 +253,7 @@ class JobWorkflowApplicationServiceTest {
         () -> service.previewAnswer(id, 0, cursor, WorkflowOutcome.Answer.PASS));
     var safety = snapshot.replace("INSPECTION_POINT", "SAFETY_GATE")
         .replace("\"weight\":0", "\"weight\":0,\"hazardousAnswer\":\"YES\"");
-    var payload = new ConfigurationPayload(); payload.setPayload(safety); payload.setSchemaVersion("workflow-snapshot/1");
+    var payload = new ConfigurationPayload(); payload.setPayload(safety); payload.setSchemaVersion("workflow-snapshot/3");
     when(service.payloads.find(4L)).thenReturn(Optional.of(payload));
     when(service.runtime.readState(id, 1)).thenReturn(Optional.of(new JobWorkflowPersistence.State(safety, WorkflowLifecycle.IN_PROGRESS, cursor, 0)));
     assertNull(service.previewAnswer(id, 0, cursor, WorkflowOutcome.Answer.FAIL).disposition());
@@ -262,7 +262,7 @@ class JobWorkflowApplicationServiceTest {
   @Test
   void requiredDefectPhotoRejectsMissingEvidence() {
     var required = snapshot.replace("\"weight\":0", "\"weight\":0,\"photoRequired\":true");
-    var payload = new ConfigurationPayload(); payload.setPayload(required); payload.setSchemaVersion("workflow-snapshot/1");
+    var payload = new ConfigurationPayload(); payload.setPayload(required); payload.setSchemaVersion("workflow-snapshot/3");
     when(service.payloads.find(4L)).thenReturn(Optional.of(payload));
     when(service.runtime.readState(id, 1)).thenReturn(Optional.of(new JobWorkflowPersistence.State(required, WorkflowLifecycle.IN_PROGRESS, cursor, 0)));
     assertThrows(JobWorkflowAnswerOrchestrator.Rejected.class,
@@ -274,7 +274,7 @@ class JobWorkflowApplicationServiceTest {
   void previewComputesScrapAndNonfinalOutcomes() {
     var scored = snapshot.replace("\"weight\":0", "\"weight\":1")
         .replace("\"phase\":\"INSPECTION\",", "\"phase\":\"INSPECTION\",\"scrapCutoff\":5,\"escalationCutoff\":5,");
-    var payload = new ConfigurationPayload(); payload.setPayload(scored); payload.setSchemaVersion("workflow-snapshot/1");
+    var payload = new ConfigurationPayload(); payload.setPayload(scored); payload.setSchemaVersion("workflow-snapshot/3");
     when(service.payloads.find(4L)).thenReturn(Optional.of(payload));
     when(service.runtime.readState(id, 1)).thenReturn(Optional.of(new JobWorkflowPersistence.State(scored, WorkflowLifecycle.IN_PROGRESS, cursor, 0)));
     assertEquals(WorkflowExecution.Status.SCRAPPED, service.previewAnswer(id, 0, cursor, WorkflowOutcome.Answer.FAIL).disposition());
@@ -288,7 +288,7 @@ class JobWorkflowApplicationServiceTest {
         .replace("\"type\":\"INSPECTION_POINT\",\"displayName\":\"R\",\"weight\":0", "\"type\":\"SAFETY_GATE\",\"displayName\":\"R\",\"weight\":0,\"hazardousAnswer\":\"YES\"");
     var one = new WorkflowCursor("s", "one");
     var two = new WorkflowCursor("s", "two");
-    var payload = new ConfigurationPayload(); payload.setPayload(safety); payload.setSchemaVersion("workflow-snapshot/1");
+    var payload = new ConfigurationPayload(); payload.setPayload(safety); payload.setSchemaVersion("workflow-snapshot/3");
     when(service.payloads.find(4L)).thenReturn(Optional.of(payload));
     when(service.runtime.readState(id, 1)).thenReturn(Optional.of(new JobWorkflowPersistence.State(safety, WorkflowLifecycle.IN_PROGRESS, cursor, 0)));
     var none = new WorkflowInvalidation(List.of());
@@ -489,8 +489,8 @@ class JobWorkflowApplicationServiceTest {
 
   @Test
   void completionWithMissingFinalPhotoRecordsPendingDecisionAndRequirement() {
-    var required = snapshot.replace("\"formatVersion\":1", "\"formatVersion\":1,\"finalPhotoRequired\":true");
-    var payload = new ConfigurationPayload(); payload.setPayload(required); payload.setSchemaVersion("workflow-snapshot/1");
+    var required = snapshot.replace("\"formatVersion\":3", "\"formatVersion\":3,\"finalPhotoRequired\":true");
+    var payload = new ConfigurationPayload(); payload.setPayload(required); payload.setSchemaVersion("workflow-snapshot/3");
     when(service.payloads.find(4L)).thenReturn(Optional.of(payload));
     when(service.runtime.readState(id, 1)).thenReturn(Optional.of(new JobWorkflowPersistence.State(required, WorkflowLifecycle.IN_PROGRESS, cursor, 0)));
     var event = new JobWorkflowPersistence.Event(2, "ANSWER", List.of(), new WorkflowInvalidation(List.of()));
@@ -921,7 +921,7 @@ class JobWorkflowApplicationServiceTest {
   void resumeSafetyCheckInvalidatesAnsweredRulesAndResetsCursor() throws Exception {
     var safetySnapshot = snapshot.replace("INSPECTION\",\"rules\":[", "SAFETY_CHECK\",\"rules\":[{\"ruleId\":\"first\",\"type\":\"INSPECTION_POINT\",\"displayName\":\"First\",\"weight\":0},");
     var first = new WorkflowCursor("s", "first");
-    var payload = new ConfigurationPayload(); payload.setPayload(safetySnapshot); payload.setSchemaVersion("workflow-snapshot/1");
+    var payload = new ConfigurationPayload(); payload.setPayload(safetySnapshot); payload.setSchemaVersion("workflow-snapshot/3");
     when(service.payloads.find(4L)).thenReturn(Optional.of(payload));
     job.setStatus("ON_HOLD");
     when(service.runtime.readState(id, 1)).thenReturn(Optional.of(new JobWorkflowPersistence.State(safetySnapshot, WorkflowLifecycle.ON_HOLD, cursor, 0)));

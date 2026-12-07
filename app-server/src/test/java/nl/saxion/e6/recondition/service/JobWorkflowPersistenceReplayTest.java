@@ -86,8 +86,8 @@ class JobWorkflowPersistenceReplayTest {
     var events = mock(JobWorkflowEventDao.class);
     var job = mock(Job.class);
     var id = UUID.randomUUID();
-    var snapshot = new ObjectMapper().writeValueAsString(new WorkflowSnapshot(1,
-        new WorkflowSnapshot.Source("v", "{}"), null, List.of()));
+    var snapshot = new ObjectMapper().writeValueAsString(new WorkflowSnapshot(3,
+        List.of(source()), List.of(), java.util.Map.of(), false, false));
     inject(writer, "revisions", revisions);
     inject(writer, "states", states);
     inject(writer, "events", events);
@@ -191,8 +191,13 @@ class JobWorkflowPersistenceReplayTest {
     var rules = List.of(rule("one"), rule("two"), rule("three"));
     var section = new WorkflowSnapshot.Section("safety", "safety", "Safety", WorkflowPhaseType.SAFETY_CHECK,
         rules, null, null, true);
-    return new WorkflowRehydration(new WorkflowSnapshot(1, new WorkflowSnapshot.Source("v", "{}"), null,
-        List.of(section)));
+    return new WorkflowRehydration(new WorkflowSnapshot(3, List.of(source()),
+        List.of(section), java.util.Map.of(), false, false));
+  }
+
+  private static WorkflowSnapshot.SourceConfiguration source() {
+    return new WorkflowSnapshot.SourceConfiguration(1L, 1, nl.saxion.e6.recondition.domain.ConfigVersionStateType.PUBLISHED,
+        new WorkflowSnapshot.SourceConfigurationSet(1L, "Source", nl.saxion.e6.recondition.domain.ConfigSetScopeType.ORGANIZATION));
   }
 
   private static WorkflowSnapshot.Rule rule(String id) {
@@ -209,8 +214,8 @@ class JobWorkflowPersistenceReplayTest {
     var id = UUID.randomUUID();
     var section = new WorkflowSnapshot.Section("safety", "safety", "Safety", WorkflowPhaseType.SAFETY_CHECK,
         List.of(rule("one"), rule("two"), rule("three")), null, null, true);
-    var snapshot = new ObjectMapper().writeValueAsString(new WorkflowSnapshot(1,
-        new WorkflowSnapshot.Source("v", "{}"), null, List.of(section)));
+    var snapshot = new ObjectMapper().writeValueAsString(new WorkflowSnapshot(3,
+        List.of(source()), List.of(section), java.util.Map.of(), false, false));
     var state = new JobWorkflowPersistence.State(snapshot, WorkflowLifecycle.PENDING_EVIDENCE, THREE, 4);
     var history = List.of(event(1, "START", List.of(), NONE, null, null), answer(2, ONE), answer(3, TWO),
         new JobWorkflowPersistence.Event(4, "ANSWER", List.of(new WorkflowOutcome(THREE, WorkflowOutcome.Answer.PASS)),

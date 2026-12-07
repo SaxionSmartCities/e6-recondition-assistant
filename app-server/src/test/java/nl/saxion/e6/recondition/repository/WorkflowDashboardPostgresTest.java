@@ -25,7 +25,7 @@ class WorkflowDashboardPostgresTest {
         s.execute("INSERT INTO device_family(id) VALUES (987651)");
         s.execute("INSERT INTO device_type(id, device_family) VALUES (987651, 987651)");
         s.execute("INSERT INTO device(id, organization_id, identifier, device_type_id) VALUES (987651, 987651, 'serial', 987651)");
-        s.execute("INSERT INTO configuration_payload(id, payload, schema_version, checksum, record_version, created_at, created_by) VALUES (987651, '{}', 'workflow-snapshot/1', 'dashboard', 0, now(), 987651), (987652, '{}', '1', 'legacy', 0, now(), 987651)");
+        s.execute("INSERT INTO configuration_payload(id, payload, schema_version, checksum, record_version, created_at, created_by) VALUES (987651, '{\"formatVersion\":3,\"sourceConfigurations\":[{\"id\":1,\"versionNumber\":1,\"status\":\"PUBLISHED\",\"configurationSet\":{\"id\":1,\"displayName\":\"Test\",\"scopeType\":\"ORGANIZATION\"}}],\"sections\":[]}', 'workflow-snapshot/3', 'dashboard', 0, now(), 987651), (987652, '{}', '1', 'legacy', 0, now(), 987651)");
         String[] statuses = {"IN_PROGRESS", "ESCALATED", "PENDING_EVIDENCE", "COMPLETED", "SCRAPPED", "TERMINATED", "FAILED"};
         for (int i = 0; i < statuses.length; i++) {
           String id = String.format("00000000-0000-0000-0000-%012d", i + 1);

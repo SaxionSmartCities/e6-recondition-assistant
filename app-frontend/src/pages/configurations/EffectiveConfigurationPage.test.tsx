@@ -26,9 +26,11 @@ describe('effective configuration', () => {
     vi.mocked(appServerApi.organizations.listOrganizations).mockResolvedValue({ data: [{ id: 5, displayName: 'Acme' }, { id: 6, displayName: 'Other' }] } as never);
     vi.mocked(usersService.whoAmI).mockResolvedValue({ status: 'ACTIVE', organization: { id: 5, displayName: 'Acme' } } as never);
     vi.mocked(deviceTypesService.getEffectiveConfiguration).mockResolvedValue({
-      formatVersion: 1,
-      global: { versionId: '3', content: '{}' },
-      organization: { versionId: '4', content: '{}' },
+      formatVersion: 3,
+      sourceConfigurations: [
+        { id: 3, versionNumber: 1, status: 'PUBLISHED', configurationSet: { id: 1, displayName: 'Family', scopeType: 'ORGANIZATION' } },
+        { id: 4, versionNumber: 2, status: 'PUBLISHED', configurationSet: { id: 2, displayName: 'Type', scopeType: 'ORGANIZATION' } },
+      ],
       sections: [
         { occurrenceId: 'section:1', sectionKey: 'safety', displayName: 'Safety', phase: 'SAFETY_CHECK', scrapCutoff: 0, escalationCutoff: 5, scrapOnAllScoredRulesFail: false, rules: [
           { displayName: 'Check cable', ruleId: 'cable', type: 'SAFETY_GATE', instructions: 'Inspect the cable', weight: 1, hazardousAnswer: 'YES', safetyPriority: 'URGENT' },
@@ -50,8 +52,8 @@ describe('effective configuration', () => {
     expect(screen.getByText('Weight: 0')).toBeInTheDocument();
     expect(screen.getByText('Safety priority: URGENT')).toBeInTheDocument();
     expect(screen.getByText('Inspect the cable')).toBeInTheDocument();
-    expect(screen.getByText('ORGANIZATION: 4')).toBeInTheDocument();
-    expect(screen.getByText('GLOBAL: 3')).toBeInTheDocument();
+    expect(screen.getByText('Family: 1')).toBeInTheDocument();
+    expect(screen.getByText('Type: 2')).toBeInTheDocument();
     expect(screen.getByText('Check cable').compareDocumentPosition(screen.getByText('Check plug')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Safety' }).compareDocumentPosition(screen.getByRole('heading', { name: 'Finish' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.queryByText(/Override mode/)).not.toBeInTheDocument();
@@ -82,7 +84,7 @@ describe('effective configuration', () => {
   it('shows loading, errors, retry and an empty configuration', async () => {
     let reject!: (error: Error) => void;
     vi.mocked(deviceTypesService.getEffectiveConfiguration).mockImplementationOnce(() => new Promise((_resolve, fail) => { reject = fail; }));
-    vi.mocked(deviceTypesService.getEffectiveConfiguration).mockResolvedValue({ formatVersion: 1, global: null, organization: null, sections: [] });
+    vi.mocked(deviceTypesService.getEffectiveConfiguration).mockResolvedValue({ formatVersion: 3, sourceConfigurations: [], sections: [] });
     show('/configurations/effective?type=2&organization=5');
     await waitFor(() => expect(reject).toBeDefined());
     expect(screen.getByRole('status')).toBeInTheDocument();

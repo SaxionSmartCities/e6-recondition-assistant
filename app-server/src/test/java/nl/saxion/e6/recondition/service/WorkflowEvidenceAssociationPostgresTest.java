@@ -174,7 +174,7 @@ class WorkflowEvidenceAssociationPostgresTest {
         s.execute("INSERT INTO device_family(id) VALUES (987651)");
         s.execute("INSERT INTO device_type(id, device_family) VALUES (987651, 987651)");
         s.execute("INSERT INTO device(id, organization_id, identifier, device_type_id) VALUES (987651, 987651, 'one', 987651), (987652, 987652, 'two', 987651)");
-        s.execute("INSERT INTO configuration_payload(id, payload, schema_version, checksum, record_version, created_at, created_by) VALUES (987651, '{}', 'workflow-snapshot/1', 'evidence', 0, now(), 987651)");
+        s.execute("INSERT INTO configuration_payload(id, payload, schema_version, checksum, record_version, created_at, created_by) VALUES (987651, '{\"formatVersion\":3,\"sourceConfigurations\":[{\"id\":1,\"versionNumber\":1,\"status\":\"PUBLISHED\",\"configurationSet\":{\"id\":1,\"displayName\":\"Test\",\"scopeType\":\"ORGANIZATION\"}}],\"sections\":[]}', 'workflow-snapshot/3', 'evidence', 0, now(), 987651)");
         s.execute("INSERT INTO job(id, organization_id, device_id, operator_id, configuration_payload_id, status, created_at, action_revision) VALUES ('" + JOB + "', 987651, 987651, 987651, 987651, 'COMPLETED', now(), 0), ('" + OTHER + "', 987652, 987652, 987652, 987651, 'IN_PROGRESS', now(), 0)");
         s.execute("INSERT INTO job_workflow_state(job_id, snapshot, lifecycle) VALUES ('" + JOB + "', '{}', 'COMPLETED'), ('" + OTHER + "', '{}', 'IN_PROGRESS')");
         for (int i = 1; i <= 5; i++) {

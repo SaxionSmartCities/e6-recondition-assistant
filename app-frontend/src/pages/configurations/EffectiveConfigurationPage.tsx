@@ -211,8 +211,9 @@ export default function EffectiveConfigurationPage() {
                 : (ownOrganization?.displayName ?? ownOrganization?.id)}
             </Text>
             <Title order={3}>{t('effectiveView.sources')}</Title>
-            {configuration.global && <Text>GLOBAL: {configuration.global.versionId}</Text>}
-            {configuration.organization && <Text>ORGANIZATION: {configuration.organization.versionId}</Text>}
+            {configuration.sourceConfigurations.map((source) => (
+              <Text key={source.id}>{source.configurationSet.displayName}: {source.versionNumber}</Text>
+            ))}
             {configuration.sections.length === 0 && (
               <Text>{t('effectiveView.emptySections')}</Text>
             )}

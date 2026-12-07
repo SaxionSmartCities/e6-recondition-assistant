@@ -30,6 +30,7 @@ import nl.saxion.e6.recondition.security.SecurityIdentity;
 import org.eclipse.microprofile.jwt.JsonWebToken;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
+import org.mapstruct.factory.Mappers;
 
 /** Real PostgreSQL DAOs with caller-managed transactions; CDI interceptors are not active. */
 class JobWorkflowApplicationServicePostgresTest {
@@ -309,10 +310,10 @@ class JobWorkflowApplicationServicePostgresTest {
           try { assertBlockedBy(source, waitingPid.get(10, TimeUnit.SECONDS), blocker); }
           finally { em.getTransaction().commit(); }
           var mapper = new ObjectMapper();
-          assertEquals("102", mapper.readTree(waiting.get(10, TimeUnit.SECONDS)).path("family").path("versionId").asText());
+          assertEquals("102", mapper.readTree(waiting.get(10, TimeUnit.SECONDS)).path("sourceConfigurations").get(0).path("id").asText());
           em.clear();
           em.getTransaction().begin();
-          assertEquals("101", mapper.readTree(service(em, 101, false).read(old.jobId()).state().snapshot()).path("family").path("versionId").asText());
+          assertEquals("101", mapper.readTree(service(em, 101, false).read(old.jobId()).state().snapshot()).path("sourceConfigurations").get(0).path("id").asText());
           em.getTransaction().commit();
         } finally {
           if (em.getTransaction().isActive()) em.getTransaction().rollback();
@@ -391,8 +392,8 @@ class JobWorkflowApplicationServicePostgresTest {
               var rows = s.executeQuery("SELECT p.payload FROM job j JOIN configuration_payload p ON p.id = j.configuration_payload_id")) {
             assertTrue(rows.next());
             var snapshot = new ObjectMapper().readTree(rows.getString(1));
-            assertTrue(snapshot.path("global").isNull());
-            assertEquals("101", snapshot.path("family").path("versionId").asText());
+            assertEquals(1, snapshot.path("sourceConfigurations").size());
+            assertEquals("101", snapshot.path("sourceConfigurations").get(0).path("id").asText());
             assertEquals("check", snapshot.path("sections").get(0).path("rules").get(0).path("ruleId").asText());
           }
           em.clear();
@@ -418,9 +419,9 @@ class JobWorkflowApplicationServicePostgresTest {
           em.getTransaction().begin();
           var next = service(em, 101, false).start(101, "next-device", "next-token");
           var mapper = new ObjectMapper();
-          assertEquals("102", mapper.readTree(next.state().snapshot()).path("family").path("versionId").asText());
+          assertEquals("102", mapper.readTree(next.state().snapshot()).path("sourceConfigurations").get(0).path("id").asText());
           assertEquals("101", mapper.readTree(service(em, 101, false).read(start.jobId()).state().snapshot())
-              .path("family").path("versionId").asText());
+              .path("sourceConfigurations").get(0).path("id").asText());
           em.getTransaction().commit();
         } finally {
           if (em.getTransaction().isActive()) em.getTransaction().rollback();

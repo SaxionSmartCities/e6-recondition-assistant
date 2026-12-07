@@ -85,7 +85,9 @@ class WorkflowPreviewServiceTest {
         BigDecimal.ONE, null, null);
     var section = new WorkflowSnapshot.Section("section", "section", "Section", WorkflowPhaseType.INSPECTION,
         List.of(rule), BigDecimal.valueOf(3), BigDecimal.valueOf(7), true);
-    var snapshot = new WorkflowSnapshot(1, new WorkflowSnapshot.Source("version", "{}"), null, List.of(section));
+    var snapshot = new WorkflowSnapshot(3, List.of(new WorkflowSnapshot.SourceConfiguration(1L, 1,
+        nl.saxion.e6.recondition.domain.ConfigVersionStateType.PUBLISHED,
+        new WorkflowSnapshot.SourceConfigurationSet(1L, "Source", nl.saxion.e6.recondition.domain.ConfigSetScopeType.ORGANIZATION))), List.of(section), java.util.Map.of(), false, false);
     service.mapper = new ObjectMapper();
     String json = service.mapper.writeValueAsString(snapshot);
     String checksum = Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256")
@@ -93,7 +95,7 @@ class WorkflowPreviewServiceTest {
     var payload = mock(ConfigurationPayload.class);
     when(payload.getPayload()).thenReturn(json);
     when(payload.getChecksum()).thenReturn(checksum);
-    when(payload.getSchemaVersion()).thenReturn("workflow-snapshot/1");
+    when(payload.getSchemaVersion()).thenReturn("workflow-snapshot/3");
     when(service.tokens.verify("valid")).thenReturn(Optional.of(new PreviewTokenCodec.Claims(5, checksum, 1, Instant.MAX)));
     when(service.payloads.find(5L)).thenReturn(Optional.of(payload));
 
@@ -106,7 +108,7 @@ class WorkflowPreviewServiceTest {
     assertThrows(BadRequestException.class, () -> service.execute(new WorkflowPreviewService.Request("valid", List.of(stale))));
     when(payload.getSchemaVersion()).thenReturn("wrong");
     assertThrows(IllegalStateException.class, () -> service.execute(new WorkflowPreviewService.Request("valid", List.of())));
-    when(payload.getSchemaVersion()).thenReturn("workflow-snapshot/1");
+    when(payload.getSchemaVersion()).thenReturn("workflow-snapshot/3");
     when(payload.getPayload()).thenReturn(json + " ");
     assertThrows(IllegalStateException.class, () -> service.execute(new WorkflowPreviewService.Request("valid", List.of())));
   }

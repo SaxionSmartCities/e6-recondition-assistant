@@ -20,8 +20,6 @@ import java.util.Objects;
 import nl.saxion.e6.recondition.domain.ConfigSetScopeType;
 import nl.saxion.e6.recondition.domain.OverrideModeType;
 import nl.saxion.e6.recondition.domain.entity.ConfigSectionRule;
-import nl.saxion.e6.recondition.domain.entity.Audit;
-import nl.saxion.e6.recondition.domain.entity.ConfigurationSet;
 import nl.saxion.e6.recondition.domain.entity.ConfigurationSection;
 import nl.saxion.e6.recondition.domain.entity.ConfigurationPayload;
 import nl.saxion.e6.recondition.domain.entity.ConfigurationVersion;
@@ -31,6 +29,8 @@ import nl.saxion.e6.recondition.domain.workflow.WorkflowSnapshot;
 import nl.saxion.e6.recondition.exceptions.NotFoundException;
 import nl.saxion.e6.recondition.repository.ConfigurationVersionDao;
 import nl.saxion.e6.recondition.repository.ConfigurationPayloadDao;
+import nl.saxion.e6.recondition.domain.workflow.WorkflowSnapshot.SourceConfiguration;
+import nl.saxion.e6.recondition.domain.workflow.WorkflowSnapshot.SourceConfigurationSet;
 
 /** Resolves and persists workflow snapshots. */
 @ApplicationScoped
@@ -38,7 +38,7 @@ public class WorkflowSnapshotResolver {
   @Inject ConfigurationVersionDao versions;
   @Inject ObjectMapper objectMapper;
   @Inject ConfigurationPayloadDao payloads;
-  static final String SNAPSHOT_SCHEMA = "workflow-snapshot/1";
+  public static final String SNAPSHOT_SCHEMA = "workflow-snapshot/3";
 
   @Inject ConfigurationAuthorization authorization;
 
@@ -105,7 +105,7 @@ public class WorkflowSnapshotResolver {
     if (family == null && (type == null || type.getTypeUsesFamily())) {
       throw new NotFoundException("No usable published configuration for device type and organization");
     }
-    return resolveFamilyType(family, type);
+    return resolveVersions(family, type);
   }
 
   @Transactional
@@ -137,42 +137,34 @@ public class WorkflowSnapshotResolver {
     return resolveSelection(select(candidates));
   }
 
-  WorkflowSnapshot resolveVersions(ConfigurationVersion global, ConfigurationVersion org) {
-    return resolveVersions(global, org, false);
-  }
-
-  private WorkflowSnapshot resolveFamilyType(ConfigurationVersion family, ConfigurationVersion type) {
-    return resolveVersions(family, type, true);
-  }
-
-  private WorkflowSnapshot resolveVersions(ConfigurationVersion global, ConfigurationVersion org,
-      boolean familyType) {
-    if (global == null && org == null) {
+  WorkflowSnapshot resolveVersions(ConfigurationVersion family, ConfigurationVersion type) {
+    if (family == null && type == null) {
       throw new IllegalArgumentException("At least one configuration is required");
     }
     var sectionIds = new HashSet<Long>();
-    if (global != null) {
-      validateSource(global, sectionIds);
+    var sources = new ArrayList<SourceConfiguration>();
+    if (family != null) {
+      validateSource(family, sectionIds);
+      sources.add(source(family));
     }
-    if (org != null) {
-      validateSource(org, sectionIds);
+    if (type != null) {
+      validateSource(type, sectionIds);
+      sources.add(source(type));
     }
-    WorkflowSnapshot.Source globalSource = global == null ? null : source(global);
-    WorkflowSnapshot.Source orgSource = org == null ? null : source(org);
-    List<ConfigurationSection> result = new ArrayList<>(global == null ? List.of() : ordered(global));
-    if (org != null) {
+    List<ConfigurationSection> result = new ArrayList<>(family == null ? List.of() : ordered(family));
+    if (type != null) {
       var overridden = new HashSet<String>();
-      for (ConfigurationSection override : ordered(org)) {
+      for (ConfigurationSection override : ordered(type)) {
         String key = key(override);
-        List<ConfigurationSection> matches = (global == null ? List.<ConfigurationSection>of() : global.getConfigurationSections()).stream()
+        List<ConfigurationSection> matches = (family == null ? List.<ConfigurationSection>of() : family.getConfigurationSections()).stream()
             .filter(section -> key(section).equals(key)).toList();
         if (matches.size() > 1 || (!matches.isEmpty() && !overridden.add(key))) {
-          throw new IllegalArgumentException("Ambiguous organization section override: " + key);
+          throw new IllegalArgumentException("Ambiguous type section override: " + key);
         }
         int index = matches.isEmpty() ? -1 : result.indexOf(matches.getFirst());
         if (index < 0) {
           if (override.getOverrideMode() != OverrideModeType.REPLACE) {
-            throw new IllegalArgumentException("Section without global base requires REPLACE: " + key);
+            throw new IllegalArgumentException("Section without family base requires REPLACE: " + key);
           }
           result.add(override);
         } else {
@@ -197,25 +189,22 @@ public class WorkflowSnapshotResolver {
       throw new IllegalArgumentException("Workflow has no executable rules");
     }
     var sections = result.stream().map(this::section).toList();
-    var instructions = statusInstructions(global, org);
-    boolean intake = effectivePhotoRequired(global == null ? null : global.getIntakePhotoRequired(),
-        org == null ? null : org.getIntakePhotoRequired());
-    boolean finalPhoto = effectivePhotoRequired(global == null ? null : global.getFinalPhotoRequired(),
-        org == null ? null : org.getFinalPhotoRequired());
-    return familyType
-        ? WorkflowSnapshot.familyType(globalSource, orgSource, sections, instructions, intake, finalPhoto)
-        : new WorkflowSnapshot(WorkflowSnapshot.FORMAT_VERSION, globalSource, orgSource,
-            sections, instructions, null, null, intake, finalPhoto);
+    var instructions = statusInstructions(family, type);
+    boolean intake = effectivePhotoRequired(family == null ? null : family.getIntakePhotoRequired(),
+        type == null ? null : type.getIntakePhotoRequired());
+    boolean finalPhoto = effectivePhotoRequired(family == null ? null : family.getFinalPhotoRequired(),
+        type == null ? null : type.getFinalPhotoRequired());
+    return new WorkflowSnapshot(WorkflowSnapshot.FORMAT_VERSION, sources, sections, instructions, intake, finalPhoto);
   }
 
   private static boolean effectivePhotoRequired(Boolean base, Boolean override) {
     return Boolean.TRUE.equals(override != null ? override : base);
   }
 
-  private static Map<String, String> statusInstructions(ConfigurationVersion global, ConfigurationVersion org) {
+  private static Map<String, String> statusInstructions(ConfigurationVersion family, ConfigurationVersion type) {
     var result = new HashMap<String, String>();
-    addStatusInstructions(result, global);
-    addStatusInstructions(result, org);
+    addStatusInstructions(result, family);
+    addStatusInstructions(result, type);
     return result;
   }
 
@@ -282,46 +271,10 @@ public class WorkflowSnapshotResolver {
         section.getScoreUpperCutoff(), section.getScrapOnAllScoredRulesFail());
   }
 
-  private WorkflowSnapshot.Source source(ConfigurationVersion version) {
+  private static void validateSource(ConfigurationVersion version, HashSet<Long> sectionIds) {
     if (version.getId() == null || version.getId() <= 0 || version.getVersionNumber() == null) {
       throw new IllegalArgumentException("Persisted source version identity is required");
     }
-    var sections = ordered(version).stream().map(section -> new SourceSection(section.getId(), section.getVersion(),
-        new SourceDefinition(key(section), section.getSectionDefinition().getVersion(),
-            section.getSectionDefinition().getDisplayName(), section.getSectionDefinition().getPhaseType(),
-            section.getSectionDefinition().getOrganization() == null ? null : section.getSectionDefinition().getOrganization().getId(),
-            audit(section.getSectionDefinition().getAudit())),
-        section.getSortOrder(), section.getOverrideMode(), section.getRequired(), section.getScoreLowerCutoff(),
-        section.getScoreUpperCutoff(), section.getScrapOnAllScoredRulesFail(), audit(section.getAudit()),
-        section.getRules().stream().sorted(ruleOrder()).map(link -> new SourceRule(
-            link.getRule().getId(), link.getRule().getVersion(), link.getRule().getRuleKey(),
-            link.getRule().getRuleType(), link.getRule().getDisplayName(), link.getRule().getDescription(),
-            link.getSortOrder(), link.getRule().getPhotoRequired(),
-            link.getRule().isLockJobOnUnacceptableOutcome(), link.getRule().isSafetyRelated(),
-            link.getRule().getFixable(), link.getRule().getCorrectiveAction(),
-            link.getRule().getLockedOutcomeMessage(), link.getRule().isGlobal(), link.getScoreWeight(),
-            link.getRule().getHazardousAnswer(), link.getRule().getSafetyPriority(),
-            link.getRule().getOrganization() == null ? null : link.getRule().getOrganization().getId(),
-            link.getRule().getDeviceFamily() == null ? null : link.getRule().getDeviceFamily().getId(),
-            link.getRule().getRiskCharacteristic() == null ? null : link.getRule().getRiskCharacteristic().getId(),
-            sourceRiskCharacteristic(link.getRule().getRiskCharacteristic()),
-            audit(link.getRule().getAudit()))).toList())).toList();
-    try {
-      String content = objectMapper.writer().with(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS)
-          .writeValueAsString(new SourceContent(3, version.getId(), version.getVersionNumber(), version.getVersion(),
-              version.getSchemaVersion(), version.getStatus(), instant(version.getEffectiveFrom()),
-              instant(version.getEffectiveTo()), version.getApprovedBy() == null ? null : version.getApprovedBy().getId(),
-              instant(version.getApprovedAt()), instant(version.getPublishedAt()), version.getChangeSummary(),
-              audit(version.getAudit()), sourceSet(version), version.getMetadata(),
-              version.getIntakePhotoRequired(), version.getFinalPhotoRequired(),
-              version.getFamilyOnlyStart(), version.getTypeUsesFamily(), sections));
-      return new WorkflowSnapshot.Source(version.getId().toString(), content);
-    } catch (JsonProcessingException e) {
-      throw new IllegalArgumentException("Cannot serialize source configuration", e);
-    }
-  }
-
-  private static void validateSource(ConfigurationVersion version, HashSet<Long> sectionIds) {
     if (!version.getMediaReferences().isEmpty()) {
       throw new IllegalArgumentException("Instructional media is unsupported");
     }
@@ -356,29 +309,10 @@ public class WorkflowSnapshotResolver {
     }
   }
 
-  private static SourceSet sourceSet(ConfigurationVersion version) {
+  private static SourceConfiguration source(ConfigurationVersion version) {
     var set = version.getConfigurationSet();
-    return new SourceSet(set.getId(), set.getVersion(), set.getDisplayName(), set.getScopeType(),
-        set.getDeviceType() == null ? null : set.getDeviceType().getId(),
-        set.getDeviceFamily() == null ? null : set.getDeviceFamily().getId(),
-        set.getOrganization() == null ? null : set.getOrganization().getId(),
-        audit(set.getAudit()));
-  }
-
-  private static String instant(java.time.Instant value) {
-    return value == null ? null : value.toString();
-  }
-
-  private static SourceRiskCharacteristic sourceRiskCharacteristic(
-      nl.saxion.e6.recondition.domain.entity.RiskCharacteristic risk) {
-    return risk == null ? null : new SourceRiskCharacteristic(risk.getId(), risk.getCode(),
-        risk.getCharacteristic(), risk.getPotentialHazard(), risk.getExample());
-  }
-
-  private static SourceAudit audit(Audit audit) {
-    return audit == null ? null : new SourceAudit(instant(audit.getCreatedAt()),
-        audit.getCreatedBy() == null ? null : audit.getCreatedBy().getId(), instant(audit.getModifiedAt()),
-        audit.getModifiedBy() == null ? null : audit.getModifiedBy().getId());
+    return new SourceConfiguration(version.getId(), version.getVersionNumber(), version.getStatus(),
+        new SourceConfigurationSet(set.getId(), set.getDisplayName(), set.getScopeType()));
   }
 
   private static List<ConfigurationSection> ordered(ConfigurationVersion version) {
@@ -401,26 +335,4 @@ public class WorkflowSnapshotResolver {
         .getSectionKey(), "section key");
   }
 
-  private record SourceContent(int formatVersion, Long id, Integer versionNumber, int recordVersion,
-      String schemaVersion, Object status, String effectiveFrom, String effectiveTo, Long approvedBy,
-      String approvedAt, String publishedAt, String changeSummary, SourceAudit audit, SourceSet configurationSet,
-      Object metadata, Boolean intakePhotoRequired, Boolean finalPhotoRequired, boolean familyOnlyStart,
-      boolean typeUsesFamily, List<SourceSection> sections) {}
-  private record SourceSet(Long id, long recordVersion, String displayName, Object scopeType,
-      Long deviceTypeId, Long deviceFamilyId, Long organizationId, SourceAudit audit) {}
-  private record SourceAudit(String createdAt, Long createdBy, String modifiedAt, Long modifiedBy) {}
-  private record SourceDefinition(String key, int recordVersion, String name, Object phase,
-      Long organizationId, SourceAudit audit) {}
-  private record SourceSection(Long id, int recordVersion, SourceDefinition definition, Integer order,
-      OverrideModeType mode, Boolean required, java.math.BigDecimal lowerCutoff, java.math.BigDecimal upperCutoff,
-      Boolean scrapOnAllScoredRulesFail, SourceAudit audit, List<SourceRule> rules) {}
-  private record SourceRiskCharacteristic(Long id, String code, String characteristic,
-      String potentialHazard, String example) {}
-  private record SourceRule(Long id, int version, String key, Object type, String name,
-      String description, Integer order, Object photoRequired, boolean lockJob, boolean safetyRelated,
-      Boolean fixable, String correctiveAction, String lockedOutcomeMessage, boolean global,
-      java.math.BigDecimal weight, WorkflowSnapshot.HazardousAnswer hazardousAnswer,
-      WorkflowSnapshot.EscalationPriority safetyPriority,
-      Long organizationId, Long deviceFamilyId, Long riskCharacteristicId,
-      SourceRiskCharacteristic riskCharacteristic, SourceAudit audit) {}
 }

@@ -17,7 +17,7 @@ vi.mock('../../services/device-types.service', () => ({ deviceTypesService: { se
 
 const cursor = { occurrenceId: 's', ruleId: 'r' };
 const initial = { cursor, status: 'IN_PROGRESS', priority: null, intendedDisposition: null, outcomes: [[]], scores: [null] };
-const created = { token: 'signed', state: initial, snapshot: { formatVersion: 2, family: { versionId: 'v1', content: '{}' }, sections: [{ occurrenceId: 's', displayName: 'Inspection', rules: [{ ruleId: 'r', displayName: 'Inspect', type: 'INSPECTION_POINT', instructions: 'Look' }] }] } };
+const created = { token: 'signed', state: initial, snapshot: { formatVersion: 3, sourceConfigurations: [{ id: 1, versionNumber: 1, status: 'PUBLISHED', configurationSet: { id: 1, displayName: 'Family', scopeType: 'ORGANIZATION' } }], sections: [{ occurrenceId: 's', displayName: 'Inspection', rules: [{ ruleId: 'r', displayName: 'Inspect', type: 'INSPECTION_POINT', instructions: 'Look' }] }] } };
 
 function show() { render(<MantineProvider><WorkflowPreviewPage /></MantineProvider>); }
 async function start() {
@@ -38,7 +38,7 @@ describe('workflow preview', () => {
     vi.mocked(appServerApi.workflowPreviews.replayWorkflowPreview).mockResolvedValue({ data: { ...initial, status: 'COMPLETED', cursor: null, outcomes: [['PASS']], scores: [{ numerator: 1, denominator: 1 }] } } as never);
     show(); await start();
     expect(screen.getByText(/simulation only/)).toBeInTheDocument();
-    expect(screen.getByText('family: v1')).toBeInTheDocument();
+    expect(screen.getByText('Family: 1')).toBeInTheDocument();
     expect(screen.getByText(/Evidence and repair are not supported/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'PASS' }));
     expect(await screen.findByText('Simulated status: COMPLETED')).toBeInTheDocument();

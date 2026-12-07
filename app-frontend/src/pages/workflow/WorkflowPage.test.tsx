@@ -21,7 +21,7 @@ vi.mock('../../services/workflow.service', async (importOriginal) => {
 
 const state: WorkflowJobState = {
   jobId: 'job-1', revision: 1, lifecycle: 'IN_PROGRESS', cursor: { occurrenceId: 's1', ruleId: 'r1' }, history: [],
-  snapshot: JSON.stringify({ formatVersion: 1, sections: [
+  snapshot: JSON.stringify({ formatVersion: 3, sections: [
     { occurrenceId: 's1', displayName: 'Safety', rules: [{ ruleId: 'r1', type: 'SAFETY_GATE', displayName: 'Hazard?', hazardousAnswer: 'NO' }] },
     { occurrenceId: 's2', displayName: 'Inspection', rules: [{ ruleId: 'r2', type: 'INSPECTION_POINT', displayName: 'Inspect' }] },
   ] }),

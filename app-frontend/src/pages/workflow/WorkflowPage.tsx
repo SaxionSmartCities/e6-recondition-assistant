@@ -94,7 +94,7 @@ function hasInstruction(status: string): status is typeof instructionStatuses[nu
 function currentRule(state: WorkflowJobState): { section: Section; rule: Rule } | null {
   try {
     const snapshot = JSON.parse(state.snapshot);
-    if (![1, 2].includes(snapshot.formatVersion) || !Array.isArray(snapshot.sections) || !state.cursor) return null;
+    if (![1, 2, 3].includes(snapshot.formatVersion) || !Array.isArray(snapshot.sections) || !state.cursor) return null;
     const section = snapshot.sections.find((item: Section) => item.occurrenceId === state.cursor?.occurrenceId);
     if (!section || !Array.isArray(section.rules)) return null;
     const rule = section.rules.find((item: Rule) => item.ruleId === state.cursor?.ruleId);
@@ -109,7 +109,7 @@ function currentRule(state: WorkflowJobState): { section: Section; rule: Rule } 
 function canGoBack(state: WorkflowJobState): boolean {
   try {
     const snapshot = JSON.parse(state.snapshot);
-    if (![1, 2].includes(snapshot?.formatVersion) || !Array.isArray(snapshot.sections) ||
+    if (![1, 2, 3].includes(snapshot?.formatVersion) || !Array.isArray(snapshot.sections) ||
         typeof state.cursor?.occurrenceId !== 'string' || !state.cursor.occurrenceId.trim() ||
         typeof state.cursor.ruleId !== 'string' || !state.cursor.ruleId.trim()) return false;
     const occurrences = new Set<string>();

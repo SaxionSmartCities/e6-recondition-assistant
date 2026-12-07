@@ -112,7 +112,7 @@ class WorkflowPreviewServicePostgresTest {
         var before = operationalContents();
         em.getTransaction().begin();
         var created = service.create(1L);
-        assertEquals("2", created.snapshot().type().versionId());
+        assertEquals(2L, created.snapshot().sourceConfigurations().getLast().id());
         assertEquals("new", created.snapshot().sections().getFirst().rules().getFirst().ruleId());
         var event = new WorkflowPreviewService.Event(WorkflowPreviewService.EventType.ANSWER,
                 created.state().cursor(), WorkflowExecution.Outcome.PASS, null, null, null);
@@ -147,7 +147,7 @@ class WorkflowPreviewServicePostgresTest {
         em.getTransaction().begin();
         var retried = service.create(1L);
         em.getTransaction().commit();
-        assertEquals("2", retried.snapshot().type().versionId());
+        assertEquals(2L, retried.snapshot().sourceConfigurations().getLast().id());
         assertEquals(before + 1, count("configuration_payload"));
     }
 
@@ -210,7 +210,7 @@ class WorkflowPreviewServicePostgresTest {
         em.clear();
         em.getTransaction().begin();
         assertEquals(created.state(), service.execute(new WorkflowPreviewService.Request(created.token(), List.of())));
-        assertEquals("2", service.create(1L).snapshot().type().versionId());
+        assertEquals(2L, service.create(1L).snapshot().sourceConfigurations().getLast().id());
         em.getTransaction().commit();
         assertEquals(before, operationalContents());
     }
