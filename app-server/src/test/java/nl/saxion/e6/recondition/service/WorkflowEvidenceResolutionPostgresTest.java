@@ -215,9 +215,11 @@ class WorkflowEvidenceResolutionPostgresTest {
           long secondRequirement = app.requirements.findOutstandingByJob(second.jobId()).getFirst().getId();
           em.getTransaction().commit();
           UUID evidence = UUID.randomUUID();
+          UUID reopenedReplacement = UUID.randomUUID();
           try (var c = source.getConnection(); var s = c.createStatement()) {
             s.execute("INSERT INTO file_descriptor(id, owned_by, index_key, filename, file_size, system_file, temp_file, created_at, created_by) VALUES (101, 101, 'abcd', 'final.png', 10, false, false, now(), 101)");
             s.execute("INSERT INTO staged_workflow_evidence(evidence_id, organization_id, actor_id, job_id, context, content_type, sha256, file_id, expected_revision) VALUES ('" + evidence + "', 101, 101, '" + second.jobId() + "', 'FINAL', 'image/png', 'digest', 101, 0)");
+            s.execute("INSERT INTO staged_workflow_evidence(evidence_id, organization_id, actor_id, job_id, context, content_type, sha256, file_id, expected_revision) VALUES ('" + reopenedReplacement + "', 101, 101, '" + second.jobId() + "', 'FINAL', 'image/png', 'digest', 101, 0)");
           }
           em.clear();
           em.getTransaction().begin();
@@ -230,6 +232,35 @@ class WorkflowEvidenceResolutionPostgresTest {
           em.getTransaction().begin();
           app = service(em, false);
           assertEquals(attached, app.resolveEvidence(second.jobId(), secondPending.state().revision(), secondRequirement, "attach", evidence, null));
+          em.getTransaction().commit();
+          em.clear();
+          em.getTransaction().begin();
+          app = service(em, false);
+          var undoOrchestrator = new JobWorkflowAnswerOrchestrator();
+          undoOrchestrator.service = app;
+          var reopened = undoOrchestrator.command(second.jobId(), attached.state().revision(), attached.state().cursor(), nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.Command.UNDO);
+          assertEquals(WorkflowLifecycle.ON_HOLD, reopened.state().lifecycle());
+          assertEquals(evidence, app.corrections.findCurrentDesignation(evidence).getEvidence().getId());
+          assertTrue(app.requirements.findOutstandingByJob(second.jobId()).isEmpty());
+          var correctedAfterUndo = app.correctEvidence(second.jobId(), reopened.state().revision(), evidence, evidence, reopenedReplacement, "updated photo", "reopened-correction");
+          assertEquals(reopenedReplacement, app.corrections.findCurrentDesignation(evidence).getEvidence().getId());
+          assertEquals(1, app.corrections.findByOriginal(evidence).size());
+          em.getTransaction().commit();
+          em.clear();
+          em.getTransaction().begin();
+          app = service(em, false);
+          assertEquals(reopenedReplacement, app.corrections.findCurrentDesignation(evidence).getEvidence().getId());
+          undoOrchestrator.service = app;
+          var resumedAfterUndo = undoOrchestrator.command(second.jobId(), correctedAfterUndo.state().revision(), correctedAfterUndo.state().cursor(), nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.Command.RESUME);
+          var firstAgain = app.answer(second.jobId(), resumedAfterUndo.state().revision(), resumedAfterUndo.state().cursor(), WorkflowOutcome.Answer.PASS);
+          var finalAgain = app.answer(second.jobId(), firstAgain.state().revision(), firstAgain.state().cursor(), WorkflowOutcome.Answer.PASS);
+          assertEquals(WorkflowLifecycle.PENDING_EVIDENCE, finalAgain.state().lifecycle());
+          var newRequirements = app.requirements.findOutstandingByJob(second.jobId());
+          assertEquals(1, newRequirements.size());
+          assertNotEquals(secondRequirement, newRequirements.getFirst().getId());
+          assertEquals(nl.saxion.e6.recondition.domain.EvidenceContext.FINAL, newRequirements.getFirst().getContext());
+          assertEquals(2, app.requirements.findByJob(second.jobId()).size());
+          assertEquals(1, app.corrections.findByOriginal(evidence).size());
           em.getTransaction().commit();
           em.clear();
           em.getTransaction().begin();

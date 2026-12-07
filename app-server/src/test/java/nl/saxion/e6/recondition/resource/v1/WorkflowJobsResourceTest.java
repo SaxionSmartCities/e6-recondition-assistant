@@ -249,6 +249,7 @@ class WorkflowJobsResourceTest {
     UUID id = UUID.randomUUID();
     var cursor = new WorkflowCursor("section", "rule");
     for (var command : WorkflowCommandRequest.CommandEnum.values()) {
+      if (command == WorkflowCommandRequest.CommandEnum.TERMINATE) continue;
       var priority = command == WorkflowCommandRequest.CommandEnum.HELP
           ? WorkflowExecution.Priority.URGENT : WorkflowExecution.Priority.NORMAL;
       var result = new JobWorkflowApplicationService.Result(id,
@@ -266,6 +267,31 @@ class WorkflowJobsResourceTest {
       assertEquals(priority.name(), ((WorkflowJobState) resource.getWorkflowJob(id.toString()).getEntity())
           .getEscalationPriority().name());
     }
+  }
+
+  @Test
+  void terminationRequiresJustificationAndDelegatesWithConflictHandling() {
+    UUID id = UUID.randomUUID();
+    var cursor = new WorkflowCursor("section", "rule");
+    var request = new WorkflowCommandRequest().revision(4L)
+        .cursor(new WorkflowRuleCursor().occurrenceId("section").ruleId("rule"))
+        .command(WorkflowCommandRequest.CommandEnum.TERMINATE);
+    assertThrows(BadRequestException.class, () -> resource.commandWorkflowJob(id.toString(), request));
+    request.justification(" \t");
+    assertThrows(BadRequestException.class, () -> resource.commandWorkflowJob(id.toString(), request));
+    verifyNoInteractions(answers);
+    request.justification("reason");
+    var result = new JobWorkflowApplicationService.Result(id,
+        new JobWorkflowPersistence.State("snapshot", WorkflowLifecycle.TERMINATED, cursor, 5), List.of(), null);
+    when(answers.terminate(id, 4, cursor, "reason")).thenReturn(result)
+        .thenThrow(new OptimisticLockException()).thenThrow(new JobWorkflowAnswerOrchestrator.Rejected("invalid state"))
+        .thenThrow(new ForbiddenException());
+    var response = resource.commandWorkflowJob(id.toString(), request);
+    assertEquals(200, response.getStatus());
+    assertEquals("TERMINATED", ((WorkflowJobState) response.getEntity()).getLifecycle());
+    assertEquals(409, resource.commandWorkflowJob(id.toString(), request).getStatus());
+    assertEquals(409, resource.commandWorkflowJob(id.toString(), request).getStatus());
+    assertThrows(ForbiddenException.class, () -> resource.commandWorkflowJob(id.toString(), request));
   }
 
   @Test

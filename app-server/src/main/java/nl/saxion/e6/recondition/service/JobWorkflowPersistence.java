@@ -41,8 +41,14 @@ public class JobWorkflowPersistence {
   public record Review(WorkflowCursor cursor, WorkflowExecution.Decision decision, WorkflowExecution.Priority priority,
       String issuer, String subject, String justification) {}
 
+  public record Termination(WorkflowCursor cursor, String issuer, String subject, String justification) {}
+
   public record Event(long id, String type, List<WorkflowOutcome> outcomes, WorkflowInvalidation invalidation, Review review,
-      WorkflowCursor cursor, boolean outstandingDispositionEvidence, String resolvedDisposition) {
+      WorkflowCursor cursor, boolean outstandingDispositionEvidence, String resolvedDisposition, Termination termination) {
+    public Event(long id, String type, List<WorkflowOutcome> outcomes, WorkflowInvalidation invalidation, Review review,
+        WorkflowCursor cursor, boolean outstandingDispositionEvidence, String resolvedDisposition) {
+      this(id, type, outcomes, invalidation, review, cursor, outstandingDispositionEvidence, resolvedDisposition, null);
+    }
     public Event(long id, String type, List<WorkflowOutcome> outcomes, WorkflowInvalidation invalidation, Review review,
         WorkflowCursor cursor) {
       this(id, type, outcomes, invalidation, review, cursor, false, null);
@@ -62,10 +68,18 @@ public class JobWorkflowPersistence {
     var ordered = new java.util.ArrayList<WorkflowRehydration.Event>();
     for (var event : events.subList(1, events.size())) {
       if ((event.outstandingDispositionEvidence() && !List.of("ANSWER", "REVIEW").contains(event.type()))
-          || (event.resolvedDisposition() != null && !event.type().equals("EVIDENCE_RESOLVED"))) {
+          || (event.resolvedDisposition() != null && !event.type().equals("EVIDENCE_RESOLVED"))
+          || (event.termination() != null && !event.type().equals("TERMINATE"))) {
         throw new IllegalStateException("Inconsistent workflow history");
       }
-      if (event.type().equals("REVIEW") && event.review() != null && event.outcomes().isEmpty()) {
+      if (event.type().equals("TERMINATE") && event.termination() != null && event.outcomes().isEmpty()
+          && event.invalidation().rules().isEmpty() && event.review() == null && event.cursor() == null
+          && event.termination().cursor() != null && event.termination().issuer() != null
+          && !event.termination().issuer().isBlank() && event.termination().subject() != null
+          && !event.termination().subject().isBlank() && event.termination().justification() != null
+          && !event.termination().justification().isBlank()) {
+        ordered.add(new WorkflowRehydration.TerminationEvent(event.termination().cursor(), event.termination().justification()));
+      } else if (event.type().equals("REVIEW") && event.review() != null && event.outcomes().isEmpty()) {
         var review = event.review();
         ordered.add(new WorkflowRehydration.DecisionEvent(review.cursor(), review.decision(), review.priority(),
             review.issuer() + ":" + review.subject(), review.justification(), event.invalidation(), event.outstandingDispositionEvidence()));
@@ -81,7 +95,7 @@ public class JobWorkflowPersistence {
           && event.invalidation().rules().isEmpty() && event.review() == null && event.cursor() == null
           && event.resolvedDisposition() == null && !event.outstandingDispositionEvidence()) {
         // Evidence progress does not change the execution state.
-      } else if (List.of("HELP", "TECH_REVIEW", "HOLD", "RESUME", "GO_BACK").contains(event.type())
+      } else if (List.of("HELP", "TECH_REVIEW", "HOLD", "RESUME", "GO_BACK", "UNDO").contains(event.type())
           && event.outcomes().isEmpty() && event.review() == null && event.cursor() != null) {
         ordered.add(new WorkflowRehydration.CommandEvent(event.cursor(), WorkflowExecution.Command.valueOf(event.type()),
             event.invalidation()));
@@ -108,8 +122,10 @@ public class JobWorkflowPersistence {
         event.decision() == null ? null : new Review(new WorkflowCursor(event.occurrence(), event.rule()),
             WorkflowExecution.Decision.valueOf(event.decision()), WorkflowExecution.Priority.valueOf(event.priority()),
             event.issuer(), event.subject(), event.justification()),
-       event.decision() != null || event.occurrence() == null ? null : new WorkflowCursor(event.occurrence(), event.rule()),
-        event.outstandingDispositionEvidence(), event.resolvedDisposition())).toList();
+       event.decision() != null || event.occurrence() == null || event.type().equals("TERMINATE") ? null : new WorkflowCursor(event.occurrence(), event.rule()),
+        event.outstandingDispositionEvidence(), event.resolvedDisposition(),
+        event.type().equals("TERMINATE") ? new Termination(new WorkflowCursor(event.occurrence(), event.rule()),
+            event.issuer(), event.subject(), event.justification()) : null)).toList();
   }
 
   /** Caller authorizes the job and verifies that all disposition evidence is resolved. */
@@ -162,9 +178,31 @@ public class JobWorkflowPersistence {
   public long write(UUID jobId, long organizationId, long expectedVersion, String snapshot,
       WorkflowLifecycle lifecycle, WorkflowCursor cursor, String eventType,
       List<WorkflowOutcome> outcomes, WorkflowInvalidation invalidation, Review review) {
+    return writeInternal(jobId, organizationId, expectedVersion, snapshot, lifecycle, cursor, eventType,
+        outcomes, invalidation, review, null);
+  }
+
+  @Transactional(rollbackOn = Exception.class)
+  public long writeTermination(UUID jobId, long organizationId, long expectedVersion, String snapshot,
+      WorkflowLifecycle lifecycle, WorkflowCursor cursor, Termination termination) {
+    Objects.requireNonNull(termination, "termination");
+    if (lifecycle != WorkflowLifecycle.TERMINATED || cursor == null || !Objects.equals(cursor, termination.cursor())
+        || termination.issuer() == null || termination.issuer().isBlank()
+        || termination.subject() == null || termination.subject().isBlank()
+        || termination.justification() == null || termination.justification().isBlank()) {
+      throw new IllegalArgumentException("Invalid termination");
+    }
+    return writeInternal(jobId, organizationId, expectedVersion, snapshot, lifecycle, cursor, "TERMINATE",
+        List.of(), new WorkflowInvalidation(List.of()), null, termination);
+  }
+
+  private long writeInternal(UUID jobId, long organizationId, long expectedVersion, String snapshot,
+      WorkflowLifecycle lifecycle, WorkflowCursor cursor, String eventType,
+      List<WorkflowOutcome> outcomes, WorkflowInvalidation invalidation, Review review, Termination termination) {
     validateSnapshot(snapshot);
     Objects.requireNonNull(lifecycle, "lifecycle");
     if (eventType == null || eventType.isBlank()) throw new IllegalArgumentException("eventType required");
+    if (eventType.equals("TERMINATE") && termination == null) throw new IllegalArgumentException("Termination details required");
     outcomes = List.copyOf(outcomes);
     Objects.requireNonNull(invalidation, "invalidation");
     var job = revisions.lock(jobId, organizationId).orElseThrow(() -> new IllegalArgumentException("Job not found"));
@@ -174,7 +212,7 @@ public class JobWorkflowPersistence {
     if (existing.isPresent() && !snapshot.equals(existing.get())) {
       throw new IllegalArgumentException("Workflow snapshot cannot change");
     }
-    boolean command = List.of("HELP", "TECH_REVIEW", "HOLD", "RESUME", "GO_BACK").contains(eventType);
+    boolean command = List.of("HELP", "TECH_REVIEW", "HOLD", "RESUME", "GO_BACK", "UNDO").contains(eventType);
     boolean pendingDisposition = lifecycle == WorkflowLifecycle.PENDING_EVIDENCE;
     if (pendingDisposition && !(eventType.equals("ANSWER") && review == null
         || eventType.equals("REVIEW") && review != null)) {
@@ -183,7 +221,9 @@ public class JobWorkflowPersistence {
     WorkflowCursor eventCursor = command ? states.find(jobId, organizationId)
         .orElseThrow(() -> new IllegalStateException("Workflow not initialized")).cursor() : null;
     states.upsert(jobId, snapshot, lifecycle, cursor);
-    long event = review != null ? events.appendReview(jobId, review.decision().name(), review.priority().name(), review.cursor().occurrenceId(),
+    long event = termination != null ? events.appendTermination(jobId, termination.cursor().occurrenceId(),
+            termination.cursor().ruleId(), termination.issuer(), termination.subject(), termination.justification())
+        : review != null ? events.appendReview(jobId, review.decision().name(), review.priority().name(), review.cursor().occurrenceId(),
             review.cursor().ruleId(), review.issuer(), review.subject(), review.justification(), pendingDisposition)
         : command ? events.appendCommand(jobId, eventType, eventCursor.occurrenceId(), eventCursor.ruleId())
         : pendingDisposition ? events.appendPendingAnswer(jobId)

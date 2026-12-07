@@ -168,10 +168,15 @@ public class WorkflowJobsResource implements WorkflowJobsApi {
         || request.getCursor().getOccurrenceId() == null || request.getCursor().getOccurrenceId().isBlank()
         || request.getCursor().getRuleId() == null || request.getCursor().getRuleId().isBlank())
       throw new BadRequestException("Revision, cursor and command required");
+    if (request.getCommand() == WorkflowCommandRequest.CommandEnum.TERMINATE
+        && (request.getJustification() == null || request.getJustification().isBlank()))
+      throw new BadRequestException("Nonblank termination justification required");
     var cursor = new WorkflowCursor(request.getCursor().getOccurrenceId(), request.getCursor().getRuleId());
     try {
-      return Response.ok(map(answers.command(id, request.getRevision(), cursor,
-          WorkflowExecution.Command.valueOf(request.getCommand().name())))).build();
+      var result = request.getCommand() == WorkflowCommandRequest.CommandEnum.TERMINATE
+          ? answers.terminate(id, request.getRevision(), cursor, request.getJustification())
+          : answers.command(id, request.getRevision(), cursor, WorkflowExecution.Command.valueOf(request.getCommand().name()));
+      return Response.ok(map(result)).build();
     } catch (OptimisticLockException | JobWorkflowAnswerOrchestrator.Rejected e) {
       return Response.status(Response.Status.CONFLICT).entity(e.getMessage()).build();
     }

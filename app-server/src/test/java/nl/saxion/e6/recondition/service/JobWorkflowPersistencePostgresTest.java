@@ -149,6 +149,28 @@ class JobWorkflowPersistencePostgresTest {
         assertEquals("ON_HOLD", rs.getString(4));
         assertEquals(3, rs.getLong(5));
       }
+      try (var factory = Persistence.createEntityManagerFactory("migration-metadata", Map.of("jakarta.persistence.nonJtaDataSource", source))) {
+        var em = factory.createEntityManager();
+        try {
+          var jobs = new JobDao();
+          inject(jobs, "em", em);
+          var writer = writer(em, jobs);
+          var cursor = new WorkflowCursor("occurrence-1", "rule-1");
+          var termination = new JobWorkflowPersistence.Termination(cursor, "issuer", "subject", "reason");
+          em.getTransaction().begin();
+          assertEquals(4, writer.writeTermination(id, 987651, 3, SNAPSHOT, WorkflowLifecycle.TERMINATED, cursor, termination));
+          em.getTransaction().commit();
+          em.clear();
+          assertEquals(termination, writer.readEvents(id, 987651).getLast().termination());
+          assertEquals(WorkflowLifecycle.TERMINATED, writer.readState(id, 987651).orElseThrow().lifecycle());
+        } finally {
+          if (em.getTransaction().isActive()) em.getTransaction().rollback();
+          em.close();
+        }
+      }
+      try (var c = source.getConnection(); var s = c.createStatement()) {
+        assertThrows(java.sql.SQLException.class, () -> s.executeUpdate("INSERT INTO job_workflow_event (job_id, event_type) VALUES ('" + id + "', 'TERMINATE')"));
+      }
       for (String table : List.of("job_workflow_event", "job_workflow_rule_answer", "job_workflow_invalidation")) {
         for (String action : List.of("UPDATE " + table + " SET job_id = job_id", "DELETE FROM " + table)) {
           try (var c = source.getConnection(); var s = c.createStatement()) {

@@ -16,7 +16,7 @@ public final class WorkflowExecution {
 
     public enum Outcome {PASS, FAIL}
 
-    public enum Command {HELP, TECH_REVIEW, HOLD, RESUME, GO_BACK}
+    public enum Command {HELP, TECH_REVIEW, HOLD, RESUME, GO_BACK, UNDO}
 
     public enum Priority {NORMAL, URGENT}
 
@@ -150,6 +150,9 @@ public final class WorkflowExecution {
     public static State command(State state, Cursor expectedCursor, Command command) {
         Objects.requireNonNull(state);
         Objects.requireNonNull(command);
+        if (command == Command.UNDO) {
+            return undo(state, expectedCursor);
+        }
         if (!state.cursor.equals(expectedCursor)
                 || state.status != (command == Command.RESUME ? Status.ON_HOLD : Status.IN_PROGRESS)) {
             throw new IllegalStateException("Not the current executable rule");
@@ -194,6 +197,38 @@ public final class WorkflowExecution {
         };
         return new State(state.sections, state.cursor, Status.ESCALATED, priority, null,
                 state.outcomes, state.scores);
+    }
+
+    public static State terminate(State state, Cursor expectedCursor, String justification) {
+        Objects.requireNonNull(state);
+        if (justification == null || justification.isBlank()) {
+            throw new IllegalArgumentException("Justification is required");
+        }
+        if (!state.cursor.equals(expectedCursor) || switch (state.status) {
+            case IN_PROGRESS, ON_HOLD, ESCALATED, IN_REPAIR, PENDING_EVIDENCE -> false;
+            default -> true;
+        }) {
+            throw new IllegalStateException("Not the current open job");
+        }
+        return new State(state.sections, state.cursor, Status.TERMINATED, null, null, state.outcomes, state.scores);
+    }
+
+    public static State undo(State state, Cursor expectedCursor) {
+        Objects.requireNonNull(state);
+        if (!state.cursor.equals(expectedCursor)
+                || (state.status != Status.COMPLETED && state.status != Status.SCRAPPED)) {
+            throw new IllegalStateException("Not the current closed disposition");
+        }
+        int section = state.cursor.section();
+        List<List<Outcome>> outcomes = new ArrayList<>(state.outcomes);
+        List<Outcome> active = new ArrayList<>(outcomes.get(section));
+        if (active.size() > state.cursor.rule()) {
+            active.remove(state.cursor.rule());
+        }
+        outcomes.set(section, active);
+        List<Score> scores = new ArrayList<>(state.scores);
+        scores.set(section, null);
+        return new State(state.sections, state.cursor, Status.ON_HOLD, null, null, outcomes, scores);
     }
 
     public static State review(State state, Cursor expectedCursor, Decision decision, String justification) {

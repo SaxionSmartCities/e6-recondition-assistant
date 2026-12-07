@@ -23,6 +23,62 @@ import org.junit.jupiter.api.Test;
 
 class WorkflowExecutionTest {
     @Test
+    void terminatesEveryAvailableOpenStateWithoutChangingProgress() {
+        Section section = section(List.of(rule(RuleType.INSPECTION_POINT, "1")), "0", "0", true);
+        State start = WorkflowExecution.start(List.of(section));
+        State escalated = WorkflowExecution.command(start, start.cursor(), WorkflowExecution.Command.HELP);
+        State held = WorkflowExecution.command(start, start.cursor(), WorkflowExecution.Command.HOLD);
+        State repair = WorkflowExecution.review(escalated, escalated.cursor(), WorkflowExecution.Decision.REPAIR, "reason");
+        State pendingComplete = WorkflowExecution.answer(start, start.cursor(), Outcome.PASS, true);
+        State pendingScrap = WorkflowExecution.answer(start, start.cursor(), Outcome.FAIL, true);
+        for (State open : List.of(start, escalated, held, repair, pendingComplete, pendingScrap)) {
+            State terminated = WorkflowExecution.terminate(open, open.cursor(), "reason");
+            assertEquals(Status.TERMINATED, terminated.status());
+            assertEquals(open.cursor(), terminated.cursor());
+            assertEquals(open.outcomes(), terminated.outcomes());
+            assertEquals(open.scores(), terminated.scores());
+            assertNull(terminated.priority());
+            assertNull(terminated.intendedDisposition());
+            assertThrows(IllegalStateException.class, () -> WorkflowExecution.terminate(open, new Cursor(1, 0), "reason"));
+            assertThrows(IllegalArgumentException.class, () -> WorkflowExecution.terminate(open, open.cursor(), "  "));
+            assertThrows(IllegalArgumentException.class, () -> WorkflowExecution.terminate(open, open.cursor(), null));
+            assertThrows(IllegalStateException.class, () -> WorkflowExecution.terminate(terminated, terminated.cursor(), "reason"));
+        }
+        for (State closed : List.of(answer(start, Outcome.PASS), answer(start, Outcome.FAIL))) {
+            assertThrows(IllegalStateException.class, () -> WorkflowExecution.terminate(closed, closed.cursor(), "reason"));
+        }
+    }
+    @Test
+    void undoClosedDispositionAndResume() {
+        Section first = section(List.of(rule(RuleType.INSPECTION_POINT, "1")), "0", "0", true);
+        Section second = section(List.of(rule(RuleType.INSPECTION_POINT, "1"),
+                rule(RuleType.INSPECTION_POINT, "1")), "0", "0", true);
+        State progress = answer(answer(WorkflowExecution.start(List.of(first, second)), Outcome.PASS), Outcome.PASS);
+        for (Outcome last : Outcome.values()) {
+            State closed = answer(progress, last);
+            State held = WorkflowExecution.undo(closed, closed.cursor());
+            assertEquals(Status.ON_HOLD, held.status());
+            assertEquals(closed.cursor(), held.cursor());
+            assertEquals(List.of(Outcome.PASS), held.outcomes().get(1));
+            assertEquals(closed.scores().get(0), held.scores().get(0));
+            assertNull(held.scores().get(1));
+            assertNotNull(closed.scores().get(1));
+            State resumed = WorkflowExecution.command(held, held.cursor(), WorkflowExecution.Command.RESUME);
+            assertEquals(Status.COMPLETED, answer(resumed, Outcome.PASS).status());
+            assertThrows(IllegalStateException.class, () -> WorkflowExecution.undo(held, held.cursor()));
+            assertThrows(IllegalStateException.class, () -> WorkflowExecution.undo(closed, new Cursor(0, 0)));
+        }
+        State start = WorkflowExecution.start(List.of(first));
+        State escalated = WorkflowExecution.command(start, start.cursor(), WorkflowExecution.Command.HELP);
+        State scrapped = WorkflowExecution.review(escalated, escalated.cursor(), WorkflowExecution.Decision.SCRAP_DEVICE, "reason");
+        assertEquals(List.of(), WorkflowExecution.undo(scrapped, scrapped.cursor()).outcomes().get(0));
+        State terminated = WorkflowExecution.review(escalated, escalated.cursor(), WorkflowExecution.Decision.TERMINATE, "reason");
+        State pending = WorkflowExecution.answer(start, start.cursor(), Outcome.PASS, true);
+        for (State invalid : List.of(start, escalated, terminated, pending)) {
+            assertThrows(IllegalStateException.class, () -> WorkflowExecution.undo(invalid, invalid.cursor()));
+        }
+    }
+    @Test
     void reviewScrapWaitsForOutstandingEvidence() {
         Section section = section(List.of(rule(RuleType.SAFETY_GATE, "0")), null, null, false);
         State escalated = answer(WorkflowExecution.start(List.of(section)), Outcome.FAIL);

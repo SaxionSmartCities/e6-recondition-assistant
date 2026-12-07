@@ -50,6 +50,49 @@ describe('workflow', () => {
     vi.spyOn(workflowService, 'availability').mockResolvedValue({ available: true });
   });
   afterEach(() => { cleanup(); void i18n.changeLanguage('en'); });
+  it.each(['IN_PROGRESS', 'ON_HOLD', 'ESCALATED', 'IN_REPAIR', 'PENDING_EVIDENCE'] as const)('terminates %s with a required justification', async (lifecycle) => {
+    roles.value = ['technician'];
+    const current = { ...state, lifecycle };
+    vi.spyOn(workflowService, 'get').mockResolvedValue(current);
+    const command = vi.spyOn(workflowService, 'command').mockResolvedValue({ ...current, lifecycle: 'TERMINATED', revision: 2 });
+    renderPage();
+    const button = await screen.findByText('Terminate job');
+    expect(button).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Termination justification'), { target: { value: '  reason  ' } });
+    fireEvent.click(button);
+    await waitFor(() => expect(command).toHaveBeenCalledWith('job-1', { revision: 1, cursor: state.cursor, command: 'TERMINATE', justification: 'reason' }));
+    expect(await screen.findByText('Status: TERMINATED')).toBeInTheDocument();
+  });
+  it.each(['COMPLETED', 'SCRAPPED'] as const)('reopens %s for technicians but not operators', async (lifecycle) => {
+    const current = { ...state, lifecycle };
+    vi.spyOn(workflowService, 'get').mockResolvedValue(current);
+    const command = vi.spyOn(workflowService, 'command').mockResolvedValue({ ...current, lifecycle: 'ON_HOLD', revision: 2 });
+    renderPage();
+    await screen.findByText(`Status: ${lifecycle}`);
+    expect(screen.queryByText('Reopen job')).not.toBeInTheDocument();
+    cleanup(); roles.value = ['technician']; renderPage();
+    fireEvent.click(await screen.findByText('Reopen job'));
+    await waitFor(() => expect(command).toHaveBeenCalledWith('job-1', { revision: 1, cursor: state.cursor, command: 'UNDO' }));
+    expect(await screen.findByText('Status: ON_HOLD')).toBeInTheDocument();
+  });
+  it('refreshes after a conflicting termination without resubmitting', async () => {
+    const get = vi.spyOn(workflowService, 'get').mockResolvedValueOnce(state).mockResolvedValue({ ...state, revision: 2, lifecycle: 'COMPLETED' });
+    const command = vi.spyOn(workflowService, 'command').mockRejectedValue(httpError(409));
+    renderPage();
+    fireEvent.change(await screen.findByLabelText('Termination justification'), { target: { value: 'reason' } });
+    fireEvent.click(screen.getByText('Terminate job'));
+    expect(await screen.findByText('Status: COMPLETED')).toBeInTheDocument();
+    expect(get).toHaveBeenCalledTimes(2);
+    expect(command).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('Terminate job')).not.toBeInTheDocument();
+  });
+  it.each(['REPAIRED', 'FAILED', 'TERMINATED'] as const)('does not offer lifecycle actions in %s', async (lifecycle) => {
+    roles.value = ['technician'];
+    vi.spyOn(workflowService, 'get').mockResolvedValue({ ...state, lifecycle });
+    renderPage(); await screen.findByText(`Status: ${lifecycle}`);
+    expect(screen.queryByText('Terminate job')).not.toBeInTheDocument();
+    expect(screen.queryByText('Reopen job')).not.toBeInTheDocument();
+  });
   it('blocks workflow mutations when a correction is pending', async () => {
     localStorage.setItem('restricted-workflow-correction:job-1', JSON.stringify({ request: { revision: 1 }, photo: { id: 'p' }, staged: true }));
     vi.spyOn(workflowService, 'get').mockResolvedValue(state);

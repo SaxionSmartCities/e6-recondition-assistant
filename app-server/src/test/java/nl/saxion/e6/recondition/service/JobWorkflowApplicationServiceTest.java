@@ -640,6 +640,140 @@ class JobWorkflowApplicationServiceTest {
   }
 
   @Test
+  void terminationRejectsInvalidRequestsUnauthorizedActorsAndStaleState() {
+    var orchestrator = new JobWorkflowAnswerOrchestrator(); orchestrator.service = service;
+    orchestrator.recorder = mock(JobWorkflowFailureRecorder.class);
+    assertThrows(JobWorkflowAnswerOrchestrator.Rejected.class, () -> orchestrator.terminate(id, 0, cursor, " "));
+    assertThrows(JobWorkflowAnswerOrchestrator.Rejected.class, () -> orchestrator.terminate(id, 0, cursor, null));
+    assertThrows(OptimisticLockException.class, () -> orchestrator.terminate(id, 1, cursor, "reason"));
+    assertThrows(JobWorkflowAnswerOrchestrator.Rejected.class,
+        () -> orchestrator.terminate(id, 0, new WorkflowCursor("s", "wrong"), "reason"));
+    job.setOperatorId(99);
+    assertThrows(ForbiddenException.class, () -> orchestrator.terminate(id, 0, cursor, "reason"));
+    user.setRoles(Set.of("administrator"));
+    user.getOrganization().setId(9L);
+    when(service.jobs.lock(id, 9)).thenReturn(Optional.of(job));
+    assertThrows(ForbiddenException.class, () -> orchestrator.terminate(id, 0, cursor, "reason"));
+    assertEquals("IN_PROGRESS", job.getStatus());
+    verify(service.jobs, never()).flush();
+    verifyNoInteractions(service.audit, orchestrator.recorder);
+  }
+
+  @Test
+  void terminationAllowsAssignedOperatorAndRejectsClosedJob() {
+    var orchestrator = new JobWorkflowAnswerOrchestrator(); orchestrator.service = service;
+    orchestrator.recorder = mock(JobWorkflowFailureRecorder.class);
+    orchestrator.terminate(id, 0, cursor, "cannot continue");
+    assertEquals("TERMINATED", job.getStatus());
+    verify(service.audit).appendHuman(eq(job), eq(user), anyString(), contains("cannot continue"));
+    when(service.runtime.readState(id, 1)).thenReturn(Optional.of(
+        new JobWorkflowPersistence.State(snapshot, WorkflowLifecycle.TERMINATED, cursor, 0)));
+    assertThrows(JobWorkflowAnswerOrchestrator.Rejected.class,
+        () -> orchestrator.terminate(id, 0, cursor, "again"));
+    verifyNoInteractions(orchestrator.recorder);
+  }
+
+  @Test
+  void terminationAllowsUnassignedOperatorOnHoldAndTechnicianOnEscalation() {
+    var orchestrator = new JobWorkflowAnswerOrchestrator(); orchestrator.service = service;
+    orchestrator.recorder = mock(JobWorkflowFailureRecorder.class);
+    var none = new WorkflowInvalidation(List.of());
+    job.setOperatorId(99); job.setStatus("ON_HOLD");
+    when(service.runtime.readState(id, 1)).thenReturn(Optional.of(
+        new JobWorkflowPersistence.State(snapshot, WorkflowLifecycle.ON_HOLD, cursor, 0)));
+    when(service.runtime.readEvents(id, 1)).thenReturn(List.of(start,
+        new JobWorkflowPersistence.Event(2, "HOLD", List.of(), none, null, cursor)));
+    orchestrator.terminate(id, 0, cursor, "held reason");
+    assertEquals("TERMINATED", job.getStatus());
+
+    job.setStatus("ESCALATED"); job.setEscalationContext("URGENT");
+    when(service.runtime.readState(id, 1)).thenReturn(Optional.of(
+        new JobWorkflowPersistence.State(snapshot, WorkflowLifecycle.ESCALATED, cursor, 0)));
+    when(service.runtime.readEvents(id, 1)).thenReturn(List.of(start,
+        new JobWorkflowPersistence.Event(2, "HELP", List.of(), none, null, cursor)));
+    assertThrows(ForbiddenException.class, () -> orchestrator.terminate(id, 0, cursor, "escalated reason"));
+    user.setRoles(Set.of("technician"));
+    orchestrator.terminate(id, 0, cursor, "escalated reason");
+    assertEquals("TERMINATED", job.getStatus());
+    assertNull(job.getEscalationContext());
+    verifyNoInteractions(orchestrator.recorder);
+  }
+
+  @Test
+  void technicianCanTerminatePendingEvidenceWithoutRemovingIt() {
+    var orchestrator = new JobWorkflowAnswerOrchestrator(); orchestrator.service = service;
+    orchestrator.recorder = mock(JobWorkflowFailureRecorder.class);
+    user.setRoles(Set.of("technician")); job.setOperatorId(99); job.setStatus("PENDING_EVIDENCE");
+    var none = new WorkflowInvalidation(List.of());
+    when(service.runtime.readState(id, 1)).thenReturn(Optional.of(
+        new JobWorkflowPersistence.State(snapshot, WorkflowLifecycle.PENDING_EVIDENCE, cursor, 0)));
+    when(service.runtime.readEvents(id, 1)).thenReturn(List.of(start,
+        new JobWorkflowPersistence.Event(2, "ANSWER", List.of(new WorkflowOutcome(cursor, WorkflowOutcome.Answer.PASS)), none,
+            null, null, true, null)));
+    orchestrator.terminate(id, 0, cursor, "pending reason");
+    assertEquals("TERMINATED", job.getStatus());
+    verifyNoInteractions(service.evidence, orchestrator.recorder);
+  }
+
+  @Test
+  void undoRequiresAuthorizedSameOrganizationAndCurrentRevision() {
+    var orchestrator = new JobWorkflowAnswerOrchestrator(); orchestrator.service = service;
+    orchestrator.recorder = mock(JobWorkflowFailureRecorder.class);
+    assertThrows(ForbiddenException.class, () -> orchestrator.command(id, 0, cursor, WorkflowExecution.Command.UNDO));
+    user.setRoles(Set.of("technician"));
+    assertThrows(OptimisticLockException.class, () -> orchestrator.command(id, 1, cursor, WorkflowExecution.Command.UNDO));
+    assertThrows(JobWorkflowAnswerOrchestrator.Rejected.class, () -> orchestrator.command(id, 0, cursor, WorkflowExecution.Command.UNDO));
+    user.setRoles(Set.of("administrator"));
+    user.getOrganization().setId(9L);
+    when(service.jobs.lock(id, 9)).thenReturn(Optional.of(job));
+    assertThrows(ForbiddenException.class, () -> orchestrator.command(id, 0, cursor, WorkflowExecution.Command.UNDO));
+    verify(service.runtime, never()).write(any(), anyLong(), anyLong(), any(), any(), any(), any(), anyList(), any());
+    verifyNoInteractions(service.audit, orchestrator.recorder);
+  }
+
+  @Test
+  void undoCompletedInvalidatesLastAnswerAndAttributesAudit() {
+    user.setRoles(Set.of("technician"));
+    job.setStatus("COMPLETED");
+    var none = new WorkflowInvalidation(List.of());
+    when(service.runtime.readState(id, 1)).thenReturn(Optional.of(
+        new JobWorkflowPersistence.State(snapshot, WorkflowLifecycle.COMPLETED, cursor, 0)));
+    when(service.runtime.readEvents(id, 1)).thenReturn(List.of(start,
+        new JobWorkflowPersistence.Event(2, "ANSWER", List.of(new WorkflowOutcome(cursor, WorkflowOutcome.Answer.PASS)), none)));
+    var orchestrator = new JobWorkflowAnswerOrchestrator(); orchestrator.service = service;
+    orchestrator.recorder = mock(JobWorkflowFailureRecorder.class);
+    assertThrows(JobWorkflowAnswerOrchestrator.Rejected.class,
+        () -> orchestrator.command(id, 0, new WorkflowCursor("s", "wrong"), WorkflowExecution.Command.UNDO));
+    orchestrator.command(id, 0, cursor, WorkflowExecution.Command.UNDO);
+    assertEquals("ON_HOLD", job.getStatus());
+    verify(service.runtime).write(id, 1L, 0L, snapshot, WorkflowLifecycle.ON_HOLD, cursor,
+        "UNDO", List.of(), new WorkflowInvalidation(List.of(cursor)));
+    verify(service.audit).appendHuman(eq(job), eq(user), eq("WORKFLOW_UNDO"), contains("COMPLETED"));
+    verifyNoInteractions(orchestrator.recorder);
+  }
+
+  @Test
+  void undoReviewedScrapWithoutAnAnswerKeepsHistoryAndAllowsSupervisor() {
+    user.setRoles(Set.of("supervisor"));
+    job.setStatus("SCRAPPED");
+    var none = new WorkflowInvalidation(List.of());
+    var review = new JobWorkflowPersistence.Review(cursor, WorkflowExecution.Decision.SCRAP_DEVICE,
+        WorkflowExecution.Priority.URGENT, "issuer", "subject", "checked");
+    when(service.runtime.readState(id, 1)).thenReturn(Optional.of(
+        new JobWorkflowPersistence.State(snapshot, WorkflowLifecycle.SCRAPPED, cursor, 0)));
+    when(service.runtime.readEvents(id, 1)).thenReturn(List.of(start,
+        new JobWorkflowPersistence.Event(2, "HELP", List.of(), none, null, cursor),
+        new JobWorkflowPersistence.Event(3, "REVIEW", List.of(), none, review)));
+    var orchestrator = new JobWorkflowAnswerOrchestrator(); orchestrator.service = service;
+    orchestrator.recorder = mock(JobWorkflowFailureRecorder.class);
+    orchestrator.command(id, 0, cursor, WorkflowExecution.Command.UNDO);
+    assertEquals("ON_HOLD", job.getStatus());
+    verify(service.runtime).write(id, 1L, 0L, snapshot, WorkflowLifecycle.ON_HOLD, cursor,
+        "UNDO", List.of(), none);
+    verify(service.audit).appendHuman(eq(job), eq(user), eq("WORKFLOW_UNDO"), contains("SCRAPPED"));
+  }
+
+  @Test
   void goBackRejectsFirstRuleWithoutRecordingFailure() {
     var orchestrator = new JobWorkflowAnswerOrchestrator();
     orchestrator.service = service;

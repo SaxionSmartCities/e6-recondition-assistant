@@ -1,6 +1,8 @@
 import type { WorkflowAnswerPreviewRequest, WorkflowAnswerRequest, WorkflowCommandRequest, WorkflowEvidenceCorrectionRequest, WorkflowEvidenceResolution, WorkflowReviewRequest, WorkflowStartRequest } from '@api/model';
 import { appServerApi } from './api';
 
+export type WorkflowCommand = WorkflowCommandRequest;
+
 export const workflowService = {
   async evidenceHistory(jobId: string) {
     const data = (await appServerApi.workflowEvidenceAssociations.getWorkflowEvidenceHistory(jobId)).data;
@@ -65,7 +67,7 @@ export const workflowService = {
     if (!data || data.revision !== request.revision || ![null, undefined, 'COMPLETED', 'SCRAPPED'].includes(data.disposition)) throw new Error('Invalid answer preview');
     return data;
   },
-  async command(jobId: string, request: WorkflowCommandRequest) {
+  async command(jobId: string, request: WorkflowCommand) {
     return (await appServerApi.workflowJobs.commandWorkflowJob(jobId, request)).data;
   },
   async review(jobId: string, request: WorkflowReviewRequest) {

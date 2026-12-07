@@ -1564,9 +1564,14 @@ CREATE TABLE public.job_workflow_event (
     CHECK ((event_type = 'REVIEW' AND decision IS NOT NULL AND decision IN ('RESUME', 'REPAIR', 'SCRAP_DEVICE', 'TERMINATE')
         AND priority IS NOT NULL AND priority IN ('NORMAL', 'URGENT') AND cursor_occurrence_id IS NOT NULL AND cursor_rule_id IS NOT NULL
         AND actor_issuer IS NOT NULL AND actor_subject IS NOT NULL AND justification IS NOT NULL
-        AND length(trim(justification)) > 0) OR (event_type <> 'REVIEW' AND decision IS NULL AND priority IS NULL
-        AND ((event_type IN ('HELP', 'TECH_REVIEW', 'HOLD', 'RESUME', 'GO_BACK', 'EVIDENCE_RESOLVED') AND cursor_occurrence_id IS NOT NULL AND cursor_rule_id IS NOT NULL)
-            OR (event_type NOT IN ('HELP', 'TECH_REVIEW', 'HOLD', 'RESUME', 'GO_BACK', 'EVIDENCE_RESOLVED') AND cursor_occurrence_id IS NULL AND cursor_rule_id IS NULL))
+        AND length(trim(justification)) > 0)
+        OR (event_type = 'TERMINATE' AND decision IS NULL AND priority IS NULL
+        AND cursor_occurrence_id IS NOT NULL AND cursor_rule_id IS NOT NULL
+        AND actor_issuer IS NOT NULL AND actor_subject IS NOT NULL AND justification IS NOT NULL
+        AND length(trim(justification)) > 0)
+        OR (event_type NOT IN ('REVIEW', 'TERMINATE') AND decision IS NULL AND priority IS NULL
+        AND ((event_type IN ('HELP', 'TECH_REVIEW', 'HOLD', 'RESUME', 'GO_BACK', 'UNDO', 'EVIDENCE_RESOLVED') AND cursor_occurrence_id IS NOT NULL AND cursor_rule_id IS NOT NULL)
+            OR (event_type NOT IN ('HELP', 'TECH_REVIEW', 'HOLD', 'RESUME', 'GO_BACK', 'UNDO', 'EVIDENCE_RESOLVED') AND cursor_occurrence_id IS NULL AND cursor_rule_id IS NULL))
         AND actor_issuer IS NULL
         AND actor_subject IS NULL AND justification IS NULL)),
     CHECK (NOT outstanding_disposition_evidence OR event_type IN ('ANSWER', 'REVIEW')),

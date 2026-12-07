@@ -31,6 +31,53 @@ class JobWorkflowPersistenceReplayTest {
   private static final WorkflowInvalidation NONE = new WorkflowInvalidation(List.of());
 
   @Test
+  void replaysTerminationAndRejectsInvalidHistory() {
+    var termination = new JobWorkflowPersistence.Termination(ONE, "issuer", "subject", "reason");
+    var terminated = new JobWorkflowPersistence.Event(2, "TERMINATE", List.of(), NONE, null, null,
+        false, null, termination);
+    var state = new JobWorkflowPersistence.State("snapshot", WorkflowLifecycle.TERMINATED, ONE, 2);
+    var start = event(1, "START", List.of(), NONE, null, null);
+    assertEquals(WorkflowExecution.Status.TERMINATED,
+        JobWorkflowPersistence.replay(adapter(), List.of(start, terminated), state).status());
+    var wrongCursor = new JobWorkflowPersistence.Event(2, "TERMINATE", List.of(), NONE, null, null,
+        false, null, new JobWorkflowPersistence.Termination(TWO, "issuer", "subject", "reason"));
+    assertThrows(IllegalStateException.class, () -> JobWorkflowPersistence.replay(adapter(), List.of(start, wrongCursor), state));
+    var missingActor = new JobWorkflowPersistence.Event(2, "TERMINATE", List.of(), NONE, null, null,
+        false, null, new JobWorkflowPersistence.Termination(ONE, "", "subject", "reason"));
+    assertThrows(IllegalStateException.class, () -> JobWorkflowPersistence.replay(adapter(), List.of(start, missingActor), state));
+  }
+
+  @Test
+  void writesTerminationThroughRevisionBoundary() throws Exception {
+    var writer = new JobWorkflowPersistence();
+    var revisions = mock(JobRevisionBoundary.class);
+    var states = mock(JobWorkflowStateDao.class);
+    var events = mock(JobWorkflowEventDao.class);
+    var job = mock(Job.class);
+    var id = UUID.randomUUID();
+    var snapshot = new ObjectMapper().writeValueAsString(new WorkflowSnapshot(1,
+        new WorkflowSnapshot.Source("v", "{}"), null, List.of()));
+    inject(writer, "revisions", revisions);
+    inject(writer, "states", states);
+    inject(writer, "events", events);
+    when(revisions.lock(id, 1)).thenReturn(Optional.of(job));
+    when(job.getVersion()).thenReturn(5L);
+    var termination = new JobWorkflowPersistence.Termination(ONE, "issuer", "subject", "reason");
+    assertEquals(5, writer.writeTermination(id, 1, 4, snapshot, WorkflowLifecycle.TERMINATED, ONE, termination));
+    verify(revisions).requireRevision(job, 4);
+    verify(events).appendTermination(id, "safety", "one", "issuer", "subject", "reason");
+    verify(states).upsert(id, snapshot, WorkflowLifecycle.TERMINATED, ONE);
+    verify(job).markWorkflowWrite();
+    verify(states).flush();
+    assertThrows(IllegalArgumentException.class, () -> writer.writeTermination(id, 1, 4, snapshot,
+        WorkflowLifecycle.TERMINATED, TWO, termination));
+    assertThrows(IllegalArgumentException.class, () -> writer.writeTermination(id, 1, 4, snapshot,
+        WorkflowLifecycle.TERMINATED, ONE, new JobWorkflowPersistence.Termination(ONE, "issuer", "subject", " ")));
+    assertThrows(IllegalArgumentException.class, () -> writer.write(id, 1, 4, snapshot,
+        WorkflowLifecycle.TERMINATED, ONE, "TERMINATE", List.of(), NONE));
+  }
+
+  @Test
   void replaysPendingDispositionAndResolution() {
     var pending = new JobWorkflowPersistence.Event(4, "ANSWER",
         List.of(new WorkflowOutcome(THREE, WorkflowOutcome.Answer.PASS)), NONE, null, null, true, null);

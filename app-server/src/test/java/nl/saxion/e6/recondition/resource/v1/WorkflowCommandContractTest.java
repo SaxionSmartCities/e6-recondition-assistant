@@ -18,11 +18,13 @@ class WorkflowCommandContractTest {
     assertEquals("/workflow-jobs/{jobId}/commands",
         WorkflowJobsApi.class.getAnnotation(Path.class).value() + method.getAnnotation(Path.class).value());
     var json = new ObjectMapper();
-    for (String command : new String[] {"HELP", "TECH_REVIEW", "HOLD", "RESUME", "GO_BACK"}) {
+    for (String command : new String[] {"HELP", "TECH_REVIEW", "HOLD", "RESUME", "GO_BACK", "TERMINATE", "UNDO"}) {
       var request = json.readValue("{\"revision\":4,\"cursor\":{\"occurrenceId\":\"s\",\"ruleId\":\"r\"},\"command\":\""
           + command + "\"}", WorkflowCommandRequest.class);
       assertEquals(command, request.getCommand().name());
     }
+    var termination = json.readValue("{\"revision\":4,\"cursor\":{\"occurrenceId\":\"s\",\"ruleId\":\"r\"},\"command\":\"TERMINATE\",\"justification\":\"reason\"}", WorkflowCommandRequest.class);
+    assertEquals("reason", termination.getJustification());
     assertThrows(Exception.class, () -> json.readValue(
         "{\"revision\":4,\"cursor\":{\"occurrenceId\":\"s\",\"ruleId\":\"r\"},\"command\":\"OTHER\"}",
         WorkflowCommandRequest.class));

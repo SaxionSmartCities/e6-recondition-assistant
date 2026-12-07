@@ -663,6 +663,8 @@ class JobWorkflowApplicationServicePostgresTest {
           idempotentStarts(factory, em, source);
           assistanceRequests(factory, em, source);
           reviewDecisions(factory, em, source);
+          undoClosedJob(factory, em, source);
+          justifiedTermination(factory, em, source);
           manualHandover(factory, em, source);
           goBack(factory, em, source);
           resourceResponses(em);
@@ -671,6 +673,157 @@ class JobWorkflowApplicationServicePostgresTest {
           em.close();
         }
       }
+    }
+  }
+
+  private static void justifiedTermination(jakarta.persistence.EntityManagerFactory factory, EntityManager em,
+      javax.sql.DataSource source) throws Exception {
+    em.clear();
+    em.getTransaction().begin();
+    var started = pinnedJob(em, 101, "terminate-device", "terminate-token", false);
+    var answered = service(em, 101, false).answer(started.jobId(), started.state().revision(),
+        started.state().cursor(), WorkflowOutcome.Answer.PASS);
+    var operator = new JobWorkflowAnswerOrchestrator(); operator.service = service(em, 101, false);
+    operator.recorder = mock(JobWorkflowFailureRecorder.class);
+    var escalated = operator.command(started.jobId(), answered.state().revision(), answered.state().cursor(),
+        nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.Command.HELP);
+    em.getTransaction().commit();
+    int events = count(source, "job_workflow_event");
+    int audits = count(source, "job_audit_event");
+
+    em.clear();
+    em.getTransaction().begin();
+    var technician = new JobWorkflowAnswerOrchestrator(); technician.service = service(em, 102, false);
+    technician.recorder = mock(JobWorkflowFailureRecorder.class);
+    assertThrows(OptimisticLockException.class, () -> technician.terminate(started.jobId(), answered.state().revision(),
+        escalated.state().cursor(), "cannot proceed"));
+    var foreign = new JobWorkflowAnswerOrchestrator(); foreign.service = service(em, 103, false);
+    foreign.recorder = mock(JobWorkflowFailureRecorder.class);
+    assertThrows(ForbiddenException.class, () -> foreign.terminate(started.jobId(), escalated.state().revision(),
+        escalated.state().cursor(), "cannot proceed"));
+    em.getTransaction().rollback();
+
+    em.clear();
+    em.getTransaction().begin();
+    var failing = new JobWorkflowAnswerOrchestrator(); failing.service = service(em, 102, true);
+    failing.recorder = mock(JobWorkflowFailureRecorder.class);
+    assertThrows(IllegalStateException.class, () -> failing.terminate(started.jobId(), escalated.state().revision(),
+        escalated.state().cursor(), "cannot proceed"));
+    em.getTransaction().rollback();
+    assertEquals(events, count(source, "job_workflow_event"));
+    assertEquals(audits, count(source, "job_audit_event"));
+
+    em.clear();
+    em.getTransaction().begin();
+    assertEquals(escalated, service(em, 102, false).read(started.jobId()));
+    var writer = new JobWorkflowAnswerOrchestrator(); writer.service = service(em, 102, false);
+    writer.recorder = mock(JobWorkflowFailureRecorder.class);
+    var terminated = writer.terminate(started.jobId(), escalated.state().revision(), escalated.state().cursor(), "cannot proceed");
+    em.getTransaction().commit();
+    assertEquals(events + 1, count(source, "job_workflow_event"));
+    assertEquals(audits + 1, count(source, "job_audit_event"));
+    var restarted = factory.createEntityManager();
+    try {
+      restarted.getTransaction().begin();
+      var loaded = service(restarted, 102, false).read(started.jobId());
+      assertEquals(terminated, loaded);
+      assertEquals("TERMINATED", loaded.state().lifecycle().name());
+      assertTrue(loaded.state().revision() > escalated.state().revision());
+      assertNull(loaded.escalationPriority());
+      assertEquals(List.of("START", "ANSWER", "HELP", "TERMINATE"),
+          loaded.history().stream().map(JobWorkflowPersistence.Event::type).toList());
+      assertEquals(WorkflowOutcome.Answer.PASS, loaded.history().get(1).outcomes().getFirst().answer());
+      var audit = inject(new JobAuditDao(), "em", restarted).list(started.jobId().toString(), 101).stream()
+          .filter(a -> a.getDetail().contains("cannot proceed")).findFirst().orElseThrow();
+      assertEquals("i", audit.getActorIssuer());
+      assertEquals("b", audit.getActorSubject());
+      restarted.getTransaction().commit();
+    } finally {
+      if (restarted.getTransaction().isActive()) restarted.getTransaction().rollback();
+      restarted.close();
+    }
+  }
+
+  private static void undoClosedJob(jakarta.persistence.EntityManagerFactory factory, EntityManager em,
+      javax.sql.DataSource source) throws Exception {
+    var undo = nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.Command.UNDO;
+    var resume = nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.Command.RESUME;
+    em.clear();
+    em.getTransaction().begin();
+    var started = pinnedJob(em, 101, "undo-device", "undo-token", false);
+    var first = service(em, 101, false).answer(started.jobId(), started.state().revision(),
+        started.state().cursor(), WorkflowOutcome.Answer.PASS);
+    var closed = service(em, 101, false).answer(started.jobId(), first.state().revision(),
+        first.state().cursor(), WorkflowOutcome.Answer.PASS);
+    em.getTransaction().commit();
+    assertEquals("COMPLETED", closed.state().lifecycle().name());
+    int events = count(source, "job_workflow_event");
+    int answers = count(source, "job_workflow_rule_answer");
+    int audits = count(source, "job_audit_event");
+
+    em.clear();
+    em.getTransaction().begin();
+    var operator = new JobWorkflowAnswerOrchestrator(); operator.service = service(em, 101, false);
+    operator.recorder = mock(JobWorkflowFailureRecorder.class);
+    assertThrows(ForbiddenException.class, () -> operator.command(started.jobId(), closed.state().revision(), closed.state().cursor(), undo));
+    var foreign = new JobWorkflowAnswerOrchestrator(); foreign.service = service(em, 103, false);
+    foreign.recorder = mock(JobWorkflowFailureRecorder.class);
+    assertThrows(ForbiddenException.class, () -> foreign.command(started.jobId(), closed.state().revision(), closed.state().cursor(), undo));
+    var technician = new JobWorkflowAnswerOrchestrator(); technician.service = service(em, 102, false);
+    technician.recorder = mock(JobWorkflowFailureRecorder.class);
+    assertThrows(OptimisticLockException.class, () -> technician.command(started.jobId(), first.state().revision(), closed.state().cursor(), undo));
+    em.getTransaction().rollback();
+
+    em.clear();
+    em.getTransaction().begin();
+    var failing = new JobWorkflowAnswerOrchestrator(); failing.service = service(em, 102, true);
+    failing.recorder = mock(JobWorkflowFailureRecorder.class);
+    assertThrows(IllegalStateException.class, () -> failing.command(started.jobId(), closed.state().revision(), closed.state().cursor(), undo));
+    em.getTransaction().rollback();
+    assertEquals(events, count(source, "job_workflow_event"));
+    assertEquals(answers, count(source, "job_workflow_rule_answer"));
+    assertEquals(audits, count(source, "job_audit_event"));
+
+    em.clear();
+    em.getTransaction().begin();
+    assertEquals(closed, service(em, 102, false).read(started.jobId()));
+    var writer = new JobWorkflowAnswerOrchestrator(); writer.service = service(em, 102, false);
+    writer.recorder = mock(JobWorkflowFailureRecorder.class);
+    var held = writer.command(started.jobId(), closed.state().revision(), closed.state().cursor(), undo);
+    em.getTransaction().commit();
+    assertEquals(events + 1, count(source, "job_workflow_event"));
+    assertEquals(answers, count(source, "job_workflow_rule_answer"));
+    assertEquals(audits + 1, count(source, "job_audit_event"));
+
+    var restarted = factory.createEntityManager();
+    try {
+      restarted.getTransaction().begin();
+      var loaded = service(restarted, 102, false).read(started.jobId());
+      assertEquals(held, loaded);
+      assertEquals("ON_HOLD", loaded.state().lifecycle().name());
+      assertEquals(closed.state().cursor(), loaded.state().cursor());
+      assertTrue(loaded.state().revision() > closed.state().revision());
+      assertEquals(List.of("START", "ANSWER", "ANSWER", "UNDO"), loaded.history().stream().map(JobWorkflowPersistence.Event::type).toList());
+      assertEquals(List.of(closed.state().cursor()), loaded.history().getLast().invalidation().rules());
+      assertEquals(WorkflowOutcome.Answer.PASS, loaded.history().get(2).outcomes().getFirst().answer());
+      var audit = inject(new JobAuditDao(), "em", restarted).list(started.jobId().toString(), 101).stream()
+          .filter(a -> a.getEventType().equals("WORKFLOW_UNDO")).findFirst().orElseThrow();
+      assertEquals("i", audit.getActorIssuer());
+      assertEquals("b", audit.getActorSubject());
+      var adapter = new nl.saxion.e6.recondition.domain.workflow.WorkflowRehydration(
+          new ObjectMapper().readValue(loaded.state().snapshot(), nl.saxion.e6.recondition.domain.workflow.WorkflowSnapshot.class));
+      assertEquals(1, JobWorkflowPersistence.replay(adapter, loaded.history(), loaded.state()).outcomes().getFirst().size());
+      var resumer = new JobWorkflowAnswerOrchestrator(); resumer.service = service(restarted, 101, false);
+      resumer.recorder = mock(JobWorkflowFailureRecorder.class);
+      var resumed = resumer.command(started.jobId(), loaded.state().revision(), loaded.state().cursor(), resume);
+      assertEquals("IN_PROGRESS", resumed.state().lifecycle().name());
+      assertEquals(started.state().cursor(), resumed.state().cursor());
+      assertEquals(List.of(started.state().cursor()), resumed.history().getLast().invalidation().rules());
+      assertEquals(101L, restarted.find(nl.saxion.e6.recondition.domain.entity.Job.class, started.jobId()).getOperatorId());
+      restarted.getTransaction().commit();
+    } finally {
+      if (restarted.getTransaction().isActive()) restarted.getTransaction().rollback();
+      restarted.close();
     }
   }
 

@@ -1653,11 +1653,13 @@ components:
           items: {type: string, format: uuid}
     WorkflowCommandRequest:
       type: object
+      description: TERMINATE requires a nonblank justification.
       required: [revision, cursor, command]
       properties:
         revision: {type: integer, format: int64, minimum: 0}
         cursor: {$ref: '#/components/schemas/WorkflowRuleCursor'}
-        command: {type: string, enum: [HELP, TECH_REVIEW, HOLD, RESUME, GO_BACK]}
+        command: {type: string, enum: [HELP, TECH_REVIEW, HOLD, RESUME, GO_BACK, TERMINATE, UNDO]}
+        justification: {type: string, description: Nonblank justification required for TERMINATE.}
     WorkflowReviewRequest:
       type: object
       required: [revision, decision, justification]

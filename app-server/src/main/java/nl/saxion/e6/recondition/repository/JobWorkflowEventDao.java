@@ -46,6 +46,16 @@ public class JobWorkflowEventDao {
     return event.getId();
   }
 
+  public long appendTermination(UUID jobId, String occurrence, String rule, String issuer, String subject,
+      String justification) {
+    return ((Number) em.createNativeQuery("INSERT INTO job_workflow_event "
+            + "(job_id, event_type, cursor_occurrence_id, cursor_rule_id, actor_issuer, actor_subject, justification) "
+            + "VALUES (:job, 'TERMINATE', :occurrence, :rule, :issuer, :subject, :justification) RETURNING id")
+        .setParameter("job", jobId).setParameter("occurrence", occurrence).setParameter("rule", rule)
+        .setParameter("issuer", issuer).setParameter("subject", subject).setParameter("justification", justification)
+        .getSingleResult()).longValue();
+  }
+
   public long appendReview(UUID jobId, String decision, String priority, String occurrence, String rule,
       String issuer, String subject, String justification) {
     return appendReview(jobId, decision, priority, occurrence, rule, issuer, subject, justification, false);

@@ -70,6 +70,15 @@ public class JobWorkflowAnswerOrchestrator {
   }
 
   @Transactional(Transactional.TxType.NOT_SUPPORTED)
+  public JobWorkflowApplicationService.Result terminate(UUID jobId, long revision, WorkflowCursor cursor,
+      String justification) {
+    if (jobId == null || cursor == null || revision < 0 || justification == null || justification.isBlank())
+      throw new Rejected("Job, non-negative revision, cursor and justification required");
+    var attempt = new Attempt();
+    return execute(jobId, revision, attempt, () -> service.terminate(jobId, revision, cursor, justification, attempt));
+  }
+
+  @Transactional(Transactional.TxType.NOT_SUPPORTED)
   public JobWorkflowApplicationService.Result review(UUID jobId, long revision, WorkflowExecution.Decision decision,
       String justification) {
     if (jobId == null || revision < 0 || decision == null || justification == null || justification.isBlank())

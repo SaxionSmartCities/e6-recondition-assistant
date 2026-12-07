@@ -7,7 +7,7 @@ import nl.saxion.e6.recondition.domain.WorkflowPhaseType;
 
 /** Identity-aware adapter for replaying the linear execution path. */
 public final class WorkflowRehydration {
-    public sealed interface Event permits AnswerEvent, CommandEvent, DecisionEvent, EvidenceResolvedEvent {
+    public sealed interface Event permits AnswerEvent, CommandEvent, DecisionEvent, EvidenceResolvedEvent, TerminationEvent {
         WorkflowCursor cursor();
     }
 
@@ -53,6 +53,15 @@ public final class WorkflowRehydration {
             Objects.requireNonNull(invalidation);
             if (actor == null || actor.isBlank() || justification == null || justification.isBlank()) {
                 throw new IllegalArgumentException("Actor and justification are required");
+            }
+        }
+    }
+
+    public record TerminationEvent(WorkflowCursor cursor, String justification) implements Event {
+        public TerminationEvent {
+            Objects.requireNonNull(cursor);
+            if (justification == null || justification.isBlank()) {
+                throw new IllegalArgumentException("Justification is required");
             }
         }
     }
@@ -163,8 +172,11 @@ public final class WorkflowRehydration {
                     throw new IllegalArgumentException("Evidence flag without disposition");
                 }
             } else if (event instanceof CommandEvent command) {
-                if (state.status() != (command.command() == WorkflowExecution.Command.RESUME
-                        ? WorkflowExecution.Status.ON_HOLD : WorkflowExecution.Status.IN_PROGRESS)) {
+                if (command.command() == WorkflowExecution.Command.UNDO
+                        ? state.status() != WorkflowExecution.Status.COMPLETED
+                            && state.status() != WorkflowExecution.Status.SCRAPPED
+                        : state.status() != (command.command() == WorkflowExecution.Command.RESUME
+                            ? WorkflowExecution.Status.ON_HOLD : WorkflowExecution.Status.IN_PROGRESS)) {
                     throw new IllegalArgumentException("Inconsistent event history");
                 }
                 List<WorkflowCursor> expected = new ArrayList<>();
@@ -175,7 +187,11 @@ public final class WorkflowRehydration {
                 } catch (IllegalStateException ex) {
                     throw new IllegalArgumentException("Inconsistent command history", ex);
                 }
-                if (command.command() == WorkflowExecution.Command.RESUME
+                if (command.command() == WorkflowExecution.Command.UNDO) {
+                    if (state.outcomes().get(currentSection).size() > state.cursor().rule()) {
+                        expected.add(event.cursor());
+                    }
+                } else if (command.command() == WorkflowExecution.Command.RESUME
                         && snapshot.sections().get(currentSection).phase() == WorkflowPhaseType.SAFETY_CHECK) {
                     for (int s = currentSection; s < state.outcomes().size(); s++) {
                         for (int r = 0; r < state.outcomes().get(s).size(); r++) {
@@ -209,6 +225,12 @@ public final class WorkflowRehydration {
                         decision.outstandingDispositionEvidence());
                 if (decision.outstandingDispositionEvidence() && state.status() != WorkflowExecution.Status.PENDING_EVIDENCE) {
                     throw new IllegalArgumentException("Evidence flag without disposition");
+                }
+            } else if (event instanceof TerminationEvent termination) {
+                try {
+                    state = WorkflowExecution.terminate(state, state.cursor(), termination.justification());
+                } catch (IllegalStateException ex) {
+                    throw new IllegalArgumentException("Inconsistent termination history", ex);
                 }
             } else if (event instanceof EvidenceResolvedEvent resolved) {
                 try {

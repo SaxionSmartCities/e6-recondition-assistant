@@ -424,17 +424,19 @@ public class JobWorkflowApplicationService {
     Objects.requireNonNull(attempt, "Orchestrator attempt required");
     if (jobId == null || revision < 0 || cursor == null || command == null)
       throw new JobWorkflowAnswerOrchestrator.Rejected("Job, non-negative revision, cursor and command required");
-    User actor = authorization.access(false);
+    User actor = authorization.access(command == WorkflowExecution.Command.UNDO);
     var job = revisions.lock(jobId, actor.getOrganization().getId())
         .orElseThrow(() -> new ForbiddenException("Job access denied"));
     if (command == WorkflowExecution.Command.HOLD) authorization.authorizeHold(actor, job);
-    else if (command == WorkflowExecution.Command.RESUME) authorization.authorizeMutation(actor, job);
+    else if (command == WorkflowExecution.Command.RESUME || command == WorkflowExecution.Command.UNDO) authorization.authorizeMutation(actor, job);
     else authorization.authorizeAssigned(actor, job);
     revisions.requireRevision(job, revision);
     attempt.authorized(job.getOrganizationId(), actor.getIssuer(), actor.getSubject());
     var state = runtime.readState(jobId, job.getOrganizationId()).orElseThrow(() -> new IllegalStateException("Workflow not initialized"));
-    var expectedLifecycle = command == WorkflowExecution.Command.RESUME ? WorkflowLifecycle.ON_HOLD : WorkflowLifecycle.IN_PROGRESS;
-    if (state.lifecycle() != expectedLifecycle)
+    boolean eligible = command == WorkflowExecution.Command.UNDO
+        ? List.of(WorkflowLifecycle.COMPLETED, WorkflowLifecycle.SCRAPPED).contains(state.lifecycle())
+        : state.lifecycle() == (command == WorkflowExecution.Command.RESUME ? WorkflowLifecycle.ON_HOLD : WorkflowLifecycle.IN_PROGRESS);
+    if (!eligible)
       throw new JobWorkflowAnswerOrchestrator.Rejected("Invalid lifecycle for command");
     var payload = payloads.find(job.getConfigurationPayloadId()).orElseThrow(() -> new IllegalStateException("Pinned snapshot missing"));
     if (!WorkflowSnapshotResolver.SNAPSHOT_SCHEMA.equals(payload.getSchemaVersion())
@@ -449,7 +451,7 @@ public class JobWorkflowApplicationService {
     try {
       next = WorkflowExecution.command(previous, adapter.position(cursor), command);
     } catch (IllegalStateException e) {
-      if (command == WorkflowExecution.Command.GO_BACK)
+      if (command == WorkflowExecution.Command.GO_BACK || command == WorkflowExecution.Command.UNDO)
         throw new JobWorkflowAnswerOrchestrator.Rejected(e.getMessage());
       throw e;
     }
@@ -460,6 +462,8 @@ public class JobWorkflowApplicationService {
         for (int r = 0; r < previous.outcomes().get(s).size(); r++)
           invalidated.add(adapter.identity(new WorkflowExecution.Cursor(s, r)));
       }
+    } else if (command == WorkflowExecution.Command.UNDO) {
+      if (previous.outcomes().get(previous.cursor().section()).size() > previous.cursor().rule()) invalidated.add(cursor);
     } else if (command == WorkflowExecution.Command.GO_BACK) {
       for (int s = next.cursor().section(); s < previous.outcomes().size(); s++) {
         int first = s == next.cursor().section() ? next.cursor().rule() : 0;
@@ -475,6 +479,51 @@ public class JobWorkflowApplicationService {
     jobs.flush();
     audit.appendHuman(job, actor, "WORKFLOW_" + command.name(), write(new Transition(previous.status().name(),
         next.status().name(), cursor, nextCursor, next.priority() == null ? null : next.priority().name())));
+    return result(job);
+  }
+
+  @Transactional(rollbackOn = Exception.class)
+  public Result terminate(UUID jobId, long revision, WorkflowCursor cursor, String justification,
+      JobWorkflowAnswerOrchestrator.Attempt attempt) {
+    Objects.requireNonNull(attempt, "Orchestrator attempt required");
+    if (jobId == null || revision < 0 || cursor == null || justification == null || justification.isBlank())
+      throw new JobWorkflowAnswerOrchestrator.Rejected("Job, non-negative revision, cursor and justification required");
+    User actor = authorization.access(false);
+    var job = revisions.lock(jobId, actor.getOrganization().getId())
+        .orElseThrow(() -> new ForbiddenException("Job access denied"));
+    authorization.authorizeMutation(actor, job);
+    revisions.requireRevision(job, revision);
+    attempt.authorized(job.getOrganizationId(), actor.getIssuer(), actor.getSubject());
+    var state = runtime.readState(jobId, job.getOrganizationId()).orElseThrow(() -> new IllegalStateException("Workflow not initialized"));
+    if (List.of(WorkflowLifecycle.COMPLETED, WorkflowLifecycle.SCRAPPED, WorkflowLifecycle.TERMINATED,
+        WorkflowLifecycle.FAILED).contains(state.lifecycle()))
+      throw new JobWorkflowAnswerOrchestrator.Rejected("Invalid lifecycle for termination");
+    boolean privileged = authorization.hasVerifiedRole(actor, "technician") || authorization.hasVerifiedRole(actor, "supervisor")
+        || authorization.hasVerifiedRole(actor, "administrator");
+    if (!privileged && state.lifecycle() != WorkflowLifecycle.ON_HOLD) {
+      if (state.lifecycle() != WorkflowLifecycle.IN_PROGRESS) throw new ForbiddenException("Technician required");
+      authorization.authorizeAssigned(actor, job);
+    }
+    var payload = payloads.find(job.getConfigurationPayloadId()).orElseThrow(() -> new IllegalStateException("Pinned snapshot missing"));
+    if (!WorkflowSnapshotResolver.SNAPSHOT_SCHEMA.equals(payload.getSchemaVersion())
+        || !state.snapshot().equals(payload.getPayload())) throw new IllegalStateException("Pinned snapshot mismatch");
+    var adapter = new WorkflowRehydration(snapshot(state.snapshot()));
+    var previous = JobWorkflowPersistence.replay(adapter, runtime.readEvents(jobId, job.getOrganizationId()), state);
+    if (!job.getStatus().equals(state.lifecycle().name()) || !Objects.equals(job.getCursor(), write(state.cursor())))
+      throw new IllegalStateException("Inconsistent job state");
+    if (!Objects.equals(cursor, state.cursor())) throw new JobWorkflowAnswerOrchestrator.Rejected("Not the current rule");
+    WorkflowExecution.State next;
+    try {
+      next = WorkflowExecution.terminate(previous, adapter.position(cursor), justification);
+    } catch (IllegalStateException | IllegalArgumentException e) {
+      throw new JobWorkflowAnswerOrchestrator.Rejected(e.getMessage());
+    }
+    var termination = new JobWorkflowPersistence.Termination(cursor, actor.getIssuer(), actor.getSubject(), justification);
+    runtime.writeTermination(jobId, job.getOrganizationId(), revision, state.snapshot(), WorkflowLifecycle.TERMINATED,
+        cursor, termination);
+    sync(job, adapter, next);
+    jobs.flush();
+    audit.appendHuman(job, actor, "WORKFLOW_TERMINATED", write(termination));
     return result(job);
   }
 
