@@ -39,12 +39,76 @@ describe('workflow', () => {
     roles.value = ['operator'];
     getTechnicians.mockReset().mockResolvedValue([]);
     vi.spyOn(workflowService, 'evidence').mockResolvedValue([]);
+    vi.spyOn(workflowService, 'requirements').mockImplementation(async () => ({ revision: 1, requirements: [], canAttach: false, canWaive: false }));
     vi.spyOn(workflowService, 'previewAnswer').mockImplementation(async (_id, request) => ({ revision: request.revision, disposition: null }));
     Object.defineProperty(navigator, 'locks', { configurable: true, value: { request: async (_name: string, _options: unknown, callback: (lock: object) => unknown) => callback({}) } });
     Object.defineProperty(crypto, 'randomUUID', { configurable: true, value: () => 'test-token' });
     vi.spyOn(workflowService, 'availability').mockResolvedValue({ available: true });
   });
   afterEach(() => { cleanup(); void i18n.changeLanguage('en'); });
+  it('allows explicit recovery after a saved resolution conflicts', async () => {
+    localStorage.setItem('restricted-workflow-resolution:job-1', JSON.stringify({ requirementId: 5, request: { revision: 1, idempotencyToken: 'token', reason: 'unsafe' } }));
+    const get = vi.spyOn(workflowService, 'get').mockResolvedValue(state);
+    vi.spyOn(workflowService, 'resolveEvidence').mockRejectedValue(httpError(409));
+    renderPage();
+    fireEvent.click(await screen.findByText('Retry evidence resolution'));
+    fireEvent.click(await screen.findByText(en.evidenceClearConflict));
+    await waitFor(() => expect(localStorage.getItem('restricted-workflow-resolution:job-1')).toBeNull());
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+  });
+  it('resolves an intake requirement using the staged revision and exact retry request', async () => {
+    vi.spyOn(workflowService, 'get').mockResolvedValue(state);
+    vi.mocked(workflowService.requirements).mockResolvedValue({ revision: 1, requirements: [{ id: 5, eventId: 7, context: 'INTAKE' }], canAttach: true, canWaive: false, pendingDisposition: 'COMPLETED' });
+    const stage = vi.spyOn(workflowService, 'stageJobEvidence').mockResolvedValue({ revision: 2 } as never);
+    const resolve = vi.spyOn(workflowService, 'resolveEvidence').mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ ...state, revision: 3 });
+    renderPage();
+    expect(await screen.findByText('Pending disposition: COMPLETED')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Choose or capture photos'), { target: { files: [new File(['x'], 'image.png', { type: 'image/png' })] } });
+    fireEvent.click(screen.getByText('Attach evidence'));
+    expect(await screen.findByText('Retry evidence resolution')).toBeInTheDocument();
+    await waitFor(() => expect(resolve).toHaveBeenCalledTimes(1));
+    expect(stage).toHaveBeenCalledWith('job-1', 'test-token', 1, 'INTAKE', expect.any(File));
+    fireEvent.click(screen.getByText('Retry evidence resolution'));
+    await waitFor(() => expect(resolve).toHaveBeenCalledTimes(2));
+    expect(resolve.mock.calls[0]).toEqual(resolve.mock.calls[1]);
+    expect(resolve.mock.calls[0][2]).toEqual({ revision: 2, idempotencyToken: 'test-token', evidenceId: 'test-token' });
+  });
+  it('offers only permitted waiver with a nonblank reason during escalation', async () => {
+    vi.spyOn(workflowService, 'get').mockResolvedValue({ ...state, lifecycle: 'ESCALATED' });
+    vi.mocked(workflowService.requirements).mockResolvedValue({ revision: 1, requirements: [{ id: 5, eventId: 7, context: 'FINAL' }], canAttach: true, canWaive: true, pendingDecision: 'SCRAP_DEVICE' });
+    const resolve = vi.spyOn(workflowService, 'resolveEvidence').mockResolvedValue({ ...state, revision: 2 });
+    renderPage();
+    expect(await screen.findByText('Pending decision: SCRAP_DEVICE')).toBeInTheDocument();
+    expect(screen.queryByText('Attach evidence')).not.toBeInTheDocument();
+    expect(screen.getByText('Waive requirement')).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Waiver reason'), { target: { value: '  justified  ' } });
+    fireEvent.click(screen.getByText('Waive requirement'));
+    await waitFor(() => expect(resolve).toHaveBeenCalledWith('job-1', 5, { revision: 1, idempotencyToken: 'test-token', reason: 'justified' }));
+  });
+  it('does not expose actions for stale requirements', async () => {
+    vi.spyOn(workflowService, 'get').mockResolvedValue(state);
+    vi.mocked(workflowService.requirements).mockResolvedValue({ revision: 2, requirements: [{ id: 5, eventId: 7, context: 'DEFECT' }], canAttach: true, canWaive: true });
+    renderPage();
+    expect(await screen.findByText(en.evidenceRequirements.stale)).toBeInTheDocument();
+    expect(screen.queryByText('Waive requirement')).not.toBeInTheDocument();
+  });
+  it('reloads after a definite stale resolution rejection', async () => {
+    const get = vi.spyOn(workflowService, 'get').mockResolvedValue(state);
+    vi.mocked(workflowService.requirements).mockResolvedValue({ revision: 1, requirements: [{ id: 5, eventId: 7, context: 'DEFECT' }], canAttach: false, canWaive: true });
+    vi.spyOn(workflowService, 'resolveEvidence').mockRejectedValue(new AxiosError('stale', undefined, undefined, undefined, { status: 409 } as never));
+    renderPage();
+    fireEvent.change(await screen.findByLabelText('Waiver reason'), { target: { value: 'justified' } });
+    fireEvent.click(screen.getByText('Waive requirement'));
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+    expect(localStorage.getItem('restricted-workflow-resolution:job-1')).toBeNull();
+  });
+  it('translates all requirement messages with matching interpolation', () => {
+    expect(Object.keys(nl.evidenceRequirements).sort()).toEqual(Object.keys(en.evidenceRequirements).sort());
+    for (const key of Object.keys(en.evidenceRequirements) as (keyof typeof en.evidenceRequirements)[]) {
+      expect(nl.evidenceRequirements[key].trim()).not.toBe('');
+      expect((nl.evidenceRequirements[key].match(/{{\w+}}/g) ?? []).sort()).toEqual((en.evidenceRequirements[key].match(/{{\w+}}/g) ?? []).sort());
+    }
+  });
   it('provides both languages and matching interpolation parameters for every photo message', () => {
     expect(Object.keys(nl.photo).sort()).toEqual(Object.keys(en.photo).sort());
     expect(Object.keys(nl.photo.context).sort()).toEqual(Object.keys(en.photo.context).sort());

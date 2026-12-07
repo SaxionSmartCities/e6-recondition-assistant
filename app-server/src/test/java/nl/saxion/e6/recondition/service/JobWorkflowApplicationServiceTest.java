@@ -84,6 +84,26 @@ class JobWorkflowApplicationServiceTest {
   }
 
   @Test
+  void evidenceReadUsesVerifiedRolesAndJobOrganizationForPermissions() {
+    when(service.jobs.find(id)).thenReturn(Optional.of(job));
+    var operator = service.evidenceRequirements(id);
+    assertTrue(operator.canAttach());
+    assertFalse(operator.canWaive());
+    assertTrue(operator.requirements().isEmpty());
+    user.setRoles(Set.of("technician"));
+    var technician = service.evidenceRequirements(id);
+    assertTrue(technician.canAttach());
+    assertTrue(technician.canWaive());
+    when(service.runtime.readState(id, 1)).thenReturn(Optional.of(
+        new JobWorkflowPersistence.State(snapshot, WorkflowLifecycle.COMPLETED, cursor, 0)));
+    var closed = service.evidenceRequirements(id);
+    assertFalse(closed.canAttach());
+    assertFalse(closed.canWaive());
+    user.getOrganization().setId(3L);
+    assertThrows(ForbiddenException.class, () -> service.evidenceRequirements(id));
+  }
+
+  @Test
   void resolutionChecksPermissionsRevisionAndExactRetry() {
     var requirement = mock(nl.saxion.e6.recondition.domain.entity.WorkflowEvidenceRequirement.class);
     when(requirement.getId()).thenReturn(7L);

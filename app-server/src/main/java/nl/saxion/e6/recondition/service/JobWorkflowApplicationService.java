@@ -70,6 +70,42 @@ public class JobWorkflowApplicationService {
     }
   }
 
+  public record EvidenceRequirement(long id, long eventId, EvidenceContext context,
+      WorkflowCursor cursor, String disposition) {}
+  public record EvidenceRequirements(long revision, List<EvidenceRequirement> requirements,
+      boolean canAttach, boolean canWaive, WorkflowExecution.Status pendingDisposition,
+      WorkflowExecution.Decision pendingDecision) {}
+
+  @Transactional
+  public EvidenceRequirements evidenceRequirements(UUID jobId) {
+    User actor = authorization.access(false);
+    var job = jobs.find(jobId).orElseThrow(() -> new ForbiddenException("Job access denied"));
+    authorization.authorizeOwner(actor, job);
+    var result = readJob(job);
+    var state = result.state();
+    var outstanding = requirements.findOutstandingByJob(jobId).stream().map(item ->
+        new EvidenceRequirement(item.getId(), item.getEvent().getId(), item.getContext(),
+            item.getOccurrenceId() == null ? null : new WorkflowCursor(item.getOccurrenceId(), item.getRuleId()),
+            item.getDisposition())).toList();
+    boolean sameOrganization = Objects.equals(job.getOrganizationId(), actor.getOrganization().getId());
+    boolean privileged = authorization.hasVerifiedRole(actor, "technician")
+        || authorization.hasVerifiedRole(actor, "supervisor") || authorization.hasVerifiedRole(actor, "administrator");
+    boolean open = !List.of(WorkflowLifecycle.COMPLETED, WorkflowLifecycle.SCRAPPED,
+        WorkflowLifecycle.TERMINATED, WorkflowLifecycle.FAILED).contains(state.lifecycle());
+    WorkflowExecution.Status disposition = null;
+    WorkflowExecution.Decision decision = null;
+    if (state.lifecycle() == WorkflowLifecycle.PENDING_EVIDENCE) {
+      disposition = JobWorkflowPersistence.replay(new WorkflowRehydration(snapshot(state.snapshot())),
+          result.history(), state).intendedDisposition();
+      var pendingEvent = result.history().stream().filter(JobWorkflowPersistence.Event::outstandingDispositionEvidence)
+          .reduce((first, second) -> second).orElseThrow();
+      if (pendingEvent.review() != null) decision = pendingEvent.review().decision();
+    }
+    return new EvidenceRequirements(state.revision(), outstanding,
+        open && sameOrganization && (privileged || Objects.equals(job.getOperatorId(), actor.getId())),
+        open && sameOrganization && privileged, disposition, decision);
+  }
+
   @Transactional
   public boolean available(Long deviceTypeId) {
     User actor = authorization.access(false);

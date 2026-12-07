@@ -4,6 +4,22 @@ import { workflowService } from './workflow.service';
 
 afterEach(() => vi.restoreAllMocks());
 
+it('forwards evidence requirement reads and resolution requests', async () => {
+  const data = { revision: 1, requirements: [], canAttach: true, canWaive: false };
+  const query = vi.spyOn(appServerApi.workflowJobs, 'getWorkflowEvidenceRequirements').mockResolvedValue({ data } as never);
+  const resolve = vi.spyOn(appServerApi.workflowJobs, 'resolveWorkflowEvidence').mockResolvedValue({ data: { revision: 2 } } as never);
+  const request = { revision: 1, idempotencyToken: 'token', reason: 'reason' };
+  await expect(workflowService.requirements('job')).resolves.toEqual(data);
+  await expect(workflowService.resolveEvidence('job', 3, request)).resolves.toEqual({ revision: 2 });
+  expect(query).toHaveBeenCalledWith('job');
+  expect(resolve).toHaveBeenCalledWith('job', 3, request);
+});
+
+it('rejects malformed evidence requirements', async () => {
+  vi.spyOn(appServerApi.workflowJobs, 'getWorkflowEvidenceRequirements').mockResolvedValue({ data: {} } as never);
+  await expect(workflowService.requirements('job')).rejects.toThrow('Invalid evidence requirements response');
+});
+
 it('forwards answer previews and rejects stale or invalid responses', async () => {
   const request = { revision: 7, cursor: { occurrenceId: 's', ruleId: 'r' }, answer: 'FAIL' as const };
   const api = vi.spyOn(appServerApi.workflowJobs, 'previewWorkflowAnswer').mockResolvedValueOnce({ data: { revision: 7, disposition: 'SCRAPPED' } } as never)

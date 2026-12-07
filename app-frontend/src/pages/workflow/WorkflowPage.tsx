@@ -8,6 +8,7 @@ import { deviceTypesService } from '../../services/device-types.service';
 import { useAuth } from '../../context/useAuth';
 import { PhotoCapture, type Photo } from './PhotoCapture';
 import { EvidenceLinks } from './EvidenceLinks';
+import { EvidenceRequirements, resolutionKey } from './EvidenceRequirements';
 import { deletePhoto, getPhoto, putPhoto } from './photoStore';
 import type translations from '../../../public/locales/en/translation.json';
 
@@ -165,6 +166,7 @@ export default function WorkflowPage() {
   const [blocked, setBlocked] = useState(false);
   const [pendingStart, setPendingStart] = useState(readPendingStart);
   const [pendingJob, setPendingJob] = useState<PendingJob | 'unrecoverable' | null>(() => jobId ? readPendingJob(jobId) : null);
+  const [pendingResolution, setPendingResolution] = useState(() => !!jobId && localStorage.getItem(resolutionKey(jobId)) !== null);
   const [investigatedPending, setInvestigatedPending] = useState<string | null>(null);
   const [availability, setAvailability] = useState<{ id: string; status: 'pending' | 'available' | 'unavailable' | 'error' } | null>(null);
   const [availabilityRetry, setAvailabilityRetry] = useState(0);
@@ -479,7 +481,7 @@ export default function WorkflowPage() {
         {pendingJob !== 'unrecoverable' && (!pendingJob.actionStarted || pendingJob.actionRejected) && <button type="button" disabled={busy} onClick={() => void recoverJob('abandon')}>{t('photo.abandon')}</button>}
         {pendingJob !== 'unrecoverable' && pendingJob.actionStarted && !pendingJob.actionRejected && <><button type="button" disabled={busy} onClick={() => void recoverJob('investigate')}>{t('photo.investigate')}</button>{investigatedPending && <button type="button" disabled={busy} onClick={() => void recoverJob('acknowledge')}>{t('photo.acknowledge')}</button>}</>}</div>}
       {busy && <p role="status">Loading…</p>}
-      {state && <fieldset disabled={!!pendingJob}><p>Status: {state.lifecycle}</p>
+      {state && <><EvidenceRequirements state={state} disabled={busy || blocked || !!pendingJob} onState={setState} onPending={setPendingResolution} onReload={() => void load()} /><fieldset disabled={!!pendingJob || pendingResolution}><p>Status: {state.lifecycle}</p>
         <EvidenceLinks jobId={state.jobId} revision={state.revision} />
         {state.lifecycle !== 'IN_PROGRESS' && state.lifecycle !== 'ON_HOLD' && <p role="status">Workflow stopped: {state.lifecycle}. {state.lifecycle === 'ESCALATED' && user?.roles.some((role) => ['technician', 'supervisor', 'administrator'].includes(role)) ? 'Review is available below.' : 'No further actions are available here.'}</p>}
         {hasInstruction(state.lifecycle) && <p>{!['REPAIRED', 'FAILED', 'TERMINATED'].includes(state.lifecycle) && state.statusInstruction?.trim() ? state.statusInstruction : t(`workflowPresentation.statusInstruction.${state.lifecycle}`)}</p>}
@@ -515,7 +517,7 @@ export default function WorkflowPage() {
           <button type="button" disabled={busy || blocked || !state.cursor?.occurrenceId || !state.cursor.ruleId} onClick={() => void command('TECH_REVIEW')}>{t('workflow.requestReview')}</button>
         </div>}
         {canHandover && ['IN_PROGRESS', 'ON_HOLD'].includes(state.lifecycle) && <button type="button" disabled={busy || blocked || !state.cursor?.occurrenceId || !state.cursor.ruleId} onClick={() => void command(state.lifecycle === 'ON_HOLD' ? 'RESUME' : 'HOLD')}>{t(state.lifecycle === 'ON_HOLD' ? 'workflow.resume' : 'workflow.hold')}</button>}
-      </fieldset>}
+      </fieldset></>}
       <button type="button" disabled={busy} onClick={() => { setError(''); void load(); }}>Reload workflow</button>
     </section>}
   </div>;

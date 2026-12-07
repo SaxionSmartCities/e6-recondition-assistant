@@ -14,6 +14,9 @@ import nl.saxion.e6.recondition.api.v1.model.WorkflowAnswerPreview;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowAnswerPreviewRequest;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowAvailability;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowCommandRequest;
+import nl.saxion.e6.recondition.api.v1.model.WorkflowEvidenceRequirement;
+import nl.saxion.e6.recondition.api.v1.model.WorkflowEvidenceRequirements;
+import nl.saxion.e6.recondition.api.v1.model.WorkflowEvidenceResolution;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowJobEvent;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowJobOutcome;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowJobState;
@@ -74,6 +77,39 @@ public class WorkflowJobsResource implements WorkflowJobsApi {
   @Override
   public Response getWorkflowJob(String jobId) {
     return Response.ok(map(service.read(id(jobId)))).build();
+  }
+
+  @Override
+  public Response getWorkflowEvidenceRequirements(String jobId) {
+    var result = service.evidenceRequirements(id(jobId));
+    var response = new WorkflowEvidenceRequirements().revision(result.revision())
+        .canAttach(result.canAttach()).canWaive(result.canWaive())
+        .requirements(result.requirements().stream().map(item -> new WorkflowEvidenceRequirement()
+            .id(item.id()).eventId(item.eventId())
+            .context(WorkflowEvidenceRequirement.ContextEnum.valueOf(item.context().name()))
+            .cursor(cursor(item.cursor())).disposition(item.disposition())).toList());
+    if (result.pendingDisposition() != null)
+      response.pendingDisposition(WorkflowEvidenceRequirements.PendingDispositionEnum.valueOf(result.pendingDisposition().name()));
+    if (result.pendingDecision() != null)
+      response.pendingDecision(WorkflowEvidenceRequirements.PendingDecisionEnum.valueOf(result.pendingDecision().name()));
+    return Response.ok(response).build();
+  }
+
+  @Override
+  public Response resolveWorkflowEvidence(String jobId, Long requirementId, WorkflowEvidenceResolution request) {
+    UUID id = id(jobId);
+    if (requirementId == null || requirementId <= 0 || request == null || request.getRevision() == null
+        || request.getRevision() < 0 || request.getIdempotencyToken() == null
+        || !request.getIdempotencyToken().matches("[A-Za-z0-9._~-]{1,128}")
+        || (request.getEvidenceId() == null) == (request.getReason() == null)
+        || (request.getReason() != null && request.getReason().isBlank()))
+      throw new BadRequestException("Revision, token and exactly one evidence ID or nonblank reason required");
+    try {
+      return Response.ok(map(service.resolveEvidence(id, request.getRevision(), requirementId,
+          request.getIdempotencyToken(), request.getEvidenceId(), request.getReason()))).build();
+    } catch (OptimisticLockException | JobWorkflowAnswerOrchestrator.Rejected | JobWorkflowApplicationService.StartConflict e) {
+      return Response.status(Response.Status.CONFLICT).entity(e.getMessage()).build();
+    }
   }
 
   @Override

@@ -1,4 +1,4 @@
-import type { WorkflowAnswerPreviewRequest, WorkflowAnswerRequest, WorkflowCommandRequest, WorkflowReviewRequest, WorkflowStartRequest } from '@api/model';
+import type { WorkflowAnswerPreviewRequest, WorkflowAnswerRequest, WorkflowCommandRequest, WorkflowEvidenceResolution, WorkflowReviewRequest, WorkflowStartRequest } from '@api/model';
 import { appServerApi } from './api';
 
 export const workflowService = {
@@ -12,7 +12,7 @@ export const workflowService = {
       evidenceId, startToken, 'INTAKE', file, { headers: { 'Content-Type': file.type } },
     )).data;
   },
-  async stageJobEvidence(jobId: string, evidenceId: string, revision: number, context: 'DEFECT' | 'FINAL', file: File) {
+  async stageJobEvidence(jobId: string, evidenceId: string, revision: number, context: 'INTAKE' | 'DEFECT' | 'FINAL', file: File) {
     return (await appServerApi.stagedWorkflowEvidence.stageJobEvidence(
       jobId, evidenceId, revision, context, file, { headers: { 'Content-Type': file.type } },
     )).data;
@@ -32,6 +32,14 @@ export const workflowService = {
   },
   async get(jobId: string) {
     return (await appServerApi.workflowJobs.getWorkflowJob(jobId)).data;
+  },
+  async requirements(jobId: string) {
+    const data = (await appServerApi.workflowJobs.getWorkflowEvidenceRequirements(jobId)).data;
+    if (!data || !Number.isSafeInteger(data.revision) || !Array.isArray(data.requirements) || typeof data.canAttach !== 'boolean' || typeof data.canWaive !== 'boolean') throw new Error('Invalid evidence requirements response');
+    return data;
+  },
+  async resolveEvidence(jobId: string, requirementId: number, request: WorkflowEvidenceResolution) {
+    return (await appServerApi.workflowJobs.resolveWorkflowEvidence(jobId, requirementId, request)).data;
   },
   async getTechnicians(jobId: string): Promise<{ displayName: string }[]> {
     const response = await appServerApi.workflowJobs.getWorkflowTechnicians(jobId);

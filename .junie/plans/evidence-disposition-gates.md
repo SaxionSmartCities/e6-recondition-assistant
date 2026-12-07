@@ -65,7 +65,7 @@ Workflow transitions enforce required evidence and finalize pending decisions at
 - Implement authorized attachment and reasoned waiver resolution with revision checks, history and exact retry handling.
 - Test outcomes, permissions, rollback and concurrent mutations against disposable PostgreSQL.
 
-### * Step 3: Expose and connect evidence gate workflows
+### ✓ Step 3: Expose and connect evidence gate workflows
 Operators and reviewers can see and resolve outstanding requirements through the existing application.
 
 - Update OpenAPI, resource mappings and generated clients to expose requirements and resolution commands.

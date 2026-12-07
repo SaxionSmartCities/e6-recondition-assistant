@@ -215,6 +215,54 @@ paths:
         '404': {description: Device type not found.}
         '409': {description: 'Token reused with different start parameters or evidence identifiers, or invalid, consumed or mismatched evidence.'}
         '422': {description: Unsupported or invalid configuration.}
+  '/workflow-jobs/{jobId}/evidence-requirements':
+    parameters:
+      - name: jobId
+        in: path
+        required: true
+        schema: {type: string}
+    get:
+      tags: [WorkflowJobs]
+      operationId: getWorkflowEvidenceRequirements
+      summary: Read outstanding evidence requirements and resolution permissions
+      responses:
+        '200':
+          description: Outstanding requirements and pending disposition, if any.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WorkflowEvidenceRequirements'}
+        '400': {description: Invalid job ID.}
+        '403': {description: Access denied.}
+        '404': {description: Workflow not found.}
+  '/workflow-jobs/{jobId}/evidence-requirements/{requirementId}/resolution':
+    post:
+      tags: [WorkflowJobs]
+      operationId: resolveWorkflowEvidence
+      summary: Attach staged evidence or waive an outstanding requirement
+      description: Identical retries with the same token return current state; changing any request parameter conflicts. Waiver requires a technician, supervisor or administrator in the job organization.
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema: {type: string}
+        - name: requirementId
+          in: path
+          required: true
+          schema: {type: integer, format: int64, minimum: 1}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/WorkflowEvidenceResolution'}
+      responses:
+        '200':
+          description: Current workflow state after resolution or an identical retry.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WorkflowJobState'}
+        '400': {description: Invalid request.}
+        '403': {description: Access denied.}
+        '409': {description: 'Stale revision, invalid evidence, closed job, missing requirement or conflicting token.'}
   '/workflow-jobs/{jobId}':
     parameters:
       - name: jobId
@@ -1604,6 +1652,36 @@ components:
       required: [displayName]
       properties:
         displayName: {type: string}
+    WorkflowEvidenceResolution:
+      type: object
+      description: Exactly one of evidenceId and reason must be supplied.
+      required: [revision, idempotencyToken]
+      properties:
+        revision: {type: integer, format: int64, minimum: 0}
+        idempotencyToken: {type: string, pattern: '^[A-Za-z0-9._~-]{1,128}$'}
+        evidenceId: {type: string, format: uuid, nullable: true}
+        reason: {type: string, nullable: true, description: Nonblank waiver reason.}
+    WorkflowEvidenceRequirements:
+      type: object
+      required: [revision, requirements, canAttach, canWaive]
+      properties:
+        revision: {type: integer, format: int64}
+        requirements:
+          type: array
+          items: {$ref: '#/components/schemas/WorkflowEvidenceRequirement'}
+        canAttach: {type: boolean}
+        canWaive: {type: boolean}
+        pendingDisposition: {type: string, nullable: true, enum: [COMPLETED, SCRAPPED]}
+        pendingDecision: {type: string, nullable: true, enum: [SCRAP_DEVICE]}
+    WorkflowEvidenceRequirement:
+      type: object
+      required: [id, eventId, context]
+      properties:
+        id: {type: integer, format: int64}
+        eventId: {type: integer, format: int64}
+        context: {type: string, enum: [INTAKE, DEFECT, FINAL]}
+        cursor: {$ref: '#/components/schemas/WorkflowRuleCursor'}
+        disposition: {type: string, nullable: true}
     WorkflowJobState:
       type: object
       required: [jobId, revision, lifecycle, snapshot, history]

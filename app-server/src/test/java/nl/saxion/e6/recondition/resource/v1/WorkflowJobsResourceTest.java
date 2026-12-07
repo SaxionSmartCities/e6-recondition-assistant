@@ -15,6 +15,8 @@ import nl.saxion.e6.recondition.api.v1.model.WorkflowAnswerPreview;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowAnswerPreviewRequest;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowAvailability;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowCommandRequest;
+import nl.saxion.e6.recondition.api.v1.model.WorkflowEvidenceRequirements;
+import nl.saxion.e6.recondition.api.v1.model.WorkflowEvidenceResolution;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowJobState;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowJobSummary;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowReviewRequest;
@@ -22,6 +24,7 @@ import nl.saxion.e6.recondition.api.v1.model.WorkflowRuleCursor;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowStartRequest;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowTechnician;
 import nl.saxion.e6.recondition.domain.entity.Job;
+import nl.saxion.e6.recondition.domain.EvidenceContext;
 import nl.saxion.e6.recondition.domain.entity.User;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowCursor;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowExecution;
@@ -44,6 +47,35 @@ class WorkflowJobsResourceTest {
     resource = new WorkflowJobsResource();
     resource.service = service = mock(JobWorkflowApplicationService.class);
     resource.answers = answers = mock(JobWorkflowAnswerOrchestrator.class);
+  }
+
+  @Test
+  void evidenceRequirementsMapAndResolutionValidation() {
+    var id = UUID.randomUUID();
+    var photo = UUID.randomUUID();
+    when(service.evidenceRequirements(id)).thenReturn(new JobWorkflowApplicationService.EvidenceRequirements(
+        3, List.of(new JobWorkflowApplicationService.EvidenceRequirement(7, 9, EvidenceContext.DEFECT,
+            new WorkflowCursor("s", "r"), "SCRAPPED")), true, false,
+        WorkflowExecution.Status.SCRAPPED, WorkflowExecution.Decision.SCRAP_DEVICE));
+    var body = (WorkflowEvidenceRequirements) resource.getWorkflowEvidenceRequirements(id.toString()).getEntity();
+    assertEquals(3L, body.getRevision());
+    assertTrue(body.getCanAttach());
+    assertFalse(body.getCanWaive());
+    assertEquals(7L, body.getRequirements().getFirst().getId());
+    assertEquals("r", body.getRequirements().getFirst().getCursor().getRuleId());
+    assertEquals(WorkflowEvidenceRequirements.PendingDispositionEnum.SCRAPPED, body.getPendingDisposition());
+    assertEquals(WorkflowEvidenceRequirements.PendingDecisionEnum.SCRAP_DEVICE, body.getPendingDecision());
+    var attach = new WorkflowEvidenceResolution().revision(3L).idempotencyToken("token").evidenceId(photo);
+    when(service.resolveEvidence(id, 3, 7, "token", photo, null))
+        .thenThrow(new JobWorkflowAnswerOrchestrator.Rejected("invalid evidence"));
+    assertEquals(409, resource.resolveWorkflowEvidence(id.toString(), 7L, attach).getStatus());
+    var waive = new WorkflowEvidenceResolution().revision(3L).idempotencyToken("token").reason("reason");
+    when(service.resolveEvidence(id, 3, 7, "token", null, "reason")).thenThrow(new ForbiddenException());
+    assertThrows(ForbiddenException.class, () -> resource.resolveWorkflowEvidence(id.toString(), 7L, waive));
+    assertThrows(BadRequestException.class, () -> resource.resolveWorkflowEvidence(id.toString(), 7L,
+        new WorkflowEvidenceResolution().revision(3L).idempotencyToken("token")));
+    assertThrows(BadRequestException.class, () -> resource.resolveWorkflowEvidence(id.toString(), 7L,
+        new WorkflowEvidenceResolution().revision(3L).idempotencyToken("token").evidenceId(photo).reason("reason")));
   }
 
   @Test
