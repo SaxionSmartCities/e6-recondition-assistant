@@ -8,7 +8,6 @@ import jakarta.ws.rs.NotFoundException;
 import nl.saxion.e6.recondition.domain.ConfigSetScopeType;
 import nl.saxion.e6.recondition.domain.entity.ConfigSectionDefinition;
 import nl.saxion.e6.recondition.domain.OverrideModeType;
-import nl.saxion.e6.recondition.domain.PhotoRequiredType;
 import nl.saxion.e6.recondition.domain.RuleType;
 import nl.saxion.e6.recondition.domain.WorkflowPhaseType;
 import nl.saxion.e6.recondition.service.dto.SectionWriteRequest;
@@ -643,7 +642,7 @@ class ConfigurationWriteServiceTest {
         admin();
         sectionDraft();
         var settings = new ConfigurationWriteService.RuleExecutionSettings(
-                true, false, "repair", PhotoRequiredType.NO, "Call support", false);
+                true, false, "repair", false, "Call support", false);
         service.createRule(7L, ruleRequest(RuleType.SAFETY_GATE, null), settings);
         ArgumentCaptor<Rule> saved = ArgumentCaptor.forClass(Rule.class);
         verify(ruleDao).save(saved.capture());
@@ -651,7 +650,7 @@ class ConfigurationWriteServiceTest {
         assertEquals(false, saved.getValue().getFixable());
         assertEquals("repair", saved.getValue().getCorrectiveAction());
         assertEquals("Call support", saved.getValue().getLockedOutcomeMessage());
-        assertEquals(PhotoRequiredType.NO, saved.getValue().getPhotoRequired());
+        assertEquals(false, saved.getValue().getPhotoRequired());
     }
 
     @Test
@@ -667,7 +666,7 @@ class ConfigurationWriteServiceTest {
         original.setFixable(false);
         original.setCorrectiveAction("repair");
         original.setLockedOutcomeMessage("Original message");
-        original.setPhotoRequired(PhotoRequiredType.YES);
+        original.setPhotoRequired(true);
         original.setHazardousAnswer(nl.saxion.e6.recondition.domain.workflow.WorkflowSnapshot.HazardousAnswer.YES);
         original.setSafetyPriority(nl.saxion.e6.recondition.domain.workflow.WorkflowSnapshot.EscalationPriority.URGENT);
         var riskCharacteristic = new nl.saxion.e6.recondition.domain.entity.RiskCharacteristic();
@@ -698,7 +697,7 @@ class ConfigurationWriteServiceTest {
         assertEquals(false, replacement.getValue().getRule().getFixable());
         assertEquals("repair", replacement.getValue().getRule().getCorrectiveAction());
         assertEquals("Original message", replacement.getValue().getRule().getLockedOutcomeMessage());
-        assertEquals(PhotoRequiredType.YES, replacement.getValue().getRule().getPhotoRequired());
+        assertEquals(true, replacement.getValue().getRule().getPhotoRequired());
         assertEquals(original.getHazardousAnswer(), replacement.getValue().getRule().getHazardousAnswer());
         assertEquals(original.getSafetyPriority(), replacement.getValue().getRule().getSafetyPriority());
         assertSame(riskCharacteristic, replacement.getValue().getRule().getRiskCharacteristic());
@@ -742,7 +741,7 @@ class ConfigurationWriteServiceTest {
         original.setLockJobOnUnacceptableOutcome(true);
         original.setFixable(true);
         original.setCorrectiveAction("repair");
-        original.setPhotoRequired(PhotoRequiredType.YES);
+        original.setPhotoRequired(true);
         ConfigSectionDefinition definition = new ConfigSectionDefinition();
         definition.setPhaseType(nl.saxion.e6.recondition.domain.WorkflowPhaseType.SAFETY_CHECK);
         ConfigurationSection section = new ConfigurationSection();
@@ -754,16 +753,16 @@ class ConfigurationWriteServiceTest {
         when(ruleDao.find(1L)).thenReturn(Optional.of(original));
         when(ruleDao.findLinksInVersion(7L, 1L)).thenReturn(List.of(link));
         when(sections.incrementVersion(section, 0)).thenReturn(true);
-        var settings = new ConfigurationWriteService.RuleExecutionSettings(null, false, null, PhotoRequiredType.NO);
+        var settings = new ConfigurationWriteService.RuleExecutionSettings(null, false, null, false);
         service.updateRule(7L, 1L, ruleRequest(RuleType.SAFETY_GATE, 0), settings);
         ArgumentCaptor<Rule> saved = ArgumentCaptor.forClass(Rule.class);
         verify(ruleDao).save(saved.capture());
         assertTrue(saved.getValue().isLockJobOnUnacceptableOutcome());
         assertEquals(false, saved.getValue().getFixable());
         assertEquals("repair", saved.getValue().getCorrectiveAction());
-        assertEquals(PhotoRequiredType.NO, saved.getValue().getPhotoRequired());
+        assertEquals(false, saved.getValue().getPhotoRequired());
         assertEquals(true, original.getFixable());
-        assertEquals(PhotoRequiredType.YES, original.getPhotoRequired());
+        assertEquals(true, original.getPhotoRequired());
     }
 
     @Test
@@ -794,6 +793,7 @@ class ConfigurationWriteServiceTest {
         assertNull(saved.getValue().getLockedOutcomeMessage());
         assertEquals("Original message", original.getLockedOutcomeMessage());
         assertFalse(saved.getValue().isLockJobOnUnacceptableOutcome());
+        assertFalse(saved.getValue().getPhotoRequired());
         assertTrue(original.isLockJobOnUnacceptableOutcome());
         assertThrows(BadRequestException.class, () -> service.updateRule(7L, 1L, ruleRequest(RuleType.SAFETY_GATE, 0),
                 new ConfigurationWriteService.RuleExecutionSettings(null, null, null, null, "new", true)));

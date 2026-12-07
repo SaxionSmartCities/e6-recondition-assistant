@@ -17,13 +17,11 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
-import nl.saxion.e6.recondition.domain.PhotoRequiredType;
 import nl.saxion.e6.recondition.domain.RuleType;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowSnapshot;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 
 /**
  * Stores the definition of a business rule for a specific section (e.g., Safety Gate, Inspection
@@ -55,10 +53,9 @@ public class Rule extends AbstractIdentifiable<Long> implements Auditable {
   @Column(name = "rule_type", nullable = false)
   private RuleType ruleType;
 
-  /** Specifies when a photo is required; defaults to unacceptable outcomes. */
-  @Enumerated(EnumType.STRING)
+  /** Whether a defect requires a photo. */
   @Column(name = "photo_required", nullable = false)
-  private PhotoRequiredType photoRequired = PhotoRequiredType.ON_UNACCEPTABLE_OUTCOME;
+  private boolean photoRequired;
 
   /** Whether an unacceptable outcome requires technician resolution. */
   @Column(name = "lock_job_on_unacceptable_outcome", nullable = false)
@@ -155,7 +152,7 @@ public class Rule extends AbstractIdentifiable<Long> implements Auditable {
     this.ruleType = ruleType;
   }
 
-  public PhotoRequiredType getPhotoRequired() {
+  public boolean getPhotoRequired() {
     return photoRequired;
   }
 
@@ -199,8 +196,8 @@ public class Rule extends AbstractIdentifiable<Long> implements Auditable {
     this.lockedOutcomeMessage = lockedOutcomeMessage;
   }
 
-  public void setPhotoRequired(PhotoRequiredType photoRequired) {
-    this.photoRequired = Objects.requireNonNull(photoRequired, "photoRequired");
+  public void setPhotoRequired(boolean photoRequired) {
+    this.photoRequired = photoRequired;
   }
 
 

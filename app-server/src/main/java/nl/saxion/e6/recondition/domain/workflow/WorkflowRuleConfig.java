@@ -1,6 +1,5 @@
 package nl.saxion.e6.recondition.domain.workflow;
 
-import nl.saxion.e6.recondition.domain.PhotoRequiredType;
 
 /**
  * Configured rule within a workflow section.
@@ -12,7 +11,7 @@ import nl.saxion.e6.recondition.domain.PhotoRequiredType;
  * @param lockJobOnUnacceptableOutcome Whether an unacceptable result locks the job
  * @param fixable Whether the rule is fixable
  * @param correctiveAction Corrective instruction, if applicable
- * @param photoRequired Photo policy, or null for no photo requirement
+ * @param photoRequired Whether a defect requires a photo
  * @param lockedOutcomeMessage Optional guidance for a locked unacceptable outcome
  */
 public record WorkflowRuleConfig(
@@ -23,17 +22,18 @@ public record WorkflowRuleConfig(
     Boolean lockJobOnUnacceptableOutcome,
     Boolean fixable,
     String correctiveAction,
-    PhotoRequiredType photoRequired,
+    Boolean photoRequired,
     String lockedOutcomeMessage,
     Boolean safetyRelated) {
   public WorkflowRuleConfig {
     if (lockJobOnUnacceptableOutcome == null) lockJobOnUnacceptableOutcome = false;
+    if (photoRequired == null) photoRequired = false;
     if (safetyRelated == null) safetyRelated = false;
   }
 
   public WorkflowRuleConfig(String ruleKey, String ruleType, String displayName, String description,
       Boolean lockJobOnUnacceptableOutcome, Boolean fixable, String correctiveAction,
-      PhotoRequiredType photoRequired,
+      Boolean photoRequired,
       String lockedOutcomeMessage) {
     this(ruleKey, ruleType, displayName, description, lockJobOnUnacceptableOutcome, fixable,
         correctiveAction, photoRequired, lockedOutcomeMessage, false);
@@ -41,7 +41,7 @@ public record WorkflowRuleConfig(
 
   public WorkflowRuleConfig(String ruleKey, String ruleType, String displayName, String description,
       Boolean lockJobOnUnacceptableOutcome, Boolean fixable, String correctiveAction,
-      PhotoRequiredType photoRequired) {
+      Boolean photoRequired) {
     this(ruleKey, ruleType, displayName, description, lockJobOnUnacceptableOutcome, fixable,
         correctiveAction, photoRequired, null);
   }

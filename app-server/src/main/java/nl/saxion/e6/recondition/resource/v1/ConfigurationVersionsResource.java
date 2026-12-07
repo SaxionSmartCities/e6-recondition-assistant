@@ -23,7 +23,6 @@ import nl.saxion.e6.recondition.service.PublicationImpactService;
 import nl.saxion.e6.recondition.service.ConfigurationWriteService.RuleExecutionSettings;
 import nl.saxion.e6.recondition.service.dto.RuleWriteRequest;
 import nl.saxion.e6.recondition.service.dto.SectionWriteRequest;
-import nl.saxion.e6.recondition.domain.PhotoRequiredType;
 
 @RequestScoped
 public class ConfigurationVersionsResource implements ConfigurationVersionsApi {
@@ -83,7 +82,7 @@ public class ConfigurationVersionsResource implements ConfigurationVersionsApi {
         return Response.status(Status.CREATED)
                 .entity(ruleMapper.map(configurationWriteService.createRule(versionId, mapped,
                         new RuleExecutionSettings(request.getLockJobOnUnacceptableOutcome(), request.getFixable(), request.getCorrectiveAction(),
-                                request.getPhotoRequired() == null ? null : PhotoRequiredType.valueOf(request.getPhotoRequired().name()),
+                                request.getPhotoRequired(),
                                 request.getLockedOutcomeMessage(), false, request.getSafetyRelated()))))
                 .build();
     }
@@ -100,7 +99,7 @@ public class ConfigurationVersionsResource implements ConfigurationVersionsApi {
         }
         return Response.ok(ruleMapper.map(configurationWriteService.updateRule(versionId, ruleId, mapped,
                         new RuleExecutionSettings(request.getLockJobOnUnacceptableOutcome(), request.getFixable(), request.getCorrectiveAction(),
-                                request.getPhotoRequired() == null ? null : PhotoRequiredType.valueOf(request.getPhotoRequired().name()),
+                                request.getPhotoRequired(),
                                 request.getLockedOutcomeMessage(), Boolean.TRUE.equals(request.getResetLockedOutcomeMessage()), request.getSafetyRelated()))))
                 .build();
     }

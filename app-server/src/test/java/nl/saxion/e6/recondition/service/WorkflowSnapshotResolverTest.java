@@ -11,7 +11,6 @@ import java.util.List;
 import java.util.Map;
 import nl.saxion.e6.recondition.domain.ConfigSetScopeType;
 import nl.saxion.e6.recondition.domain.OverrideModeType;
-import nl.saxion.e6.recondition.domain.PhotoRequiredType;
 import nl.saxion.e6.recondition.domain.RuleType;
 import nl.saxion.e6.recondition.domain.WorkflowPhaseType;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowSnapshot;
@@ -78,7 +77,7 @@ class WorkflowSnapshotResolverTest {
     assertNull(snapshot.family());
     assertEquals("3", snapshot.type().versionId());
     draft.setFinalPhotoRequired(null);
-    assertThrows(IllegalArgumentException.class, () -> resolver.preview(device, org));
+    assertFalse(resolver.preview(device, org).finalPhotoRequired());
     draft.setFinalPhotoRequired(false);
     draft.setTypeUsesFamily(true);
     when(resolver.versions.publishedForOrganization(device, org)).thenReturn(List.of(type));
@@ -88,6 +87,47 @@ class WorkflowSnapshotResolverTest {
     when(resolver.versions.findDrafts(device, org, ConfigSetScopeType.ORGANIZATION)).thenReturn(List.of());
     assertThrows(nl.saxion.e6.recondition.exceptions.NotFoundException.class, () -> resolver.preview(device, org));
     verifyNoInteractions(resolver.payloads);
+  }
+
+  @Test
+  void resolvesPhotoSettingsFromEffectiveFamilyAndTypeAndPinsThem() throws Exception {
+    var section = executableSection(1, "inspection");
+    var family = version(1, section);
+    var type = version(2);
+    family.setIntakePhotoRequired(null);
+    family.setFinalPhotoRequired(null);
+    type.setIntakePhotoRequired(null);
+    type.setFinalPhotoRequired(null);
+    type.setTypeUsesFamily(true);
+    var selection = new WorkflowSnapshotResolver.Selection(List.of(family), List.of(type));
+    var defaults = resolver.resolveSelection(selection);
+    assertFalse(defaults.intakePhotoRequired());
+    assertFalse(defaults.finalPhotoRequired());
+    assertFalse(defaults.sections().getFirst().rules().getFirst().photoRequired());
+
+    family.setIntakePhotoRequired(true);
+    family.setFinalPhotoRequired(true);
+    section.getRules().getFirst().getRule().setPhotoRequired(true);
+    var inherited = resolver.resolveSelection(selection);
+    assertTrue(inherited.intakePhotoRequired());
+    assertTrue(inherited.finalPhotoRequired());
+    assertTrue(inherited.sections().getFirst().rules().getFirst().photoRequired());
+    assertEquals(inherited, resolver.objectMapper.readValue(
+        resolver.objectMapper.writeValueAsString(inherited), WorkflowSnapshot.class));
+
+    type.setIntakePhotoRequired(false);
+    var overridden = resolver.resolveSelection(selection);
+    assertFalse(overridden.intakePhotoRequired());
+    assertTrue(overridden.finalPhotoRequired());
+    family.setFinalPhotoRequired(false);
+    assertTrue(overridden.finalPhotoRequired());
+    type.setTypeUsesFamily(false);
+    type.setFinalPhotoRequired(null);
+    type.setConfigurationSections(List.of(executableSection(2, "type")));
+    var standalone = resolver.resolveSelection(selection);
+    assertFalse(standalone.intakePhotoRequired());
+    assertFalse(standalone.finalPhotoRequired());
+    assertNull(standalone.family());
   }
 
   @Test
@@ -447,15 +487,9 @@ class WorkflowSnapshotResolverTest {
   }
 
   @Test
-  void organizationOnlyRejectsUnsupportedEvidenceAndMedia() {
+  void organizationOnlyRejectsUnsupportedMedia() {
     var section = executableSection(2, "inspection");
     var org = version(2, section);
-    org.setFinalPhotoRequired(null);
-    assertThrows(IllegalArgumentException.class, () -> resolver.resolveVersions(null, org));
-    org.setFinalPhotoRequired(false);
-    section.getRules().getFirst().getRule().setPhotoRequired(PhotoRequiredType.ON_UNACCEPTABLE_OUTCOME);
-    assertThrows(IllegalArgumentException.class, () -> resolver.resolveVersions(null, org));
-    section.getRules().getFirst().getRule().setPhotoRequired(PhotoRequiredType.NO);
     org.getMediaReferences().add(new ConfigurationMediaAsset());
     assertThrows(IllegalArgumentException.class, () -> resolver.resolveVersions(null, org));
     org.getMediaReferences().clear();
@@ -539,7 +573,7 @@ class WorkflowSnapshotResolverTest {
     rule.setRuleKey("rule");
     rule.setDisplayName("Rule");
     rule.setRuleType(RuleType.INSPECTION_POINT);
-    rule.setPhotoRequired(PhotoRequiredType.NO);
+    rule.setPhotoRequired(false);
     var link = new ConfigSectionRule();
     link.setRule(rule);
     link.setId(new ConfigSectionRuleId(1L, 1L));
@@ -826,7 +860,7 @@ class WorkflowSnapshotResolverTest {
     var rule = new Rule();
     rule.setRuleKey(key);
     rule.setDisplayName(name);
-    rule.setPhotoRequired(PhotoRequiredType.NO);
+    rule.setPhotoRequired(false);
     var link = new ConfigSectionRule();
     link.setRule(rule);
     link.setSortOrder(order);

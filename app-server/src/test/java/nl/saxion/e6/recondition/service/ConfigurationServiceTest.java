@@ -728,7 +728,7 @@ class ConfigurationServiceTest {
         Organization organization = new Organization();
         ConfigurationVersion version = validVersion();
         Rule rule = version.getConfigurationSections().getFirst().getRules().getFirst().getRule();
-        rule.setPhotoRequired(nl.saxion.e6.recondition.domain.PhotoRequiredType.NO);
+        rule.setPhotoRequired(false);
         rule.setFixable(true);
         rule.setCorrectiveAction("repair");
         when(configurationVersionDao.findEffective(device, organization, ConfigSetScopeType.ORGANIZATION))
@@ -741,7 +741,7 @@ class ConfigurationServiceTest {
         org.junit.jupiter.api.Assertions.assertTrue(first.getPayload().contains(
                 "\"correctiveAction\":\"repair\""));
         org.junit.jupiter.api.Assertions.assertTrue(first.getPayload().contains("\"fixable\":true"));
-        org.junit.jupiter.api.Assertions.assertTrue(first.getPayload().contains("\"photoRequired\":\"NO\""));
+        org.junit.jupiter.api.Assertions.assertTrue(first.getPayload().contains("\"photoRequired\":false"));
         org.junit.jupiter.api.Assertions.assertFalse(first.getPayload().contains("\"metadata\""));
         verify(configurationPayloadDao, org.mockito.Mockito.times(2)).findByChecksum(checksum(first.getPayload()));
     }

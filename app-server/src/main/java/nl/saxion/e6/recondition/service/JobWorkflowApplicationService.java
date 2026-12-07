@@ -140,7 +140,9 @@ public class JobWorkflowApplicationService {
     var type = deviceService.findDeviceType(deviceTypeId)
         .orElseThrow(() -> new NotFoundException("Device type not found"));
     var payload = resolver.resolveAndPersist(type, actor.getOrganization());
-    var adapter = new WorkflowRehydration(snapshot(payload.getPayload()));
+    var pinned = snapshot(payload.getPayload());
+    WorkflowEvidenceFreeValidator.requireEvidenceFree(pinned);
+    var adapter = new WorkflowRehydration(pinned);
     var next = adapter.start();
     var device = devices.register(actor.getOrganization().getId(), deviceIdentifier, deviceTypeId);
     var job = new Job(jobId, actor.getOrganization().getId(), device.getId(), actor.getId(),

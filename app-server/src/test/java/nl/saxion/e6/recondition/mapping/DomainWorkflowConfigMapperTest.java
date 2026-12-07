@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.util.List;
-import nl.saxion.e6.recondition.domain.PhotoRequiredType;
 import nl.saxion.e6.recondition.domain.RuleType;
 import nl.saxion.e6.recondition.domain.entity.ConfigSectionDefinition;
 import nl.saxion.e6.recondition.domain.entity.ConfigSectionRule;
@@ -50,7 +49,7 @@ class DomainWorkflowConfigMapperTest {
     assertEquals("check", rule.displayName());
     assertEquals("", rule.description());
     assertEquals(false, rule.lockJobOnUnacceptableOutcome());
-    assertEquals(PhotoRequiredType.ON_UNACCEPTABLE_OUTCOME, rule.photoRequired());
+    assertEquals(false, rule.photoRequired());
     version.getConfigurationSections().get(0).setRequired(true);
     assertEquals(result.sections(), mapper.toWorkflowConfig(version).sections());
   }

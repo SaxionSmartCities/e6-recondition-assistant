@@ -12,6 +12,64 @@ import org.junit.jupiter.api.Test;
 
 class WorkflowRehydrationTest {
     @Test
+    void replaysPendingDispositionsAndValidatedResolution() {
+        var adapter = adapter();
+        var first = new WorkflowRehydration.AnswerEvent(outcome("first", "same", WorkflowOutcome.Answer.PASS));
+        var current = cursor("second", "next");
+        for (var answer : WorkflowOutcome.Answer.values()) {
+            var middle = new WorkflowRehydration.AnswerEvent(outcome("second", "same", answer));
+            var last = new WorkflowRehydration.AnswerEvent(new WorkflowOutcome(current, answer), true);
+            var disposition = answer == WorkflowOutcome.Answer.PASS
+                    ? WorkflowExecution.Status.COMPLETED : WorkflowExecution.Status.SCRAPPED;
+            var history = List.of(first, middle, last);
+            var pending = adapter.rehydrateEvents(history, List.of(), WorkflowLifecycle.PENDING_EVIDENCE, current);
+            assertEquals(disposition, pending.intendedDisposition());
+            var resolved = new WorkflowRehydration.EvidenceResolvedEvent(current, disposition);
+            var finalState = adapter.rehydrateEvents(List.of(first, middle, last, resolved), List.of(),
+                    WorkflowLifecycle.valueOf(disposition.name()), current);
+            assertEquals(disposition, finalState.status());
+            assertNull(finalState.intendedDisposition());
+            var wrong = new WorkflowRehydration.EvidenceResolvedEvent(current,
+                    disposition == WorkflowExecution.Status.COMPLETED
+                            ? WorkflowExecution.Status.SCRAPPED : WorkflowExecution.Status.COMPLETED);
+            assertThrows(IllegalArgumentException.class, () -> adapter.rehydrateEvents(
+                    List.of(first, middle, last, wrong), List.of(), WorkflowLifecycle.COMPLETED, current));
+            assertThrows(IllegalArgumentException.class, () -> adapter.rehydrateEvents(
+                    List.of(first, middle, last, resolved, resolved), List.of(),
+                    WorkflowLifecycle.valueOf(disposition.name()), current));
+            assertThrows(IllegalArgumentException.class, () -> adapter.rehydrateEvents(
+                    List.of(first, middle, last, new WorkflowRehydration.EvidenceResolvedEvent(
+                            cursor("second", "same"), disposition)), List.of(), WorkflowLifecycle.COMPLETED, current));
+        }
+        assertThrows(IllegalArgumentException.class, () -> adapter.rehydrateEvents(
+                List.of(new WorkflowRehydration.AnswerEvent(outcome("first", "same", WorkflowOutcome.Answer.PASS), true)),
+                List.of(), WorkflowLifecycle.IN_PROGRESS, cursor("second", "same")));
+        assertThrows(IllegalArgumentException.class, () -> adapter.rehydrateEvents(
+                List.of(new WorkflowRehydration.EvidenceResolvedEvent(cursor("first", "same"),
+                        WorkflowExecution.Status.SCRAPPED)), List.of(), WorkflowLifecycle.SCRAPPED, cursor("first", "same")));
+    }
+
+    @Test
+    void replaysPendingReviewScrapAndPreservesSafetyPrecedence() {
+        var adapter = adapter();
+        var current = cursor("first", "same");
+        var hazard = new WorkflowRehydration.AnswerEvent(new WorkflowOutcome(current, WorkflowOutcome.Answer.FAIL));
+        var review = new WorkflowRehydration.DecisionEvent(current, WorkflowExecution.Decision.SCRAP_DEVICE,
+                WorkflowExecution.Priority.URGENT, "reviewer", "reason", new WorkflowInvalidation(List.of()), true);
+        var pending = adapter.rehydrateEvents(List.of(hazard, review), List.of(), WorkflowLifecycle.PENDING_EVIDENCE, current);
+        assertEquals(WorkflowExecution.Status.SCRAPPED, pending.intendedDisposition());
+        var resolved = new WorkflowRehydration.EvidenceResolvedEvent(current, WorkflowExecution.Status.SCRAPPED);
+        assertEquals(WorkflowExecution.Status.SCRAPPED, adapter.rehydrateEvents(List.of(hazard, review, resolved),
+                List.of(), WorkflowLifecycle.SCRAPPED, current).status());
+        var invalid = new WorkflowRehydration.AnswerEvent(new WorkflowOutcome(current, WorkflowOutcome.Answer.FAIL), true);
+        assertThrows(IllegalArgumentException.class, () -> adapter.rehydrateEvents(List.of(invalid), List.of(),
+                WorkflowLifecycle.ESCALATED, current));
+        var badReview = new WorkflowRehydration.DecisionEvent(current, WorkflowExecution.Decision.REPAIR,
+                WorkflowExecution.Priority.URGENT, "reviewer", "reason", new WorkflowInvalidation(List.of()), true);
+        assertThrows(IllegalArgumentException.class, () -> adapter.rehydrateEvents(List.of(hazard, badReview), List.of(),
+                WorkflowLifecycle.IN_REPAIR, current));
+    }
+    @Test
     void replaysRepeatedGoBackWithOccurrenceAwareInvalidations() {
         var adapter = adapter();
         var first = cursor("first", "same");

@@ -22,7 +22,6 @@ import nl.saxion.e6.recondition.PostgresTestDatabase;
 import nl.saxion.e6.recondition.domain.OverrideModeType;
 import nl.saxion.e6.recondition.domain.ConfigSetScopeType;
 import nl.saxion.e6.recondition.domain.ConfigVersionStateType;
-import nl.saxion.e6.recondition.domain.PhotoRequiredType;
 import nl.saxion.e6.recondition.domain.RuleType;
 import nl.saxion.e6.recondition.domain.entity.User;
 import nl.saxion.e6.recondition.domain.entity.ConfigurationVersion;
@@ -253,7 +252,7 @@ class ConfigurationAuthoringPostgresTest {
     var safety = write.createRule(100L, new RuleWriteRequest("safety", RuleType.SAFETY_GATE,
         "Safety", "hazard", true, null, null, HazardousAnswer.NO, EscalationPriority.URGENT),
         new ConfigurationWriteService.RuleExecutionSettings(true, false, "instructions",
-            PhotoRequiredType.YES, "Stop", false, true));
+            true, "Stop", false, true));
     var inspection = write.createRule(100L, new RuleWriteRequest("inspection", RuleType.INSPECTION_POINT,
         "Inspection", null, true, null, null));
     var mixed = write.createSection(100L, section("mixed", null, "0", "8", false,
@@ -281,7 +280,7 @@ class ConfigurationAuthoringPostgresTest {
     assertEquals(false, rule.getFixable());
     assertEquals("instructions", rule.getCorrectiveAction());
     assertEquals("Stop", rule.getLockedOutcomeMessage());
-    assertEquals("YES", rule.getPhotoRequired().name());
+    assertEquals(true, rule.getPhotoRequired());
     assertTrue(version.getSections().get(1).getRules().isEmpty());
     assertNull(version.getSections().get(1).getScoreLowerCutoff());
 

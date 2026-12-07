@@ -23,6 +23,21 @@ import org.junit.jupiter.api.Test;
 
 class WorkflowExecutionTest {
     @Test
+    void reviewScrapWaitsForOutstandingEvidence() {
+        Section section = section(List.of(rule(RuleType.SAFETY_GATE, "0")), null, null, false);
+        State escalated = answer(WorkflowExecution.start(List.of(section)), Outcome.FAIL);
+        State pending = WorkflowExecution.review(escalated, escalated.cursor(),
+                WorkflowExecution.Decision.SCRAP_DEVICE, "reviewed", true);
+        assertEquals(Status.PENDING_EVIDENCE, pending.status());
+        assertEquals(Status.SCRAPPED, pending.intendedDisposition());
+        assertEquals(escalated.cursor(), pending.cursor());
+        assertNull(pending.priority());
+        State scrapped = WorkflowExecution.review(escalated, escalated.cursor(),
+                WorkflowExecution.Decision.SCRAP_DEVICE, "reviewed", false);
+        assertEquals(Status.SCRAPPED, scrapped.status());
+        assertNull(scrapped.intendedDisposition());
+    }
+    @Test
     void goBackSkipsEmptySectionsClearsScoresAndReanswersSafety() {
         var empty = section(List.of(), null, null, false);
         var scored = section(List.of(rule(RuleType.INSPECTION_POINT, "1"),

@@ -42,7 +42,11 @@ public class JobWorkflowPersistence {
       String issuer, String subject, String justification) {}
 
   public record Event(long id, String type, List<WorkflowOutcome> outcomes, WorkflowInvalidation invalidation, Review review,
-      WorkflowCursor cursor) {
+      WorkflowCursor cursor, boolean outstandingDispositionEvidence, String resolvedDisposition) {
+    public Event(long id, String type, List<WorkflowOutcome> outcomes, WorkflowInvalidation invalidation, Review review,
+        WorkflowCursor cursor) {
+      this(id, type, outcomes, invalidation, review, cursor, false, null);
+    }
     public Event(long id, String type, List<WorkflowOutcome> outcomes, WorkflowInvalidation invalidation) {
       this(id, type, outcomes, invalidation, null, null);
     }
@@ -57,13 +61,22 @@ public class JobWorkflowPersistence {
       throw new IllegalStateException("Inconsistent workflow history");
     var ordered = new java.util.ArrayList<WorkflowRehydration.Event>();
     for (var event : events.subList(1, events.size())) {
+      if ((event.outstandingDispositionEvidence() && !List.of("ANSWER", "REVIEW").contains(event.type()))
+          || (event.resolvedDisposition() != null && !event.type().equals("EVIDENCE_RESOLVED"))) {
+        throw new IllegalStateException("Inconsistent workflow history");
+      }
       if (event.type().equals("REVIEW") && event.review() != null && event.outcomes().isEmpty()) {
         var review = event.review();
         ordered.add(new WorkflowRehydration.DecisionEvent(review.cursor(), review.decision(), review.priority(),
-            review.issuer() + ":" + review.subject(), review.justification(), event.invalidation()));
+            review.issuer() + ":" + review.subject(), review.justification(), event.invalidation(), event.outstandingDispositionEvidence()));
       } else if (event.type().equals("ANSWER") && event.outcomes().size() == 1
           && event.invalidation().rules().isEmpty() && event.review() == null) {
-        ordered.add(new WorkflowRehydration.AnswerEvent(event.outcomes().getFirst()));
+        ordered.add(new WorkflowRehydration.AnswerEvent(event.outcomes().getFirst(), event.outstandingDispositionEvidence()));
+      } else if (event.type().equals("EVIDENCE_RESOLVED") && event.outcomes().isEmpty()
+          && event.invalidation().rules().isEmpty() && event.review() == null && event.cursor() != null
+          && event.resolvedDisposition() != null && !event.outstandingDispositionEvidence()) {
+        ordered.add(new WorkflowRehydration.EvidenceResolvedEvent(event.cursor(),
+            WorkflowExecution.Status.valueOf(event.resolvedDisposition())));
       } else if (List.of("HELP", "TECH_REVIEW", "HOLD", "RESUME", "GO_BACK").contains(event.type())
           && event.outcomes().isEmpty() && event.review() == null && event.cursor() != null) {
         ordered.add(new WorkflowRehydration.CommandEvent(event.cursor(), WorkflowExecution.Command.valueOf(event.type()),
@@ -91,7 +104,8 @@ public class JobWorkflowPersistence {
         event.decision() == null ? null : new Review(new WorkflowCursor(event.occurrence(), event.rule()),
             WorkflowExecution.Decision.valueOf(event.decision()), WorkflowExecution.Priority.valueOf(event.priority()),
             event.issuer(), event.subject(), event.justification()),
-       event.decision() != null || event.occurrence() == null ? null : new WorkflowCursor(event.occurrence(), event.rule()))).toList();
+       event.decision() != null || event.occurrence() == null ? null : new WorkflowCursor(event.occurrence(), event.rule()),
+        event.outstandingDispositionEvidence(), event.resolvedDisposition())).toList();
   }
 
   @Transactional(rollbackOn = Exception.class)
@@ -118,12 +132,18 @@ public class JobWorkflowPersistence {
       throw new IllegalArgumentException("Workflow snapshot cannot change");
     }
     boolean command = List.of("HELP", "TECH_REVIEW", "HOLD", "RESUME", "GO_BACK").contains(eventType);
+    boolean pendingDisposition = lifecycle == WorkflowLifecycle.PENDING_EVIDENCE;
+    if (pendingDisposition && !(eventType.equals("ANSWER") && review == null
+        || eventType.equals("REVIEW") && review != null)) {
+      throw new IllegalArgumentException("Pending evidence requires an answer or review decision");
+    }
     WorkflowCursor eventCursor = command ? states.find(jobId, organizationId)
         .orElseThrow(() -> new IllegalStateException("Workflow not initialized")).cursor() : null;
     states.upsert(jobId, snapshot, lifecycle, cursor);
     long event = review != null ? events.appendReview(jobId, review.decision().name(), review.priority().name(), review.cursor().occurrenceId(),
-            review.cursor().ruleId(), review.issuer(), review.subject(), review.justification())
+            review.cursor().ruleId(), review.issuer(), review.subject(), review.justification(), pendingDisposition)
         : command ? events.appendCommand(jobId, eventType, eventCursor.occurrenceId(), eventCursor.ruleId())
+        : pendingDisposition ? events.appendPendingAnswer(jobId)
         : events.append(jobId, eventType);
     for (var outcome : outcomes) {
       eventOutcomes.append(event, jobId, outcome);

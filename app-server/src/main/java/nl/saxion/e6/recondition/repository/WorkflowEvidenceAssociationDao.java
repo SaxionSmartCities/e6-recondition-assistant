@@ -24,6 +24,16 @@ public class WorkflowEvidenceAssociationDao {
     return em.find(WorkflowEvidenceAssociation.class, id) != null;
   }
 
+  public boolean satisfiesRequirement(long requirementId) {
+    return !em.createQuery("select a.evidenceId from WorkflowEvidenceAssociation a, WorkflowEvidenceRequirement r "
+            + "where r.id = :id and a.job.id = r.job.id and a.event.id = r.event.id "
+            + "and a.context = r.context "
+            + "and (a.occurrenceId = r.occurrenceId or (a.occurrenceId is null and r.occurrenceId is null)) "
+            + "and (a.ruleId = r.ruleId or (a.ruleId is null and r.ruleId is null)) "
+            + "and (a.disposition = r.disposition or (a.disposition is null and r.disposition is null))", UUID.class)
+        .setParameter("id", requirementId).setMaxResults(1).getResultList().isEmpty();
+  }
+
   public void associate(StagedWorkflowEvidence evidence, UUID jobId, long eventId,
       EvidenceContext context, String occurrence, String rule, String disposition) {
     em.persist(new WorkflowEvidenceAssociation(evidence, em.getReference(Job.class, jobId),

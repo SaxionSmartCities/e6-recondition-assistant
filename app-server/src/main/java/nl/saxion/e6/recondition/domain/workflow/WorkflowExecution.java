@@ -121,6 +121,17 @@ public final class WorkflowExecution {
     private WorkflowExecution() {
     }
 
+    /** Applies a recorded disposition only after the caller has verified all evidence is satisfied. */
+    public static State resolveEvidence(State state, Cursor expectedCursor, Status disposition) {
+        Objects.requireNonNull(state);
+        if (state.status != Status.PENDING_EVIDENCE || !state.cursor.equals(expectedCursor)
+                || state.intendedDisposition != disposition
+                || (disposition != Status.COMPLETED && disposition != Status.SCRAPPED)) {
+            throw new IllegalStateException("Not the pending disposition");
+        }
+        return new State(state.sections, state.cursor, disposition, null, null, state.outcomes, state.scores);
+    }
+
     public static State start(List<Section> configuration) {
         List<Section> sections = List.copyOf(configuration);
         Cursor first = next(sections, -1);
@@ -186,6 +197,11 @@ public final class WorkflowExecution {
     }
 
     public static State review(State state, Cursor expectedCursor, Decision decision, String justification) {
+        return review(state, expectedCursor, decision, justification, false);
+    }
+
+    public static State review(State state, Cursor expectedCursor, Decision decision, String justification,
+                               boolean outstandingDispositionEvidence) {
         Objects.requireNonNull(state);
         Objects.requireNonNull(decision);
         if (justification == null || justification.isBlank()) {
@@ -210,6 +226,9 @@ public final class WorkflowExecution {
             }
             outcomes.set(section, active);
             scores.set(section, null);
+        }
+        if (decision == Decision.SCRAP_DEVICE) {
+            return disposition(state, outcomes, scores, Status.SCRAPPED, outstandingDispositionEvidence);
         }
         return new State(state.sections, state.cursor, status, null, null, outcomes, scores);
     }

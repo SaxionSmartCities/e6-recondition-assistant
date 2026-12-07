@@ -17,7 +17,6 @@ import nl.saxion.e6.recondition.service.dto.RuleWriteRequest;
 import nl.saxion.e6.recondition.service.dto.RuleWriteResult;
 import nl.saxion.e6.recondition.service.ConfigurationWriteService;
 import nl.saxion.e6.recondition.service.ConfigurationWriteService.RuleExecutionSettings;
-import nl.saxion.e6.recondition.domain.PhotoRequiredType;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -64,14 +63,14 @@ class ConfigurationRulesResourceTest {
     void passesMessageAndResetToService() {
         var create = createRequest();
         create.setLockedOutcomeMessage("Contact support");
-        var createSettings = new RuleExecutionSettings(true, null, null, PhotoRequiredType.ON_UNACCEPTABLE_OUTCOME,
+        var createSettings = new RuleExecutionSettings(true, null, null, true,
                 "Contact support", false);
         when(service.createRule(1L, expected("cable", null), createSettings)).thenReturn(new RuleWriteResult(7L, 0));
         assertEquals(201, resource.createRule(1L, create).getStatus());
 
         var update = updateRequest(2);
         update.setResetLockedOutcomeMessage(true);
-        var resetSettings = new RuleExecutionSettings(true, null, null, PhotoRequiredType.ON_UNACCEPTABLE_OUTCOME,
+        var resetSettings = new RuleExecutionSettings(true, null, null, true,
                 null, true);
         when(service.updateRule(1L, 7L, expected(null, 2), resetSettings)).thenReturn(new RuleWriteResult(8L, 0));
         assertEquals(200, resource.updateRule(1L, 7L, update).getStatus());
@@ -125,7 +124,7 @@ class ConfigurationRulesResourceTest {
     }
 
     private static RuleExecutionSettings settings() {
-        return new RuleExecutionSettings(true, null, null, PhotoRequiredType.ON_UNACCEPTABLE_OUTCOME);
+        return new RuleExecutionSettings(true, null, null, true);
     }
 
     private static CreateRuleRequest createRequest() {
@@ -137,7 +136,7 @@ class ConfigurationRulesResourceTest {
         request.setGlobal(false);
         request.setDeviceFamilyId(4L);
         request.setLockJobOnUnacceptableOutcome(true);
-        request.setPhotoRequired(CreateRuleRequest.PhotoRequiredEnum.ON_UNACCEPTABLE_OUTCOME);
+        request.setPhotoRequired(true);
         return request;
     }
 
@@ -150,7 +149,7 @@ class ConfigurationRulesResourceTest {
         request.setDeviceFamilyId(4L);
         request.setRecordVersion(version);
         request.setLockJobOnUnacceptableOutcome(true);
-        request.setPhotoRequired(UpdateRuleRequest.PhotoRequiredEnum.ON_UNACCEPTABLE_OUTCOME);
+        request.setPhotoRequired(true);
         return request;
     }
 }

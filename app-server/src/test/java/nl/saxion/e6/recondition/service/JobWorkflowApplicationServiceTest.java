@@ -80,6 +80,25 @@ class JobWorkflowApplicationServiceTest {
   }
 
   @Test
+  void startRejectsEachUnsupportedPhotoRequirementBeforeCreatingAJob() throws Exception {
+    service.devices = mock(nl.saxion.e6.recondition.repository.DeviceDao.class);
+    var type = new nl.saxion.e6.recondition.domain.entity.DeviceType();
+    when(service.deviceService.findDeviceType(101L)).thenReturn(Optional.of(type));
+    when(service.startIdempotency.insert(anyLong(), anyLong(), anyString(), anyLong(), anyString(), any())).thenReturn(true);
+    var payload = new ConfigurationPayload();
+    when(service.resolver.resolveAndPersist(type, user.getOrganization())).thenReturn(payload);
+    for (String required : List.of(
+        snapshot.replace("\"formatVersion\":1", "\"formatVersion\":1,\"intakePhotoRequired\":true"),
+        snapshot.replace("\"formatVersion\":1", "\"formatVersion\":1,\"finalPhotoRequired\":true"),
+        snapshot.replace("\"weight\":0", "\"weight\":0,\"photoRequired\":true"))) {
+      payload.setPayload(required);
+      assertThrows(IllegalArgumentException.class, () -> service.start(101L, "serial", "token"));
+    }
+    verifyNoInteractions(service.devices, service.runtime, service.audit);
+    verify(service.jobs, never()).save(any());
+  }
+
+  @Test
   void previewIsReadOnlyAndChecksAuthorizationRevisionAndCursor() {
     assertEquals(new JobWorkflowApplicationService.AnswerPreview(0, WorkflowExecution.Status.COMPLETED),
         service.previewAnswer(id, 0, cursor, WorkflowOutcome.Answer.PASS));

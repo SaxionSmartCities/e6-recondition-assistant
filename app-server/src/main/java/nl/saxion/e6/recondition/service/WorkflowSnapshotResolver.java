@@ -193,16 +193,23 @@ public class WorkflowSnapshotResolver {
       }
     }
     result.sort(sectionOrder());
-    WorkflowEvidenceFreeValidator.requireEvidenceFree(global, org, result);
     if (result.stream().allMatch(section -> section.getRules().isEmpty())) {
       throw new IllegalArgumentException("Workflow has no executable rules");
     }
     var sections = result.stream().map(this::section).toList();
     var instructions = statusInstructions(global, org);
+    boolean intake = effectivePhotoRequired(global == null ? null : global.getIntakePhotoRequired(),
+        org == null ? null : org.getIntakePhotoRequired());
+    boolean finalPhoto = effectivePhotoRequired(global == null ? null : global.getFinalPhotoRequired(),
+        org == null ? null : org.getFinalPhotoRequired());
     return familyType
-        ? WorkflowSnapshot.familyType(globalSource, orgSource, sections, instructions)
+        ? WorkflowSnapshot.familyType(globalSource, orgSource, sections, instructions, intake, finalPhoto)
         : new WorkflowSnapshot(WorkflowSnapshot.FORMAT_VERSION, globalSource, orgSource,
-            sections, instructions);
+            sections, instructions, null, null, intake, finalPhoto);
+  }
+
+  private static boolean effectivePhotoRequired(Boolean base, Boolean override) {
+    return Boolean.TRUE.equals(override != null ? override : base);
   }
 
   private static Map<String, String> statusInstructions(ConfigurationVersion global, ConfigurationVersion org) {
@@ -267,7 +274,8 @@ public class WorkflowSnapshotResolver {
     List<WorkflowSnapshot.Rule> rules = section.getRules().stream().sorted(ruleOrder()).map(link -> {
       var rule = Objects.requireNonNull(link.getRule(), "rule");
       return new WorkflowSnapshot.Rule(rule.getRuleKey(), rule.getRuleType(), rule.getDisplayName(),
-          rule.getDescription(), link.getScoreWeight(), rule.getHazardousAnswer(), rule.getSafetyPriority());
+          rule.getDescription(), link.getScoreWeight(), rule.getHazardousAnswer(), rule.getSafetyPriority(),
+          rule.getPhotoRequired());
     }).toList();
     return new WorkflowSnapshot.Section("section:" + section.getId(), definition.getSectionKey(),
         definition.getDisplayName(), definition.getPhaseType(), rules, section.getScoreLowerCutoff(),

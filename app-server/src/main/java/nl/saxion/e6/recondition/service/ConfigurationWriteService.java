@@ -20,7 +20,6 @@ import nl.saxion.e6.recondition.domain.entity.ConfigurationVersion;
 import nl.saxion.e6.recondition.domain.entity.DeviceType;
 import nl.saxion.e6.recondition.domain.entity.DeviceFamily;
 import nl.saxion.e6.recondition.domain.entity.Organization;
-import nl.saxion.e6.recondition.domain.PhotoRequiredType;
 import nl.saxion.e6.recondition.domain.entity.Rule;
 import nl.saxion.e6.recondition.service.dto.ConfigurationSetWriteResult;
 import nl.saxion.e6.recondition.service.dto.DraftVersionWriteResult;
@@ -50,13 +49,13 @@ import java.util.Set;
 @Transactional
 public class ConfigurationWriteService {
     public record RuleExecutionSettings(
-            Boolean lockJobOnUnacceptableOutcome, Boolean fixable, String correctiveAction, PhotoRequiredType photoRequired,
+            Boolean lockJobOnUnacceptableOutcome, Boolean fixable, String correctiveAction, Boolean photoRequired,
             String lockedOutcomeMessage, boolean resetLockedOutcomeMessage, Boolean safetyRelated) {
         public RuleExecutionSettings(Boolean lockJobOnUnacceptableOutcome, Boolean fixable, String correctiveAction,
-                PhotoRequiredType photoRequired, String lockedOutcomeMessage, boolean resetLockedOutcomeMessage) {
+                Boolean photoRequired, String lockedOutcomeMessage, boolean resetLockedOutcomeMessage) {
             this(lockJobOnUnacceptableOutcome, fixable, correctiveAction, photoRequired, lockedOutcomeMessage, resetLockedOutcomeMessage, null);
         }
-        public RuleExecutionSettings(Boolean lockJobOnUnacceptableOutcome, Boolean fixable, String correctiveAction, PhotoRequiredType photoRequired) {
+        public RuleExecutionSettings(Boolean lockJobOnUnacceptableOutcome, Boolean fixable, String correctiveAction, Boolean photoRequired) {
             this(lockJobOnUnacceptableOutcome, fixable, correctiveAction, photoRequired, null, false, null);
         }
     }

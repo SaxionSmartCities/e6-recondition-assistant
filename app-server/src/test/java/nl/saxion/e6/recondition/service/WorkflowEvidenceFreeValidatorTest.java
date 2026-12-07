@@ -6,7 +6,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
-import nl.saxion.e6.recondition.domain.PhotoRequiredType;
 import nl.saxion.e6.recondition.domain.entity.ConfigSectionRule;
 import nl.saxion.e6.recondition.domain.entity.ConfigurationSection;
 import nl.saxion.e6.recondition.domain.entity.ConfigurationVersion;
@@ -38,7 +37,7 @@ class WorkflowEvidenceFreeValidatorTest {
     var rule = mock(Rule.class);
     when(section.getRules()).thenReturn(List.of(link));
     when(link.getRule()).thenReturn(rule);
-    when(rule.getPhotoRequired()).thenReturn(PhotoRequiredType.NO);
+    when(rule.getPhotoRequired()).thenReturn(false);
     assertDoesNotThrow(() -> WorkflowEvidenceFreeValidator.requireEvidenceFree(global, org, List.of(section)));
     org.setFinalPhotoRequired(true);
     assertThrows(IllegalArgumentException.class,
@@ -51,10 +50,7 @@ class WorkflowEvidenceFreeValidatorTest {
     assertThrows(IllegalArgumentException.class,
         () -> WorkflowEvidenceFreeValidator.requireEvidenceFree(global, org, List.of(section)));
     global.setIntakePhotoRequired(false);
-    when(rule.getPhotoRequired()).thenReturn(PhotoRequiredType.ON_UNACCEPTABLE_OUTCOME);
-    assertThrows(IllegalArgumentException.class,
-        () -> WorkflowEvidenceFreeValidator.requireEvidenceFree(global, org, List.of(section)));
-    when(rule.getPhotoRequired()).thenReturn(null);
+    when(rule.getPhotoRequired()).thenReturn(true);
     assertThrows(IllegalArgumentException.class,
         () -> WorkflowEvidenceFreeValidator.requireEvidenceFree(global, org, List.of(section)));
   }

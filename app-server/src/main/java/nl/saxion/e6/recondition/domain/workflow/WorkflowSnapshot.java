@@ -14,18 +14,31 @@ import nl.saxion.e6.recondition.domain.WorkflowPhaseType;
  */
 public record WorkflowSnapshot(
         int formatVersion, Source global, Source organization, List<Section> sections,
-        Map<String, String> statusInstructions, Source family, Source type) {
+        Map<String, String> statusInstructions, Source family, Source type,
+        boolean intakePhotoRequired, boolean finalPhotoRequired) {
     public static final int FORMAT_VERSION = 1;
     public static final int FAMILY_TYPE_FORMAT_VERSION = 2;
 
     public WorkflowSnapshot(int formatVersion, Source global, Source organization, List<Section> sections,
                             Map<String, String> statusInstructions) {
-        this(formatVersion, global, organization, sections, statusInstructions, null, null);
+        this(formatVersion, global, organization, sections, statusInstructions, null, null, false, false);
+    }
+
+    public WorkflowSnapshot(int formatVersion, Source global, Source organization, List<Section> sections,
+                            Map<String, String> statusInstructions, Source family, Source type) {
+        this(formatVersion, global, organization, sections, statusInstructions, family, type, false, false);
     }
 
     public static WorkflowSnapshot familyType(Source family, Source type, List<Section> sections,
                                               Map<String, String> statusInstructions) {
-        return new WorkflowSnapshot(FAMILY_TYPE_FORMAT_VERSION, null, null, sections, statusInstructions, family, type);
+        return familyType(family, type, sections, statusInstructions, false, false);
+    }
+
+    public static WorkflowSnapshot familyType(Source family, Source type, List<Section> sections,
+                                              Map<String, String> statusInstructions,
+                                              boolean intakePhotoRequired, boolean finalPhotoRequired) {
+        return new WorkflowSnapshot(FAMILY_TYPE_FORMAT_VERSION, null, null, sections, statusInstructions,
+                family, type, intakePhotoRequired, finalPhotoRequired);
     }
 
     public WorkflowSnapshot(int formatVersion, Source global, Source organization, List<Section> sections) {
@@ -100,7 +113,11 @@ public record WorkflowSnapshot(
 
     public record Rule(
             String ruleId, RuleType type, String displayName, String instructions, BigDecimal weight,
-            HazardousAnswer hazardousAnswer, EscalationPriority safetyPriority) {
+            HazardousAnswer hazardousAnswer, EscalationPriority safetyPriority, boolean photoRequired) {
+        public Rule(String ruleId, RuleType type, String displayName, String instructions, BigDecimal weight,
+                    HazardousAnswer hazardousAnswer, EscalationPriority safetyPriority) {
+            this(ruleId, type, displayName, instructions, weight, hazardousAnswer, safetyPriority, false);
+        }
         public Rule {
             requireText(ruleId, "ruleId");
             Objects.requireNonNull(type, "type");

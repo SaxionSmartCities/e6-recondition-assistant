@@ -24,6 +24,8 @@ public class JobWorkflowEvent {
   @Column(name = "actor_issuer") private String actorIssuer;
   @Column(name = "actor_subject") private String actorSubject;
   private String justification;
+  @Column(name = "outstanding_disposition_evidence", nullable = false) private boolean outstandingDispositionEvidence;
+  @Column(name = "resolved_disposition") private String resolvedDisposition;
   @Column(name = "recorded_at", insertable = false, updatable = false) private OffsetDateTime recordedAt;
 
   protected JobWorkflowEvent() {}
@@ -38,6 +40,9 @@ public class JobWorkflowEvent {
     this.cursorOccurrenceId = occurrence;
     this.cursorRuleId = rule;
   }
+
+  public void setOutstandingDispositionEvidence(boolean outstanding) { this.outstandingDispositionEvidence = outstanding; }
+  public void setResolvedDisposition(String disposition) { this.resolvedDisposition = disposition; }
 
   public JobWorkflowEvent(UUID jobId, String decision, String priority, String occurrence, String rule,
       String issuer, String subject, String justification) {

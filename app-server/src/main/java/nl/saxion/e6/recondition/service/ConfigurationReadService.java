@@ -107,7 +107,7 @@ public class ConfigurationReadService {
         .hazardousAnswer(rule.getHazardousAnswer() == null ? null : nl.saxion.e6.recondition.api.v1.model.HazardousAnswer.valueOf(rule.getHazardousAnswer().name()))
         .safetyPriority(rule.getSafetyPriority() == null ? null : nl.saxion.e6.recondition.api.v1.model.SafetyPriority.valueOf(rule.getSafetyPriority().name()))
         .lockedOutcomeMessage(rule.getLockedOutcomeMessage())
-        .photoRequired(rule.getPhotoRequired() == null ? null : ConfigurationRuleRead.PhotoRequiredEnum.valueOf(rule.getPhotoRequired().name()))
+        .photoRequired(rule.getPhotoRequired())
         .organizationId(rule.getOrganization() == null ? null : rule.getOrganization().getId())
         .deviceFamilyId(rule.getDeviceFamily() == null ? null : rule.getDeviceFamily().getId());
   }

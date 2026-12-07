@@ -14,13 +14,28 @@ public class JobWorkflowEventDao {
 
   public List<WorkflowRuntimeEventSummary> findByJob(UUID jobId) {
     return em.createQuery("select new nl.saxion.e6.recondition.domain.projection.WorkflowRuntimeEventSummary(e.id, e.eventType, "
-            + "e.decision, e.priority, e.cursorOccurrenceId, e.cursorRuleId, e.actorIssuer, e.actorSubject, e.justification) "
+            + "e.decision, e.priority, e.cursorOccurrenceId, e.cursorRuleId, e.actorIssuer, e.actorSubject, e.justification, "
+            + "e.outstandingDispositionEvidence, e.resolvedDisposition) "
             + "from JobWorkflowEvent e where e.jobId = :job order by e.id", WorkflowRuntimeEventSummary.class)
         .setParameter("job", jobId).getResultList();
   }
 
   public long append(UUID jobId, String type) {
     var event = new JobWorkflowEvent(jobId, type);
+    em.persist(event);
+    return event.getId();
+  }
+
+  public long appendPendingAnswer(UUID jobId) {
+    var event = new JobWorkflowEvent(jobId, "ANSWER");
+    event.setOutstandingDispositionEvidence(true);
+    em.persist(event);
+    return event.getId();
+  }
+
+  public long appendResolution(UUID jobId, String occurrence, String rule, String disposition) {
+    var event = new JobWorkflowEvent(jobId, "EVIDENCE_RESOLVED", occurrence, rule);
+    event.setResolvedDisposition(disposition);
     em.persist(event);
     return event.getId();
   }
@@ -33,7 +48,13 @@ public class JobWorkflowEventDao {
 
   public long appendReview(UUID jobId, String decision, String priority, String occurrence, String rule,
       String issuer, String subject, String justification) {
+    return appendReview(jobId, decision, priority, occurrence, rule, issuer, subject, justification, false);
+  }
+
+  public long appendReview(UUID jobId, String decision, String priority, String occurrence, String rule,
+      String issuer, String subject, String justification, boolean outstanding) {
     var event = new JobWorkflowEvent(jobId, decision, priority, occurrence, rule, issuer, subject, justification);
+    event.setOutstandingDispositionEvidence(outstanding);
     em.persist(event);
     return event.getId();
   }

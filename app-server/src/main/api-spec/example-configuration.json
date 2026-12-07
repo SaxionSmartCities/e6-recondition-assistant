@@ -111,7 +111,7 @@
           "schemaVersion": "1.0.0",
           "displayName": "Housing (Cracks/Seams)",
           "description": "Instructions for housing inspection",
-          "photoRequired": "YES",
+          "photoRequired": true,
           "sortOrder": 10
         },
         {
@@ -121,7 +121,7 @@
           "schemaVersion": "1.0.0",
           "displayName": "Wheels (Rotation)",
           "description": "Instructions for wheels inspection",
-          "photoRequired": "YES",
+          "photoRequired": true,
           "sortOrder": 20
         },
         {
@@ -131,7 +131,7 @@
           "schemaVersion": "1.0.0",
           "displayName": "Buttons / Switch",
           "description": "Instructions for buttons inspection",
-          "photoRequired": "YES",
+          "photoRequired": true,
           "sortOrder": 30
         },
         {
@@ -141,7 +141,7 @@
           "schemaVersion": "1.0.0",
           "displayName": "Hose / Nozzle (Tears/Blockages)",
           "description": "Instructions for hose inspection",
-          "photoRequired": "YES",
+          "photoRequired": true,
           "sortOrder": 40
         }
       ]

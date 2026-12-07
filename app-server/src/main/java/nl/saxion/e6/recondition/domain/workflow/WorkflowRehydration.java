@@ -5,13 +5,16 @@ import java.util.List;
 import java.util.Objects;
 import nl.saxion.e6.recondition.domain.WorkflowPhaseType;
 
-/** Identity-aware adapter for the evidence-free, linear execution path. */
+/** Identity-aware adapter for replaying the linear execution path. */
 public final class WorkflowRehydration {
-    public sealed interface Event permits AnswerEvent, CommandEvent, DecisionEvent {
+    public sealed interface Event permits AnswerEvent, CommandEvent, DecisionEvent, EvidenceResolvedEvent {
         WorkflowCursor cursor();
     }
 
-    public record AnswerEvent(WorkflowOutcome outcome) implements Event {
+    public record AnswerEvent(WorkflowOutcome outcome, boolean outstandingDispositionEvidence) implements Event {
+        public AnswerEvent(WorkflowOutcome outcome) {
+            this(outcome, false);
+        }
         public AnswerEvent {
             Objects.requireNonNull(outcome);
         }
@@ -37,7 +40,12 @@ public final class WorkflowRehydration {
 
     public record DecisionEvent(WorkflowCursor cursor, WorkflowExecution.Decision decision,
                                 WorkflowExecution.Priority priority, String actor, String justification,
-                                WorkflowInvalidation invalidation) implements Event {
+                                WorkflowInvalidation invalidation, boolean outstandingDispositionEvidence) implements Event {
+        public DecisionEvent(WorkflowCursor cursor, WorkflowExecution.Decision decision,
+                             WorkflowExecution.Priority priority, String actor, String justification,
+                             WorkflowInvalidation invalidation) {
+            this(cursor, decision, priority, actor, justification, invalidation, false);
+        }
         public DecisionEvent {
             Objects.requireNonNull(cursor);
             Objects.requireNonNull(decision);
@@ -45,6 +53,16 @@ public final class WorkflowRehydration {
             Objects.requireNonNull(invalidation);
             if (actor == null || actor.isBlank() || justification == null || justification.isBlank()) {
                 throw new IllegalArgumentException("Actor and justification are required");
+            }
+        }
+    }
+
+    /** Records that all requirements for the pending disposition were satisfied or waived. */
+    public record EvidenceResolvedEvent(WorkflowCursor cursor, WorkflowExecution.Status disposition) implements Event {
+        public EvidenceResolvedEvent {
+            Objects.requireNonNull(cursor);
+            if (disposition != WorkflowExecution.Status.COMPLETED && disposition != WorkflowExecution.Status.SCRAPPED) {
+                throw new IllegalArgumentException("Invalid disposition");
             }
         }
     }
@@ -114,7 +132,7 @@ public final class WorkflowRehydration {
                 invalidations, lifecycle, cursor);
     }
 
-    /** Replays ordered answers, commands and review decisions; evidence is unsupported. */
+    /** Replays ordered events, including pending dispositions and their resolution. */
     public WorkflowExecution.State rehydrateEvents(List<? extends Event> events,
                                                     List<WorkflowInvalidation> invalidations,
                                                     WorkflowLifecycle lifecycle, WorkflowCursor cursor) {
@@ -126,7 +144,7 @@ public final class WorkflowRehydration {
         if (lifecycle != WorkflowLifecycle.IN_PROGRESS && lifecycle != WorkflowLifecycle.ESCALATED
                 && lifecycle != WorkflowLifecycle.COMPLETED && lifecycle != WorkflowLifecycle.SCRAPPED
                 && lifecycle != WorkflowLifecycle.ON_HOLD && lifecycle != WorkflowLifecycle.IN_REPAIR
-                && lifecycle != WorkflowLifecycle.TERMINATED) {
+                && lifecycle != WorkflowLifecycle.TERMINATED && lifecycle != WorkflowLifecycle.PENDING_EVIDENCE) {
             throw new IllegalArgumentException("Unsupported lifecycle");
         }
         var state = start();
@@ -139,7 +157,11 @@ public final class WorkflowRehydration {
                     throw new IllegalArgumentException("Inconsistent event history");
                 }
                 state = WorkflowExecution.answer(state, state.cursor(),
-                        WorkflowExecution.Outcome.valueOf(answer.outcome().answer().name()), false);
+                        WorkflowExecution.Outcome.valueOf(answer.outcome().answer().name()),
+                        answer.outstandingDispositionEvidence());
+                if (answer.outstandingDispositionEvidence() && state.status() != WorkflowExecution.Status.PENDING_EVIDENCE) {
+                    throw new IllegalArgumentException("Evidence flag without disposition");
+                }
             } else if (event instanceof CommandEvent command) {
                 if (state.status() != (command.command() == WorkflowExecution.Command.RESUME
                         ? WorkflowExecution.Status.ON_HOLD : WorkflowExecution.Status.IN_PROGRESS)) {
@@ -183,7 +205,17 @@ public final class WorkflowRehydration {
                 if (!decision.invalidation().rules().equals(expected)) {
                     throw new IllegalArgumentException("Inconsistent decision invalidation");
                 }
-                state = WorkflowExecution.review(state, state.cursor(), decision.decision(), decision.justification());
+                state = WorkflowExecution.review(state, state.cursor(), decision.decision(), decision.justification(),
+                        decision.outstandingDispositionEvidence());
+                if (decision.outstandingDispositionEvidence() && state.status() != WorkflowExecution.Status.PENDING_EVIDENCE) {
+                    throw new IllegalArgumentException("Evidence flag without disposition");
+                }
+            } else if (event instanceof EvidenceResolvedEvent resolved) {
+                try {
+                    state = WorkflowExecution.resolveEvidence(state, state.cursor(), resolved.disposition());
+                } catch (IllegalStateException ex) {
+                    throw new IllegalArgumentException("Inconsistent evidence resolution", ex);
+                }
             }
         }
         if (!state.status().name().equals(lifecycle.name()) || !identity(state.cursor()).equals(cursor)) {

@@ -24,6 +24,21 @@ class JobWorkflowPersistenceReplayTest {
   private static final WorkflowInvalidation NONE = new WorkflowInvalidation(List.of());
 
   @Test
+  void replaysPendingDispositionAndResolution() {
+    var pending = new JobWorkflowPersistence.Event(4, "ANSWER",
+        List.of(new WorkflowOutcome(THREE, WorkflowOutcome.Answer.PASS)), NONE, null, null, true, null);
+    var history = new ArrayList<>(List.of(event(1, "START", List.of(), NONE, null, null), answer(2, ONE),
+        answer(3, TWO), pending));
+    var state = new JobWorkflowPersistence.State("snapshot", WorkflowLifecycle.PENDING_EVIDENCE, THREE, 4);
+    assertEquals(WorkflowExecution.Status.PENDING_EVIDENCE, JobWorkflowPersistence.replay(adapter(), history, state).status());
+    history.add(new JobWorkflowPersistence.Event(5, "EVIDENCE_RESOLVED", List.of(), NONE, null, THREE, false, "COMPLETED"));
+    var completed = new JobWorkflowPersistence.State("snapshot", WorkflowLifecycle.COMPLETED, THREE, 5);
+    assertEquals(WorkflowExecution.Status.COMPLETED, JobWorkflowPersistence.replay(adapter(), history, completed).status());
+    history.add(new JobWorkflowPersistence.Event(6, "EVIDENCE_RESOLVED", List.of(), NONE, null, THREE, false, "COMPLETED"));
+    assertThrows(IllegalStateException.class, () -> JobWorkflowPersistence.replay(adapter(), history, completed));
+  }
+
+  @Test
   void replaysGoBackAndRejectsCorruptInvalidation() {
     var history = List.of(event(1, "START", List.of(), NONE, null, null), answer(2, ONE),
         answer(3, TWO), event(4, "GO_BACK", List.of(), new WorkflowInvalidation(List.of(TWO)), null, THREE));

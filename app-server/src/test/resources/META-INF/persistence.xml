@@ -31,6 +31,8 @@
         <class>nl.saxion.e6.recondition.domain.entity.StagedWorkflowEvidence</class>
         <class>nl.saxion.e6.recondition.domain.entity.StagedWorkflowEvidenceLock</class>
         <class>nl.saxion.e6.recondition.domain.entity.WorkflowEvidenceAssociation</class>
+        <class>nl.saxion.e6.recondition.domain.entity.WorkflowEvidenceRequirement</class>
+        <class>nl.saxion.e6.recondition.domain.entity.WorkflowEvidenceWaiver</class>
         <class>nl.saxion.e6.recondition.domain.entity.User</class>
         <class>nl.saxion.e6.recondition.domain.entity.JobWorkflowEvent</class>
         <class>nl.saxion.e6.recondition.domain.entity.JobWorkflowState</class>
