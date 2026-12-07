@@ -85,7 +85,29 @@ See [JUnit 5 User Guide](https://junit.org/junit5/docs/current/user-guide/) for 
 
 Startup currently cleans and recreates the schema. Use **only disposable databases** for these checks. The original migrations explicitly target `public`; separate databases isolate them, not arbitrary named schemas.
 
-For the PostgreSQL tests, provide `TEST_POSTGRES_URL` as a JDBC URL to a disposable PostgreSQL 17 server, plus `TEST_POSTGRES_USER` and `TEST_POSTGRES_PASSWORD`. The user must be able to create and drop databases and create objects owned by `ra` (the test environment can use `ra` as a privileged database user). Each full-chain test creates and drops its own database. Check the XML reports for zero skipped tests: without `TEST_POSTGRES_URL` these tests skip rather than verify anything.
+For PostgreSQL tests, use a disposable, isolated PostgreSQL 17 server. A locally running server works; Docker is not required for these tests. Do not point them at your development or production server: tests create and drop databases and may modify the database in the connection URL.
+
+On the test server, create a login role and ensure the `ra` role exists. As a PostgreSQL administrator, for example:
+
+```sql
+CREATE ROLE ra NOLOGIN;
+CREATE ROLE ratest LOGIN PASSWORD 'replace-with-a-local-password' CREATEDB;
+GRANT ra TO ratest WITH INHERIT TRUE, SET TRUE;
+```
+
+If the roles already exist, do not recreate them. Instead, grant the existing test login `CREATEDB` with `ALTER ROLE ratest CREATEDB` and grant it membership in `ra` as above. The test login must be able to connect to the database in the JDBC URL, create and drop temporary databases, and create objects owned by `ra`.
+
+Create `app-server/.env.local` with your own connection details. Use an existing database on the test server (for example, `postgres`) as the connection database:
+
+```properties
+TEST_POSTGRES_URL=jdbc:postgresql://localhost:5433/postgres
+TEST_POSTGRES_USER=ratest
+TEST_POSTGRES_PASSWORD=replace-with-a-local-password
+```
+
+The file is Git-ignored. It uses Java properties syntax, not shell `export` statements or quoted values; escape special characters as required by Java properties syntax. The backend Gradle test tasks load these three keys from the file, overriding corresponding inherited environment variables. If the file is absent, set the variables in the environment instead.
+
+Run the PostgreSQL checks from the repository root. Full-chain tests create and drop their own databases. Check `app-server/build/test-results/test` XML reports for skipped tests: without `TEST_POSTGRES_URL`, these tests skip rather than verify anything.
 
 ```powershell
 .\gradlew.bat :app-server:test --tests '*FullMigrationPostgresTest' --tests '*SeedSequencePostgresTest' --rerun-tasks

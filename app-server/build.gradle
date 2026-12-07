@@ -3,6 +3,10 @@ plugins {
     id "org.openapi.generator" version "7.27.0"
 }
 
+def openApiSpec = "$projectDir/src/main/api-spec/reconditioner-api-v1.yaml"
+def testEnvFile = file('.env.local')
+def postgresTestEnvKeys = ['TEST_POSTGRES_URL', 'TEST_POSTGRES_USER', 'TEST_POSTGRES_PASSWORD']
+
 dependencies {
     // Import WildFly BOM for version management
     providedCompile platform('org.wildfly.bom:wildfly-ee:40.0.0.Final')
@@ -28,25 +32,26 @@ dependencies {
     // Testing
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
     testImplementation 'org.postgresql:postgresql:42.7.7'
-    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
-    testRuntimeOnly 'org.jboss.resteasy:resteasy-core:6.2.19.Final'
-    testRuntimeOnly 'org.jboss.resteasy:resteasy-client:6.2.19.Final'
-    testRuntimeOnly 'org.hibernate.validator:hibernate-validator:9.1.0.Final'
-    testRuntimeOnly 'org.glassfish.expressly:expressly:5.0.0'
-    testRuntimeOnly 'org.eclipse.parsson:parsson:1.1.7'
     testImplementation 'org.mockito:mockito-core:5.14.2'
     testImplementation 'org.mockito:mockito-junit-jupiter:5.14.2'
     testImplementation 'org.jboss.weld:weld-junit5:4.0.5.Final'
     testImplementation 'org.jboss.narayana.jta:cdi:7.3.4.Final'
     testImplementation 'org.jboss.narayana.jta:narayana-jta:7.3.4.Final'
     testImplementation 'com.h2database:h2:2.3.232'
+
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    testRuntimeOnly 'org.jboss.resteasy:resteasy-core:6.2.19.Final'
+    testRuntimeOnly 'org.jboss.resteasy:resteasy-client:6.2.19.Final'
+    testRuntimeOnly 'org.hibernate.validator:hibernate-validator:9.1.0.Final'
+    testRuntimeOnly 'org.glassfish.expressly:expressly:5.0.0'
+    testRuntimeOnly 'org.eclipse.parsson:parsson:1.1.7'
 }
 
 sourceSets.main.java.srcDir layout.buildDirectory.dir('generated/sources/openapi')
 
 openApiGenerate {
     generatorName = 'jaxrs-spec'
-    inputSpec = "$projectDir/src/main/api-spec/reconditioner-api-v1.yaml"
+    inputSpec = openApiSpec
     outputDir = layout.buildDirectory.dir('generated')
     modelPackage = 'nl.saxion.e6.recondition.api.v1.model'
     apiPackage = 'nl.saxion.e6.recondition.api.v1'
@@ -57,7 +62,7 @@ openApiGenerate {
     configOptions['interfaceOnly'] = 'true'
     configOptions['generatePom'] = 'false'
     configOptions['java8'] = 'true'
-    configOptions['openApiSpecFileLocation'] = '/openapi/src/main/resources/META-INF/reconditioner-api-v1.yaml'
+//    configOptions['openApiSpecFileLocation'] = '/openapi/src/main/resources/META-INF/reconditioner-api-v1.yaml'
     configOptions['returnResponse'] = 'true'
     configOptions['sortParamsByRequiredFlag'] = 'false'
     configOptions['sourceFolder'] = '/sources/openapi'
@@ -70,7 +75,7 @@ openApiGenerate {
 }
 
 openApiValidate {
-    inputSpec = "$projectDir/src/main/api-spec/reconditioner-api-v1.yaml"
+    inputSpec = openApiSpec
     recommend = true
 }
 
@@ -83,6 +88,18 @@ compileJava {
 
 tasks.named('war') {
     archiveFileName = 'ra.war'
+}
+
+tasks.withType(Test).configureEach {
+    if (testEnvFile.exists()) {
+        def testEnv = new Properties()
+        testEnvFile.withInputStream { testEnv.load(it) }
+        testEnv.each { key, value ->
+            if (key in postgresTestEnvKeys) {
+                environment key, value
+            }
+        }
+    }
 }
 
 tasks.register('compileMigrationWildflyHarness', JavaCompile) {
