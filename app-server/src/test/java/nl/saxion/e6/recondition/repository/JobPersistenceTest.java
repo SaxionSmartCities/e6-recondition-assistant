@@ -2,6 +2,7 @@ package nl.saxion.e6.recondition.repository;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Persistence;
@@ -17,6 +18,30 @@ import nl.saxion.e6.recondition.domain.entity.JobStep;
 import org.junit.jupiter.api.Test;
 
 class JobPersistenceTest {
+  @Test
+  void payloadAssociationIsOrganizationScopedAndSupportsSharing() throws Exception {
+    try (var factory = Persistence.createEntityManagerFactory("job-persistence-test", Map.of(
+        "jakarta.persistence.jdbc.url", "jdbc:h2:mem:" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1",
+        "jakarta.persistence.jdbc.driver", "org.h2.Driver", "hibernate.hbm2ddl.auto", "create-drop"))) {
+      var em = factory.createEntityManager();
+      try {
+        var jobs = inject(new JobDao(), em);
+        em.getTransaction().begin();
+        jobs.save(new Job(UUID.randomUUID(), 1, 1, 3, 42, "INTAKE", OffsetDateTime.now()));
+        jobs.save(new Job(UUID.randomUUID(), 2, 2, 4, 42, "INTAKE", OffsetDateTime.now()));
+        jobs.save(new Job(UUID.randomUUID(), 2, 2, 4, 43, "INTAKE", OffsetDateTime.now()));
+        em.flush();
+        assertTrue(jobs.hasPayloadInOrganization(42, 1));
+        assertTrue(jobs.hasPayloadInOrganization(42, 2));
+        assertFalse(jobs.hasPayloadInOrganization(42, 3));
+        assertFalse(jobs.hasPayloadInOrganization(43, 1));
+        assertFalse(jobs.hasPayloadInOrganization(44, 2));
+        em.getTransaction().rollback();
+      } finally {
+        em.close();
+      }
+    }
+  }
   @Test
   void rollbackDiscardsDeviceJobAndIdempotencyResult() throws Exception {
     try (var factory = Persistence.createEntityManagerFactory("job-persistence-test", Map.of(

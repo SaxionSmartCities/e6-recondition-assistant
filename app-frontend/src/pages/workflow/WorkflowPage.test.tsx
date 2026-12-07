@@ -13,21 +13,22 @@ import nl from '../../../public/locales/nl/translation.json';
 
 const getTechnicians = vi.hoisted(() => vi.fn<(jobId: string) => Promise<{ displayName: string }[]>>());
 const roles = vi.hoisted(() => ({ value: ['operator'] }));
-vi.mock('../../context/useAuth', () => ({ useAuth: () => ({ user: { roles: roles.value } }) }));
+const identity = vi.hoisted(() => ({ user: 'user-1', organization: 'org-1' }));
+vi.mock('../../context/useAuth', () => ({ useAuth: () => ({ user: { roles: roles.value, managedId: identity.user, organization: { managedId: identity.organization } } }) }));
 vi.mock('../../services/workflow.service', async (importOriginal) => {
   const original = await importOriginal<typeof import('../../services/workflow.service')>();
   return { workflowService: { ...original.workflowService, getTechnicians } };
 });
 
-const state: WorkflowJobState = {
-  jobId: 'job-1', revision: 1, lifecycle: 'IN_PROGRESS', cursor: { occurrenceId: 's1', ruleId: 'r1' }, history: [],
+const state: WorkflowJobState & { snapshot: string } = {
+  jobId: 'job-1', revision: 1, lifecycle: 'IN_PROGRESS', configurationPayloadId: 1, cursor: { occurrenceId: 's1', ruleId: 'r1' }, history: [],
   snapshot: JSON.stringify({ formatVersion: 3, sections: [
     { occurrenceId: 's1', displayName: 'Safety', rules: [{ ruleId: 'r1', type: 'SAFETY_GATE', displayName: 'Hazard?', hazardousAnswer: 'NO' }] },
     { occurrenceId: 's2', displayName: 'Inspection', rules: [{ ruleId: 'r2', type: 'INSPECTION_POINT', displayName: 'Inspect' }] },
   ] }),
 };
 function renderPage(path = '/workflow-jobs/job-1') {
-  render(<MemoryRouter initialEntries={[path]}><Routes><Route path="/workflow-jobs" element={<WorkflowPage />} /><Route path="/workflow-jobs/:jobId" element={<WorkflowPage />} /></Routes></MemoryRouter>);
+  return render(<MemoryRouter initialEntries={[path]}><Routes><Route path="/workflow-jobs" element={<WorkflowPage />} /><Route path="/workflow-jobs/:jobId" element={<WorkflowPage />} /></Routes></MemoryRouter>);
 }
 function httpError(status: number) {
   return new AxiosError('failed', undefined, undefined, undefined, { status, statusText: '', data: {}, headers: {}, config: { headers: {} as never } });
@@ -37,7 +38,13 @@ describe('workflow', () => {
     vi.restoreAllMocks(); sessionStorage.clear(); localStorage.clear();
     Object.defineProperty(globalThis, 'indexedDB', { configurable: true, value: new IDBFactory() });
     roles.value = ['operator'];
+    identity.user = 'user-1'; identity.organization = 'org-1';
     getTechnicians.mockReset().mockResolvedValue([]);
+    vi.spyOn(workflowService, 'payload').mockImplementation(async () => {
+      const last = vi.mocked(workflowService.get).mock?.results.at(-1)?.value;
+      const current = last ? await last.catch(() => state) : state;
+      return JSON.parse((current as typeof state).snapshot ?? state.snapshot);
+    });
     vi.spyOn(workflowService, 'evidenceHistory').mockImplementation(async () => {
       const last = vi.mocked(workflowService.get).mock?.results.at(-1)?.value;
       const current = last ? await last.catch(() => state) : state;
@@ -50,6 +57,84 @@ describe('workflow', () => {
     vi.spyOn(workflowService, 'availability').mockResolvedValue({ available: true });
   });
   afterEach(() => { cleanup(); void i18n.changeLanguage('en'); });
+  it('retries payload failures and caches until unmount', async () => {
+    vi.spyOn(workflowService, 'get').mockResolvedValue(state);
+    const fetchPayload = vi.mocked(workflowService.payload);
+    fetchPayload.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(JSON.parse(state.snapshot));
+    renderPage();
+    expect(await screen.findByText(/Could not load workflow configuration/)).toBeInTheDocument();
+    expect(screen.getByText('Go back')).toBeDisabled();
+    fireEvent.click(screen.getByText('Retry configuration'));
+    expect(await screen.findByText('Hazard?')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Reload workflow'));
+    await waitFor(() => expect(workflowService.get).toHaveBeenCalledTimes(2));
+    expect(fetchPayload).toHaveBeenCalledTimes(2);
+    cleanup(); renderPage();
+    expect(await screen.findByText('Hazard?')).toBeInTheDocument();
+    expect(fetchPayload).toHaveBeenCalledTimes(3);
+  });
+  it.each(['user', 'organization'] as const)('clears cached payload when %s changes', async (field) => {
+    vi.spyOn(workflowService, 'get').mockResolvedValue(state);
+    const fetchPayload = vi.mocked(workflowService.payload);
+    const view = renderPage();
+    expect(await screen.findByText('Hazard?')).toBeInTheDocument();
+    identity[field] = 'changed';
+    view.rerender(<MemoryRouter initialEntries={['/workflow-jobs/job-1']}><Routes><Route path="/workflow-jobs/:jobId" element={<WorkflowPage />} /></Routes></MemoryRouter>);
+    await waitFor(() => expect(fetchPayload).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText('Hazard?')).toBeInTheDocument();
+  });
+  it('ignores a stale payload response after the payload ID changes', async () => {
+    const newer = { ...state, configurationPayloadId: 2 };
+    vi.spyOn(workflowService, 'get').mockResolvedValueOnce(state).mockResolvedValue(newer);
+    let resolveOld!: (value: ReturnType<typeof JSON.parse>) => void;
+    const fresh = JSON.parse(state.snapshot);
+    fresh.sections[0].rules[0].displayName = 'New configuration';
+    const fetchPayload = vi.mocked(workflowService.payload);
+    fetchPayload.mockImplementationOnce(() => new Promise((resolve) => { resolveOld = resolve; })).mockResolvedValueOnce(fresh);
+    renderPage();
+    await screen.findByText('Loading workflow configuration…');
+    expect(screen.getByText('Go back')).toBeDisabled();
+    fireEvent.click(screen.getByText('Reload workflow'));
+    expect(await screen.findByText('New configuration')).toBeInTheDocument();
+    await act(async () => resolveOld(JSON.parse(state.snapshot)));
+    expect(screen.getByText('New configuration')).toBeInTheDocument();
+    expect(screen.queryByText('Hazard?')).not.toBeInTheDocument();
+    expect(fetchPayload.mock.calls.map(([id]) => id)).toEqual([1, 2]);
+  });
+  it.each(['user', 'organization'] as const)('ignores an in-flight payload from the previous %s', async (field) => {
+    vi.spyOn(workflowService, 'get').mockResolvedValue(state);
+    let resolveOld!: (value: ReturnType<typeof JSON.parse>) => void;
+    const fresh = JSON.parse(state.snapshot);
+    fresh.sections[0].rules[0].displayName = 'New identity configuration';
+    const fetchPayload = vi.mocked(workflowService.payload);
+    fetchPayload.mockImplementationOnce(() => new Promise((resolve) => { resolveOld = resolve; })).mockResolvedValueOnce(fresh);
+    const view = renderPage();
+    await screen.findByText('Loading workflow configuration…');
+    identity[field] = 'changed';
+    view.rerender(<MemoryRouter initialEntries={['/workflow-jobs/job-1']}><Routes><Route path="/workflow-jobs/:jobId" element={<WorkflowPage />} /></Routes></MemoryRouter>);
+    expect(await screen.findByText('New identity configuration')).toBeInTheDocument();
+    await act(async () => resolveOld(JSON.parse(state.snapshot)));
+    expect(screen.getByText('New identity configuration')).toBeInTheDocument();
+    expect(screen.queryByText('Hazard?')).not.toBeInTheDocument();
+    const previousLoads = vi.mocked(workflowService.get).mock.calls.length;
+    fireEvent.click(screen.getByText('Reload workflow'));
+    await waitFor(() => expect(workflowService.get).toHaveBeenCalledTimes(previousLoads + 1));
+    expect(fetchPayload).toHaveBeenCalledTimes(2);
+    expect(screen.getByText('New identity configuration')).toBeInTheDocument();
+  });
+  it('ignores an unfinished payload after unmount and fetches it again on reopening', async () => {
+    vi.spyOn(workflowService, 'get').mockResolvedValue(state);
+    let resolveOld!: (value: ReturnType<typeof JSON.parse>) => void;
+    const fetchPayload = vi.mocked(workflowService.payload);
+    fetchPayload.mockImplementationOnce(() => new Promise((resolve) => { resolveOld = resolve; })).mockResolvedValueOnce(JSON.parse(state.snapshot));
+    renderPage();
+    await screen.findByText('Loading workflow configuration…');
+    cleanup();
+    await act(async () => resolveOld(JSON.parse(state.snapshot)));
+    renderPage();
+    expect(await screen.findByText('Hazard?')).toBeInTheDocument();
+    expect(fetchPayload).toHaveBeenCalledTimes(2);
+  });
   it.each(['IN_PROGRESS', 'ON_HOLD', 'ESCALATED', 'IN_REPAIR', 'PENDING_EVIDENCE'] as const)('terminates %s with a required justification', async (lifecycle) => {
     roles.value = ['technician'];
     const current = { ...state, lifecycle };
@@ -237,7 +322,7 @@ describe('workflow', () => {
     vi.spyOn(workflowService, 'get').mockResolvedValue(state);
     renderPage();
     expect(await screen.findByText('Retry photo correction')).toBeEnabled();
-    expect(screen.getByText('Submit')).toBeDisabled();
+    expect(await screen.findByText('Submit')).toBeDisabled();
   });
   it('allows explicit recovery after a saved resolution conflicts', async () => {
     localStorage.setItem('restricted-workflow-resolution:job-1', JSON.stringify({ requirementId: 5, request: { revision: 1, idempotencyToken: 'token', reason: 'unsafe' } }));
@@ -707,7 +792,8 @@ describe('workflow', () => {
     JSON.stringify({ formatVersion: 1, sections: [{ occurrenceId: 's1', rules: [null] }, { occurrenceId: 's2', rules: [{ ruleId: 'r2' }] }] }),
     JSON.stringify({ formatVersion: 1, sections: [{ occurrenceId: 's1', rules: [{ ruleId: 'r1' }] }, { occurrenceId: 's2', rules: [{ ruleId: 'other' }] }] }),
   ])('fails closed for malformed or mismatched snapshot %s', async (snapshot) => {
-    vi.spyOn(workflowService, 'get').mockResolvedValue({ ...state, snapshot, cursor: { occurrenceId: 's2', ruleId: 'r2' } });
+    const invalid = { ...state, snapshot, cursor: { occurrenceId: 's2', ruleId: 'r2' } };
+    vi.spyOn(workflowService, 'get').mockResolvedValue(invalid);
     const command = vi.spyOn(workflowService, 'command');
     renderPage();
     expect(await screen.findByText('Go back')).toBeDisabled();
@@ -896,7 +982,8 @@ describe('workflow', () => {
   it('renders corrective-action answer labels', async () => {
     const snapshot = JSON.parse(state.snapshot);
     snapshot.sections[0].rules[0].type = 'APPROVED_ACTION';
-    vi.spyOn(workflowService, 'get').mockResolvedValue({ ...state, snapshot: JSON.stringify(snapshot) });
+    const unsupported = { ...state, snapshot: JSON.stringify(snapshot) };
+    vi.spyOn(workflowService, 'get').mockResolvedValue(unsupported);
     renderPage(); await screen.findByText('Hazard?');
     expect(screen.getByLabelText('Issue corrected')).toBeInTheDocument();
     expect(screen.getByLabelText('Issue not corrected')).toBeInTheDocument();
@@ -938,7 +1025,8 @@ describe('workflow', () => {
     await i18n.changeLanguage(language);
     const snapshot = JSON.parse(state.snapshot);
     snapshot.sections[0].rules[0].type = type;
-    vi.spyOn(workflowService, 'get').mockResolvedValue({ ...state, snapshot: JSON.stringify(snapshot) });
+    const updated = { ...state, snapshot: JSON.stringify(snapshot) };
+    vi.spyOn(workflowService, 'get').mockResolvedValue(updated);
     renderPage(); await screen.findByText('Hazard?');
     expect(screen.getByLabelText(pass)).toBeInTheDocument();
     expect(screen.getByLabelText(fail)).toBeInTheDocument();
@@ -966,7 +1054,8 @@ describe('workflow', () => {
   it('offers commands for an unsupported pinned rule without enabling answers', async () => {
     const snapshot = JSON.parse(state.snapshot);
     snapshot.sections[0].rules[0].type = 'UNKNOWN';
-    vi.spyOn(workflowService, 'get').mockResolvedValue({ ...state, snapshot: JSON.stringify(snapshot) });
+    const updated = { ...state, snapshot: JSON.stringify(snapshot) };
+    vi.spyOn(workflowService, 'get').mockResolvedValue(updated);
     const send = vi.spyOn(workflowService, 'command').mockResolvedValue({ ...state, lifecycle: 'ESCALATED', escalationPriority: 'URGENT' });
     renderPage();
     expect(await screen.findByText(/Unsupported or invalid pinned workflow rule/)).toBeInTheDocument();

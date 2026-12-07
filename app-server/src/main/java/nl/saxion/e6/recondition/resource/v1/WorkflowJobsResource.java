@@ -245,7 +245,7 @@ public class WorkflowJobsResource implements WorkflowJobsApi {
             .issuer(event.repairDecision().issuer()).subject(event.repairDecision().subject())
             .justification(event.repairDecision().justification()))).toList();
     return new WorkflowJobState().jobId(result.jobId()).revision(state.revision()).lifecycle(state.lifecycle().name())
-        .cursor(cursor(state.cursor())).snapshot(state.snapshot()).history(history).statusInstruction(result.statusInstruction())
+        .cursor(cursor(state.cursor())).configurationPayloadId(result.configurationPayloadId()).history(history).statusInstruction(result.statusInstruction())
         .escalationPriority(result.escalationPriority() == null ? null
             : WorkflowJobState.EscalationPriorityEnum.valueOf(result.escalationPriority().name()))
         .safetyEscalationPriority(result.safetyEscalationPriority() == null ? null

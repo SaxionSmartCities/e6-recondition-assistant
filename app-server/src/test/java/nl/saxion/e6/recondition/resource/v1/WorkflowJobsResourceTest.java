@@ -222,16 +222,21 @@ class WorkflowJobsResourceTest {
   void mapsPersistedStateAndHistoryAndReportsStaleRevision() throws Exception {
     UUID id = UUID.randomUUID();
     var cursor = new WorkflowCursor("section", "rule");
-    var result = new JobWorkflowApplicationService.Result(id,
+    var result = new JobWorkflowApplicationService.Result(id, 42L,
         new JobWorkflowPersistence.State("snapshot", WorkflowLifecycle.IN_PROGRESS, cursor, 4),
         List.of(new JobWorkflowPersistence.Event(7, "ANSWER", List.of(new WorkflowOutcome(cursor, WorkflowOutcome.Answer.PASS)),
             new WorkflowInvalidation(List.of()))), null);
     when(service.read(id)).thenReturn(result);
     when(service.start(1L, "serial", "token")).thenReturn(result);
-    assertEquals(201, resource.startWorkflowJob(new WorkflowStartRequest().deviceTypeId(1L).deviceIdentifier("serial").idempotencyToken("token")).getStatus());
+    var started = resource.startWorkflowJob(new WorkflowStartRequest().deviceTypeId(1L).deviceIdentifier("serial").idempotencyToken("token"));
+    assertEquals(201, started.getStatus());
+    assertEquals(42L, ((WorkflowJobState) started.getEntity()).getConfigurationPayloadId());
     var response = (WorkflowJobState) resource.getWorkflowJob(id.toString()).getEntity();
     assertEquals(4, response.getRevision());
-    assertEquals("snapshot", response.getSnapshot());
+    assertEquals(42L, response.getConfigurationPayloadId());
+    var json = new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(response);
+    assertEquals(42L, json.get("configurationPayloadId").longValue());
+    assertFalse(json.has("snapshot"));
     assertEquals("section", response.getCursor().getOccurrenceId());
     assertEquals("PASS", response.getHistory().getFirst().getOutcomes().getFirst().getAnswer().name());
     var request = new WorkflowAnswerRequest().revision(4L)
@@ -240,6 +245,7 @@ class WorkflowJobsResourceTest {
     when(answers.answer(id, 4, cursor, WorkflowOutcome.Answer.FAIL)).thenReturn(result).thenThrow(new OptimisticLockException());
     var answered = (WorkflowJobState) resource.answerWorkflowJob(id.toString(), request).getEntity();
     assertEquals(result.state().revision(), answered.getRevision());
+    assertEquals(42L, answered.getConfigurationPayloadId());
     assertEquals(409, resource.answerWorkflowJob(id.toString(), request).getStatus());
   }
 
@@ -247,7 +253,7 @@ class WorkflowJobsResourceTest {
   void mapsStatusInstructionOnMutationAndRead() {
     UUID id = UUID.randomUUID();
     var cursor = new WorkflowCursor("section", "rule");
-    var result = new JobWorkflowApplicationService.Result(id,
+    var result = new JobWorkflowApplicationService.Result(id, 42L,
         new JobWorkflowPersistence.State("snapshot", WorkflowLifecycle.ON_HOLD, cursor, 5),
         List.of(), null, null, "Pinned instruction");
     when(service.read(id)).thenReturn(result);
@@ -266,7 +272,7 @@ class WorkflowJobsResourceTest {
       if (command == WorkflowCommandRequest.CommandEnum.TERMINATE) continue;
       var priority = command == WorkflowCommandRequest.CommandEnum.HELP
           ? WorkflowExecution.Priority.URGENT : WorkflowExecution.Priority.NORMAL;
-      var result = new JobWorkflowApplicationService.Result(id,
+      var result = new JobWorkflowApplicationService.Result(id, 42L,
           new JobWorkflowPersistence.State("snapshot", WorkflowLifecycle.ESCALATED, cursor, 5),
           List.of(), null, priority);
       var request = new WorkflowCommandRequest().revision(4L)
@@ -276,6 +282,7 @@ class WorkflowJobsResourceTest {
       var response = resource.commandWorkflowJob(id.toString(), request);
       assertEquals(200, response.getStatus());
       var state = (WorkflowJobState) response.getEntity();
+      assertEquals(42L, state.getConfigurationPayloadId());
       assertEquals(priority.name(), state.getEscalationPriority().name());
       assertNull(state.getSafetyEscalationPriority());
       assertEquals(priority.name(), ((WorkflowJobState) resource.getWorkflowJob(id.toString()).getEntity())
@@ -295,7 +302,7 @@ class WorkflowJobsResourceTest {
     assertThrows(BadRequestException.class, () -> resource.commandWorkflowJob(id.toString(), request));
     verifyNoInteractions(answers);
     request.justification("reason");
-    var result = new JobWorkflowApplicationService.Result(id,
+    var result = new JobWorkflowApplicationService.Result(id, 42L,
         new JobWorkflowPersistence.State("snapshot", WorkflowLifecycle.TERMINATED, cursor, 5), List.of(), null);
     when(answers.terminate(id, 4, cursor, "reason")).thenReturn(result)
         .thenThrow(new OptimisticLockException()).thenThrow(new JobWorkflowAnswerOrchestrator.Rejected("invalid state"))
@@ -339,7 +346,7 @@ class WorkflowJobsResourceTest {
     for (var decision : WorkflowReviewRequest.DecisionEnum.values()) {
       var review = new JobWorkflowPersistence.Review(cursor, WorkflowExecution.Decision.valueOf(decision.name()),
           WorkflowExecution.Priority.URGENT, "issuer", "subject", "reason");
-      var result = new JobWorkflowApplicationService.Result(id,
+      var result = new JobWorkflowApplicationService.Result(id, 42L,
           new JobWorkflowPersistence.State("snapshot", WorkflowLifecycle.ON_HOLD, cursor, 5),
           List.of(new JobWorkflowPersistence.Event(7, "REVIEW", List.of(), new WorkflowInvalidation(List.of()), review)), null);
       when(answers.review(id, 4, review.decision(), "reason")).thenReturn(result);

@@ -10,6 +10,7 @@ import { UsersApi } from '@api/api/users-api';
 import { DeviceFamiliesApi } from '@api/api/device-families-api';
 import { DashboardApi } from '@api/api/dashboard-api';
 import { ConfigurationSetsApi } from '@api/api/configuration-sets-api';
+import { ConfigurationPayloadsApi } from '@api/api/configuration-payloads-api';
 import { ConfigurationVersionsApi } from '@api/api/configuration-versions-api';
 import { RulesApi } from '@api/api/rules-api';
 import { DeviceTypesApi } from '@api/api/device-types-api';
@@ -63,6 +64,7 @@ export const appServerApi = {
   getDeviceType: typesApi.getDeviceType.bind(typesApi),
   getShopKpiStats: dashboardApi.getShopKpiStats.bind(dashboardApi),
   configurationSets: new ConfigurationSetsApi(config, undefined, api),
+  configurationPayloads: new ConfigurationPayloadsApi(config, undefined, api),
   configurationVersions: configurationVersionsApi,
   configurationSections: configurationVersionsApi,
   configurationRules: configurationVersionsApi,

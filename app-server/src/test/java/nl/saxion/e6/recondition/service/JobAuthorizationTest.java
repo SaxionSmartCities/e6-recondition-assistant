@@ -56,6 +56,14 @@ class JobAuthorizationTest {
     assertThrows(ForbiddenException.class, () -> authorization.access(false));
   }
 
+  @Test void rejectsAnonymousAndWorkerIdentitiesForUserAccess() {
+    when(authorization.identity.isAnonymous()).thenReturn(true);
+    assertThrows(ForbiddenException.class, () -> authorization.access(false));
+    when(authorization.identity.isAnonymous()).thenReturn(false);
+    when(authorization.identity.isWorker()).thenReturn(true);
+    assertThrows(ForbiddenException.class, () -> authorization.access(false));
+  }
+
   @Test void requiresMatchingPersistedAndTokenRolesForEachAccessLevel() {
     for (String role : Set.of("operator", "technician", "supervisor", "administrator")) {
       user.setRoles(Set.of(role.toUpperCase(java.util.Locale.ROOT)));

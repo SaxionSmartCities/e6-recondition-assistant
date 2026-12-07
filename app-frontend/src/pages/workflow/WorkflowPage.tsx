@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import axios from 'axios';
 import { useTranslation } from 'react-i18next';
 import type { DeviceType, WorkflowJobState, WorkflowRepairRequest, WorkflowReviewRequest, WorkflowStartRequest } from '@api/model';
-import { workflowService, type WorkflowCommand } from '../../services/workflow.service';
+import { workflowService, type WorkflowCommand, type WorkflowPayload } from '../../services/workflow.service';
 import { deviceTypesService } from '../../services/device-types.service';
 import { useAuth } from '../../context/useAuth';
 import { PhotoCapture, type Photo } from './PhotoCapture';
@@ -91,10 +91,9 @@ function hasInstruction(status: string): status is typeof instructionStatuses[nu
   return (instructionStatuses as readonly string[]).includes(status);
 }
 
-function currentRule(state: WorkflowJobState): { section: Section; rule: Rule } | null {
+function currentRule(state: WorkflowJobState, snapshot: WorkflowPayload | null): { section: Section; rule: Rule } | null {
   try {
-    const snapshot = JSON.parse(state.snapshot);
-    if (![1, 2, 3].includes(snapshot.formatVersion) || !Array.isArray(snapshot.sections) || !state.cursor) return null;
+    if (!snapshot || !state.cursor) return null;
     const section = snapshot.sections.find((item: Section) => item.occurrenceId === state.cursor?.occurrenceId);
     if (!section || !Array.isArray(section.rules)) return null;
     const rule = section.rules.find((item: Rule) => item.ruleId === state.cursor?.ruleId);
@@ -106,10 +105,9 @@ function currentRule(state: WorkflowJobState): { section: Section; rule: Rule } 
 }
 
 
-function canGoBack(state: WorkflowJobState): boolean {
+function canGoBack(state: WorkflowJobState, snapshot: WorkflowPayload | null): boolean {
   try {
-    const snapshot = JSON.parse(state.snapshot);
-    if (![1, 2, 3].includes(snapshot?.formatVersion) || !Array.isArray(snapshot.sections) ||
+    if (!snapshot || ![1, 2, 3].includes(snapshot.formatVersion) || !Array.isArray(snapshot.sections) ||
         typeof state.cursor?.occurrenceId !== 'string' || !state.cursor.occurrenceId.trim() ||
         typeof state.cursor.ruleId !== 'string' || !state.cursor.ruleId.trim()) return false;
     const occurrences = new Set<string>();
@@ -149,6 +147,27 @@ export default function WorkflowPage() {
   const { jobId } = useParams();
   const navigate = useNavigate();
   const [state, setState] = useState<WorkflowJobState | null>(null);
+  const identity = JSON.stringify([user?.managedId, user?.organization?.managedId]);
+  const cache = useRef<{ identity: string; values: Map<number, WorkflowPayload> }>({ identity, values: new Map() });
+  if (cache.current.identity !== identity) cache.current = { identity, values: new Map() };
+  const [payloadResult, setPayloadResult] = useState<{ identity: string; id: number; payload?: WorkflowPayload; error?: boolean } | null>(null);
+  const [payloadRetry, setPayloadRetry] = useState(0);
+  const payloadId = state && state.jobId === jobId ? state.configurationPayloadId : undefined;
+  const payload = payloadResult?.identity === identity && payloadResult.id === payloadId ? payloadResult.payload ?? null : null;
+  useEffect(() => {
+    if (payloadId === undefined) return;
+    let active = true;
+    const store = cache.current;
+    const saved = store.values.get(payloadId);
+    if (saved) setPayloadResult({ identity, id: payloadId, payload: saved });
+    else {
+      setPayloadResult(null);
+      void workflowService.payload(payloadId).then((value) => {
+        if (active && cache.current === store) { store.values.set(payloadId, value); setPayloadResult({ identity, id: payloadId, payload: value }); }
+      }).catch(() => { if (active && cache.current === store) setPayloadResult({ identity, id: payloadId, error: true }); });
+    }
+    return () => { active = false; };
+  }, [identity, payloadId, payloadRetry]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [deviceTypeId, setDeviceTypeId] = useState('');
@@ -177,7 +196,8 @@ export default function WorkflowPage() {
   const [availabilityRetry, setAvailabilityRetry] = useState(0);
   const [technicians, setTechnicians] = useState<{ jobId: string; status: 'loading' | 'loaded' | 'error'; names: string[] } | null>(null);
   const flight = useRef(false);
-  const previewRule = state && state.lifecycle === 'IN_PROGRESS' ? currentRule(state) : null;
+  const loadGeneration = useRef(0);
+  const previewRule = state && state.lifecycle === 'IN_PROGRESS' ? currentRule(state, payload) : null;
   const hazardous = previewRule?.rule.type === 'SAFETY_GATE' && answer === previewRule.rule.hazardousAnswer;
   const previewResult = previewRule?.rule.type === 'SAFETY_GATE' ? (hazardous ? 'FAIL' : 'PASS') : answer;
   const previewKey = state && state.jobId === jobId && state.cursor && answer && previewRule && !hazardous && ['PASS', 'FAIL'].includes(previewResult)
@@ -195,19 +215,21 @@ export default function WorkflowPage() {
   const uncertainKey = `restricted-workflow-uncertain:${jobId}`;
   const load = useCallback(async () => {
     if (!jobId) return;
+    const generation = ++loadGeneration.current;
     setBusy(true);
     try {
       const next = await workflowService.get(jobId);
+      if (generation !== loadGeneration.current) return;
       const saved = sessionStorage.getItem(uncertainKey);
       const uncertain = saved !== null && next.revision <= Number(saved);
       if (!uncertain) sessionStorage.removeItem(uncertainKey);
       setState(next); setAnswer(''); setBlocked(uncertain);
       if (uncertain) setError(t('workflow.uncertain'));
     }
-    catch (e) { setState(null); setError(errorText(e)); setBlocked(true); }
-    finally { setBusy(false); }
+    catch (e) { if (generation === loadGeneration.current) { setState(null); setError(errorText(e)); setBlocked(true); } }
+    finally { if (generation === loadGeneration.current) setBusy(false); }
   }, [jobId, uncertainKey, t, errorText]);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void load(); return () => { loadGeneration.current++; }; }, [load, identity]);
   useEffect(() => { setPendingJob(jobId ? readPendingJob(jobId) : null); }, [jobId]);
   useEffect(() => {
     const sync = (event: StorageEvent) => { if (jobId && (event.key === jobPendingKey(jobId) || event.key === null)) setPendingJob(readPendingJob(jobId)); };
@@ -377,7 +399,7 @@ export default function WorkflowPage() {
 
   const submit = async () => {
     if (state?.lifecycle !== 'IN_PROGRESS' || !state.cursor || !answer || flight.current || blocked || busy || pendingJob || readPendingJob(state.jobId)) return;
-    const current = currentRule(state);
+    const current = currentRule(state, payload);
     if (!current) return;
     const result = current.rule.type === 'SAFETY_GATE' ? (answer === current.rule.hazardousAnswer ? 'FAIL' : 'PASS') : answer;
     if (result !== 'PASS' && result !== 'FAIL') return;
@@ -408,7 +430,7 @@ export default function WorkflowPage() {
     const eligible = state && (value === 'UNDO' ? technician && ['COMPLETED', 'SCRAPPED'].includes(state.lifecycle)
       : value === 'TERMINATE' ? !!terminationJustification.trim() && (technician && ['IN_PROGRESS', 'ON_HOLD', 'ESCALATED', 'IN_REPAIR', 'REPAIRED', 'PENDING_EVIDENCE'].includes(state.lifecycle) || operator && ['IN_PROGRESS', 'ON_HOLD', 'REPAIRED'].includes(state.lifecycle))
         : value === 'RESUME' ? operator && ['ON_HOLD', 'REPAIRED'].includes(state.lifecycle) : state.lifecycle === 'IN_PROGRESS');
-    if (!state || state.jobId !== jobId || pendingJob || pendingResolution || pendingCorrection || readPendingJob(state.jobId) || !eligible || !state.cursor?.occurrenceId || !state.cursor.ruleId || (value === 'GO_BACK' && !canGoBack(state)) || flight.current || blocked || busy) return;
+    if (!state || state.jobId !== jobId || pendingJob || pendingResolution || pendingCorrection || readPendingJob(state.jobId) || !eligible || !state.cursor?.occurrenceId || !state.cursor.ruleId || (value === 'GO_BACK' && !canGoBack(state, payload)) || flight.current || blocked || busy) return;
     flight.current = true; setBusy(true); setError('');
     try { setState(await workflowService.command(state.jobId, { revision: state.revision, cursor: state.cursor, command: value, ...(value === 'TERMINATE' ? { justification: terminationJustification.trim() } : {}) })); setAnswer(''); setTerminationJustification(''); }
     catch (e) {
@@ -469,7 +491,7 @@ export default function WorkflowPage() {
       if (status === 409) await load();
     } finally { flight.current = false; setBusy(false); }
   };
-  const current = state && state.lifecycle === 'IN_PROGRESS' ? currentRule(state) : null;
+  const current = state && state.lifecycle === 'IN_PROGRESS' ? currentRule(state, payload) : null;
   const canHandover = user?.roles.some((role) => ['operator', 'technician', 'supervisor', 'administrator'].includes(role)) ?? false;
   const canReview = user?.roles.some((role) => ['technician', 'supervisor', 'administrator'].includes(role)) ?? false;
   const supported = current && ['SAFETY_GATE', 'INSPECTION_POINT', 'APPROVED_ACTION'].includes(current.rule.type) &&
@@ -514,7 +536,7 @@ export default function WorkflowPage() {
         {pendingJob !== 'unrecoverable' && (!pendingJob.actionStarted || pendingJob.actionRejected) && <button type="button" disabled={busy} onClick={() => void recoverJob('abandon')}>{t('photo.abandon')}</button>}
         {pendingJob !== 'unrecoverable' && pendingJob.actionStarted && !pendingJob.actionRejected && <><button type="button" disabled={busy} onClick={() => void recoverJob('investigate')}>{t('photo.investigate')}</button>{investigatedPending && <button type="button" disabled={busy} onClick={() => void recoverJob('acknowledge')}>{t('photo.acknowledge')}</button>}</>}</div>}
       {busy && <p role="status">Loading…</p>}
-      {state && <><EvidenceRequirements state={state} disabled={busy || blocked || !!pendingJob || pendingCorrection} onState={setState} onPending={setPendingResolution} onReload={() => void load()} />
+      {state && state.jobId === jobId && <><EvidenceRequirements state={state} disabled={busy || blocked || !!pendingJob || pendingCorrection} onState={setState} onPending={setPendingResolution} onReload={() => void load()} />
         <EvidenceLinks jobId={state.jobId} revision={state.revision} disabled={busy || blocked || !!pendingJob || pendingResolution} onPending={setPendingCorrection} onState={setState} onReload={load} />
         <fieldset disabled={!!pendingJob || pendingResolution || pendingCorrection}><p>Status: {state.lifecycle}</p>
         {state.lifecycle !== 'IN_PROGRESS' && state.lifecycle !== 'ON_HOLD' && <p role="status">Workflow stopped: {state.lifecycle}.</p>}
@@ -545,7 +567,8 @@ export default function WorkflowPage() {
           {technicians?.jobId === jobId && technicians.status === 'error' && <p role="alert">{t('workflowPresentation.techniciansError')}</p>}
           {technicians?.jobId === jobId && technicians.status === 'loaded' && (technicians.names.length ? <ul>{technicians.names.map((name, index) => <li key={index}>{name}</li>)}</ul> : <p>{t('workflowPresentation.techniciansEmpty')}</p>)}
         </div>}
-        {state.lifecycle === 'IN_PROGRESS' && !supported && <p role="alert">Unsupported or invalid pinned workflow rule; answering is unavailable.</p>}
+        {payloadId !== undefined && !payload && (payloadResult?.identity === identity && payloadResult.id === payloadId && payloadResult.error ? <p role="alert">Could not load workflow configuration. <button type="button" onClick={() => setPayloadRetry((value) => value + 1)}>Retry configuration</button></p> : <p role="status">Loading workflow configuration…</p>)}
+        {state.lifecycle === 'IN_PROGRESS' && payload && !supported && <p role="alert">Unsupported or invalid pinned workflow rule; answering is unavailable.</p>}
         {supported && current && <><h2>{current.section.displayName}</h2><h3>{current.rule.displayName}</h3><p>{current.rule.instructions}</p>
           <fieldset disabled={busy || blocked}><legend>Answer</legend>{labels.map(([value, label]) => <label key={value}><input type="radio" name="answer" checked={answer === value} onChange={() => { setAnswer(value); setFinalPhotos([]); }} /> {label} </label>)}</fieldset>
           {current.rule.type === 'INSPECTION_POINT' && answer === 'FAIL' && <PhotoCapture label={t('photo.defect')} photos={defectPhotos} onChange={setDefectPhotos} disabled={busy || blocked} />}
@@ -555,7 +578,7 @@ export default function WorkflowPage() {
           <button type="button" disabled={busy || blocked || !answer} onClick={() => void submit()}>Submit</button>
         </>}
         {state.lifecycle === 'IN_PROGRESS' && <div>
-          <button type="button" disabled={busy || blocked || !canGoBack(state)} onClick={() => void command('GO_BACK')}>{t('goBack')}</button>{' '}
+          <button type="button" disabled={busy || blocked || !canGoBack(state, payload)} onClick={() => void command('GO_BACK')}>{t('goBack')}</button>{' '}
           <button type="button" disabled={busy || blocked || !state.cursor?.occurrenceId || !state.cursor.ruleId} onClick={() => void command('HELP')}>{t('workflow.requestHelp')}</button>{' '}
           <button type="button" disabled={busy || blocked || !state.cursor?.occurrenceId || !state.cursor.ruleId} onClick={() => void command('TECH_REVIEW')}>{t('workflow.requestReview')}</button>
         </div>}

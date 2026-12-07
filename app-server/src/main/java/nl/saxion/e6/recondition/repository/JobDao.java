@@ -40,6 +40,12 @@ public class JobDao {
         .setParameter("id", id).setParameter("org", organizationId).getResultStream().findFirst();
   }
 
+  public boolean hasPayloadInOrganization(long payloadId, long organizationId) {
+    return !em.createQuery("select j.id from Job j where j.configurationPayloadId = :payload and j.organizationId = :org", UUID.class)
+        .setParameter("payload", payloadId).setParameter("org", organizationId)
+        .setMaxResults(1).getResultList().isEmpty();
+  }
+
   public Optional<Job> lock(UUID id, long organizationId) {
     return em.createQuery("select j from Job j where j.id = :id and j.organizationId = :org", Job.class)
         .setParameter("id", id).setParameter("org", organizationId)

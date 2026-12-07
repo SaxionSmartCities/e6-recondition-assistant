@@ -714,7 +714,7 @@ paths:
       tags: [ConfigurationPayloads]
       operationId: getConfigurationPayload
       summary: Retrieve a stored configuration snapshot
-      description: Only authenticated service workers may retrieve snapshots.
+      description: Verified active organization members may read payloads pinned by their organization's jobs, regardless of job ownership. Verified administrators may read across organizations.
       parameters:
         - name: configurationPayloadId
           in: path
@@ -728,10 +728,11 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/EffectiveConfiguration'
+                type: object
+                additionalProperties: true
         '401': {description: Authentication required.}
-        '403': {description: Identity is not a service worker.}
-        '404': {description: Configuration snapshot not found.}
+        '403': {description: Identity or organization membership is not verified.}
+        '404': {description: Configuration snapshot not found or inaccessible.}
   /configuration-sets:
     get:
       tags: [ConfigurationSets]
@@ -1766,7 +1767,7 @@ components:
         disposition: {type: string, nullable: true}
     WorkflowJobState:
       type: object
-      required: [jobId, revision, lifecycle, snapshot, history]
+      required: [jobId, revision, lifecycle, configurationPayloadId, history]
       properties:
         jobId: {type: string, format: uuid}
         revision: {type: integer, format: int64}
@@ -1786,7 +1787,7 @@ components:
           enum: [NORMAL, URGENT]
           nullable: true
           description: Priority of an active immediate safety escalation; null or absent otherwise.
-        snapshot: {type: string, description: JSON-encoded pinned workflow snapshot.}
+        configurationPayloadId: {type: integer, format: int64, description: ID of the pinned configuration payload.}
         history:
           type: array
           items: {$ref: '#/components/schemas/WorkflowJobEvent'}

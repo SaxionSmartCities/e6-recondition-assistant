@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import nl.saxion.e6.recondition.domain.entity.Job;
 import java.util.List;
 import java.util.UUID;
 import jakarta.persistence.EntityManager;
@@ -313,7 +314,10 @@ class JobWorkflowApplicationServicePostgresTest {
           assertEquals("102", mapper.readTree(waiting.get(10, TimeUnit.SECONDS)).path("sourceConfigurations").get(0).path("id").asText());
           em.clear();
           em.getTransaction().begin();
-          assertEquals("101", mapper.readTree(service(em, 101, false).read(old.jobId()).state().snapshot()).path("sourceConfigurations").get(0).path("id").asText());
+          var reloaded = service(em, 101, false).read(old.jobId());
+          assertEquals(old.configurationPayloadId(), reloaded.configurationPayloadId());
+          assertEquals("101", mapper.readTree(reloaded.state().snapshot()).path("sourceConfigurations").get(0).path("id").asText());
+          assertEquals(old.configurationPayloadId(), service(em, 101, false).start(101, "old-device", "old-token").configurationPayloadId());
           em.getTransaction().commit();
         } finally {
           if (em.getTransaction().isActive()) em.getTransaction().rollback();
@@ -1413,10 +1417,11 @@ class JobWorkflowApplicationServicePostgresTest {
     inject(resource, "answers", inject(new JobWorkflowAnswerOrchestrator(), "service", application));
     assertThrows(jakarta.ws.rs.BadRequestException.class, () -> resource.getWorkflowJob("invalid"));
     assertThrows(jakarta.ws.rs.BadRequestException.class, () -> resource.answerWorkflowJob("invalid", null));
-    pinnedJob(em, 101, "resource-test", "resource-test", false);
+    var pinned = pinnedJob(em, 101, "resource-test", "resource-test", false);
     var response = resource.startWorkflowJob(startRequest);
     assertEquals(201, response.getStatus());
     var started = (nl.saxion.e6.recondition.api.v1.model.WorkflowJobState) response.getEntity();
+    assertEquals(em.find(Job.class, pinned.jobId()).getConfigurationPayloadId(), started.getConfigurationPayloadId());
     assertNull(started.getSafetyEscalationPriority());
     em.getTransaction().commit();
 
@@ -1431,6 +1436,7 @@ class JobWorkflowApplicationServicePostgresTest {
         .revision(reloaded.getRevision()).cursor(reloaded.getCursor())
         .answer(nl.saxion.e6.recondition.api.v1.model.WorkflowAnswerRequest.AnswerEnum.PASS);
     var answered = (nl.saxion.e6.recondition.api.v1.model.WorkflowJobState) resource.answerWorkflowJob(started.getJobId().toString(), answer).getEntity();
+    assertEquals(started.getConfigurationPayloadId(), answered.getConfigurationPayloadId());
     em.getTransaction().commit();
 
     em.clear();

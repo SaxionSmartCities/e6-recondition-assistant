@@ -60,16 +60,16 @@ public class JobWorkflowApplicationService {
   @Inject WorkflowEvidenceWaiverDao waivers;
   @Inject WorkflowEvidenceCorrectionDao corrections;
 
-  public record Result(UUID jobId, JobWorkflowPersistence.State state,
+  public record Result(UUID jobId, long configurationPayloadId, JobWorkflowPersistence.State state,
                         List<JobWorkflowPersistence.Event> history, WorkflowExecution.Priority safetyEscalationPriority,
                         WorkflowExecution.Priority escalationPriority, String statusInstruction) {
-    public Result(UUID jobId, JobWorkflowPersistence.State state, List<JobWorkflowPersistence.Event> history,
+    public Result(UUID jobId, long configurationPayloadId, JobWorkflowPersistence.State state, List<JobWorkflowPersistence.Event> history,
         WorkflowExecution.Priority safetyEscalationPriority, WorkflowExecution.Priority escalationPriority) {
-      this(jobId, state, history, safetyEscalationPriority, escalationPriority, null);
+      this(jobId, configurationPayloadId, state, history, safetyEscalationPriority, escalationPriority, null);
     }
-    public Result(UUID jobId, JobWorkflowPersistence.State state, List<JobWorkflowPersistence.Event> history,
+    public Result(UUID jobId, long configurationPayloadId, JobWorkflowPersistence.State state, List<JobWorkflowPersistence.Event> history,
         WorkflowExecution.Priority safetyEscalationPriority) {
-      this(jobId, state, history, safetyEscalationPriority, safetyEscalationPriority);
+      this(jobId, configurationPayloadId, state, history, safetyEscalationPriority, safetyEscalationPriority);
     }
   }
 
@@ -662,7 +662,7 @@ public class JobWorkflowApplicationService {
     var instruction = state.lifecycle() == WorkflowLifecycle.REPAIRED
         ? "Repair is complete. Select RESUME to restart the workflow from the beginning."
         : pinned.statusInstructions().get(state.lifecycle().name());
-    return new Result(job.getId(), state, events, safetyPriority, priority,
+    return new Result(job.getId(), job.getConfigurationPayloadId(), state, events, safetyPriority, priority,
         instruction == null || instruction.isBlank() ? null : instruction);
   }
 

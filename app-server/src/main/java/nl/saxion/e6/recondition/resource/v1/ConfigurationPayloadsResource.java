@@ -7,22 +7,17 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import nl.saxion.e6.recondition.api.v1.ConfigurationPayloadsApi;
 import nl.saxion.e6.recondition.exceptions.NotFoundException;
-import nl.saxion.e6.recondition.security.SecurityIdentity;
-import nl.saxion.e6.recondition.service.ConfigurationService;
+import nl.saxion.e6.recondition.service.ConfigurationPayloadReadService;
 
 @RequestScoped
 public class ConfigurationPayloadsResource implements ConfigurationPayloadsApi {
-  @Inject private ConfigurationService configurationService;
-  @Inject private SecurityIdentity securityIdentity;
+  @Inject private ConfigurationPayloadReadService payloads;
 
-  @RolesAllowed("administrator")
+  @RolesAllowed({"operator", "technician", "supervisor", "administrator"})
   @Override
   public Response getConfigurationPayload(Long configurationPayloadId) {
-    if (!securityIdentity.isWorker()) {
-      return Response.status(securityIdentity.isAnonymous() ? 401 : 403).build();
-    }
     try {
-      var payload = configurationService.getConfigurationPayloadById(configurationPayloadId);
+      var payload = payloads.read(configurationPayloadId);
       return Response.ok(payload.getPayload(), MediaType.APPLICATION_JSON_TYPE).build();
     } catch (NotFoundException e) {
       return Response.status(Response.Status.NOT_FOUND).build();

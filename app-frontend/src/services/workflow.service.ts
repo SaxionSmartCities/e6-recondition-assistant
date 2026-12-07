@@ -3,7 +3,19 @@ import { appServerApi } from './api';
 
 export type WorkflowCommand = WorkflowCommandRequest;
 
+export type WorkflowPayload = { formatVersion: number; sections: { occurrenceId: string; displayName: string; rules: { ruleId: string; type: string; displayName: string; instructions?: string | null; hazardousAnswer?: string | null }[] }[] };
+
 export const workflowService = {
+  async payload(id: number): Promise<WorkflowPayload> {
+    if (!Number.isSafeInteger(id) || id < 1) throw new Error('Invalid configuration payload ID');
+    const data: unknown = (await appServerApi.configurationPayloads.getConfigurationPayload(id)).data;
+    if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Invalid workflow payload');
+    const payload = data as WorkflowPayload;
+    if (![1, 2, 3].includes(payload.formatVersion) || !Array.isArray(payload.sections) || payload.sections.some((section) =>
+      !section || typeof section.occurrenceId !== 'string' || typeof section.displayName !== 'string' || !Array.isArray(section.rules) || section.rules.some((rule) =>
+        !rule || typeof rule.ruleId !== 'string' || typeof rule.type !== 'string' || typeof rule.displayName !== 'string'))) throw new Error('Invalid workflow payload');
+    return payload;
+  },
   async evidenceHistory(jobId: string) {
     const data = (await appServerApi.workflowEvidenceAssociations.getWorkflowEvidenceHistory(jobId)).data;
     if (!data || !Number.isSafeInteger(data.revision) || data.revision < 0 || typeof data.canCorrect !== 'boolean' || !Array.isArray(data.items)) throw new Error('Invalid workflow evidence history');

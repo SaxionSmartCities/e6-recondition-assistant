@@ -4,6 +4,15 @@ import { workflowService } from './workflow.service';
 
 afterEach(() => vi.restoreAllMocks());
 
+it('retrieves and validates pinned payloads', async () => {
+  const payload = { formatVersion: 3, sections: [{ occurrenceId: 's', displayName: 'Section', rules: [{ ruleId: 'r', type: 'INSPECTION_POINT', displayName: 'Rule' }] }] };
+  const api = vi.spyOn(appServerApi.configurationPayloads, 'getConfigurationPayload').mockResolvedValueOnce({ data: payload } as never).mockResolvedValueOnce({ data: 'invalid' } as never);
+  await expect(workflowService.payload(7)).resolves.toEqual(payload);
+  expect(api).toHaveBeenCalledWith(7);
+  await expect(workflowService.payload(7)).rejects.toThrow('Invalid workflow payload');
+  await expect(workflowService.payload(0)).rejects.toThrow('Invalid configuration payload ID');
+});
+
 it('forwards repair decisions', async () => {
   const api = vi.spyOn(appServerApi.workflowJobs, 'decideWorkflowRepair').mockResolvedValue({ data: { revision: 2 } } as never);
   const request = { revision: 1, decision: 'COMPLETE' as const, justification: 'done' };
