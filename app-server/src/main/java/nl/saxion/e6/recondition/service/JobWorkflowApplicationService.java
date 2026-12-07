@@ -15,6 +15,7 @@ import java.util.UUID;
 import nl.saxion.e6.recondition.domain.EvidenceContext;
 import nl.saxion.e6.recondition.domain.entity.Job;
 import nl.saxion.e6.recondition.domain.entity.User;
+import nl.saxion.e6.recondition.domain.entity.WorkflowEvidenceWaiver;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowCursor;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowExecution;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowInvalidation;
@@ -27,6 +28,9 @@ import nl.saxion.e6.recondition.repository.DeviceDao;
 import nl.saxion.e6.recondition.repository.ConfigurationPayloadDao;
 import nl.saxion.e6.recondition.repository.JobDao;
 import nl.saxion.e6.recondition.repository.JobStartRequestDao;
+import nl.saxion.e6.recondition.repository.WorkflowEvidenceRequirementDao;
+import nl.saxion.e6.recondition.repository.WorkflowEvidenceResolutionRequestDao;
+import nl.saxion.e6.recondition.repository.WorkflowEvidenceWaiverDao;
 import nl.saxion.e6.recondition.repository.UserDao;
 
 /** Transactional application boundary for the linear workflow. */
@@ -49,6 +53,9 @@ public class JobWorkflowApplicationService {
   @Inject JobAuditService audit;
   @Inject ObjectMapper json;
   @Inject WorkflowEvidenceAssociationService evidence;
+  @Inject WorkflowEvidenceRequirementDao requirements;
+  @Inject WorkflowEvidenceResolutionRequestDao resolutionRequests;
+  @Inject WorkflowEvidenceWaiverDao waivers;
 
   public record Result(UUID jobId, JobWorkflowPersistence.State state,
                         List<JobWorkflowPersistence.Event> history, WorkflowExecution.Priority safetyEscalationPriority,
@@ -112,6 +119,61 @@ public class JobWorkflowApplicationService {
   }
 
   @Transactional(rollbackOn = Exception.class)
+  public Result resolveEvidence(UUID jobId, long revision, long requirementId, String token,
+      UUID evidenceId, String reason) {
+    User actor = authorization.access(reason != null);
+    if (jobId == null || revision < 0 || requirementId <= 0 || token == null
+        || !token.matches("[A-Za-z0-9._~-]{1,128}")
+        || (evidenceId == null) == (reason == null) || (reason != null && reason.isBlank()))
+      throw new JobWorkflowAnswerOrchestrator.Rejected("Invalid evidence resolution");
+    var job = revisions.lock(jobId, actor.getOrganization().getId())
+        .orElseThrow(() -> new ForbiddenException("Job access denied"));
+    if (reason != null) authorization.authorizeMutation(actor, job);
+    else authorization.authorizeEvidence(actor, job);
+    var request = new WorkflowEvidenceResolutionRequestDao.Request(actor.getId(), requirementId, revision, evidenceId, reason);
+    var existing = resolutionRequests.find(jobId, token);
+    if (existing != null) {
+      if (!existing.equals(request)) throw new StartConflict("Idempotency token already used with different resolution parameters");
+      return result(job);
+    }
+    revisions.requireRevision(job, revision);
+    var state = runtime.readState(jobId, job.getOrganizationId())
+        .orElseThrow(() -> new IllegalStateException("Workflow not initialized"));
+    if (List.of(WorkflowLifecycle.COMPLETED, WorkflowLifecycle.SCRAPPED, WorkflowLifecycle.TERMINATED,
+        WorkflowLifecycle.FAILED).contains(state.lifecycle()))
+      throw new JobWorkflowAnswerOrchestrator.Rejected("Job is closed");
+    var requirement = requirements.findOutstandingByJob(jobId).stream()
+        .filter(item -> item.getId() == requirementId).findFirst()
+        .orElseThrow(() -> new JobWorkflowAnswerOrchestrator.Rejected("Outstanding requirement not found"));
+    if (evidenceId != null) {
+      var cursor = requirement.getOccurrenceId() == null ? null
+          : new WorkflowCursor(requirement.getOccurrenceId(), requirement.getRuleId());
+      evidence.associate(List.of(evidenceId), actor, jobId, null, requirement.getEvent().getId(),
+          requirement.getContext(), cursor, requirement.getDisposition());
+    } else {
+      waivers.persist(new WorkflowEvidenceWaiver(requirement, actor, reason, OffsetDateTime.now()));
+    }
+    resolutionRequests.insert(jobId, token, request);
+    var remaining = requirements.findOutstandingByJob(jobId);
+    if (state.lifecycle() == WorkflowLifecycle.PENDING_EVIDENCE && remaining.stream()
+        .noneMatch(item -> item.getContext() == EvidenceContext.DEFECT || item.getContext() == EvidenceContext.FINAL)) {
+      var adapter = new WorkflowRehydration(snapshot(state.snapshot()));
+      var previous = JobWorkflowPersistence.replay(adapter, runtime.readEvents(jobId, job.getOrganizationId()), state);
+      var next = WorkflowExecution.resolveEvidence(previous, previous.cursor(), previous.intendedDisposition());
+      runtime.resolveEvidence(jobId, job.getOrganizationId(), revision, state, next.status().name());
+      sync(job, adapter, next);
+    } else {
+      runtime.recordEvidenceProgress(jobId, job.getOrganizationId(), revision);
+    }
+    jobs.flush();
+    audit.appendHuman(job, actor, evidenceId == null ? "EVIDENCE_WAIVED" : "EVIDENCE_ATTACHED",
+        write(new EvidenceResolution(requirementId, evidenceId, reason)));
+    return result(job);
+  }
+
+  private record EvidenceResolution(long requirementId, UUID evidenceId, String reason) {}
+
+  @Transactional(rollbackOn = Exception.class)
   public Result start(long deviceTypeId, String deviceIdentifier, String token) throws NotFoundException {
     return start(deviceTypeId, deviceIdentifier, token, Set.of());
   }
@@ -133,7 +195,7 @@ public class JobWorkflowApplicationService {
       var existing = jobs.lock(existingStart.jobId(), actor.getOrganization().getId())
           .orElseThrow(() -> new IllegalStateException("Idempotent workflow job missing"));
       authorization.authorizeAssigned(actor, existing);
-      if (!evidence.intakeIds(existing.getId()).equals(intake))
+      if (!evidence.intakeIds(existing.getId(), token).equals(intake))
         throw new StartConflict("Idempotency token already used with different evidence");
       return result(existing);
     }
@@ -141,7 +203,6 @@ public class JobWorkflowApplicationService {
         .orElseThrow(() -> new NotFoundException("Device type not found"));
     var payload = resolver.resolveAndPersist(type, actor.getOrganization());
     var pinned = snapshot(payload.getPayload());
-    WorkflowEvidenceFreeValidator.requireEvidenceFree(pinned);
     var adapter = new WorkflowRehydration(pinned);
     var next = adapter.start();
     var device = devices.register(actor.getOrganization().getId(), deviceIdentifier, deviceTypeId);
@@ -155,8 +216,10 @@ public class JobWorkflowApplicationService {
     }
     runtime.write(job.getId(), job.getOrganizationId(), job.getVersion(), payload.getPayload(),
         WorkflowLifecycle.IN_PROGRESS, adapter.identity(next.cursor()), "START", List.of(), new WorkflowInvalidation(List.of()));
+    long startEvent = runtime.readEvents(jobId, job.getOrganizationId()).getLast().id();
+    if (pinned.intakePhotoRequired()) requirements.create(jobId, startEvent, EvidenceContext.INTAKE, null, null, null);
     if (!intake.isEmpty()) evidence.associate(intake, actor, jobId, token,
-        runtime.readEvents(jobId, job.getOrganizationId()).getLast().id(), EvidenceContext.INTAKE, null, null);
+        startEvent, EvidenceContext.INTAKE, null, null);
     audit.appendHuman(job, actor, "WORKFLOW_STARTED", write(new Transition(null, next.status().name(), null, adapter.identity(next.cursor()), null)));
     return result(job);
   }
@@ -196,14 +259,30 @@ public class JobWorkflowApplicationService {
     var adapter = calculation.adapter();
     var previous = calculation.previous();
     var next = calculation.next();
-    if (finals != null && !finals.isEmpty() && !List.of(WorkflowExecution.Status.COMPLETED, WorkflowExecution.Status.SCRAPPED).contains(next.status()))
+    var pinned = snapshot(state.snapshot());
+    var position = adapter.position(cursor);
+    var rule = pinned.sections().get(position.section()).rules().get(position.rule());
+    boolean requiredDefect = rule.type() == nl.saxion.e6.recondition.domain.RuleType.INSPECTION_POINT
+        && rule.photoRequired() && answer == WorkflowOutcome.Answer.FAIL;
+    boolean hasDefect = defect != null && !defect.isEmpty();
+    if (requiredDefect && !hasDefect)
+      throw new JobWorkflowAnswerOrchestrator.Rejected("Required defect photo missing");
+    var disposition = next.status();
+    boolean finalDecision = disposition == WorkflowExecution.Status.COMPLETED || disposition == WorkflowExecution.Status.SCRAPPED;
+    boolean pending = finalDecision && ((pinned.finalPhotoRequired() && (finals == null || finals.isEmpty()))
+        || requirements.findOutstandingByJob(jobId).stream().anyMatch(r -> r.getContext() == EvidenceContext.DEFECT));
+    if (pending) next = WorkflowExecution.answer(previous, position,
+        WorkflowExecution.Outcome.valueOf(answer.name()), true);
+    if (finals != null && !finals.isEmpty() && !finalDecision)
       throw new JobWorkflowAnswerOrchestrator.Rejected("No final disposition produced");
     runtime.write(jobId, job.getOrganizationId(), revision, state.snapshot(), WorkflowLifecycle.valueOf(next.status().name()),
         adapter.identity(next.cursor()), "ANSWER", List.of(new WorkflowOutcome(cursor, answer)), new WorkflowInvalidation(List.of()));
-    if ((defect != null && !defect.isEmpty()) || (finals != null && !finals.isEmpty())) {
+    if (requiredDefect || (finalDecision && pinned.finalPhotoRequired()) || hasDefect || (finals != null && !finals.isEmpty())) {
       long eventId = runtime.readEvents(jobId, job.getOrganizationId()).getLast().id();
+      if (requiredDefect) requirements.create(jobId, eventId, EvidenceContext.DEFECT, cursor.occurrenceId(), cursor.ruleId(), null);
+      if (finalDecision && pinned.finalPhotoRequired()) requirements.create(jobId, eventId, EvidenceContext.FINAL, null, null, disposition.name());
       evidence.associate(defect, actor, jobId, null, eventId, EvidenceContext.DEFECT, cursor, null);
-      evidence.associate(finals, actor, jobId, null, eventId, EvidenceContext.FINAL, null, next.status().name());
+      evidence.associate(finals, actor, jobId, null, eventId, EvidenceContext.FINAL, null, disposition.name());
     }
     sync(job, adapter, next);
     jobs.flush();
@@ -242,13 +321,20 @@ public class JobWorkflowApplicationService {
     if (!WorkflowSnapshotResolver.SNAPSHOT_SCHEMA.equals(payload.getSchemaVersion())
         || !state.snapshot().equals(payload.getPayload())) throw new IllegalStateException("Pinned snapshot mismatch");
     var events = runtime.readEvents(jobId, job.getOrganizationId());
-    var adapter = new WorkflowRehydration(snapshot(state.snapshot()));
+    var pinned = snapshot(state.snapshot());
+    var adapter = new WorkflowRehydration(pinned);
     var previous = JobWorkflowPersistence.replay(adapter, events, state);
     if (!job.getStatus().equals(state.lifecycle().name()) || !Objects.equals(job.getCursor(), write(state.cursor())))
       throw new IllegalStateException("Inconsistent job state");
     if (!Objects.equals(cursor, state.cursor())) throw new JobWorkflowAnswerOrchestrator.Rejected("Not the current rule");
     var next = WorkflowExecution.answer(previous, adapter.position(cursor),
         WorkflowExecution.Outcome.valueOf(Objects.requireNonNull(answer).name()), false);
+    var position = adapter.position(cursor);
+    boolean safetyEscalation = pinned.sections().get(position.section()).rules().get(position.rule()).type()
+        == nl.saxion.e6.recondition.domain.RuleType.SAFETY_GATE && next.status() == WorkflowExecution.Status.ESCALATED;
+    if (!safetyEscalation && requirements.findOutstandingByJob(jobId).stream()
+        .anyMatch(r -> r.getContext() == EvidenceContext.INTAKE))
+      throw new JobWorkflowAnswerOrchestrator.Rejected("Required intake photo missing");
     return new AnswerCalculation(actor, job, state, adapter, previous, next);
   }
 
@@ -336,7 +422,8 @@ public class JobWorkflowApplicationService {
     var payload = payloads.find(job.getConfigurationPayloadId()).orElseThrow(() -> new IllegalStateException("Pinned snapshot missing"));
     if (!WorkflowSnapshotResolver.SNAPSHOT_SCHEMA.equals(payload.getSchemaVersion())
         || !state.snapshot().equals(payload.getPayload())) throw new IllegalStateException("Pinned snapshot mismatch");
-    var adapter = new WorkflowRehydration(snapshot(state.snapshot()));
+    var pinned = snapshot(state.snapshot());
+    var adapter = new WorkflowRehydration(pinned);
     var previous = JobWorkflowPersistence.replay(adapter, runtime.readEvents(jobId, job.getOrganizationId()), state);
     if (!job.getStatus().equals(state.lifecycle().name()) || !Objects.equals(job.getCursor(), write(state.cursor()))
         || !Objects.equals(job.getEscalationContext(), previous.priority().name()))
@@ -345,14 +432,21 @@ public class JobWorkflowApplicationService {
     var invalidation = new WorkflowInvalidation(decision == WorkflowExecution.Decision.RESUME
         && active.size() > previous.cursor().rule() ? List.of(state.cursor()) : List.of());
     var next = WorkflowExecution.review(previous, previous.cursor(), decision, justification);
+    boolean scrap = decision == WorkflowExecution.Decision.SCRAP_DEVICE;
+    boolean pending = scrap && ((pinned.finalPhotoRequired() && (finals == null || finals.isEmpty()))
+        || requirements.findOutstandingByJob(jobId).stream().anyMatch(r -> r.getContext() == EvidenceContext.DEFECT));
+    if (pending) next = WorkflowExecution.review(previous, previous.cursor(), decision, justification, true);
     if (finals != null && !finals.isEmpty() && !List.of(WorkflowExecution.Status.SCRAPPED, WorkflowExecution.Status.TERMINATED).contains(next.status()))
-      throw new JobWorkflowAnswerOrchestrator.Rejected("No final disposition produced");
+      if (!pending) throw new JobWorkflowAnswerOrchestrator.Rejected("No final disposition produced");
     var review = new JobWorkflowPersistence.Review(state.cursor(), decision, previous.priority(),
         actor.getIssuer(), actor.getSubject(), justification);
     runtime.write(jobId, job.getOrganizationId(), revision, state.snapshot(), WorkflowLifecycle.valueOf(next.status().name()),
         adapter.identity(next.cursor()), "REVIEW", List.of(), invalidation, review);
-    if (finals != null && !finals.isEmpty()) evidence.associate(finals, actor, jobId, null,
-        runtime.readEvents(jobId, job.getOrganizationId()).getLast().id(), EvidenceContext.FINAL, null, next.status().name());
+    if ((scrap && pinned.finalPhotoRequired()) || (finals != null && !finals.isEmpty())) {
+      long eventId = runtime.readEvents(jobId, job.getOrganizationId()).getLast().id();
+      if (scrap && pinned.finalPhotoRequired()) requirements.create(jobId, eventId, EvidenceContext.FINAL, null, null, "SCRAPPED");
+      evidence.associate(finals, actor, jobId, null, eventId, EvidenceContext.FINAL, null, scrap ? "SCRAPPED" : next.status().name());
+    }
     sync(job, adapter, next);
     jobs.flush();
     audit.appendHuman(job, actor, "WORKFLOW_REVIEWED", write(review));
@@ -376,7 +470,9 @@ public class JobWorkflowApplicationService {
       var replay = JobWorkflowPersistence.replay(adapter, events, state);
       priority = replay.priority();
       var position = adapter.position(state.cursor());
-      if (events.getLast().type().equals("ANSWER") && pinned.sections().get(position.section()).rules().get(position.rule()).type()
+      var lastWorkflowEvent = events.stream().filter(event -> !event.type().equals("EVIDENCE_PROGRESS"))
+          .reduce((first, second) -> second).orElseThrow();
+      if (lastWorkflowEvent.type().equals("ANSWER") && pinned.sections().get(position.section()).rules().get(position.rule()).type()
           == nl.saxion.e6.recondition.domain.RuleType.SAFETY_GATE) safetyPriority = priority;
     }
     var instruction = pinned.statusInstructions().get(state.lifecycle().name());

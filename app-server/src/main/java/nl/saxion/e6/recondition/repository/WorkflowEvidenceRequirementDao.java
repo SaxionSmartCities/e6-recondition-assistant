@@ -5,12 +5,19 @@ import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
 import java.util.List;
 import java.util.UUID;
+import nl.saxion.e6.recondition.domain.EvidenceContext;
+import nl.saxion.e6.recondition.domain.entity.Job;
+import nl.saxion.e6.recondition.domain.entity.JobWorkflowEvent;
 import nl.saxion.e6.recondition.domain.entity.WorkflowEvidenceRequirement;
 
 @ApplicationScoped
 public class WorkflowEvidenceRequirementDao {
   @Inject EntityManager em;
   public void persist(WorkflowEvidenceRequirement requirement) { em.persist(requirement); }
+  public void create(UUID jobId, long eventId, EvidenceContext context, String occurrence, String rule, String disposition) {
+    persist(new WorkflowEvidenceRequirement(em.getReference(Job.class, jobId),
+        em.getReference(JobWorkflowEvent.class, eventId), context, occurrence, rule, disposition));
+  }
   public WorkflowEvidenceRequirement find(long id) { return em.find(WorkflowEvidenceRequirement.class, id); }
   public List<WorkflowEvidenceRequirement> findByJob(UUID jobId) {
     return em.createQuery("select r from WorkflowEvidenceRequirement r where r.job.id = :job order by r.event.id, r.id", WorkflowEvidenceRequirement.class)

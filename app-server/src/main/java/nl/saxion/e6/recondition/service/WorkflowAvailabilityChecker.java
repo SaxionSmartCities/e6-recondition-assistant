@@ -20,7 +20,6 @@ public class WorkflowAvailabilityChecker {
     var organization = organizations.find(organizationId)
         .orElseThrow(() -> new IllegalStateException("Organization no longer exists"));
     var snapshot = resolver.resolve(type.get(), organization);
-    WorkflowEvidenceFreeValidator.requireEvidenceFree(snapshot);
     new WorkflowRehydration(snapshot).start();
     return true;
   }

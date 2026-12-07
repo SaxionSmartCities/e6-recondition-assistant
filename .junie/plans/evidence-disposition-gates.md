@@ -58,14 +58,14 @@ Effective photo requirements and durable requirement records are available to wo
 - Add event-scoped requirement and waiver persistence through table-focused DAOs and schema changes.
 - Test defaults, inheritance, malformed values, snapshot pinning and persistence.
 
-### * Step 2: Enforce workflow gates and authorized resolution
+### ✓ Step 2: Enforce workflow gates and authorized resolution
 Workflow transitions enforce required evidence and finalize pending decisions atomically.
 
 - Integrate intake and defect gates, safety precedence and completion/scrap pending transitions into existing transaction paths.
 - Implement authorized attachment and reasoned waiver resolution with revision checks, history and exact retry handling.
 - Test outcomes, permissions, rollback and concurrent mutations against disposable PostgreSQL.
 
-###   Step 3: Expose and connect evidence gate workflows
+### * Step 3: Expose and connect evidence gate workflows
 Operators and reviewers can see and resolve outstanding requirements through the existing application.
 
 - Update OpenAPI, resource mappings and generated clients to expose requirements and resolution commands.

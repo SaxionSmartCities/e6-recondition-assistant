@@ -77,6 +77,10 @@ public class JobWorkflowPersistence {
           && event.resolvedDisposition() != null && !event.outstandingDispositionEvidence()) {
         ordered.add(new WorkflowRehydration.EvidenceResolvedEvent(event.cursor(),
             WorkflowExecution.Status.valueOf(event.resolvedDisposition())));
+      } else if (event.type().equals("EVIDENCE_PROGRESS") && event.outcomes().isEmpty()
+          && event.invalidation().rules().isEmpty() && event.review() == null && event.cursor() == null
+          && event.resolvedDisposition() == null && !event.outstandingDispositionEvidence()) {
+        // Evidence progress does not change the execution state.
       } else if (List.of("HELP", "TECH_REVIEW", "HOLD", "RESUME", "GO_BACK").contains(event.type())
           && event.outcomes().isEmpty() && event.review() == null && event.cursor() != null) {
         ordered.add(new WorkflowRehydration.CommandEvent(event.cursor(), WorkflowExecution.Command.valueOf(event.type()),
@@ -106,6 +110,45 @@ public class JobWorkflowPersistence {
             event.issuer(), event.subject(), event.justification()),
        event.decision() != null || event.occurrence() == null ? null : new WorkflowCursor(event.occurrence(), event.rule()),
         event.outstandingDispositionEvidence(), event.resolvedDisposition())).toList();
+  }
+
+  /** Caller authorizes the job and verifies that all disposition evidence is resolved. */
+  @Transactional(rollbackOn = Exception.class)
+  public long resolveEvidence(UUID jobId, long organizationId, long expectedVersion, State expectedState,
+      String disposition) {
+    var job = revisions.lock(jobId, organizationId).orElseThrow(() -> new IllegalArgumentException("Job not found"));
+    revisions.requireRevision(job, expectedVersion);
+    var current = readState(jobId, organizationId).orElseThrow(() -> new IllegalStateException("Workflow not initialized"));
+    if (!current.equals(expectedState) || current.lifecycle() != WorkflowLifecycle.PENDING_EVIDENCE)
+      throw new IllegalStateException("Not the pending workflow state");
+    WorkflowSnapshot snapshot;
+    try {
+      snapshot = SNAPSHOT_MAPPER.readValue(current.snapshot(), WorkflowSnapshot.class);
+    } catch (com.fasterxml.jackson.core.JacksonException e) {
+      throw new IllegalStateException("Invalid workflow snapshot", e);
+    }
+    var previous = replay(new WorkflowRehydration(snapshot), readEvents(jobId, organizationId), current);
+    var target = WorkflowExecution.Status.valueOf(disposition);
+    var next = WorkflowExecution.resolveEvidence(previous, previous.cursor(), target);
+    long event = events.appendResolution(jobId, current.cursor().occurrenceId(), current.cursor().ruleId(), target.name());
+    states.upsert(jobId, current.snapshot(), WorkflowLifecycle.valueOf(next.status().name()), current.cursor());
+    job.markWorkflowWrite();
+    states.flush();
+    return event;
+  }
+
+  /** Records a non-final evidence operation without changing the execution state. */
+  @Transactional(rollbackOn = Exception.class)
+  public long recordEvidenceProgress(UUID jobId, long organizationId, long expectedVersion) {
+    var job = revisions.lock(jobId, organizationId).orElseThrow(() -> new IllegalArgumentException("Job not found"));
+    revisions.requireRevision(job, expectedVersion);
+    var current = readState(jobId, organizationId).orElseThrow(() -> new IllegalStateException("Workflow not initialized"));
+    if (List.of(WorkflowLifecycle.COMPLETED, WorkflowLifecycle.SCRAPPED, WorkflowLifecycle.TERMINATED,
+        WorkflowLifecycle.FAILED).contains(current.lifecycle())) throw new IllegalStateException("Workflow is closed");
+    long event = events.append(jobId, "EVIDENCE_PROGRESS");
+    job.markWorkflowWrite();
+    states.flush();
+    return event;
   }
 
   @Transactional(rollbackOn = Exception.class)

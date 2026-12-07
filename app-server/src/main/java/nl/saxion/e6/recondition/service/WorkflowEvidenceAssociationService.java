@@ -28,9 +28,10 @@ public class WorkflowEvidenceAssociationService {
       String actorSubject, OffsetDateTime recordedAt, String occurrenceId, String ruleId,
       String answer, String disposition) {}
 
-  public Set<UUID> intakeIds(UUID jobId) {
+  public Set<UUID> intakeIds(UUID jobId, String startToken) {
     return associations.findByJob(jobId).stream()
         .filter(a -> a.getContext() == EvidenceContext.INTAKE)
+        .filter(a -> Objects.equals(a.getEvidence().getStartToken(), startToken))
         .map(a -> a.getEvidence().getId()).collect(java.util.stream.Collectors.toSet());
   }
 

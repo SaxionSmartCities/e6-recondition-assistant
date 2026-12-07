@@ -1239,8 +1239,21 @@ class JobWorkflowApplicationServicePostgresTest {
       em.getTransaction().commit();
     }
 
-    for (var testCase : java.util.List.of(
-        new String[] {"update configuration_version set intake_photo_required = true where id = 101", "evidence"},
+    em.clear();
+    em.getTransaction().begin();
+    em.createNativeQuery("update configuration_version set intake_photo_required = true where id = 101").executeUpdate();
+    em.getTransaction().commit();
+    em.clear();
+    em.getTransaction().begin();
+    var requiredService = service(em, 101, false);
+    var requiredStart = requiredService.start(101L, "required-intake", "required-intake");
+    assertEquals(1, requiredService.requirements.findOutstandingByJob(requiredStart.jobId()).size());
+    em.getTransaction().rollback();
+    em.clear();
+    em.getTransaction().begin();
+    em.createNativeQuery("update configuration_version set intake_photo_required = false where id = 101").executeUpdate();
+    em.getTransaction().commit();
+    for (var testCase : java.util.List.<String[]>of(
         new String[] {"insert into media_asset(id, media_type, storage_uri) values (101, 'IMAGE', 'test'); insert into rule_media_reference(rule_id, media_asset_id, usage_role) values (101, 101, 'REFERENCE')", "media"})) {
       em.clear();
       em.getTransaction().begin();
@@ -1393,6 +1406,7 @@ class JobWorkflowApplicationServicePostgresTest {
     service.availabilityResolver.organizations = inject(new OrganizationDao(), "em", em);
     service.availabilityResolver.resolver = resolver;
     service.audit = audit; service.json = new ObjectMapper();
+    service.requirements = inject(new nl.saxion.e6.recondition.repository.WorkflowEvidenceRequirementDao(), "em", em);
     service.evidence = new WorkflowEvidenceAssociationService();
     service.evidence.associations = inject(new WorkflowEvidenceAssociationDao(), "em", em);
     return service;

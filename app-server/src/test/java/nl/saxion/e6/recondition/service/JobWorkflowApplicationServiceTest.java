@@ -57,6 +57,10 @@ class JobWorkflowApplicationServiceTest {
     service.runtime = mock(JobWorkflowPersistence.class);
     service.payloads = mock(ConfigurationPayloadDao.class);
     service.audit = mock(JobAuditService.class);
+    service.requirements = mock(nl.saxion.e6.recondition.repository.WorkflowEvidenceRequirementDao.class);
+    service.resolutionRequests = mock(nl.saxion.e6.recondition.repository.WorkflowEvidenceResolutionRequestDao.class);
+    service.waivers = mock(nl.saxion.e6.recondition.repository.WorkflowEvidenceWaiverDao.class);
+    service.evidence = mock(WorkflowEvidenceAssociationService.class);
     service.deviceService = mock(DeviceService.class);
     service.resolver = mock(WorkflowSnapshotResolver.class);
     service.availabilityResolver = mock(WorkflowAvailabilityChecker.class);
@@ -80,22 +84,63 @@ class JobWorkflowApplicationServiceTest {
   }
 
   @Test
-  void startRejectsEachUnsupportedPhotoRequirementBeforeCreatingAJob() throws Exception {
+  void resolutionChecksPermissionsRevisionAndExactRetry() {
+    var requirement = mock(nl.saxion.e6.recondition.domain.entity.WorkflowEvidenceRequirement.class);
+    when(requirement.getId()).thenReturn(7L);
+    var event = mock(nl.saxion.e6.recondition.domain.entity.JobWorkflowEvent.class);
+    when(event.getId()).thenReturn(1L);
+    when(requirement.getEvent()).thenReturn(event);
+    when(requirement.getContext()).thenReturn(nl.saxion.e6.recondition.domain.EvidenceContext.INTAKE);
+    when(service.requirements.findOutstandingByJob(id)).thenReturn(List.of(requirement), List.of());
+    UUID photo = UUID.randomUUID();
+    service.resolveEvidence(id, 0, 7, "request", photo, null);
+    verify(service.evidence).associate(List.of(photo), user, id, null, 1,
+        nl.saxion.e6.recondition.domain.EvidenceContext.INTAKE, null, null);
+    verify(service.audit).appendHuman(eq(job), eq(user), eq("EVIDENCE_ATTACHED"), anyString());
+    var request = new nl.saxion.e6.recondition.repository.WorkflowEvidenceResolutionRequestDao.Request(2, 7, 0, photo, null);
+    when(service.resolutionRequests.find(id, "request")).thenReturn(request);
+    service.resolveEvidence(id, 0, 7, "request", photo, null);
+    verify(service.evidence, times(1)).associate(any(), any(), any(), any(), anyLong(), any(), any(), any());
+    assertThrows(JobWorkflowApplicationService.StartConflict.class,
+        () -> service.resolveEvidence(id, 0, 7, "request", UUID.randomUUID(), null));
+    assertThrows(OptimisticLockException.class, () -> service.resolveEvidence(id, 1, 7, "stale", photo, null));
+    assertThrows(ForbiddenException.class, () -> service.resolveEvidence(id, 0, 7, "waiver", null, "unsafe"));
+  }
+
+  @Test
+  void technicianCanWaiveOutstandingRequirementWithReason() {
+    user.setRoles(Set.of("technician"));
+    var requirement = mock(nl.saxion.e6.recondition.domain.entity.WorkflowEvidenceRequirement.class);
+    when(requirement.getId()).thenReturn(7L);
+    when(service.requirements.findOutstandingByJob(id)).thenReturn(List.of(requirement), List.of());
+    assertThrows(JobWorkflowAnswerOrchestrator.Rejected.class,
+        () -> service.resolveEvidence(id, 0, 7, "bad", null, "  "));
+    service.resolveEvidence(id, 0, 7, "waiver", null, "unsafe");
+    verify(service.waivers).persist(argThat(waiver -> waiver.getRequirement() == requirement
+        && waiver.getActor() == user && waiver.getReason().equals("unsafe")));
+    verify(service.audit).appendHuman(eq(job), eq(user), eq("EVIDENCE_WAIVED"), anyString());
+  }
+
+  @Test
+  void startAcceptsPhotoRequirementsAndCreatesIntakeRequirement() throws Exception {
     service.devices = mock(nl.saxion.e6.recondition.repository.DeviceDao.class);
     var type = new nl.saxion.e6.recondition.domain.entity.DeviceType();
     when(service.deviceService.findDeviceType(101L)).thenReturn(Optional.of(type));
     when(service.startIdempotency.insert(anyLong(), anyLong(), anyString(), anyLong(), anyString(), any())).thenReturn(true);
     var payload = new ConfigurationPayload();
+    payload.setId(4L);
     when(service.resolver.resolveAndPersist(type, user.getOrganization())).thenReturn(payload);
-    for (String required : List.of(
-        snapshot.replace("\"formatVersion\":1", "\"formatVersion\":1,\"intakePhotoRequired\":true"),
-        snapshot.replace("\"formatVersion\":1", "\"formatVersion\":1,\"finalPhotoRequired\":true"),
-        snapshot.replace("\"weight\":0", "\"weight\":0,\"photoRequired\":true"))) {
-      payload.setPayload(required);
-      assertThrows(IllegalArgumentException.class, () -> service.start(101L, "serial", "token"));
-    }
-    verifyNoInteractions(service.devices, service.runtime, service.audit);
-    verify(service.jobs, never()).save(any());
+    var required = snapshot.replace("\"formatVersion\":1", "\"formatVersion\":1,\"intakePhotoRequired\":true,\"finalPhotoRequired\":true")
+        .replace("\"weight\":0", "\"weight\":0,\"photoRequired\":true");
+    payload.setPayload(required);
+    var device = mock(nl.saxion.e6.recondition.domain.entity.Device.class);
+    when(device.getId()).thenReturn(3L);
+    when(service.devices.register(1L, "serial", 101L)).thenReturn(device);
+    when(service.runtime.readState(any(), eq(1L))).thenReturn(Optional.empty(),
+        Optional.of(new JobWorkflowPersistence.State(required, WorkflowLifecycle.IN_PROGRESS, cursor, 0)));
+    when(service.runtime.readEvents(any(), eq(1L))).thenReturn(List.of(), List.of(start));
+    var started = service.start(101L, "serial", "token");
+    verify(service.requirements).create(started.jobId(), 1, nl.saxion.e6.recondition.domain.EvidenceContext.INTAKE, null, null, null);
   }
 
   @Test
@@ -111,6 +156,32 @@ class JobWorkflowApplicationServiceTest {
     verify(service.jobs, never()).flush();
     verifyNoInteractions(service.audit);
     assertEquals("IN_PROGRESS", job.getStatus());
+  }
+
+  @Test
+  void outstandingIntakeBlocksProgressButNotSafetyEscalation() {
+    var requirement = mock(nl.saxion.e6.recondition.domain.entity.WorkflowEvidenceRequirement.class);
+    when(requirement.getContext()).thenReturn(nl.saxion.e6.recondition.domain.EvidenceContext.INTAKE);
+    when(service.requirements.findOutstandingByJob(id)).thenReturn(List.of(requirement));
+    assertThrows(JobWorkflowAnswerOrchestrator.Rejected.class,
+        () -> service.previewAnswer(id, 0, cursor, WorkflowOutcome.Answer.PASS));
+    var safety = snapshot.replace("INSPECTION_POINT", "SAFETY_GATE")
+        .replace("\"weight\":0", "\"weight\":0,\"hazardousAnswer\":\"YES\"");
+    var payload = new ConfigurationPayload(); payload.setPayload(safety); payload.setSchemaVersion("workflow-snapshot/1");
+    when(service.payloads.find(4L)).thenReturn(Optional.of(payload));
+    when(service.runtime.readState(id, 1)).thenReturn(Optional.of(new JobWorkflowPersistence.State(safety, WorkflowLifecycle.IN_PROGRESS, cursor, 0)));
+    assertNull(service.previewAnswer(id, 0, cursor, WorkflowOutcome.Answer.FAIL).disposition());
+  }
+
+  @Test
+  void requiredDefectPhotoRejectsMissingEvidence() {
+    var required = snapshot.replace("\"weight\":0", "\"weight\":0,\"photoRequired\":true");
+    var payload = new ConfigurationPayload(); payload.setPayload(required); payload.setSchemaVersion("workflow-snapshot/1");
+    when(service.payloads.find(4L)).thenReturn(Optional.of(payload));
+    when(service.runtime.readState(id, 1)).thenReturn(Optional.of(new JobWorkflowPersistence.State(required, WorkflowLifecycle.IN_PROGRESS, cursor, 0)));
+    assertThrows(JobWorkflowAnswerOrchestrator.Rejected.class,
+        () -> service.answer(id, 0, cursor, WorkflowOutcome.Answer.FAIL));
+    verify(service.runtime, never()).write(any(), anyLong(), anyLong(), any(), any(), any(), any(), anyList(), any());
   }
 
   @Test
@@ -331,6 +402,21 @@ class JobWorkflowApplicationServiceTest {
   }
 
   @Test
+  void completionWithMissingFinalPhotoRecordsPendingDecisionAndRequirement() {
+    var required = snapshot.replace("\"formatVersion\":1", "\"formatVersion\":1,\"finalPhotoRequired\":true");
+    var payload = new ConfigurationPayload(); payload.setPayload(required); payload.setSchemaVersion("workflow-snapshot/1");
+    when(service.payloads.find(4L)).thenReturn(Optional.of(payload));
+    when(service.runtime.readState(id, 1)).thenReturn(Optional.of(new JobWorkflowPersistence.State(required, WorkflowLifecycle.IN_PROGRESS, cursor, 0)));
+    var event = new JobWorkflowPersistence.Event(2, "ANSWER", List.of(), new WorkflowInvalidation(List.of()));
+    when(service.runtime.readEvents(id, 1)).thenReturn(List.of(start), List.of(start, event));
+    service.evidence = mock(WorkflowEvidenceAssociationService.class);
+    service.answer(id, 0, cursor, WorkflowOutcome.Answer.PASS);
+    verify(service.runtime).write(eq(id), eq(1L), eq(0L), eq(required), eq(WorkflowLifecycle.PENDING_EVIDENCE),
+        eq(cursor), eq("ANSWER"), anyList(), any());
+    verify(service.requirements).create(id, 2, nl.saxion.e6.recondition.domain.EvidenceContext.FINAL, null, null, "COMPLETED");
+  }
+
+  @Test
   void replayRetainsFailedAnswerAndAppliesDecisionInvalidation() throws Exception {
     String safetySnapshot = snapshot.replace("INSPECTION_POINT", "SAFETY_GATE")
         .replace("\"weight\":0", "\"weight\":0,\"hazardousAnswer\":\"YES\"");
@@ -374,6 +460,7 @@ class JobWorkflowApplicationServiceTest {
     when(association.getContext()).thenReturn(nl.saxion.e6.recondition.domain.EvidenceContext.INTAKE);
     when(association.getEvidence()).thenReturn(staged);
     when(staged.getId()).thenReturn(photo);
+    when(staged.getStartToken()).thenReturn("token");
     when(service.evidence.associations.findByJob(id)).thenReturn(List.of(association));
     when(service.startIdempotency.find(1L, 2L, "token")).thenReturn(new JobStartRequestDetails(101L, "serial", id));
     assertEquals(id, service.start(101L, "serial", "token", Set.of(photo)).jobId());

@@ -2,12 +2,17 @@ package nl.saxion.e6.recondition.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.*;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 import nl.saxion.e6.recondition.domain.RuleType;
 import nl.saxion.e6.recondition.domain.WorkflowPhaseType;
+import nl.saxion.e6.recondition.domain.entity.Job;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowCursor;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowExecution;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowInvalidation;
@@ -15,6 +20,8 @@ import nl.saxion.e6.recondition.domain.workflow.WorkflowLifecycle;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowOutcome;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowRehydration;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowSnapshot;
+import nl.saxion.e6.recondition.repository.JobWorkflowEventDao;
+import nl.saxion.e6.recondition.repository.JobWorkflowStateDao;
 import org.junit.jupiter.api.Test;
 
 class JobWorkflowPersistenceReplayTest {
@@ -31,12 +38,15 @@ class JobWorkflowPersistenceReplayTest {
         answer(3, TWO), pending));
     var state = new JobWorkflowPersistence.State("snapshot", WorkflowLifecycle.PENDING_EVIDENCE, THREE, 4);
     assertEquals(WorkflowExecution.Status.PENDING_EVIDENCE, JobWorkflowPersistence.replay(adapter(), history, state).status());
-    history.add(new JobWorkflowPersistence.Event(5, "EVIDENCE_RESOLVED", List.of(), NONE, null, THREE, false, "COMPLETED"));
-    var completed = new JobWorkflowPersistence.State("snapshot", WorkflowLifecycle.COMPLETED, THREE, 5);
-    assertEquals(WorkflowExecution.Status.COMPLETED, JobWorkflowPersistence.replay(adapter(), history, completed).status());
+    history.add(event(5, "EVIDENCE_PROGRESS", List.of(), NONE, null, null));
+    assertEquals(WorkflowExecution.Status.PENDING_EVIDENCE, JobWorkflowPersistence.replay(adapter(), history, state).status());
     history.add(new JobWorkflowPersistence.Event(6, "EVIDENCE_RESOLVED", List.of(), NONE, null, THREE, false, "COMPLETED"));
+    var completed = new JobWorkflowPersistence.State("snapshot", WorkflowLifecycle.COMPLETED, THREE, 6);
+    assertEquals(WorkflowExecution.Status.COMPLETED, JobWorkflowPersistence.replay(adapter(), history, completed).status());
+    history.add(new JobWorkflowPersistence.Event(7, "EVIDENCE_RESOLVED", List.of(), NONE, null, THREE, false, "COMPLETED"));
     assertThrows(IllegalStateException.class, () -> JobWorkflowPersistence.replay(adapter(), history, completed));
   }
+
 
   @Test
   void replaysGoBackAndRejectsCorruptInvalidation() {
@@ -109,5 +119,70 @@ class JobWorkflowPersistenceReplayTest {
 
   private static WorkflowSnapshot.Rule rule(String id) {
     return new WorkflowSnapshot.Rule(id, RuleType.INSPECTION_POINT, id, null, BigDecimal.ZERO, null, null);
+  }
+
+  @Test
+  void resolvesOnlyTheReplayedIntendedDisposition() throws Exception {
+    var writer = spy(new JobWorkflowPersistence());
+    var revisions = mock(JobRevisionBoundary.class);
+    var states = mock(JobWorkflowStateDao.class);
+    var events = mock(JobWorkflowEventDao.class);
+    var job = mock(Job.class);
+    var id = UUID.randomUUID();
+    var section = new WorkflowSnapshot.Section("safety", "safety", "Safety", WorkflowPhaseType.SAFETY_CHECK,
+        List.of(rule("one"), rule("two"), rule("three")), null, null, true);
+    var snapshot = new ObjectMapper().writeValueAsString(new WorkflowSnapshot(1,
+        new WorkflowSnapshot.Source("v", "{}"), null, List.of(section)));
+    var state = new JobWorkflowPersistence.State(snapshot, WorkflowLifecycle.PENDING_EVIDENCE, THREE, 4);
+    var history = List.of(event(1, "START", List.of(), NONE, null, null), answer(2, ONE), answer(3, TWO),
+        new JobWorkflowPersistence.Event(4, "ANSWER", List.of(new WorkflowOutcome(THREE, WorkflowOutcome.Answer.PASS)),
+            NONE, null, null, true, null));
+    inject(writer, "revisions", revisions);
+    inject(writer, "states", states);
+    inject(writer, "events", events);
+    when(revisions.lock(id, 1)).thenReturn(Optional.of(job));
+    doReturn(Optional.of(state)).when(writer).readState(id, 1);
+    doReturn(history).when(writer).readEvents(id, 1);
+    when(events.appendResolution(id, "safety", "three", "COMPLETED")).thenReturn(5L);
+
+    assertThrows(IllegalStateException.class, () -> writer.resolveEvidence(id, 1, 4, state, "SCRAPPED"));
+    verify(events, never()).appendResolution(any(), any(), any(), any());
+    assertEquals(5, writer.resolveEvidence(id, 1, 4, state, "COMPLETED"));
+    verify(revisions, times(2)).requireRevision(job, 4);
+    verify(states).upsert(id, snapshot, WorkflowLifecycle.COMPLETED, THREE);
+    verify(job).markWorkflowWrite();
+    verify(states).flush();
+  }
+
+  @Test
+  void recordsProgressWithoutChangingStateAndRejectsClosedJobs() throws Exception {
+    var writer = spy(new JobWorkflowPersistence());
+    var revisions = mock(JobRevisionBoundary.class);
+    var states = mock(JobWorkflowStateDao.class);
+    var events = mock(JobWorkflowEventDao.class);
+    var job = mock(Job.class);
+    var id = UUID.randomUUID();
+    inject(writer, "revisions", revisions);
+    inject(writer, "states", states);
+    inject(writer, "events", events);
+    when(revisions.lock(id, 1)).thenReturn(Optional.of(job));
+    doReturn(Optional.of(new JobWorkflowPersistence.State("snapshot", WorkflowLifecycle.PENDING_EVIDENCE, THREE, 4)))
+        .when(writer).readState(id, 1);
+    when(events.append(id, "EVIDENCE_PROGRESS")).thenReturn(5L);
+    assertEquals(5, writer.recordEvidenceProgress(id, 1, 4));
+    verify(revisions).requireRevision(job, 4);
+    verify(job).markWorkflowWrite();
+    verify(states).flush();
+    verify(states, never()).upsert(any(), any(), any(), any());
+    doReturn(Optional.of(new JobWorkflowPersistence.State("snapshot", WorkflowLifecycle.COMPLETED, THREE, 5)))
+        .when(writer).readState(id, 1);
+    assertThrows(IllegalStateException.class, () -> writer.recordEvidenceProgress(id, 1, 5));
+    verify(events, times(1)).append(id, "EVIDENCE_PROGRESS");
+  }
+
+  private static void inject(Object target, String name, Object value) throws Exception {
+    var field = JobWorkflowPersistence.class.getDeclaredField(name);
+    field.setAccessible(true);
+    field.set(target, value);
   }
 }

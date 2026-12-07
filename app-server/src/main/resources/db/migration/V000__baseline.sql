@@ -1692,6 +1692,21 @@ CREATE INDEX workflow_evidence_waiver_requirement_idx ON public.workflow_evidenc
 CREATE TRIGGER workflow_evidence_waiver_immutable BEFORE UPDATE OR DELETE ON public.workflow_evidence_waiver
     FOR EACH ROW EXECUTE FUNCTION public.reject_job_history_mutation();
 
+CREATE TABLE public.workflow_evidence_resolution_request (
+    job_id uuid NOT NULL REFERENCES public.job(id),
+    token varchar(128) NOT NULL,
+    actor_id bigint NOT NULL REFERENCES public.app_user(id),
+    requirement_id bigint NOT NULL REFERENCES public.workflow_evidence_requirement(id),
+    expected_revision bigint NOT NULL,
+    evidence_id uuid,
+    reason text,
+    PRIMARY KEY (job_id, token),
+    CHECK ((evidence_id IS NOT NULL AND reason IS NULL) OR
+           (evidence_id IS NULL AND reason IS NOT NULL AND length(trim(reason)) > 0))
+);
+CREATE TRIGGER workflow_evidence_resolution_request_immutable BEFORE UPDATE OR DELETE ON public.workflow_evidence_resolution_request
+    FOR EACH ROW EXECUTE FUNCTION public.reject_job_history_mutation();
+
 
 -- Completed on 2026-11-28 19:54:45
 
