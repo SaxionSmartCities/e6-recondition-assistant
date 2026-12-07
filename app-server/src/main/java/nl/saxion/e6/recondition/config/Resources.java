@@ -1,6 +1,5 @@
 package nl.saxion.e6.recondition.config;
 
-import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
@@ -47,7 +46,7 @@ public class Resources {
     mapper.registerModule(new JavaTimeModule());
     mapper.disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
     mapper.disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
-    mapper.setDefaultPropertyInclusion(JsonInclude.Include.NON_EMPTY);
+//    mapper.setDefaultPropertyInclusion(JsonInclude.Include.NON_EMPTY);
     // When the following statement is enabled, the complete Page object is omitted in case of an
     // empty response.
     // That is undesirable.
