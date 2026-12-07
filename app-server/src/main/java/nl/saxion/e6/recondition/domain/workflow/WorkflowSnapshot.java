@@ -98,7 +98,7 @@ public record WorkflowSnapshot(
                 }
             }
             boolean scored = rules.stream().anyMatch(rule -> rule.type() != RuleType.SAFETY_GATE
-                    && rule.weight().signum() > 0);
+                    && rule.weight() != null && rule.weight().signum() > 0);
             if ((scrapCutoff == null) != (escalationCutoff == null)
                     || (scored && scrapCutoff == null)) {
                 throw new IllegalArgumentException("Section requires a pair of cutoffs");
@@ -122,10 +122,7 @@ public record WorkflowSnapshot(
             requireText(ruleId, "ruleId");
             Objects.requireNonNull(type, "type");
             Objects.requireNonNull(displayName, "displayName");
-            if (weight == null) {
-                weight = BigDecimal.ONE;
-            }
-            if (weight.signum() < 0 || weight.compareTo(BigDecimal.TEN) > 0) {
+            if (weight != null && (weight.signum() < 0 || weight.compareTo(BigDecimal.TEN) > 0)) {
                 throw new IllegalArgumentException("Invalid rule weight");
             }
             if (type == RuleType.SAFETY_GATE && hazardousAnswer == null) {

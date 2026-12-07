@@ -2299,7 +2299,7 @@ components:
       required: [ruleId]
       properties:
         ruleId: {type: integer, format: int64, minimum: 1}
-        scoreWeight: {type: number, minimum: 0, maximum: 10}
+        scoreWeight: {type: number, nullable: true, minimum: 0, maximum: 10, description: 'Null or omitted excludes the rule from scoring.'}
     SectionWriteResponse:
       type: object
       required: [id, recordVersion]

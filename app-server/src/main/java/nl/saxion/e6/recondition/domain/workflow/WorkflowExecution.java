@@ -29,8 +29,7 @@ public final class WorkflowExecution {
     public record Rule(RuleType type, BigDecimal weight, Priority safetyPriority) {
         public Rule {
             Objects.requireNonNull(type);
-            Objects.requireNonNull(weight);
-            if (weight.signum() < 0 || weight.compareTo(TEN) > 0) {
+            if (weight != null && (weight.signum() < 0 || weight.compareTo(TEN) > 0)) {
                 throw new IllegalArgumentException("Weight must be between 0 and 10");
             }
             if (safetyPriority == null) {
@@ -39,7 +38,7 @@ public final class WorkflowExecution {
         }
 
         boolean scored() {
-            return type != RuleType.SAFETY_GATE && weight.signum() > 0;
+            return type != RuleType.SAFETY_GATE && weight != null && weight.signum() > 0;
         }
     }
 

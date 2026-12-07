@@ -39,6 +39,10 @@ public class ConfigSectionRule extends AbstractIdentifiable<ConfigSectionRuleId>
   @Column(name = "sort_order")
   private Integer sortOrder = 0;
 
+  /** The weight of the score this rule contributes to the overall score.
+   * Each rule contributes `1 × scoreWeight` on a pass and `0 × scoreWeight` on a fail;
+   * the result is normalized to a 0–10 section score.
+   */
   @Column(name = "score_weight")
   private BigDecimal scoreWeight;
 

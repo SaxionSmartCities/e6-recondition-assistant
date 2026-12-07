@@ -30,7 +30,7 @@ import java.util.List;
 @Entity
 @Table(name = "configuration_section")
 @EntityListeners(AuditListener.class)
-public class ConfigurationSection extends AbstractIdentifiable<Long> implements Auditable {
+public class  ConfigurationSection extends AbstractIdentifiable<Long> implements Auditable {
 
   /** Unique identifier for the configuration section. */
   @Id

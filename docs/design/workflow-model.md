@@ -284,8 +284,8 @@ The section score represents the estimated quality of the device on a scale from
 the last rule in the section has been answered, after any safety rule has been enforced.
 
 Scored rules are `INSPECTION_POINT` and `APPROVED_ACTION` rules with a weight greater than zero. Safety rules and
-zero-weight rules are excluded. The weight is stored on `ConfigSectionRule`, so the same rule can have different
-weights in different sections. Weights are decimal numbers from 0 to 10 and default to 1. Compare the score to each
+rules with a null or zero weight are excluded. The weight is stored on `ConfigSectionRule`, so the same rule can have different
+weights in different sections. Weights are decimal numbers from 0 to 10 and default to null. Compare the score to each
 cutoff exactly, without rounding: compare 10 times the passed-weight sum with the cutoff times the total-weight sum.
 Rounding for display must not affect the evaluation.
 

@@ -93,11 +93,6 @@ public class Rule extends AbstractIdentifiable<Long> implements Auditable {
   @Column(name = "safety_priority")
   private WorkflowSnapshot.EscalationPriority safetyPriority;
 
-  public WorkflowSnapshot.HazardousAnswer getHazardousAnswer() { return hazardousAnswer; }
-  public void setHazardousAnswer(WorkflowSnapshot.HazardousAnswer value) { hazardousAnswer = value; }
-  public WorkflowSnapshot.EscalationPriority getSafetyPriority() { return safetyPriority; }
-  public void setSafetyPriority(WorkflowSnapshot.EscalationPriority value) { safetyPriority = value; }
-
 
   /** Whether this rule is global and implicitly linked to all device families. */
   @Column(name = "global")
@@ -263,4 +258,10 @@ public class Rule extends AbstractIdentifiable<Long> implements Auditable {
   public void setGlobal(boolean global) {
     this.global = global;
   }
+
+  public WorkflowSnapshot.HazardousAnswer getHazardousAnswer() { return hazardousAnswer; }
+  public void setHazardousAnswer(WorkflowSnapshot.HazardousAnswer value) { hazardousAnswer = value; }
+  public WorkflowSnapshot.EscalationPriority getSafetyPriority() { return safetyPriority; }
+  public void setSafetyPriority(WorkflowSnapshot.EscalationPriority value) { safetyPriority = value; }
+
 }

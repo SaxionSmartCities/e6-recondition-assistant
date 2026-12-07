@@ -578,6 +578,7 @@ class WorkflowSnapshotResolverTest {
     link.setRule(rule);
     link.setId(new ConfigSectionRuleId(1L, 1L));
     link.setSortOrder(0);
+    link.setScoreWeight(BigDecimal.ONE);
     section.setRules(List.of(link));
     assertThrows(IllegalArgumentException.class, () -> resolver.resolveVersions(version(1, section), null));
     rule.setRuleType(RuleType.SAFETY_GATE);
@@ -759,9 +760,31 @@ class WorkflowSnapshotResolverTest {
     assertTrue(snapshot.global().content().contains("\"weight\":2"));
     assertTrue(snapshot.global().content().contains("\"weight\":5"));
     other.setScoreWeight(null);
-    var defaulted = resolver.resolveVersions(version(1, first, second), null);
-    assertEquals(BigDecimal.ONE, defaulted.sections().getLast().rules().getFirst().weight());
-    assertTrue(defaulted.global().content().contains("\"weight\":null"));
+    var unscored = resolver.resolveVersions(version(1, first, second), null);
+    assertNull(unscored.sections().getLast().rules().getFirst().weight());
+    assertTrue(unscored.global().content().contains("\"weight\":null"));
+  }
+
+  @Test
+  void nullAndZeroWeightsRemainUnscoredWithoutCutoffs() {
+    var section = section(1, "inspection");
+    var unscored = link("unscored", "Unscored", 0);
+    unscored.getRule().setId(1L);
+    unscored.getRule().setRuleType(RuleType.INSPECTION_POINT);
+    unscored.setId(new ConfigSectionRuleId(1L, 1L));
+    unscored.setScoreWeight(null);
+    var zero = link("zero", "Zero", 1);
+    zero.getRule().setId(2L);
+    zero.getRule().setRuleType(RuleType.INSPECTION_POINT);
+    zero.setId(new ConfigSectionRuleId(1L, 2L));
+    zero.setScoreWeight(BigDecimal.ZERO);
+    section.setRules(List.of(unscored, zero));
+
+    var snapshot = resolver.resolveVersions(version(1, section), null);
+    assertNull(snapshot.sections().getFirst().rules().getFirst().weight());
+    assertEquals(BigDecimal.ZERO, snapshot.sections().getFirst().rules().getLast().weight());
+    assertNull(snapshot.sections().getFirst().scrapCutoff());
+    assertNull(snapshot.sections().getFirst().escalationCutoff());
   }
 
   @Test
@@ -787,6 +810,13 @@ class WorkflowSnapshotResolverTest {
     assertEquals(4, appended.getRules().getFirst().getSortOrder());
     assertEquals(1, original.getSortOrder());
     assertSame(added, appended.getRules().getLast());
+
+    original.setScoreWeight(null);
+    replacement.setScoreWeight(BigDecimal.ZERO);
+    override.setOverrideMode(OverrideModeType.MERGE);
+    assertEquals(BigDecimal.ZERO, resolver.mergeRules(base, override).getRules().getFirst().getScoreWeight());
+    override.setOverrideMode(OverrideModeType.APPEND);
+    assertNull(resolver.mergeRules(base, override).getRules().getFirst().getScoreWeight());
   }
 
   @Test
