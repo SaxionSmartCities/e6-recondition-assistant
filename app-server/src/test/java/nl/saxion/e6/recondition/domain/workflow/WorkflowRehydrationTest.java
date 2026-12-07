@@ -12,6 +12,50 @@ import org.junit.jupiter.api.Test;
 
 class WorkflowRehydrationTest {
     @Test
+    void replaysTerminationAfterRepairCompletionAtResetCursor() {
+        var adapter = adapter();
+        var first = cursor("first", "same");
+        var current = cursor("second", "next");
+        var firstAnswer = new WorkflowRehydration.AnswerEvent(outcome("first", "same", WorkflowOutcome.Answer.PASS));
+        var secondAnswer = new WorkflowRehydration.AnswerEvent(outcome("second", "same", WorkflowOutcome.Answer.PASS));
+        var failure = new WorkflowRehydration.AnswerEvent(new WorkflowOutcome(current, WorkflowOutcome.Answer.FAIL));
+        var review = new WorkflowRehydration.DecisionEvent(current, WorkflowExecution.Decision.REPAIR,
+                WorkflowExecution.Priority.NORMAL, "reviewer", "repair needed", new WorkflowInvalidation(List.of()));
+        var complete = new WorkflowRehydration.RepairDecisionEvent(current, WorkflowExecution.RepairDecision.COMPLETE,
+                "technician", "fixed", new WorkflowInvalidation(List.of(first, cursor("second", "same"), current)), false);
+        var termination = new WorkflowRehydration.TerminationEvent(first, "customer request");
+        var history = List.of(firstAnswer, secondAnswer, failure, review, complete, termination);
+        var repaired = adapter.rehydrateEvents(history.subList(0, 5), List.of(), WorkflowLifecycle.REPAIRED, first);
+        var terminated = adapter.rehydrateEvents(history, List.of(), WorkflowLifecycle.TERMINATED, first);
+
+        assertEquals(WorkflowExecution.Status.REPAIRED, repaired.status());
+        assertEquals(first, adapter.identity(repaired.cursor()));
+        assertEquals(WorkflowExecution.Status.TERMINATED, terminated.status());
+        assertEquals(first, adapter.identity(terminated.cursor()));
+        assertEquals(repaired.outcomes(), terminated.outcomes());
+        assertEquals(repaired.scores(), terminated.scores());
+        assertEquals(List.of(List.of(), List.of(), List.of(), List.of()), terminated.outcomes());
+        assertEquals("fixed", complete.justification());
+        assertEquals("customer request", termination.justification());
+        assertEquals(List.of(firstAnswer, secondAnswer, failure, review, complete, termination), history);
+        assertThrows(IllegalArgumentException.class, () -> new WorkflowRehydration.TerminationEvent(first, " "));
+        assertThrows(IllegalArgumentException.class, () -> adapter.rehydrateEvents(
+                List.of(firstAnswer, secondAnswer, failure, review, complete,
+                        new WorkflowRehydration.TerminationEvent(current, "stop")), List.of(),
+                WorkflowLifecycle.TERMINATED, first));
+        assertThrows(IllegalArgumentException.class, () -> adapter.rehydrateEvents(
+                List.of(firstAnswer, secondAnswer, failure, review, complete, termination,
+                        new WorkflowRehydration.CommandEvent(first, WorkflowExecution.Command.RESUME)), List.of(),
+                WorkflowLifecycle.TERMINATED, first));
+        assertThrows(IllegalArgumentException.class, () -> adapter.rehydrateEvents(
+                List.of(firstAnswer, secondAnswer, failure, review, complete, termination, firstAnswer), List.of(),
+                WorkflowLifecycle.TERMINATED, first));
+        assertThrows(IllegalArgumentException.class, () -> adapter.rehydrateEvents(
+                List.of(firstAnswer, secondAnswer, failure, review, complete, termination, termination), List.of(),
+                WorkflowLifecycle.TERMINATED, first));
+    }
+
+    @Test
     void replaysRepairDecisionsAndRejectsInvalidHistory() {
         var adapter = adapter();
         var first = cursor("first", "same");

@@ -23,6 +23,34 @@ import org.junit.jupiter.api.Test;
 
 class WorkflowExecutionTest {
     @Test
+    void terminatesRepairedJobAtResetCursorAndRejectsFurtherWork() {
+        Section empty = section(List.of(), null, null, false);
+        Section scored = section(List.of(rule(RuleType.INSPECTION_POINT, "1")), "0", "0", false);
+        State progress = answer(WorkflowExecution.start(List.of(empty, scored, scored)), Outcome.PASS);
+        State escalated = answer(progress, Outcome.FAIL);
+        State repair = WorkflowExecution.review(escalated, escalated.cursor(), WorkflowExecution.Decision.REPAIR, "repair");
+        State repaired = WorkflowExecution.repairDecision(repair, repair.cursor(),
+                WorkflowExecution.RepairDecision.COMPLETE, "fixed", false);
+
+        assertEquals(Status.REPAIRED, repaired.status());
+        assertEquals(new Cursor(1, 0), repaired.cursor());
+        assertThrows(IllegalStateException.class, () -> WorkflowExecution.terminate(repaired, repair.cursor(), "stop"));
+        assertThrows(IllegalArgumentException.class, () -> WorkflowExecution.terminate(repaired, repaired.cursor(), " "));
+        assertThrows(IllegalArgumentException.class, () -> WorkflowExecution.terminate(repaired, repaired.cursor(), null));
+        State terminated = WorkflowExecution.terminate(repaired, repaired.cursor(), "stop");
+        assertEquals(Status.TERMINATED, terminated.status());
+        assertEquals(repaired.cursor(), terminated.cursor());
+        assertEquals(repaired.outcomes(), terminated.outcomes());
+        assertEquals(repaired.scores(), terminated.scores());
+        assertNull(terminated.priority());
+        assertNull(terminated.intendedDisposition());
+        assertThrows(IllegalStateException.class, () -> answer(terminated, Outcome.PASS));
+        assertThrows(IllegalStateException.class, () -> WorkflowExecution.command(terminated, terminated.cursor(),
+                WorkflowExecution.Command.RESUME));
+        assertThrows(IllegalStateException.class, () -> WorkflowExecution.terminate(terminated, terminated.cursor(), "again"));
+    }
+
+    @Test
     void repairCompletionResetsAllProgressAndResumesFromFirstExecutableRule() {
         Section empty = section(List.of(), null, null, false);
         Section scored = section(List.of(rule(RuleType.INSPECTION_POINT, "1")), "0", "0", false);

@@ -5,24 +5,17 @@ sessionId: session-261207-121730-t0sd
 # Requirements
 
 ### Scope
-- Implement justified termination for available non-terminal states and authorized `UNDO` for `COMPLETED` and `SCRAPPED` jobs. Termination from `REPAIRED` remains blocked by Current 6.1a; keep Current 6.1b open until verified.
-- `UNDO` requires an in-organization technician or higher, preserves cursor, earlier outcomes, scores and evidence, invalidates the current outcome and section score, and moves to `ON_HOLD`. Subsequent operator resume reassigns the job and applies the existing phase-dependent reset.
-- Reject stale, unauthorized and invalid-state requests without modifying the job. Preserve history atomically; a later disposition must satisfy its own final-evidence requirement.
-- Do not change development database cleaning or implement the repair lifecycle.
+- Finish Current 6.1b by verifying the existing termination and `UNDO` implementation, especially termination after repair completion; fix any demonstrated gaps.
+- Allow justified termination of `REPAIRED` by an operator or higher in the job's organization without reassignment. Preserve history and evidence, reject stale or unauthorized mutations, and record the actor and transition atomically.
+- Preserve the existing authorized `UNDO` behavior for completed and scrapped jobs, including subsequent operator reassignment and phase-dependent reset.
+- Do not change development database cleaning or preview repair. Indefinite retention across development restarts remains a separate Current 5.2c blocker.
 
 # Technical Design
 
-### Approach
-Extend the existing resource → orchestrator → transactional service → persistence flow. `WorkflowExecution` and `WorkflowRehydration` already implement commands, ordered replay and invalidation; `JobWorkflowApplicationService` uses job locks, revisions, authorization and atomic audit writes. Reuse these patterns for termination and undo, including replay of decision, actor, justification where required, and invalidation. Close active escalations and clear pending disposition on termination without deleting evidence or history. Require a nonblank justification for all termination paths, including the existing escalation review; do not impose an unspecified justification requirement on undo.
+### Existing implementation and approach
+`WorkflowExecution.terminate` already accepts `REPAIRED`; `JobWorkflowApplicationService.terminate` permits an in-organization operator in that state, checks the revision and cursor, and writes via `JobWorkflowPersistence`. `WorkflowPage.tsx` exposes the action, but its termination test matrix omits `REPAIRED`. Keep the existing resource → orchestrator → transactional service → replay/persistence flow and make production changes only if targeted tests reveal a defect.
 
-Use a new disposition event and its own evidence requirement for any subsequent completion or scrap; previously satisfied final requirements must not satisfy the new disposition. Preserve prior evidence and allow existing authorized correction flows once reopened. Continue to treat revision conflicts and invalid actions as expected rejections.
-
-### File Structure
-- Modify `app-server/src/main/java/nl/saxion/e6/recondition/domain/workflow/WorkflowExecution.java` and `WorkflowRehydration.java` for transitions and replay.
-- Modify `service/JobWorkflowApplicationService.java`, `JobWorkflowAnswerOrchestrator.java`, `JobWorkflowPersistence.java` and related authorization, event/DAO and schema files as needed for atomic history, revisions and evidence handling.
-- Modify `app-server/src/main/api-spec/reconditioner-api-v1.yaml` and `resource/v1/WorkflowJobsResource.java`; regenerate API contracts rather than editing generated sources. Extend the existing revision/cursor command contract with `TERMINATE` and `UNDO`, and a termination justification, with validation conditional on command.
-- Modify `app-frontend/src/pages/workflow/WorkflowPage.tsx`, workflow service and translations for eligible actions, justification, status instructions and conflict refresh.
-- Update relevant backend and frontend tests and `tasks.md`, recording the `REPAIRED` dependency and retention limitation.
+Extend the existing `WorkflowExecutionTest`, `WorkflowRehydrationTest`, `JobWorkflowApplicationServiceTest` and `JobWorkflowApplicationServicePostgresTest` patterns to exercise repair completion followed by termination, persisted event replay and audit. Verify permissions, empty justification, stale revision/cursor, rollback, preserved earlier evidence and no reassignment. Extend `WorkflowPage.test.tsx` for operator and technician visibility, submission and conflict recovery in `REPAIRED`. Re-run existing undo, evidence and lifecycle regression tests; preserve new-disposition evidence gating. Update `tasks.md` with actual passing evidence and mark 6.1b complete only if its checks pass; retain the distinct 5.2c restart limitation.
 
 ### Interaction
 ```mermaid
@@ -36,27 +29,20 @@ graph LR
 # Testing
 
 ### Validation
-- Unit-test both undo states, absent current outcome, score invalidation, replay, subsequent resumption and re-evaluation; verify other terminal and non-terminal states reject undo.
-- Test termination of available open states, required justification, assignment/role and organization permissions, escalation closure, pending evidence retention, and terminal rejection.
-- Use disposable PostgreSQL integration tests for atomic history, competing revisions, rollback, preserved evidence and fresh final evidence after undo and a new disposition; test corrections after reopening.
-- Test API validation and frontend action visibility, justification, instructions and stale-state refresh. Record `REPAIRED` verification as blocked and do not claim retention across development restarts while `flyway.clean()` remains.
+- Verify real repair completion → `REPAIRED` → termination with replay, same-organization unassigned operator and technician access, foreign-organization rejection, blank justification, stale revision and cursor, and rejection after termination.
+- Use disposable PostgreSQL for event and audit attribution, atomic rollback, preserved history/evidence and unchanged assignment. Run existing undo, resume, correction and fresh final-evidence regression coverage.
+- Verify the repaired-state UI action and conflict refresh, then run relevant backend and frontend tests and builds. Report any skipped tests or infrastructure blockers; do not claim restart retention.
 
 # Delivery Steps
 
-### ✓ Step 1: Implement undo transition and history
-Eligible closed jobs can be reopened atomically without losing their history.
-- Extend `WorkflowExecution` and `WorkflowRehydration` to reopen completed or scrapped jobs and replay current-rule invalidation and score reset.
-- Extend transactional service and persistence paths with organization and technician authorization, revision checks, actor records and audit transitions.
-- Verify undo permissions, replay, stale requests, rollback and phase-dependent operator resume.
+### ✓ Step 1: Verify termination after repair
+Termination from `REPAIRED` is verified through the domain, service and durable history paths.
+- Add focused repair-completion-to-termination tests using existing workflow and PostgreSQL test fixtures.
+- Verify actor permissions, nonblank justification, revision and cursor conflicts, rollback, replay, evidence and unchanged assignment.
+- Correct any identified defects in the existing transition or persistence flow and rerun affected tests.
 
-### ✓ Step 2: Implement justified termination
-Authorized users can terminate jobs in available non-terminal states with a recorded justification.
-- Extend the command flow and existing escalation review in `JobWorkflowApplicationService` while preserving role, assignment and revision checks.
-- Close any active escalation, retain pending evidence and historical records, and reject terminal or invalid requests.
-- Test supported states and record the missing `REPAIRED` path as dependent on Current 6.1a.
-
-### ✓ Step 3: Expose lifecycle actions and verify evidence
-The workflow screen exposes the authorized actions and reopened jobs require fresh disposition evidence.
-- Update the OpenAPI contract, regenerate clients, wire `WorkflowJobsResource` and the workflow UI, including justification and conflict refresh.
-- Verify reopened-job corrections and disposition-specific evidence in backend integration and frontend tests.
-- Update `tasks.md` with completed work and the repair and development-restart retention blockers.
+### ✓ Step 2: Verify UI and close the checklist item
+The repaired-state action and existing undo behavior have passing regression evidence.
+- Extend `WorkflowPage.test.tsx` for repaired-state operator and technician actions, justification and conflict refresh; correct any demonstrated UI defect.
+- Run relevant undo, resume, evidence, backend and frontend regression tests and builds.
+- Record actual results in `tasks.md`; mark Current 6.1b complete only when supported, retaining the separate Current 5.2c restart-retention blocker.

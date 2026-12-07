@@ -765,6 +765,64 @@ class JobWorkflowApplicationServiceTest {
     verifyNoInteractions(service.evidence, orchestrator.recorder);
   }
 
+  private void repairedHistory() {
+    job.setOperatorId(99);
+    job.setStatus("REPAIRED");
+    var none = new WorkflowInvalidation(List.of());
+    var review = new JobWorkflowPersistence.Review(cursor, WorkflowExecution.Decision.REPAIR,
+        WorkflowExecution.Priority.NORMAL, "issuer", "subject", "repair");
+    var repair = new JobWorkflowPersistence.RepairDecision(cursor, WorkflowExecution.RepairDecision.COMPLETE,
+        "issuer", "subject", "fixed");
+    when(service.runtime.readState(id, 1)).thenReturn(Optional.of(
+        new JobWorkflowPersistence.State(snapshot, WorkflowLifecycle.REPAIRED, cursor, 0)));
+    when(service.runtime.readEvents(id, 1)).thenReturn(List.of(start,
+        new JobWorkflowPersistence.Event(2, "TECH_REVIEW", List.of(), none, null, cursor),
+        new JobWorkflowPersistence.Event(3, "REVIEW", List.of(), none, review),
+        new JobWorkflowPersistence.Event(4, "REPAIR_DECISION", List.of(), none, null, null, false, null, null, repair)));
+  }
+
+  @Test
+  void repairedTerminationAllowsUnassignedOperatorAndTechnicianWithoutReassignment() {
+    repairedHistory();
+    var orchestrator = new JobWorkflowAnswerOrchestrator(); orchestrator.service = service;
+    orchestrator.recorder = mock(JobWorkflowFailureRecorder.class);
+    for (var role : List.of("operator", "technician")) {
+      user.setRoles(Set.of(role));
+      job.setStatus("REPAIRED");
+      orchestrator.terminate(id, 0, cursor, "cannot continue");
+      assertEquals("TERMINATED", job.getStatus());
+      assertEquals(99L, job.getOperatorId());
+    }
+    verify(service.runtime, times(2)).writeTermination(id, 1L, 0L, snapshot, WorkflowLifecycle.TERMINATED,
+        cursor, new JobWorkflowPersistence.Termination(cursor, "issuer", "subject", "cannot continue"));
+    verify(service.audit, times(2)).appendHuman(eq(job), eq(user), eq("WORKFLOW_TERMINATED"), contains("cannot continue"));
+    when(service.runtime.readState(id, 1)).thenReturn(Optional.of(
+        new JobWorkflowPersistence.State(snapshot, WorkflowLifecycle.TERMINATED, cursor, 0)));
+    assertThrows(JobWorkflowAnswerOrchestrator.Rejected.class,
+        () -> orchestrator.terminate(id, 0, cursor, "again"));
+    verify(service.runtime, times(2)).writeTermination(any(), anyLong(), anyLong(), any(), any(), any(), any());
+    verifyNoInteractions(orchestrator.recorder);
+  }
+
+  @Test
+  void repairedTerminationRejectsInvalidAndForeignRequestsWithoutChanges() {
+    repairedHistory();
+    var orchestrator = new JobWorkflowAnswerOrchestrator(); orchestrator.service = service;
+    orchestrator.recorder = mock(JobWorkflowFailureRecorder.class);
+    assertThrows(JobWorkflowAnswerOrchestrator.Rejected.class, () -> orchestrator.terminate(id, 0, cursor, " "));
+    assertThrows(OptimisticLockException.class, () -> orchestrator.terminate(id, 1, cursor, "reason"));
+    assertThrows(JobWorkflowAnswerOrchestrator.Rejected.class,
+        () -> orchestrator.terminate(id, 0, new WorkflowCursor("s", "wrong"), "reason"));
+    user.getOrganization().setId(9L);
+    when(service.jobs.lock(id, 9)).thenReturn(Optional.of(job));
+    assertThrows(ForbiddenException.class, () -> orchestrator.terminate(id, 0, cursor, "reason"));
+    assertEquals("REPAIRED", job.getStatus());
+    assertEquals(99L, job.getOperatorId());
+    verify(service.runtime, never()).writeTermination(any(), anyLong(), anyLong(), any(), any(), any(), any());
+    verify(service.jobs, never()).flush();
+    verifyNoInteractions(service.audit, orchestrator.recorder);
+  }
+
   @Test
   void undoRequiresAuthorizedSameOrganizationAndCurrentRevision() {
     var orchestrator = new JobWorkflowAnswerOrchestrator(); orchestrator.service = service;

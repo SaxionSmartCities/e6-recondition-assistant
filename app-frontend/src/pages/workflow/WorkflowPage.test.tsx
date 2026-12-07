@@ -147,6 +147,78 @@ describe('workflow', () => {
     fireEvent.click(screen.getByText('Terminate job'));
     await waitFor(() => expect(command).toHaveBeenCalledWith('job-1', { revision: 1, cursor: state.cursor, command: 'TERMINATE', justification: 'stop' }));
   });
+  it.each(['operator', 'technician'])('offers repaired actions to an unassigned %s and submits resume', async (role) => {
+    roles.value = [role];
+    const repaired = { ...state, revision: 7, lifecycle: 'REPAIRED' };
+    vi.spyOn(workflowService, 'get').mockResolvedValue(repaired);
+    const command = vi.spyOn(workflowService, 'command').mockResolvedValue({ ...state, revision: 8 });
+    renderPage();
+    const resume = await screen.findByText('Resume workflow');
+    expect(resume).toBeEnabled();
+    expect(screen.getByText('Terminate job')).toBeDisabled();
+    expect(screen.queryByLabelText('Repair decision')).not.toBeInTheDocument();
+    fireEvent.click(resume);
+    await waitFor(() => expect(command).toHaveBeenCalledWith('job-1', { revision: 7, cursor: repaired.cursor, command: 'RESUME' }));
+    expect(await screen.findByText('Status: IN_PROGRESS')).toBeInTheDocument();
+  });
+  it.each(['operator', 'technician'])('requires justification for an unassigned %s terminating a repaired job', async (role) => {
+    roles.value = [role];
+    const repaired = { ...state, revision: 7, lifecycle: 'REPAIRED' };
+    vi.spyOn(workflowService, 'get').mockResolvedValue(repaired);
+    const command = vi.spyOn(workflowService, 'command').mockResolvedValue({ ...repaired, revision: 8, lifecycle: 'TERMINATED' });
+    renderPage();
+    const justification = await screen.findByLabelText('Termination justification');
+    const terminate = screen.getByText('Terminate job');
+    fireEvent.change(justification, { target: { value: '   ' } });
+    expect(terminate).toBeDisabled();
+    fireEvent.click(terminate);
+    expect(command).not.toHaveBeenCalled();
+    fireEvent.change(justification, { target: { value: '  no longer needed  ' } });
+    expect(terminate).toBeEnabled();
+    fireEvent.click(terminate);
+    await waitFor(() => expect(command).toHaveBeenCalledWith('job-1', { revision: 7, cursor: repaired.cursor, command: 'TERMINATE', justification: 'no longer needed' }));
+    expect(await screen.findByText('Status: TERMINATED')).toBeInTheDocument();
+  });
+  it.each(['operator', 'technician'])('refreshes repaired state after an unassigned %s termination conflicts', async (role) => {
+    roles.value = [role];
+    const repaired = { ...state, revision: 7, lifecycle: 'REPAIRED' };
+    const get = vi.spyOn(workflowService, 'get').mockResolvedValueOnce(repaired).mockResolvedValue({ ...state, revision: 8, lifecycle: 'IN_PROGRESS' });
+    const command = vi.spyOn(workflowService, 'command').mockRejectedValue(httpError(409));
+    renderPage();
+    fireEvent.change(await screen.findByLabelText('Termination justification'), { target: { value: 'stop' } });
+    fireEvent.click(screen.getByText('Terminate job'));
+    expect(await screen.findByText('Status: IN_PROGRESS')).toBeInTheDocument();
+    expect(get).toHaveBeenCalledTimes(2);
+    expect(command).toHaveBeenCalledTimes(1);
+    expect(command).toHaveBeenCalledWith('job-1', { revision: 7, cursor: repaired.cursor, command: 'TERMINATE', justification: 'stop' });
+    expect(screen.queryByText('Resume workflow')).not.toBeInTheDocument();
+  });
+  it.each(['operator', 'technician'])('reloads after an unassigned %s resume conflicts in repaired state', async (role) => {
+    roles.value = [role];
+    const repaired = { ...state, revision: 7, lifecycle: 'REPAIRED' };
+    const get = vi.spyOn(workflowService, 'get').mockResolvedValueOnce(repaired).mockResolvedValue({ ...state, revision: 8, lifecycle: 'IN_PROGRESS' });
+    vi.mocked(workflowService.requirements).mockResolvedValue({ revision: 7, requirements: [], canAttach: false, canWaive: false });
+    const command = vi.spyOn(workflowService, 'command').mockRejectedValue(httpError(409));
+    renderPage();
+    fireEvent.click(await screen.findByText('Resume workflow'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Stale workflow state');
+    expect(screen.getByText('Resume workflow')).toBeDisabled();
+    fireEvent.click(screen.getByText('Reload workflow'));
+    expect(await screen.findByText('Status: IN_PROGRESS')).toBeInTheDocument();
+    expect(get).toHaveBeenCalledTimes(2);
+    expect(command).toHaveBeenCalledTimes(1);
+    expect(command).toHaveBeenCalledWith('job-1', { revision: 7, cursor: repaired.cursor, command: 'RESUME' });
+    expect(screen.queryByText('Resume workflow')).not.toBeInTheDocument();
+  });
+  it('hides repaired actions from a user without a workflow role', async () => {
+    roles.value = [];
+    vi.spyOn(workflowService, 'get').mockResolvedValue({ ...state, lifecycle: 'REPAIRED' });
+    renderPage();
+    await screen.findByText('Status: REPAIRED');
+    expect(screen.queryByText('Resume workflow')).not.toBeInTheDocument();
+    expect(screen.queryByText('Terminate job')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Termination justification')).not.toBeInTheDocument();
+  });
   it('blocks an uncertain repair until a newer revision is loaded', async () => {
     roles.value = ['technician'];
     const current = { ...state, lifecycle: 'IN_REPAIR' };

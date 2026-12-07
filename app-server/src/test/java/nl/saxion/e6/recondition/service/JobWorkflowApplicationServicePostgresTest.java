@@ -177,6 +177,51 @@ class JobWorkflowApplicationServicePostgresTest {
             assertEquals(disposition, reviewed.state().lifecycle().name());
             assertEvidence(source, reviewStart.jobId(), "REVIEW", "FINAL", disposition, 1);
           }
+          var repairIntake = stage(source, 7, 101, null, "repair-terminate", "INTAKE");
+          em.clear();
+          em.getTransaction().begin();
+          var repairStart = service(em, 101, false).start(101, "repair-terminate", "repair-terminate", Set.of(repairIntake));
+          var operator = new JobWorkflowAnswerOrchestrator();
+          operator.service = service(em, 101, false); operator.recorder = mock(JobWorkflowFailureRecorder.class);
+          var escalated = operator.command(repairStart.jobId(), repairStart.state().revision(), repairStart.state().cursor(),
+              nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.Command.HELP);
+          var technician = new JobWorkflowAnswerOrchestrator();
+          technician.service = service(em, 102, false); technician.recorder = mock(JobWorkflowFailureRecorder.class);
+          var repair = technician.review(repairStart.jobId(), escalated.state().revision(),
+              nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.Decision.REPAIR, "repair");
+          var repaired = technician.repairDecision(repairStart.jobId(), repair.state().revision(),
+              nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.RepairDecision.COMPLETE, "fixed", Set.of());
+          em.getTransaction().commit();
+          int eventsBefore = count(source, "job_workflow_event");
+          int auditsBefore = count(source, "job_audit_event");
+          em.clear();
+          em.getTransaction().begin();
+          var failingTermination = new JobWorkflowAnswerOrchestrator();
+          failingTermination.service = service(em, 101, true); failingTermination.recorder = mock(JobWorkflowFailureRecorder.class);
+          assertThrows(IllegalStateException.class, () -> failingTermination.terminate(repairStart.jobId(),
+              repaired.state().revision(), repaired.state().cursor(), "cannot continue"));
+          em.getTransaction().rollback();
+          assertEquals(eventsBefore, count(source, "job_workflow_event"));
+          assertEquals(auditsBefore, count(source, "job_audit_event"));
+          em.clear();
+          em.getTransaction().begin();
+          operator.service = service(em, 101, false);
+          var terminated = operator.terminate(repairStart.jobId(), repaired.state().revision(), repaired.state().cursor(), "cannot continue");
+          em.getTransaction().commit();
+          assertEvidence(source, repairStart.jobId(), "START", "INTAKE", null, 1);
+          em.clear();
+          em.getTransaction().begin();
+          var loaded = service(em, 101, false).read(repairStart.jobId());
+          assertEquals(terminated, loaded);
+          assertEquals("TERMINATED", loaded.state().lifecycle().name());
+          assertEquals(List.of("START", "HELP", "REVIEW", "REPAIR_DECISION", "TERMINATE"),
+              loaded.history().stream().map(JobWorkflowPersistence.Event::type).toList());
+          assertEquals(101L, em.find(nl.saxion.e6.recondition.domain.entity.Job.class, repairStart.jobId()).getOperatorId());
+          var audit = inject(new JobAuditDao(), "em", em).list(repairStart.jobId().toString(), 101).stream()
+              .filter(a -> a.getDetail().contains("cannot continue")).findFirst().orElseThrow();
+          assertEquals("i", audit.getActorIssuer());
+          assertEquals("a", audit.getActorSubject());
+          em.getTransaction().commit();
         } finally {
           if (em.getTransaction().isActive()) em.getTransaction().rollback();
           em.close();
