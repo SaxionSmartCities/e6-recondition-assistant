@@ -33,10 +33,10 @@ public class UsersResource implements UsersApi {
     Response rsp;
     //    logger.debug("Getting user with id {}", userId);
     //    logger.debug("Token sub is: {}, email is {}", jwt.getSubject(), jwt.getClaim("email"));
-    logger.debug(
-        "Principal is {}, roles are {}",
-        securityContext.getCallerPrincipal().getName(),
-        securityContext.getAllDeclaredCallerRoles());
+//    logger.debug(
+//        "Principal is {}, roles are {}",
+//        securityContext.getCallerPrincipal().getName(),
+//        securityContext.getAllDeclaredCallerRoles());
     try {
       var domUser =
           "me".equals(userId)

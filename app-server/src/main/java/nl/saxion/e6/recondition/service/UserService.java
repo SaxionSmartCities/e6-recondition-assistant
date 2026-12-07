@@ -2,17 +2,12 @@ package nl.saxion.e6.recondition.service;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
-import jakarta.security.enterprise.SecurityContext;
 import jakarta.transaction.Transactional;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Validator;
-import java.util.List;
-import java.util.Objects;
-import java.util.Optional;
-
+import nl.saxion.e6.recondition.domain.UserStatusType;
 import nl.saxion.e6.recondition.domain.entity.Organization;
 import nl.saxion.e6.recondition.domain.entity.User;
-import nl.saxion.e6.recondition.domain.UserStatusType;
 import nl.saxion.e6.recondition.exceptions.BadRequestException;
 import nl.saxion.e6.recondition.exceptions.BusinessException;
 import nl.saxion.e6.recondition.exceptions.InvalidTokenClaimsException;
@@ -21,9 +16,12 @@ import nl.saxion.e6.recondition.filter.UserFilter;
 import nl.saxion.e6.recondition.repository.UserDao;
 import nl.saxion.e6.recondition.security.SecurityIdentity;
 import nl.saxion.e6.recondition.utils.Cursor;
-import nl.saxion.e6.recondition.utils.Logging;
 import nl.saxion.e6.recondition.utils.PagedResult;
 import org.slf4j.Logger;
+
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Service bean for the management of users.
@@ -34,7 +32,7 @@ import org.slf4j.Logger;
  */
 @ApplicationScoped
 @Transactional(rollbackOn = BusinessException.class)
-@Logging
+//@Logging
 public class UserService {
   public static final Integer MAX_RESULTS = 10;
 
