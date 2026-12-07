@@ -422,6 +422,21 @@ class WorkflowExecutionTest {
     }
 
     @Test
+    void nullWeightIsExcludedFromExecutionScores() {
+        Rule unscored = new Rule(RuleType.INSPECTION_POINT, null, null);
+        State onlyUnscored = WorkflowExecution.start(List.of(section(List.of(unscored), null, null, true)));
+        State done = answer(onlyUnscored, Outcome.FAIL);
+        assertEquals(Status.COMPLETED, done.status());
+        assertNull(done.scores().get(0));
+
+        State mixed = WorkflowExecution.start(List.of(section(List.of(unscored,
+                rule(RuleType.APPROVED_ACTION, "2")), "10", "10", true)));
+        done = answer(answer(mixed, Outcome.FAIL), Outcome.PASS);
+        assertEquals(Status.COMPLETED, done.status());
+        assertEquals(new Score(d("20"), d("2")), done.scores().get(0));
+    }
+
+    @Test
     void unscoredRulesAndEvidenceGate() {
         Section unscored = section(List.of(rule(RuleType.SAFETY_GATE, "10"),
                 rule(RuleType.APPROVED_ACTION, "0")), null, null, true);
