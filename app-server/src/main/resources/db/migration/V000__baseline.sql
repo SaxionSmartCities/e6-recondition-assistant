@@ -655,7 +655,6 @@ CREATE TABLE public.rule (
                              fixable boolean,
                              corrective_action text,
                              locked_outcome_message text,
-                             score_weight numeric,
                              hazardous_answer varchar,
                              safety_priority varchar,
                              CONSTRAINT rule_rule_type_check CHECK (((rule_type)::text = ANY ((ARRAY['SAFETY_GATE'::character varying, 'INSPECTION_POINT'::character varying, 'APPROVED_ACTION'::character varying])::text[])))
