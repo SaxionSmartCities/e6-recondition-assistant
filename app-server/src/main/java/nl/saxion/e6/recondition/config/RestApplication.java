@@ -7,10 +7,13 @@ import jakarta.ws.rs.ApplicationPath;
 import jakarta.ws.rs.core.Application;
 import nl.saxion.e6.recondition.api.TestsResource;
 import nl.saxion.e6.recondition.jaxrs.BusinessExceptionMapper;
+import nl.saxion.e6.recondition.jaxrs.ErrorHandlerServlet;
 import nl.saxion.e6.recondition.jaxrs.Jackson2ObjectMapperContextResolver;
 import nl.saxion.e6.recondition.jaxrs.JsonProcessingExceptionMapper;
+import nl.saxion.e6.recondition.jaxrs.LocalDateParamConverterProvider;
 import nl.saxion.e6.recondition.jaxrs.OffsetDateTimeParamConverterProvider;
 import nl.saxion.e6.recondition.jaxrs.ProcessingExceptionMapper;
+import nl.saxion.e6.recondition.jaxrs.PublicFileServlet;
 import nl.saxion.e6.recondition.jaxrs.SecurityExceptionMapper;
 import nl.saxion.e6.recondition.jaxrs.TransactionalExceptionMapper;
 import nl.saxion.e6.recondition.jaxrs.WebApplicationExceptionMapper;
@@ -85,21 +88,25 @@ public class RestApplication extends Application {
     resources.add(WorkflowDashboardResource.class);
     resources.add(WorkflowJobsResource.class);
     resources.add(WorkflowEvidenceAssociationsResource.class);
-    resources.add(WorkflowPreviewsResource.class);
     resources.add(WorkflowPreviewSizeFilter.class);
+    resources.add(WorkflowPreviewsResource.class);
+
+    resources.add(BusinessExceptionMapper.class);
+    resources.add(ErrorHandlerServlet.class);
+    resources.add(Jackson2ObjectMapperContextResolver.class);
+    resources.add(JsonProcessingExceptionMapper.class);
+    resources.add(LocalDateParamConverterProvider.class);
+    resources.add(OffsetDateTimeParamConverterProvider.class);
+    resources.add(ProcessingExceptionMapper.class);
+    resources.add(PublicFileServlet.class);
+    resources.add(SecurityExceptionMapper.class);
+    resources.add(SecurityIdentityFilter.class);
+    resources.add(TransactionalExceptionMapper.class);
+    resources.add(WebApplicationExceptionMapper.class);
 
     // Test only
     resources.add(TestsResource.class);
 
-    resources.add(SecurityIdentityFilter.class);
-    resources.add(Jackson2ObjectMapperContextResolver.class);
-    resources.add(OffsetDateTimeParamConverterProvider.class);
-    resources.add(WebApplicationExceptionMapper.class);
-    resources.add(TransactionalExceptionMapper.class);
-    resources.add(SecurityExceptionMapper.class);
-    resources.add(BusinessExceptionMapper.class);
-    resources.add(ProcessingExceptionMapper.class);
-    resources.add(JsonProcessingExceptionMapper.class);
     return resources;
   }
 }
