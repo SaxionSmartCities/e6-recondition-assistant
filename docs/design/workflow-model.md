@@ -577,6 +577,37 @@ For `EV_COMPLETED` and `EV_SCRAP`, the listed terminal transition is conditional
 | EV_UNDO | COMPLETED | ON_HOLD | | Reopen the job; invalidate the current outcome and section score |
 | EV_UNDO | SCRAPPED | ON_HOLD | | Reopen the job; invalidate the current outcome and section score |
 
+The diagram visualizes the table above; the table and its evidence condition remain authoritative. `EV_ABORT` and
+`EV_FAILURE` apply to every non-terminal status shown in the group.
+
+```mermaid
+stateDiagram-v2
+    state "Non-terminal statuses" as open {
+        IN_PROGRESS --> IN_PROGRESS: EV_PASS / EV_GO_BACK
+        IN_PROGRESS --> ESCALATED: EV_ESCALATE(priority)
+        IN_PROGRESS --> ON_HOLD: EV_HOLD
+        ESCALATED --> ON_HOLD: EV_RESUME
+        ESCALATED --> IN_REPAIR: EV_REPAIR
+        IN_REPAIR --> ON_HOLD: EV_RESUME
+        IN_REPAIR --> REPAIRED: EV_REPAIRED
+        ON_HOLD --> IN_PROGRESS: EV_RESUME
+        REPAIRED --> IN_PROGRESS: EV_RESUME
+        IN_PROGRESS --> PENDING_EVIDENCE: EV_COMPLETED or EV_SCRAP / evidence outstanding
+        ESCALATED --> PENDING_EVIDENCE: EV_SCRAP / evidence outstanding
+        IN_REPAIR --> PENDING_EVIDENCE: EV_SCRAP / evidence outstanding
+    }
+    IN_PROGRESS --> COMPLETED: EV_COMPLETED / no evidence outstanding
+    IN_PROGRESS --> SCRAPPED: EV_SCRAP / no evidence outstanding
+    ESCALATED --> SCRAPPED: EV_SCRAP / no evidence outstanding
+    IN_REPAIR --> SCRAPPED: EV_SCRAP / no evidence outstanding
+    PENDING_EVIDENCE --> COMPLETED: EV_EVIDENCE_SATISFIED / completion disposition
+    PENDING_EVIDENCE --> SCRAPPED: EV_EVIDENCE_SATISFIED / scrap disposition
+    COMPLETED --> ON_HOLD: EV_UNDO
+    SCRAPPED --> ON_HOLD: EV_UNDO
+    open --> TERMINATED: EV_ABORT
+    open --> FAILED: EV_FAILURE
+```
+
 ### Failure Handling
 An event without a matching transition for the current job status throws `UnmatchedEvent`. For this and other
 unexpected errors while processing an existing job, roll back the triggering operation, including any answer,
