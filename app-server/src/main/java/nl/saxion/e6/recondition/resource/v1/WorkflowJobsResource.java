@@ -201,11 +201,11 @@ public class WorkflowJobsResource implements WorkflowJobsApi {
     catch (IllegalArgumentException | NullPointerException e) { throw new BadRequestException("Invalid job ID"); }
   }
 
-  private WorkflowRuleCursor cursor(WorkflowCursor value) {
+  private static WorkflowRuleCursor cursor(WorkflowCursor value) {
     return value == null ? null : new WorkflowRuleCursor().occurrenceId(value.occurrenceId()).ruleId(value.ruleId());
   }
 
-  private WorkflowJobState map(JobWorkflowApplicationService.Result result) {
+  static WorkflowJobState map(JobWorkflowApplicationService.Result result) {
     var state = result.state();
     var history = result.history().stream().map(event -> new WorkflowJobEvent().id(event.id()).type(event.type())
         .outcomes(event.outcomes().stream().map(outcome -> new WorkflowJobOutcome()

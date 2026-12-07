@@ -33,4 +33,40 @@ class WorkflowEvidenceAssociationsResourceTest {
     assertNull(terminal.getCursor());
     assertEquals(200, response.getStatus());
   }
+
+  @Test void mapsHistoryAndRejectsInvalidCorrection() {
+    var resource = new WorkflowEvidenceAssociationsResource();
+    resource.service = mock(WorkflowEvidenceAssociationService.class);
+    resource.workflow = mock(nl.saxion.e6.recondition.service.JobWorkflowApplicationService.class);
+    var job = UUID.randomUUID();
+    var original = new WorkflowEvidenceAssociationService.Metadata(UUID.randomUUID(), job, 1,
+        EvidenceContext.INTAKE, "path", "image/png", "hash", 10, "issuer", "subject",
+        OffsetDateTime.now(), null, null, null, null);
+    var correction = new WorkflowEvidenceAssociationService.Correction(3, original, "i", "s", "reason", OffsetDateTime.now());
+    when(resource.service.history(job)).thenReturn(new WorkflowEvidenceAssociationService.History(7, true,
+        List.of(new WorkflowEvidenceAssociationService.HistoryItem(original, original, List.of(correction)))));
+    var result = (nl.saxion.e6.recondition.api.v1.model.WorkflowEvidenceHistory) resource.getWorkflowEvidenceHistory(job).getEntity();
+    assertEquals(7, result.getRevision());
+    assertTrue(result.getCanCorrect());
+    assertEquals("reason", result.getItems().getFirst().getCorrections().getFirst().getReason());
+    assertThrows(jakarta.ws.rs.BadRequestException.class, () -> resource.correctWorkflowEvidence(job,
+        new nl.saxion.e6.recondition.api.v1.model.WorkflowEvidenceCorrectionRequest()));
+    verifyNoInteractions(resource.workflow);
+  }
+
+  @Test void correctionDelegatesAndMapsStaleRevisionToConflict() {
+    var resource = new WorkflowEvidenceAssociationsResource();
+    resource.workflow = mock(nl.saxion.e6.recondition.service.JobWorkflowApplicationService.class);
+    var job = UUID.randomUUID();
+    var original = UUID.randomUUID();
+    var current = UUID.randomUUID();
+    var replacement = UUID.randomUUID();
+    var request = new nl.saxion.e6.recondition.api.v1.model.WorkflowEvidenceCorrectionRequest()
+        .revision(5L).originalId(original).currentId(current).replacementId(replacement)
+        .reason("wrong photo").idempotencyToken("token");
+    when(resource.workflow.correctEvidence(job, 5, original, current, replacement, "wrong photo", "token"))
+        .thenThrow(new jakarta.persistence.OptimisticLockException());
+    assertEquals(409, resource.correctWorkflowEvidence(job, request).getStatus());
+    verify(resource.workflow).correctEvidence(job, 5, original, current, replacement, "wrong photo", "token");
+  }
 }

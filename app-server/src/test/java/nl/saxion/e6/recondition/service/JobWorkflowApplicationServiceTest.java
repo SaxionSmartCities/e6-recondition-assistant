@@ -60,6 +60,7 @@ class JobWorkflowApplicationServiceTest {
     service.requirements = mock(nl.saxion.e6.recondition.repository.WorkflowEvidenceRequirementDao.class);
     service.resolutionRequests = mock(nl.saxion.e6.recondition.repository.WorkflowEvidenceResolutionRequestDao.class);
     service.waivers = mock(nl.saxion.e6.recondition.repository.WorkflowEvidenceWaiverDao.class);
+    service.corrections = mock(nl.saxion.e6.recondition.repository.WorkflowEvidenceCorrectionDao.class);
     service.evidence = mock(WorkflowEvidenceAssociationService.class);
     service.deviceService = mock(DeviceService.class);
     service.resolver = mock(WorkflowSnapshotResolver.class);
@@ -81,6 +82,21 @@ class JobWorkflowApplicationServiceTest {
     when(service.runtime.readState(id, 1)).thenReturn(Optional.of(new JobWorkflowPersistence.State(snapshot, WorkflowLifecycle.IN_PROGRESS, cursor, 0)));
     start = new JobWorkflowPersistence.Event(1, "START", List.of(), new WorkflowInvalidation(List.of()));
     when(service.runtime.readEvents(id, 1)).thenReturn(List.of(start));
+  }
+
+  @Test
+  void correctionRejectsUnauthorizedAndClosedJobs() {
+    UUID original = UUID.randomUUID();
+    UUID replacement = UUID.randomUUID();
+    user.setId(9L);
+    assertThrows(ForbiddenException.class,
+        () -> service.correctEvidence(id, 0, original, original, replacement, "reason", "token"));
+    user.setId(2L);
+    when(service.runtime.readState(id, 1)).thenReturn(Optional.of(
+        new JobWorkflowPersistence.State(snapshot, WorkflowLifecycle.COMPLETED, cursor, 0)));
+    assertThrows(JobWorkflowAnswerOrchestrator.Rejected.class,
+        () -> service.correctEvidence(id, 0, original, original, replacement, "reason", "token"));
+    verifyNoInteractions(service.evidence);
   }
 
   @Test

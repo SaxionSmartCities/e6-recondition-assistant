@@ -47,8 +47,10 @@ class WorkflowEvidenceResolutionPostgresTest {
         s.execute("INSERT INTO configuration_version(id, configuration_set_id, version_number, status, record_version, intake_photo_required, final_photo_required, created_at, created_by) VALUES (101, 101, 1, 'PUBLISHED', 0, false, true, now(), 101)");
         s.execute("INSERT INTO config_section_definition(section_key, display_name, phase_type, record_version, created_at, created_by) VALUES ('check', 'Check', 'SAFETY_CHECK', 0, now(), 101)");
         s.execute("INSERT INTO rule(id, display_name, rule_key, rule_type, photo_required, hazardous_answer, record_version, created_at, created_by, global) VALUES (101, 'Check', 'check', 'SAFETY_GATE', 'NO', 'YES', 0, now(), 101, true)");
+        s.execute("INSERT INTO rule(id, display_name, rule_key, rule_type, photo_required, hazardous_answer, record_version, created_at, created_by, global) VALUES (102, 'Check two', 'check-two', 'SAFETY_GATE', 'NO', 'YES', 0, now(), 101, true)");
         s.execute("INSERT INTO configuration_section(id, configuration_version_id, section_definition, override_mode, sort_order, record_version, created_at, created_by) VALUES (101, 101, 'check', 'REPLACE', 1, 0, now(), 101)");
         s.execute("INSERT INTO config_section_rule(configuration_section_id, rule_id, sort_order) VALUES (101, 101, 1)");
+        s.execute("INSERT INTO config_section_rule(configuration_section_id, rule_id, sort_order) VALUES (101, 102, 2)");
       }
       try (var factory = Persistence.createEntityManagerFactory("migration-metadata", Map.of("jakarta.persistence.nonJtaDataSource", source));
            var executor = Executors.newSingleThreadExecutor()) {
@@ -58,10 +60,98 @@ class WorkflowEvidenceResolutionPostgresTest {
           var app = service(em, false);
           var started = app.start(101, "serial", "start");
           em.getTransaction().commit();
+          UUID original = UUID.randomUUID();
+          UUID replacement = UUID.randomUUID();
+          UUID replacement2 = UUID.randomUUID();
+          try (var c = source.getConnection(); var s = c.createStatement()) {
+            s.execute("INSERT INTO file_descriptor(id, owned_by, index_key, filename, file_size, system_file, temp_file, created_at, created_by) VALUES (201, 101, 'efgh', 'intake.png', 10, false, false, now(), 101)");
+            for (var photo : List.of(original, replacement, replacement2))
+              s.execute("INSERT INTO staged_workflow_evidence(evidence_id, organization_id, actor_id, job_id, context, content_type, sha256, file_id, expected_revision) VALUES ('" + photo + "', 101, 101, '" + started.jobId() + "', 'INTAKE', 'image/png', 'digest', 201, 0)");
+          }
           em.clear();
           em.getTransaction().begin();
           app = service(em, false);
-          var pending = app.answer(started.jobId(), started.state().revision(), started.state().cursor(), WorkflowOutcome.Answer.PASS);
+          app.evidence.associate(List.of(original), em.find(User.class, 101L), started.jobId(), null,
+              started.history().getFirst().id(), nl.saxion.e6.recondition.domain.EvidenceContext.INTAKE, null, null);
+          em.getTransaction().commit();
+          em.clear();
+          em.getTransaction().begin();
+          var failingCorrection = service(em, true);
+          assertThrows(IllegalStateException.class, () -> failingCorrection.correctEvidence(started.jobId(), started.state().revision(), original, original, replacement, "wrong photo", "rollback-correction"));
+          em.getTransaction().rollback();
+          em.clear();
+          em.getTransaction().begin();
+          app = service(em, false);
+          assertTrue(app.corrections.findByOriginal(original).isEmpty());
+          assertEquals(1, count(em, "workflow_evidence_association"));
+          assertEquals(0, count(em, "workflow_evidence_correction_request"));
+          assertEquals(0, ((Number) em.createNativeQuery("select count(*) from job_audit_event where event_type = 'EVIDENCE_CORRECTED'").getSingleResult()).longValue());
+          assertEquals(started.state().revision(), app.runtime.readState(started.jobId(), 101).orElseThrow().revision());
+          var corrected = app.correctEvidence(started.jobId(), started.state().revision(), original, original, replacement, "wrong photo", "correction");
+          assertEquals(1, app.corrections.findByJob(started.jobId()).size());
+          assertTrue(app.corrections.findByJob(UUID.randomUUID()).isEmpty());
+          int blockerPid = ((Number) em.createNativeQuery("select pg_backend_pid()").getSingleResult()).intValue();
+          var correctionPid = new CompletableFuture<Integer>();
+          var competingCorrection = executor.submit(() -> {
+            var other = factory.createEntityManager();
+            try {
+              other.getTransaction().begin();
+              var otherApp = service(other, false);
+              correctionPid.complete(((Number) other.createNativeQuery("select pg_backend_pid()").getSingleResult()).intValue());
+              assertThrows(OptimisticLockException.class, () -> otherApp.correctEvidence(started.jobId(), started.state().revision(), original, original, replacement2, "competing", "competing"));
+              other.getTransaction().rollback();
+            } finally {
+              if (other.getTransaction().isActive()) other.getTransaction().rollback();
+              other.close();
+            }
+            return null;
+          });
+          try {
+            int waiting = correctionPid.get(10, TimeUnit.SECONDS);
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+            boolean blocked = false;
+            while (!blocked && System.nanoTime() < deadline) {
+              try (var c = source.getConnection(); var s = c.prepareStatement("select ? = any(pg_blocking_pids(?))")) {
+                s.setInt(1, blockerPid); s.setInt(2, waiting);
+                try (var rs = s.executeQuery()) { rs.next(); blocked = rs.getBoolean(1); }
+              }
+              if (!blocked) Thread.sleep(25);
+            }
+            assertTrue(blocked, "competing correction must wait for the job lock");
+          } finally { em.getTransaction().commit(); }
+          competingCorrection.get(10, TimeUnit.SECONDS);
+          em.clear();
+          em.getTransaction().begin();
+          app = service(em, false);
+          assertEquals(2, count(em, "workflow_evidence_association"));
+          assertEquals(1, count(em, "workflow_evidence_correction"));
+          assertEquals(1, count(em, "workflow_evidence_correction_request"));
+          assertEquals(1, ((Number) em.createNativeQuery("select count(*) from job_audit_event where event_type = 'EVIDENCE_CORRECTED'").getSingleResult()).longValue());
+          assertEquals(started.state().revision() + 1, app.runtime.readState(started.jobId(), 101).orElseThrow().revision());
+          assertEquals(replacement, app.corrections.findCurrentDesignation(original).getEvidence().getId());
+          assertEquals(corrected, app.correctEvidence(started.jobId(), started.state().revision(), original, original, replacement, "wrong photo", "correction"));
+          var correctionApp = app;
+          assertThrows(JobWorkflowApplicationService.StartConflict.class, () -> correctionApp.correctEvidence(started.jobId(), started.state().revision(), original, original, replacement, "changed", "correction"));
+          assertThrows(OptimisticLockException.class, () -> correctionApp.correctEvidence(started.jobId(), started.state().revision(), original, replacement, replacement2, "second", "stale"));
+          assertThrows(JobWorkflowAnswerOrchestrator.Rejected.class, () -> correctionApp.correctEvidence(started.jobId(), corrected.state().revision(), replacement, replacement, replacement2, "second", "root"));
+          assertThrows(JobWorkflowAnswerOrchestrator.Rejected.class, () -> correctionApp.correctEvidence(started.jobId(), corrected.state().revision(), original, original, replacement2, "second", "current"));
+          var correctedAgain = app.correctEvidence(started.jobId(), corrected.state().revision(), original, replacement, replacement2, "second", "correction2");
+          assertEquals(2, app.corrections.findByOriginal(original).size());
+          em.getTransaction().commit();
+          em.clear();
+          em.getTransaction().begin();
+          app = service(em, false);
+          var firstAnswer = app.answer(started.jobId(), correctedAgain.state().revision(), started.state().cursor(), WorkflowOutcome.Answer.PASS);
+          var orchestrator = new JobWorkflowAnswerOrchestrator();
+          orchestrator.service = app;
+          var held = orchestrator.command(started.jobId(), firstAnswer.state().revision(), firstAnswer.state().cursor(), nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.Command.HOLD);
+          var resumed = orchestrator.command(started.jobId(), held.state().revision(), held.state().cursor(), nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.Command.RESUME);
+          assertEquals(started.state().cursor(), resumed.state().cursor());
+          assertEquals(2, app.corrections.findByOriginal(original).size());
+          assertEquals(replacement2, app.corrections.findCurrentDesignation(original).getEvidence().getId());
+          assertEquals(3, count(em, "workflow_evidence_association"));
+          var repeated = app.answer(started.jobId(), resumed.state().revision(), resumed.state().cursor(), WorkflowOutcome.Answer.PASS);
+          var pending = app.answer(started.jobId(), repeated.state().revision(), repeated.state().cursor(), WorkflowOutcome.Answer.PASS);
           assertEquals(WorkflowLifecycle.PENDING_EVIDENCE, pending.state().lifecycle());
           long requirement = app.requirements.findOutstandingByJob(started.jobId()).getFirst().getId();
           em.getTransaction().commit();
@@ -112,12 +202,16 @@ class WorkflowEvidenceResolutionPostgresTest {
           var retryApp = app;
           assertThrows(JobWorkflowApplicationService.StartConflict.class, () -> retryApp.resolveEvidence(started.jobId(), pending.state().revision(), requirement, "waiver", null, "changed"));
           assertTrue(app.requirements.findOutstandingByJob(started.jobId()).isEmpty());
+          assertEquals(2, app.corrections.findByOriginal(original).size());
+          assertEquals(3, count(em, "workflow_evidence_association"));
+          assertThrows(JobWorkflowAnswerOrchestrator.Rejected.class, () -> retryApp.correctEvidence(started.jobId(), resolved.state().revision(), original, replacement2, UUID.randomUUID(), "closed", "closed"));
           em.getTransaction().commit();
           em.clear();
           em.getTransaction().begin();
           app = service(em, false);
           var second = app.start(101, "second", "second-start");
-          var secondPending = app.answer(second.jobId(), second.state().revision(), second.state().cursor(), WorkflowOutcome.Answer.PASS);
+          var secondFirst = app.answer(second.jobId(), second.state().revision(), second.state().cursor(), WorkflowOutcome.Answer.PASS);
+          var secondPending = app.answer(second.jobId(), secondFirst.state().revision(), secondFirst.state().cursor(), WorkflowOutcome.Answer.PASS);
           long secondRequirement = app.requirements.findOutstandingByJob(second.jobId()).getFirst().getId();
           em.getTransaction().commit();
           UUID evidence = UUID.randomUUID();
@@ -137,12 +231,40 @@ class WorkflowEvidenceResolutionPostgresTest {
           app = service(em, false);
           assertEquals(attached, app.resolveEvidence(second.jobId(), secondPending.state().revision(), secondRequirement, "attach", evidence, null));
           em.getTransaction().commit();
+          em.clear();
+          em.getTransaction().begin();
+          em.createNativeQuery("update configuration_version set intake_photo_required = true where id = 101").executeUpdate();
+          app = service(em, false);
+          var third = app.start(101, "third", "third-start");
+          long intakeRequirement = app.requirements.findOutstandingByJob(third.jobId()).getFirst().getId();
+          var waived = app.resolveEvidence(third.jobId(), third.state().revision(), intakeRequirement, "intake-waiver", null, "camera unavailable");
+          var thirdAnswer = app.answer(third.jobId(), waived.state().revision(), waived.state().cursor(), WorkflowOutcome.Answer.PASS);
+          var thirdOrchestrator = new JobWorkflowAnswerOrchestrator();
+          thirdOrchestrator.service = app;
+          var thirdHeld = thirdOrchestrator.command(third.jobId(), thirdAnswer.state().revision(), thirdAnswer.state().cursor(), nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.Command.HOLD);
+          var thirdResumed = thirdOrchestrator.command(third.jobId(), thirdHeld.state().revision(), thirdHeld.state().cursor(), nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.Command.RESUME);
+          assertEquals(third.state().cursor(), thirdResumed.state().cursor());
+          em.getTransaction().commit();
+          em.clear();
+          em.getTransaction().begin();
+          app = service(em, false);
+          assertTrue(app.requirements.findOutstandingByJob(third.jobId()).isEmpty());
+          var waivers = em.createQuery("select w from WorkflowEvidenceWaiver w where w.requirement.id = :id", nl.saxion.e6.recondition.domain.entity.WorkflowEvidenceWaiver.class)
+              .setParameter("id", intakeRequirement).getResultList();
+          assertEquals(1, waivers.size());
+          assertEquals("camera unavailable", waivers.getFirst().getReason());
+          assertEquals(101L, waivers.getFirst().getActor().getId());
+          em.getTransaction().commit();
         } finally {
           if (em.getTransaction().isActive()) em.getTransaction().rollback();
           em.close();
         }
       }
     }
+  }
+
+  private static long count(EntityManager em, String table) {
+    return ((Number) em.createNativeQuery("select count(*) from " + table).getSingleResult()).longValue();
   }
 
   private static JobWorkflowApplicationService service(EntityManager em, boolean failAudit) throws Exception {
@@ -177,6 +299,7 @@ class WorkflowEvidenceResolutionPostgresTest {
     app.audit = audit; app.json = new ObjectMapper();
     app.requirements = inject(new WorkflowEvidenceRequirementDao(), "em", em);
     app.resolutionRequests = inject(new WorkflowEvidenceResolutionRequestDao(), "em", em);
+    app.corrections = inject(new WorkflowEvidenceCorrectionDao(), "em", em);
     app.waivers = inject(new WorkflowEvidenceWaiverDao(), "em", em);
     app.evidence = new WorkflowEvidenceAssociationService(); app.evidence.associations = inject(new WorkflowEvidenceAssociationDao(), "em", em);
     return app;

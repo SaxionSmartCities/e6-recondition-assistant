@@ -15,6 +15,7 @@ import nl.saxion.e6.recondition.domain.workflow.WorkflowCursor;
 import nl.saxion.e6.recondition.repository.JobWorkflowRuleAnswerDao;
 import nl.saxion.e6.recondition.repository.JobWorkflowStateDao;
 import nl.saxion.e6.recondition.repository.WorkflowEvidenceAssociationDao;
+import nl.saxion.e6.recondition.repository.WorkflowEvidenceCorrectionDao;
 
 @ApplicationScoped
 public class WorkflowEvidenceAssociationService {
@@ -22,11 +23,42 @@ public class WorkflowEvidenceAssociationService {
   @Inject JobWorkflowStateDao states;
   @Inject WorkflowEvidenceAssociationDao associations;
   @Inject JobWorkflowRuleAnswerDao answers;
+  @Inject WorkflowEvidenceCorrectionDao corrections;
 
   public record Metadata(UUID evidenceId, UUID jobId, long eventId, EvidenceContext context,
       String filePath, String contentType, String sha256, int size, String actorIssuer,
       String actorSubject, OffsetDateTime recordedAt, String occurrenceId, String ruleId,
       String answer, String disposition) {}
+
+  public record Correction(long id, Metadata replacement, String actorIssuer, String actorSubject,
+      String reason, OffsetDateTime recordedAt) {}
+  public record HistoryItem(Metadata original, Metadata current, List<Correction> corrections) {}
+  public record History(long revision, boolean canCorrect, List<HistoryItem> items) {}
+
+  @jakarta.transaction.Transactional
+  public History history(UUID jobId) {
+    if (jobId == null) throw new jakarta.ws.rs.BadRequestException("Invalid job ID");
+    var actor = authorization.authorizeJob(jobId.toString(), false);
+    var job = authorization.job(jobId.toString(), true);
+    authorization.authorizeOwner(actor, job);
+    var state = states.find(jobId, job.getOrganizationId())
+        .orElseThrow(() -> new NotFoundException("Workflow job not found"));
+    boolean canCorrect = true;
+    try { authorization.authorizeEvidence(actor, job); }
+    catch (jakarta.ws.rs.ForbiddenException e) { canCorrect = false; }
+    if (state.lifecycle().isTerminal()) canCorrect = false;
+    var all = associations.findByJob(jobId);
+    var chain = corrections.findByJob(jobId);
+    var replacements = chain.stream().map(c -> c.getReplacement().getEvidence().getId()).collect(java.util.stream.Collectors.toSet());
+    var items = all.stream().filter(a -> !replacements.contains(a.getEvidence().getId())).map(original -> {
+      var entries = chain.stream().filter(c -> c.getOriginal().getEvidence().getId().equals(original.getEvidence().getId()))
+          .map(c -> new Correction(c.getId(), metadata(c.getReplacement(), jobId), c.getActor().getIssuer(),
+              c.getActor().getSubject(), c.getReason(), c.getRecordedAt())).toList();
+      var first = metadata(original, jobId);
+      return new HistoryItem(first, entries.isEmpty() ? first : entries.getLast().replacement(), entries);
+    }).toList();
+    return new History(state.revision(), canCorrect, items);
+  }
 
   public Set<UUID> intakeIds(UUID jobId, String startToken) {
     return associations.findByJob(jobId).stream()
@@ -60,7 +92,13 @@ public class WorkflowEvidenceAssociationService {
     if (jobId == null) throw new jakarta.ws.rs.BadRequestException("Invalid job ID");
     authorization.authorizeJob(jobId.toString(), false);
     if (states.findSnapshot(jobId).isEmpty()) throw new NotFoundException("Workflow job not found");
-    return associations.findByJob(jobId).stream().map(a -> {
+    var replacements = corrections.findByJob(jobId).stream().map(c -> c.getReplacement().getEvidence().getId())
+        .collect(java.util.stream.Collectors.toSet());
+    return associations.findByJob(jobId).stream().filter(a -> !replacements.contains(a.getEvidence().getId()))
+        .map(a -> metadata(a, jobId)).toList();
+  }
+
+  private Metadata metadata(nl.saxion.e6.recondition.domain.entity.WorkflowEvidenceAssociation a, UUID jobId) {
       var evidence = a.getEvidence();
       var event = a.getEvent();
       String answer = null;
@@ -75,6 +113,5 @@ public class WorkflowEvidenceAssociationService {
           evidence.getFile().getResource(), evidence.getContentType(), evidence.getSha256(),
           evidence.getFile().getFileSize(), evidence.getActor().getIssuer(), evidence.getActor().getSubject(),
           event.getRecordedAt(), a.getOccurrenceId(), a.getRuleId(), answer, a.getDisposition());
-    }).toList();
   }
 }

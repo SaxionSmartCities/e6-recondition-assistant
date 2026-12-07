@@ -38,7 +38,11 @@ describe('workflow', () => {
     Object.defineProperty(globalThis, 'indexedDB', { configurable: true, value: new IDBFactory() });
     roles.value = ['operator'];
     getTechnicians.mockReset().mockResolvedValue([]);
-    vi.spyOn(workflowService, 'evidence').mockResolvedValue([]);
+    vi.spyOn(workflowService, 'evidenceHistory').mockImplementation(async () => {
+      const last = vi.mocked(workflowService.get).mock?.results.at(-1)?.value;
+      const current = last ? await last.catch(() => state) : state;
+      return { revision: current.revision, canCorrect: false, items: [] };
+    });
     vi.spyOn(workflowService, 'requirements').mockImplementation(async () => ({ revision: 1, requirements: [], canAttach: false, canWaive: false }));
     vi.spyOn(workflowService, 'previewAnswer').mockImplementation(async (_id, request) => ({ revision: request.revision, disposition: null }));
     Object.defineProperty(navigator, 'locks', { configurable: true, value: { request: async (_name: string, _options: unknown, callback: (lock: object) => unknown) => callback({}) } });
@@ -46,6 +50,13 @@ describe('workflow', () => {
     vi.spyOn(workflowService, 'availability').mockResolvedValue({ available: true });
   });
   afterEach(() => { cleanup(); void i18n.changeLanguage('en'); });
+  it('blocks workflow mutations when a correction is pending', async () => {
+    localStorage.setItem('restricted-workflow-correction:job-1', JSON.stringify({ request: { revision: 1 }, photo: { id: 'p' }, staged: true }));
+    vi.spyOn(workflowService, 'get').mockResolvedValue(state);
+    renderPage();
+    expect(await screen.findByText('Retry photo correction')).toBeEnabled();
+    expect(screen.getByText('Submit')).toBeDisabled();
+  });
   it('allows explicit recovery after a saved resolution conflicts', async () => {
     localStorage.setItem('restricted-workflow-resolution:job-1', JSON.stringify({ requirementId: 5, request: { revision: 1, idempotencyToken: 'token', reason: 'unsafe' } }));
     const get = vi.spyOn(workflowService, 'get').mockResolvedValue(state);
@@ -73,17 +84,28 @@ describe('workflow', () => {
     expect(resolve.mock.calls[0]).toEqual(resolve.mock.calls[1]);
     expect(resolve.mock.calls[0][2]).toEqual({ revision: 2, idempotencyToken: 'test-token', evidenceId: 'test-token' });
   });
-  it('offers only permitted waiver with a nonblank reason during escalation', async () => {
+  it('offers permitted attachment and waiver with a nonblank reason during escalation', async () => {
     vi.spyOn(workflowService, 'get').mockResolvedValue({ ...state, lifecycle: 'ESCALATED' });
     vi.mocked(workflowService.requirements).mockResolvedValue({ revision: 1, requirements: [{ id: 5, eventId: 7, context: 'FINAL' }], canAttach: true, canWaive: true, pendingDecision: 'SCRAP_DEVICE' });
     const resolve = vi.spyOn(workflowService, 'resolveEvidence').mockResolvedValue({ ...state, revision: 2 });
     renderPage();
     expect(await screen.findByText('Pending decision: SCRAP_DEVICE')).toBeInTheDocument();
-    expect(screen.queryByText('Attach evidence')).not.toBeInTheDocument();
+    expect(screen.getByText('Attach evidence')).toBeDisabled();
     expect(screen.getByText('Waive requirement')).toBeDisabled();
     fireEvent.change(screen.getByLabelText('Waiver reason'), { target: { value: '  justified  ' } });
     fireEvent.click(screen.getByText('Waive requirement'));
     await waitFor(() => expect(resolve).toHaveBeenCalledWith('job-1', 5, { revision: 1, idempotencyToken: 'test-token', reason: 'justified' }));
+  });
+  it('attaches outstanding evidence during escalation', async () => {
+    vi.spyOn(workflowService, 'get').mockResolvedValue({ ...state, lifecycle: 'ESCALATED' });
+    vi.mocked(workflowService.requirements).mockResolvedValue({ revision: 1, requirements: [{ id: 5, eventId: 7, context: 'DEFECT' }], canAttach: true, canWaive: false });
+    const stage = vi.spyOn(workflowService, 'stageJobEvidence').mockResolvedValue({ revision: 2 } as never);
+    const resolve = vi.spyOn(workflowService, 'resolveEvidence').mockResolvedValue({ ...state, lifecycle: 'ESCALATED', revision: 3 });
+    renderPage();
+    fireEvent.change(await screen.findByLabelText('Choose or capture photos'), { target: { files: [new File(['x'], 'image.png', { type: 'image/png' })] } });
+    fireEvent.click(screen.getByText('Attach evidence'));
+    await waitFor(() => expect(resolve).toHaveBeenCalledWith('job-1', 5, { revision: 2, idempotencyToken: 'test-token', evidenceId: 'test-token' }));
+    expect(stage).toHaveBeenCalledWith('job-1', 'test-token', 1, 'DEFECT', expect.any(File));
   });
   it('does not expose actions for stale requirements', async () => {
     vi.spyOn(workflowService, 'get').mockResolvedValue(state);

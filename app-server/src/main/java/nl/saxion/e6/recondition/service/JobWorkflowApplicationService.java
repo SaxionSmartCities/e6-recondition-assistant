@@ -15,6 +15,8 @@ import java.util.UUID;
 import nl.saxion.e6.recondition.domain.EvidenceContext;
 import nl.saxion.e6.recondition.domain.entity.Job;
 import nl.saxion.e6.recondition.domain.entity.User;
+import nl.saxion.e6.recondition.domain.entity.WorkflowEvidenceCorrection;
+import nl.saxion.e6.recondition.repository.WorkflowEvidenceCorrectionDao;
 import nl.saxion.e6.recondition.domain.entity.WorkflowEvidenceWaiver;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowCursor;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowExecution;
@@ -56,6 +58,7 @@ public class JobWorkflowApplicationService {
   @Inject WorkflowEvidenceRequirementDao requirements;
   @Inject WorkflowEvidenceResolutionRequestDao resolutionRequests;
   @Inject WorkflowEvidenceWaiverDao waivers;
+  @Inject WorkflowEvidenceCorrectionDao corrections;
 
   public record Result(UUID jobId, JobWorkflowPersistence.State state,
                         List<JobWorkflowPersistence.Event> history, WorkflowExecution.Priority safetyEscalationPriority,
@@ -208,6 +211,47 @@ public class JobWorkflowApplicationService {
   }
 
   private record EvidenceResolution(long requirementId, UUID evidenceId, String reason) {}
+
+  @Transactional(rollbackOn = Exception.class)
+  public Result correctEvidence(UUID jobId, long revision, UUID originalId, UUID currentId,
+      UUID replacementId, String reason, String token) {
+    User actor = authorization.access(false);
+    if (jobId == null || revision < 0 || originalId == null || currentId == null || replacementId == null
+        || reason == null || reason.isBlank() || token == null || !token.matches("[A-Za-z0-9._~-]{1,128}"))
+      throw new JobWorkflowAnswerOrchestrator.Rejected("Invalid evidence correction");
+    var job = revisions.lock(jobId, actor.getOrganization().getId())
+        .orElseThrow(() -> new ForbiddenException("Job access denied"));
+    authorization.authorizeEvidence(actor, job);
+    var request = new WorkflowEvidenceCorrectionDao.Request(actor.getId(), revision, originalId, currentId, replacementId, reason);
+    var existing = corrections.findRequest(jobId, token);
+    if (existing != null) {
+      if (!existing.equals(request)) throw new StartConflict("Idempotency token already used with different correction parameters");
+      return result(job);
+    }
+    revisions.requireRevision(job, revision);
+    var state = runtime.readState(jobId, job.getOrganizationId())
+        .orElseThrow(() -> new IllegalStateException("Workflow not initialized"));
+    if (List.of(WorkflowLifecycle.COMPLETED, WorkflowLifecycle.SCRAPPED, WorkflowLifecycle.TERMINATED,
+        WorkflowLifecycle.FAILED).contains(state.lifecycle()))
+      throw new JobWorkflowAnswerOrchestrator.Rejected("Job is closed");
+    var original = corrections.findOriginal(jobId, originalId);
+    if (original == null) throw new JobWorkflowAnswerOrchestrator.Rejected("Original evidence not found");
+    var chain = corrections.findByOriginal(originalId);
+    var previous = chain.isEmpty() ? null : chain.getLast();
+    var current = previous == null ? original : previous.getReplacement();
+    if (!current.getEvidence().getId().equals(currentId))
+      throw new JobWorkflowAnswerOrchestrator.Rejected("Current evidence designation changed");
+    var cursor = original.getOccurrenceId() == null ? null : new WorkflowCursor(original.getOccurrenceId(), original.getRuleId());
+    evidence.associate(List.of(replacementId), actor, jobId, null, original.getEvent().getId(),
+        original.getContext(), cursor, original.getDisposition());
+    var replacement = corrections.findAssociation(replacementId);
+    corrections.persist(new WorkflowEvidenceCorrection(original, previous, replacement, actor, reason, OffsetDateTime.now()));
+    corrections.insertRequest(jobId, token, request);
+    runtime.recordEvidenceProgress(jobId, job.getOrganizationId(), revision);
+    jobs.flush();
+    audit.appendHuman(job, actor, "EVIDENCE_CORRECTED", write(request));
+    return result(job);
+  }
 
   @Transactional(rollbackOn = Exception.class)
   public Result start(long deviceTypeId, String deviceIdentifier, String token) throws NotFoundException {

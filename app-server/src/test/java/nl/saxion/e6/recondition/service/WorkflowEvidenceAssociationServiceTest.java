@@ -22,6 +22,7 @@ import nl.saxion.e6.recondition.domain.workflow.WorkflowOutcome;
 import nl.saxion.e6.recondition.repository.JobWorkflowRuleAnswerDao;
 import nl.saxion.e6.recondition.repository.JobWorkflowStateDao;
 import nl.saxion.e6.recondition.repository.WorkflowEvidenceAssociationDao;
+import nl.saxion.e6.recondition.repository.WorkflowEvidenceCorrectionDao;
 import org.junit.jupiter.api.Test;
 
 class WorkflowEvidenceAssociationServiceTest {
@@ -33,6 +34,7 @@ class WorkflowEvidenceAssociationServiceTest {
     service.states = mock(JobWorkflowStateDao.class);
     service.associations = mock(WorkflowEvidenceAssociationDao.class);
     service.answers = mock(JobWorkflowRuleAnswerDao.class);
+    service.corrections = mock(WorkflowEvidenceCorrectionDao.class);
   }
 
   @Test void associationValidatesScopeAndConsumptionBeforeWriting() {
@@ -122,5 +124,50 @@ class WorkflowEvidenceAssociationServiceTest {
     assertEquals("issuer", result.actorIssuer());
     assertEquals(recordedAt, result.recordedAt());
     assertNull(result.disposition());
+  }
+
+  @Test void historyContainsCompleteChainButNoReplacementRootsAndReflectsPermission() {
+    var actor = mock(User.class);
+    var job = mock(Job.class);
+    when(job.getOrganizationId()).thenReturn(1L);
+    when(service.authorization.authorizeJob(jobId.toString(), false)).thenReturn(actor);
+    when(service.authorization.job(jobId.toString(), true)).thenReturn(job);
+    when(service.states.find(jobId, 1L)).thenReturn(Optional.of(
+        new nl.saxion.e6.recondition.domain.projection.WorkflowRuntimeStateSummary("snapshot",
+            nl.saxion.e6.recondition.domain.workflow.WorkflowLifecycle.IN_PROGRESS, null, 9L)));
+    var original = association();
+    var replacement = association();
+    var latest = association();
+    var first = mock(nl.saxion.e6.recondition.domain.entity.WorkflowEvidenceCorrection.class);
+    var second = mock(nl.saxion.e6.recondition.domain.entity.WorkflowEvidenceCorrection.class);
+    when(first.getOriginal()).thenReturn(original); when(second.getOriginal()).thenReturn(original);
+    when(first.getReplacement()).thenReturn(replacement); when(second.getReplacement()).thenReturn(latest);
+    when(first.getActor()).thenReturn(actor); when(second.getActor()).thenReturn(actor);
+    when(first.getReason()).thenReturn("first"); when(second.getReason()).thenReturn("second");
+    when(service.associations.findByJob(jobId)).thenReturn(List.of(original, replacement, latest));
+    when(service.corrections.findByJob(jobId)).thenReturn(List.of(first, second));
+    var history = service.history(jobId);
+    assertEquals(9, history.revision());
+    assertTrue(history.canCorrect());
+    assertEquals(1, history.items().size());
+    assertEquals(original.getEvidence().getId(), history.items().getFirst().original().evidenceId());
+    assertEquals(latest.getEvidence().getId(), history.items().getFirst().current().evidenceId());
+    assertEquals(List.of("first", "second"), history.items().getFirst().corrections().stream().map(WorkflowEvidenceAssociationService.Correction::reason).toList());
+    when(service.states.findSnapshot(jobId)).thenReturn(Optional.of("snapshot"));
+    assertEquals(1, service.list(jobId).size());
+    doThrow(new ForbiddenException()).when(service.authorization).authorizeEvidence(actor, job);
+    assertFalse(service.history(jobId).canCorrect());
+  }
+
+  private WorkflowEvidenceAssociation association() {
+    var a = mock(WorkflowEvidenceAssociation.class);
+    var evidence = mock(StagedWorkflowEvidence.class);
+    var event = mock(JobWorkflowEvent.class);
+    when(a.getEvidence()).thenReturn(evidence);
+    when(a.getEvent()).thenReturn(event);
+    when(evidence.getId()).thenReturn(UUID.randomUUID());
+    when(evidence.getFile()).thenReturn(mock(FileDescriptor.class));
+    when(evidence.getActor()).thenReturn(mock(User.class));
+    return a;
   }
 }

@@ -1,7 +1,15 @@
-import type { WorkflowAnswerPreviewRequest, WorkflowAnswerRequest, WorkflowCommandRequest, WorkflowEvidenceResolution, WorkflowReviewRequest, WorkflowStartRequest } from '@api/model';
+import type { WorkflowAnswerPreviewRequest, WorkflowAnswerRequest, WorkflowCommandRequest, WorkflowEvidenceCorrectionRequest, WorkflowEvidenceResolution, WorkflowReviewRequest, WorkflowStartRequest } from '@api/model';
 import { appServerApi } from './api';
 
 export const workflowService = {
+  async evidenceHistory(jobId: string) {
+    const data = (await appServerApi.workflowEvidenceAssociations.getWorkflowEvidenceHistory(jobId)).data;
+    if (!data || !Number.isSafeInteger(data.revision) || data.revision < 0 || typeof data.canCorrect !== 'boolean' || !Array.isArray(data.items)) throw new Error('Invalid workflow evidence history');
+    return data;
+  },
+  async correctEvidence(jobId: string, request: WorkflowEvidenceCorrectionRequest) {
+    return (await appServerApi.workflowEvidenceAssociations.correctWorkflowEvidence(jobId, request)).data;
+  },
   async evidence(jobId: string) {
     const response = await appServerApi.workflowEvidenceAssociations.listWorkflowEvidenceAssociations(jobId);
     if (!Array.isArray(response.data)) throw new Error('Invalid workflow evidence response');

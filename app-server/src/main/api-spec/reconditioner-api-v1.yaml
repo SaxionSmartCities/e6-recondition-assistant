@@ -355,6 +355,39 @@ paths:
         '400': {description: Invalid request.}
         '403': {description: Access denied.}
         '409': {description: Stale revision or rejected answer.}
+  '/workflow-jobs/{jobId}/evidence-history':
+    parameters:
+      - {name: jobId, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      tags: [WorkflowEvidenceAssociations]
+      operationId: getWorkflowEvidenceHistory
+      summary: List original evidence and its correction history
+      responses:
+        '200':
+          description: Evidence history and current job revision.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WorkflowEvidenceHistory'}
+        '403': {description: Access denied.}
+        '404': {description: Workflow job not found.}
+    post:
+      tags: [WorkflowEvidenceAssociations]
+      operationId: correctWorkflowEvidence
+      summary: Correct the current designation of original evidence
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/WorkflowEvidenceCorrectionRequest'}
+      responses:
+        '200':
+          description: Resulting workflow state; exact retries return current state.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WorkflowJobState'}
+        '400': {description: Invalid request.}
+        '403': {description: Access denied.}
+        '409': {description: 'Stale revision, invalid correction, or token collision.'}
   '/workflow-jobs/{jobId}/evidence-associations':
     get:
       tags: [WorkflowEvidenceAssociations]
@@ -2928,6 +2961,40 @@ components:
         width: {type: integer, format: int32, nullable: true}
         height: {type: integer, format: int32, nullable: true}
         revision: {type: integer, format: int64, nullable: true, description: Resulting job revision; null for pre-start uploads.}
+    WorkflowEvidenceCorrectionRequest:
+      type: object
+      required: [revision, originalId, currentId, replacementId, reason, idempotencyToken]
+      properties:
+        revision: {type: integer, format: int64, minimum: 0}
+        originalId: {type: string, format: uuid}
+        currentId: {type: string, format: uuid}
+        replacementId: {type: string, format: uuid}
+        reason: {type: string, minLength: 1}
+        idempotencyToken: {type: string, pattern: '^[A-Za-z0-9._~-]{1,128}$'}
+    WorkflowEvidenceHistory:
+      type: object
+      required: [revision, canCorrect, items]
+      properties:
+        revision: {type: integer, format: int64}
+        canCorrect: {type: boolean, description: Whether the caller may correct evidence on this nonterminal job.}
+        items: {type: array, items: {$ref: '#/components/schemas/WorkflowEvidenceHistoryItem'}}
+    WorkflowEvidenceHistoryItem:
+      type: object
+      required: [original, current, corrections]
+      properties:
+        original: {$ref: '#/components/schemas/WorkflowEvidenceAssociation'}
+        current: {$ref: '#/components/schemas/WorkflowEvidenceAssociation'}
+        corrections: {type: array, items: {$ref: '#/components/schemas/WorkflowEvidenceCorrection'}}
+    WorkflowEvidenceCorrection:
+      type: object
+      required: [id, replacement, actorIssuer, actorSubject, reason, recordedAt]
+      properties:
+        id: {type: integer, format: int64}
+        replacement: {$ref: '#/components/schemas/WorkflowEvidenceAssociation'}
+        actorIssuer: {type: string}
+        actorSubject: {type: string}
+        reason: {type: string}
+        recordedAt: {type: string, format: date-time}
     WorkflowEvidenceAssociation:
       type: object
       description: Association to the workflow event that consumed a staged upload. DEFECT includes the exact cursor and answer; FINAL includes the recorded disposition. INTAKE has neither.

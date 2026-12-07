@@ -11,6 +11,7 @@ import nl.saxion.e6.recondition.repository.JobWorkflowRuleAnswerDao;
 import nl.saxion.e6.recondition.repository.JobWorkflowStateDao;
 import nl.saxion.e6.recondition.repository.UserDao;
 import nl.saxion.e6.recondition.repository.WorkflowEvidenceAssociationDao;
+import nl.saxion.e6.recondition.repository.WorkflowEvidenceCorrectionDao;
 import nl.saxion.e6.recondition.security.KeycloakJwtUserMapper;
 import nl.saxion.e6.recondition.security.SecurityIdentity;
 import org.eclipse.microprofile.jwt.JsonWebToken;
@@ -93,6 +94,7 @@ class WorkflowEvidenceAssociationPostgresTest {
                     service.states = injectEm(new JobWorkflowStateDao(), em);
                     service.associations = injectEm(new WorkflowEvidenceAssociationDao(), em);
                     service.answers = injectEm(new JobWorkflowRuleAnswerDao(), em);
+                    service.corrections = injectEm(new WorkflowEvidenceCorrectionDao(), em);
                     var auth = new JobAuthorization();
                     auth.users = injectEm(new UserDao(), em);
                     set(auth, "jobs", injectEm(new JobDao(), em));
