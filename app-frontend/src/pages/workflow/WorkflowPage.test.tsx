@@ -86,12 +86,79 @@ describe('workflow', () => {
     expect(command).toHaveBeenCalledTimes(1);
     expect(screen.queryByText('Terminate job')).not.toBeInTheDocument();
   });
-  it.each(['REPAIRED', 'FAILED', 'TERMINATED'] as const)('does not offer lifecycle actions in %s', async (lifecycle) => {
+  it.each(['FAILED', 'TERMINATED'] as const)('does not offer lifecycle actions in %s', async (lifecycle) => {
     roles.value = ['technician'];
     vi.spyOn(workflowService, 'get').mockResolvedValue({ ...state, lifecycle });
     renderPage(); await screen.findByText(`Status: ${lifecycle}`);
     expect(screen.queryByText('Terminate job')).not.toBeInTheDocument();
     expect(screen.queryByText('Reopen job')).not.toBeInTheDocument();
+  });
+  it.each(['COMPLETE', 'CANCEL', 'SCRAP_DEVICE'] as const)('submits justified repair decision %s', async (decision) => {
+    roles.value = ['technician'];
+    vi.spyOn(workflowService, 'get').mockResolvedValue({ ...state, lifecycle: 'IN_REPAIR' });
+    const repair = vi.spyOn(workflowService, 'repair').mockResolvedValue({ ...state, revision: 2, lifecycle: 'REPAIRED' });
+    renderPage();
+    fireEvent.change(await screen.findByLabelText('Repair decision'), { target: { value: decision } });
+    expect(screen.getByText('Apply repair decision')).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Repair justification'), { target: { value: ' reason ' } });
+    fireEvent.click(screen.getByText('Apply repair decision'));
+    await waitFor(() => expect(repair).toHaveBeenCalledWith('job-1', { revision: 1, decision, justification: 'reason' }));
+  });
+  it('only offers repair decisions to reviewers and allows an operator to resume a repaired job', async () => {
+    const get = vi.spyOn(workflowService, 'get').mockResolvedValue({ ...state, lifecycle: 'IN_REPAIR' });
+    renderPage(); await screen.findByText('Status: IN_REPAIR');
+    expect(screen.queryByLabelText('Repair decision')).not.toBeInTheDocument();
+    cleanup(); get.mockResolvedValue({ ...state, lifecycle: 'REPAIRED' });
+    const command = vi.spyOn(workflowService, 'command').mockResolvedValue(state);
+    renderPage(); fireEvent.click(await screen.findByText('Resume workflow'));
+    await waitFor(() => expect(command).toHaveBeenCalledWith('job-1', { revision: 1, cursor: state.cursor, command: 'RESUME' }));
+  });
+  it('stages final repair evidence and requires investigation after an uncertain decision', async () => {
+    roles.value = ['supervisor'];
+    vi.spyOn(workflowService, 'get').mockResolvedValue({ ...state, lifecycle: 'IN_REPAIR' });
+    const stage = vi.spyOn(workflowService, 'stageJobEvidence').mockResolvedValue({ revision: 2 } as never);
+    const repair = vi.spyOn(workflowService, 'repair').mockRejectedValue(new Error('lost'));
+    renderPage(); fireEvent.change(await screen.findByLabelText('Repair decision'), { target: { value: 'SCRAP_DEVICE' } });
+    fireEvent.change(screen.getByLabelText('Repair justification'), { target: { value: 'broken' } });
+    fireEvent.change(screen.getByLabelText('Choose or capture photos'), { target: { files: [new File(['x'], 'final.png', { type: 'image/png' })] } });
+    fireEvent.click(screen.getByText('Apply repair decision'));
+    await screen.findByText('Reload and investigate action');
+    expect(stage.mock.calls[0].slice(0, 4)).toEqual(['job-1', 'test-token', 1, 'FINAL']);
+    expect(repair).toHaveBeenCalledWith('job-1', { revision: 2, decision: 'SCRAP_DEVICE', justification: 'broken', finalEvidenceIds: ['test-token'] });
+    cleanup(); renderPage(); fireEvent.click(await screen.findByText('Reload and investigate action'));
+    fireEvent.click(await screen.findByText('I investigated; clear pending action'));
+    await waitFor(() => expect(localStorage.getItem('restricted-workflow-job-evidence:job-1')).toBeNull());
+    expect(repair).toHaveBeenCalledTimes(1);
+  });
+  it('refreshes a conflicting repair and displays repair history', async () => {
+    roles.value = ['administrator'];
+    const history = [{ id: 2, type: 'REPAIR', outcomes: [], repair: { cursor: state.cursor!, decision: 'CANCEL' as const, issuer: 'issuer', subject: 'subject', justification: 'reason' } }];
+    vi.spyOn(workflowService, 'get').mockResolvedValueOnce({ ...state, lifecycle: 'IN_REPAIR' }).mockResolvedValue({ ...state, revision: 2, lifecycle: 'ON_HOLD', history });
+    const repair = vi.spyOn(workflowService, 'repair').mockRejectedValue(httpError(409));
+    renderPage(); fireEvent.change(await screen.findByLabelText('Repair justification'), { target: { value: 'done' } });
+    fireEvent.click(screen.getByText('Apply repair decision'));
+    expect(await screen.findByText(/Repair cancelled — s1 \/ r1 — issuer \/ subject: reason/)).toBeInTheDocument();
+    expect(repair).toHaveBeenCalledTimes(1);
+  });
+  it('lets an operator terminate a repaired job with justification', async () => {
+    vi.spyOn(workflowService, 'get').mockResolvedValue({ ...state, lifecycle: 'REPAIRED' });
+    const command = vi.spyOn(workflowService, 'command').mockResolvedValue({ ...state, lifecycle: 'TERMINATED', revision: 2 });
+    renderPage(); fireEvent.change(await screen.findByLabelText('Termination justification'), { target: { value: 'stop' } });
+    fireEvent.click(screen.getByText('Terminate job'));
+    await waitFor(() => expect(command).toHaveBeenCalledWith('job-1', { revision: 1, cursor: state.cursor, command: 'TERMINATE', justification: 'stop' }));
+  });
+  it('blocks an uncertain repair until a newer revision is loaded', async () => {
+    roles.value = ['technician'];
+    const current = { ...state, lifecycle: 'IN_REPAIR' };
+    const get = vi.spyOn(workflowService, 'get').mockResolvedValue(current);
+    const repair = vi.spyOn(workflowService, 'repair').mockRejectedValue(new Error('lost'));
+    renderPage(); fireEvent.change(await screen.findByLabelText('Repair justification'), { target: { value: 'done' } });
+    fireEvent.click(screen.getByText('Apply repair decision')); await screen.findByText(en.photo.networkError);
+    fireEvent.click(screen.getByText('Reload workflow')); await screen.findByText(en.workflow.uncertain);
+    expect(screen.getByText('Apply repair decision')).toBeDisabled();
+    get.mockResolvedValue({ ...current, revision: 2, lifecycle: 'REPAIRED' });
+    fireEvent.click(screen.getByText('Reload workflow')); await screen.findByText('Status: REPAIRED');
+    expect(repair).toHaveBeenCalledTimes(1);
   });
   it('blocks workflow mutations when a correction is pending', async () => {
     localStorage.setItem('restricted-workflow-correction:job-1', JSON.stringify({ request: { revision: 1 }, photo: { id: 'p' }, staged: true }));

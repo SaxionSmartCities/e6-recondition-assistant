@@ -7,7 +7,7 @@ import nl.saxion.e6.recondition.domain.WorkflowPhaseType;
 
 /** Identity-aware adapter for replaying the linear execution path. */
 public final class WorkflowRehydration {
-    public sealed interface Event permits AnswerEvent, CommandEvent, DecisionEvent, EvidenceResolvedEvent, TerminationEvent {
+    public sealed interface Event permits AnswerEvent, CommandEvent, DecisionEvent, RepairDecisionEvent, EvidenceResolvedEvent, TerminationEvent {
         WorkflowCursor cursor();
     }
 
@@ -62,6 +62,19 @@ public final class WorkflowRehydration {
             Objects.requireNonNull(cursor);
             if (justification == null || justification.isBlank()) {
                 throw new IllegalArgumentException("Justification is required");
+            }
+        }
+    }
+
+    public record RepairDecisionEvent(WorkflowCursor cursor, WorkflowExecution.RepairDecision decision,
+                                      String actor, String justification, WorkflowInvalidation invalidation,
+                                      boolean outstandingDispositionEvidence) implements Event {
+        public RepairDecisionEvent {
+            Objects.requireNonNull(cursor);
+            Objects.requireNonNull(decision);
+            Objects.requireNonNull(invalidation);
+            if (actor == null || actor.isBlank() || justification == null || justification.isBlank()) {
+                throw new IllegalArgumentException("Actor and justification are required");
             }
         }
     }
@@ -153,6 +166,7 @@ public final class WorkflowRehydration {
         if (lifecycle != WorkflowLifecycle.IN_PROGRESS && lifecycle != WorkflowLifecycle.ESCALATED
                 && lifecycle != WorkflowLifecycle.COMPLETED && lifecycle != WorkflowLifecycle.SCRAPPED
                 && lifecycle != WorkflowLifecycle.ON_HOLD && lifecycle != WorkflowLifecycle.IN_REPAIR
+                && lifecycle != WorkflowLifecycle.REPAIRED
                 && lifecycle != WorkflowLifecycle.TERMINATED && lifecycle != WorkflowLifecycle.PENDING_EVIDENCE) {
             throw new IllegalArgumentException("Unsupported lifecycle");
         }
@@ -175,8 +189,9 @@ public final class WorkflowRehydration {
                 if (command.command() == WorkflowExecution.Command.UNDO
                         ? state.status() != WorkflowExecution.Status.COMPLETED
                             && state.status() != WorkflowExecution.Status.SCRAPPED
-                        : state.status() != (command.command() == WorkflowExecution.Command.RESUME
-                            ? WorkflowExecution.Status.ON_HOLD : WorkflowExecution.Status.IN_PROGRESS)) {
+                        : command.command() == WorkflowExecution.Command.RESUME
+                            ? state.status() != WorkflowExecution.Status.ON_HOLD && state.status() != WorkflowExecution.Status.REPAIRED
+                            : state.status() != WorkflowExecution.Status.IN_PROGRESS) {
                     throw new IllegalArgumentException("Inconsistent event history");
                 }
                 List<WorkflowCursor> expected = new ArrayList<>();
@@ -224,6 +239,30 @@ public final class WorkflowRehydration {
                 state = WorkflowExecution.review(state, state.cursor(), decision.decision(), decision.justification(),
                         decision.outstandingDispositionEvidence());
                 if (decision.outstandingDispositionEvidence() && state.status() != WorkflowExecution.Status.PENDING_EVIDENCE) {
+                    throw new IllegalArgumentException("Evidence flag without disposition");
+                }
+            } else if (event instanceof RepairDecisionEvent repair) {
+                if (state.status() != WorkflowExecution.Status.IN_REPAIR) {
+                    throw new IllegalArgumentException("Inconsistent repair history");
+                }
+                List<WorkflowCursor> expected = new ArrayList<>();
+                if (repair.decision() == WorkflowExecution.RepairDecision.COMPLETE) {
+                    for (int s = 0; s < state.outcomes().size(); s++) {
+                        for (int r = 0; r < state.outcomes().get(s).size(); r++) {
+                            expected.add(identity(new WorkflowExecution.Cursor(s, r)));
+                        }
+                    }
+                } else if (repair.decision() == WorkflowExecution.RepairDecision.CANCEL
+                        && state.outcomes().get(state.cursor().section()).size() > state.cursor().rule()) {
+                    expected.add(event.cursor());
+                }
+                if (repair.invalidation().rules().size() != expected.size()
+                        || !new java.util.HashSet<>(repair.invalidation().rules()).equals(new java.util.HashSet<>(expected))) {
+                    throw new IllegalArgumentException("Inconsistent repair invalidation");
+                }
+                state = WorkflowExecution.repairDecision(state, state.cursor(), repair.decision(), repair.justification(),
+                        repair.outstandingDispositionEvidence());
+                if (repair.outstandingDispositionEvidence() && state.status() != WorkflowExecution.Status.PENDING_EVIDENCE) {
                     throw new IllegalArgumentException("Evidence flag without disposition");
                 }
             } else if (event instanceof TerminationEvent termination) {

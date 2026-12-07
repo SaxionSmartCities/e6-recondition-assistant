@@ -4,6 +4,13 @@ import { workflowService } from './workflow.service';
 
 afterEach(() => vi.restoreAllMocks());
 
+it('forwards repair decisions', async () => {
+  const api = vi.spyOn(appServerApi.workflowJobs, 'decideWorkflowRepair').mockResolvedValue({ data: { revision: 2 } } as never);
+  const request = { revision: 1, decision: 'COMPLETE' as const, justification: 'done' };
+  await expect(workflowService.repair('job', request)).resolves.toEqual({ revision: 2 });
+  expect(api).toHaveBeenCalledWith('job', request);
+});
+
 it('forwards evidence requirement reads and resolution requests', async () => {
   const data = { revision: 1, requirements: [], canAttach: true, canWaive: false };
   const query = vi.spyOn(appServerApi.workflowJobs, 'getWorkflowEvidenceRequirements').mockResolvedValue({ data } as never);

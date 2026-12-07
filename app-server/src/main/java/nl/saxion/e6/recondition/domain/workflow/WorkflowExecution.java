@@ -22,7 +22,9 @@ public final class WorkflowExecution {
 
     public enum Decision {RESUME, REPAIR, SCRAP_DEVICE, TERMINATE}
 
-    public enum Status {IN_PROGRESS, ESCALATED, ON_HOLD, IN_REPAIR, PENDING_EVIDENCE, COMPLETED, SCRAPPED, TERMINATED}
+    public enum RepairDecision {COMPLETE, CANCEL, SCRAP_DEVICE}
+
+    public enum Status {IN_PROGRESS, ESCALATED, ON_HOLD, IN_REPAIR, REPAIRED, PENDING_EVIDENCE, COMPLETED, SCRAPPED, TERMINATED}
 
     public record Rule(RuleType type, BigDecimal weight, Priority safetyPriority) {
         public Rule {
@@ -154,7 +156,9 @@ public final class WorkflowExecution {
             return undo(state, expectedCursor);
         }
         if (!state.cursor.equals(expectedCursor)
-                || state.status != (command == Command.RESUME ? Status.ON_HOLD : Status.IN_PROGRESS)) {
+                || (command == Command.RESUME
+                ? state.status != Status.ON_HOLD && state.status != Status.REPAIRED
+                : state.status != Status.IN_PROGRESS)) {
             throw new IllegalStateException("Not the current executable rule");
         }
         if (command == Command.GO_BACK) {
@@ -177,6 +181,10 @@ public final class WorkflowExecution {
             return new State(state.sections, state.cursor, Status.ON_HOLD, null, null, state.outcomes, state.scores);
         }
         if (command == Command.RESUME) {
+            if (state.status == Status.REPAIRED) {
+                return new State(state.sections, state.cursor, Status.IN_PROGRESS, null, null,
+                        state.outcomes, state.scores);
+            }
             if (state.sections.get(state.cursor.section()).phase() != WorkflowPhaseType.SAFETY_CHECK) {
                 return new State(state.sections, state.cursor, Status.IN_PROGRESS, null, null,
                         state.outcomes, state.scores);
@@ -205,7 +213,7 @@ public final class WorkflowExecution {
             throw new IllegalArgumentException("Justification is required");
         }
         if (!state.cursor.equals(expectedCursor) || switch (state.status) {
-            case IN_PROGRESS, ON_HOLD, ESCALATED, IN_REPAIR, PENDING_EVIDENCE -> false;
+            case IN_PROGRESS, ON_HOLD, ESCALATED, IN_REPAIR, REPAIRED, PENDING_EVIDENCE -> false;
             default -> true;
         }) {
             throw new IllegalStateException("Not the current open job");
@@ -227,6 +235,38 @@ public final class WorkflowExecution {
         }
         outcomes.set(section, active);
         List<Score> scores = new ArrayList<>(state.scores);
+        scores.set(section, null);
+        return new State(state.sections, state.cursor, Status.ON_HOLD, null, null, outcomes, scores);
+    }
+
+    public static State repairDecision(State state, Cursor expectedCursor, RepairDecision decision,
+                                       String justification, boolean outstandingDispositionEvidence) {
+        Objects.requireNonNull(state);
+        Objects.requireNonNull(decision);
+        if (justification == null || justification.isBlank()) {
+            throw new IllegalArgumentException("Justification is required");
+        }
+        if (state.status != Status.IN_REPAIR || !state.cursor.equals(expectedCursor)) {
+            throw new IllegalStateException("Not the current repair");
+        }
+        List<List<Outcome>> outcomes = new ArrayList<>(state.outcomes);
+        List<Score> scores = new ArrayList<>(state.scores);
+        if (decision == RepairDecision.SCRAP_DEVICE) {
+            return disposition(state, outcomes, scores, Status.SCRAPPED, outstandingDispositionEvidence);
+        }
+        if (decision == RepairDecision.COMPLETE) {
+            for (int i = 0; i < state.sections.size(); i++) {
+                outcomes.set(i, List.of());
+                scores.set(i, null);
+            }
+            return new State(state.sections, next(state.sections, -1), Status.REPAIRED, null, null, outcomes, scores);
+        }
+        int section = state.cursor.section();
+        List<Outcome> active = new ArrayList<>(outcomes.get(section));
+        if (active.size() > state.cursor.rule()) {
+            active.remove(state.cursor.rule());
+        }
+        outcomes.set(section, active);
         scores.set(section, null);
         return new State(state.sections, state.cursor, Status.ON_HOLD, null, null, outcomes, scores);
     }

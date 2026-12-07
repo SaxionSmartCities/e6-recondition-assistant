@@ -23,6 +23,8 @@ import nl.saxion.e6.recondition.api.v1.model.WorkflowJobState;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowJobSummary;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowReviewHistory;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowReviewRequest;
+import nl.saxion.e6.recondition.api.v1.model.WorkflowRepairRequest;
+import nl.saxion.e6.recondition.api.v1.model.WorkflowRepairHistory;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowRuleCursor;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowStartRequest;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowTechnician;
@@ -201,6 +203,22 @@ public class WorkflowJobsResource implements WorkflowJobsApi {
   }
 
 
+  @Override
+  @RolesAllowed({"technician", "supervisor", "administrator"})
+  public Response decideWorkflowRepair(String jobId, WorkflowRepairRequest request) {
+    UUID id = id(jobId);
+    if (request == null || request.getRevision() == null || request.getRevision() < 0
+        || request.getDecision() == null || request.getJustification() == null || request.getJustification().isBlank())
+      throw new BadRequestException("Revision, decision and nonblank justification required");
+    try {
+      return Response.ok(map(answers.repairDecision(id, request.getRevision(),
+          WorkflowExecution.RepairDecision.valueOf(request.getDecision().name()), request.getJustification(),
+          request.getFinalEvidenceIds()))).build();
+    } catch (OptimisticLockException | JobWorkflowAnswerOrchestrator.Rejected e) {
+      return Response.status(Response.Status.CONFLICT).entity(e.getMessage()).build();
+    }
+  }
+
   private UUID id(String value) {
     try { return UUID.fromString(value); }
     catch (IllegalArgumentException | NullPointerException e) { throw new BadRequestException("Invalid job ID"); }
@@ -220,7 +238,12 @@ public class WorkflowJobsResource implements WorkflowJobsApi {
                 .decision(WorkflowReviewHistory.DecisionEnum.valueOf(event.review().decision().name()))
                 .priority(WorkflowReviewHistory.PriorityEnum.valueOf(event.review().priority().name()))
                 .issuer(event.review().issuer()).subject(event.review().subject())
-                .justification(event.review().justification()))).toList();
+                .justification(event.review().justification()))
+        .repair(event.repairDecision() == null ? null : new WorkflowRepairHistory()
+            .cursor(cursor(event.repairDecision().cursor()))
+            .decision(WorkflowRepairHistory.DecisionEnum.valueOf(event.repairDecision().decision().name()))
+            .issuer(event.repairDecision().issuer()).subject(event.repairDecision().subject())
+            .justification(event.repairDecision().justification()))).toList();
     return new WorkflowJobState().jobId(result.jobId()).revision(state.revision()).lifecycle(state.lifecycle().name())
         .cursor(cursor(state.cursor())).snapshot(state.snapshot()).history(history).statusInstruction(result.statusInstruction())
         .escalationPriority(result.escalationPriority() == null ? null

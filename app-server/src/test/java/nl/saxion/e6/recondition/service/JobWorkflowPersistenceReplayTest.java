@@ -31,6 +31,37 @@ class JobWorkflowPersistenceReplayTest {
   private static final WorkflowInvalidation NONE = new WorkflowInvalidation(List.of());
 
   @Test
+  void replaysRepairDecisionsAndEvidenceResolution() {
+    var review = new JobWorkflowPersistence.Review(TWO, WorkflowExecution.Decision.REPAIR,
+        WorkflowExecution.Priority.NORMAL, "issuer", "subject", "repair");
+    var prefix = List.of(event(1, "START", List.of(), NONE, null, null), answer(2, ONE),
+        event(3, "TECH_REVIEW", List.of(), NONE, null, TWO), event(4, "REVIEW", List.of(), NONE, review, null));
+    for (var decision : WorkflowExecution.RepairDecision.values()) {
+      boolean pending = decision == WorkflowExecution.RepairDecision.SCRAP_DEVICE;
+      var invalidation = decision == WorkflowExecution.RepairDecision.COMPLETE ? new WorkflowInvalidation(List.of(ONE)) : NONE;
+      var repair = new JobWorkflowPersistence.RepairDecision(TWO, decision, "issuer", "subject", "reason");
+      var history = new ArrayList<>(prefix);
+      history.add(new JobWorkflowPersistence.Event(5, "REPAIR_DECISION", List.of(), invalidation, null, null,
+          pending, null, null, repair));
+      var lifecycle = decision == WorkflowExecution.RepairDecision.COMPLETE ? WorkflowLifecycle.REPAIRED
+          : pending ? WorkflowLifecycle.PENDING_EVIDENCE : WorkflowLifecycle.ON_HOLD;
+      var cursor = decision == WorkflowExecution.RepairDecision.COMPLETE ? ONE : TWO;
+      var state = new JobWorkflowPersistence.State("snapshot", lifecycle, cursor, 5);
+      assertEquals(lifecycle.name(), JobWorkflowPersistence.replay(adapter(), history, state).status().name());
+      if (pending) {
+        history.add(new JobWorkflowPersistence.Event(6, "EVIDENCE_RESOLVED", List.of(), NONE, null, TWO, false, "SCRAPPED"));
+        assertEquals(WorkflowExecution.Status.SCRAPPED, JobWorkflowPersistence.replay(adapter(), history,
+            new JobWorkflowPersistence.State("snapshot", WorkflowLifecycle.SCRAPPED, TWO, 6)).status());
+      }
+    }
+    var corrupt = new ArrayList<>(prefix);
+    corrupt.add(new JobWorkflowPersistence.Event(5, "REPAIR_DECISION", List.of(), NONE, null, null, false, null, null,
+        new JobWorkflowPersistence.RepairDecision(TWO, WorkflowExecution.RepairDecision.COMPLETE, "issuer", "subject", "reason")));
+    assertThrows(IllegalStateException.class, () -> JobWorkflowPersistence.replay(adapter(), corrupt,
+        new JobWorkflowPersistence.State("snapshot", WorkflowLifecycle.REPAIRED, ONE, 5)));
+  }
+
+  @Test
   void replaysTerminationAndRejectsInvalidHistory() {
     var termination = new JobWorkflowPersistence.Termination(ONE, "issuer", "subject", "reason");
     var terminated = new JobWorkflowPersistence.Event(2, "TERMINATE", List.of(), NONE, null, null,

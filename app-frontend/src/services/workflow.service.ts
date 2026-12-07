@@ -1,4 +1,4 @@
-import type { WorkflowAnswerPreviewRequest, WorkflowAnswerRequest, WorkflowCommandRequest, WorkflowEvidenceCorrectionRequest, WorkflowEvidenceResolution, WorkflowReviewRequest, WorkflowStartRequest } from '@api/model';
+import type { WorkflowAnswerPreviewRequest, WorkflowAnswerRequest, WorkflowCommandRequest, WorkflowEvidenceCorrectionRequest, WorkflowEvidenceResolution, WorkflowRepairRequest, WorkflowReviewRequest, WorkflowStartRequest } from '@api/model';
 import { appServerApi } from './api';
 
 export type WorkflowCommand = WorkflowCommandRequest;
@@ -72,5 +72,8 @@ export const workflowService = {
   },
   async review(jobId: string, request: WorkflowReviewRequest) {
     return (await appServerApi.workflowJobs.reviewWorkflowJob(jobId, request)).data;
+  },
+  async repair(jobId: string, request: WorkflowRepairRequest) {
+    return (await appServerApi.workflowJobs.decideWorkflowRepair(jobId, request)).data;
   },
 };

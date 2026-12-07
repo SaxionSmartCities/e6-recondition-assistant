@@ -96,6 +96,15 @@ public class JobWorkflowAnswerOrchestrator {
     return execute(jobId, revision, attempt, () -> service.review(jobId, revision, decision, justification, attempt, finals));
   }
 
+  @Transactional(Transactional.TxType.NOT_SUPPORTED)
+  public JobWorkflowApplicationService.Result repairDecision(UUID jobId, long revision,
+      WorkflowExecution.RepairDecision decision, String justification, Collection<UUID> finals) {
+    if (jobId == null || revision < 0 || decision == null || justification == null || justification.isBlank())
+      throw new Rejected("Job, non-negative revision, decision and justification required");
+    var attempt = new Attempt();
+    return execute(jobId, revision, attempt, () -> service.repairDecision(jobId, revision, decision, justification, attempt, finals));
+  }
+
   private JobWorkflowApplicationService.Result execute(UUID jobId, long revision, Attempt attempt,
       java.util.function.Supplier<JobWorkflowApplicationService.Result> operation) {
     try {

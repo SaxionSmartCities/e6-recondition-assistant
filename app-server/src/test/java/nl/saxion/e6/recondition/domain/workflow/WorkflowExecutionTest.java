@@ -23,6 +23,91 @@ import org.junit.jupiter.api.Test;
 
 class WorkflowExecutionTest {
     @Test
+    void repairCompletionResetsAllProgressAndResumesFromFirstExecutableRule() {
+        Section empty = section(List.of(), null, null, false);
+        Section scored = section(List.of(rule(RuleType.INSPECTION_POINT, "1")), "0", "0", false);
+        State progress = answer(WorkflowExecution.start(List.of(empty, scored, empty, scored)), Outcome.PASS);
+        State escalated = answer(progress, Outcome.FAIL);
+        State repair = WorkflowExecution.review(escalated, escalated.cursor(), WorkflowExecution.Decision.REPAIR, "reason");
+        State repaired = WorkflowExecution.repairDecision(repair, repair.cursor(),
+                WorkflowExecution.RepairDecision.COMPLETE, "fixed", false);
+        assertEquals(Status.REPAIRED, repaired.status());
+        assertEquals(new Cursor(1, 0), repaired.cursor());
+        assertEquals(List.of(List.of(), List.of(), List.of(), List.of()), repaired.outcomes());
+        assertEquals(java.util.Arrays.asList(null, null, null, null), repaired.scores());
+        assertNotNull(repair.scores().get(1));
+        assertNotNull(repair.scores().get(3));
+        assertEquals(List.of(Outcome.FAIL), repair.outcomes().get(3));
+        assertNull(repaired.priority());
+        assertNull(repaired.intendedDisposition());
+        assertThrows(IllegalStateException.class, () -> answer(repaired, Outcome.PASS));
+        assertThrows(IllegalStateException.class, () -> WorkflowExecution.command(repaired, new Cursor(3, 0),
+                WorkflowExecution.Command.RESUME));
+        State resumed = WorkflowExecution.command(repaired, repaired.cursor(), WorkflowExecution.Command.RESUME);
+        assertEquals(Status.IN_PROGRESS, resumed.status());
+        assertEquals(Status.COMPLETED, answer(answer(resumed, Outcome.PASS), Outcome.PASS).status());
+        assertEquals(Status.TERMINATED, WorkflowExecution.terminate(repaired, repaired.cursor(), "reason").status());
+    }
+
+    @Test
+    void repairCancellationInvalidatesOnlyCurrentOutcomeAndScore() {
+        Section scored = section(List.of(rule(RuleType.INSPECTION_POINT, "1")), "0", "0", false);
+        State progress = answer(WorkflowExecution.start(List.of(scored, scored)), Outcome.PASS);
+        State escalated = answer(progress, Outcome.FAIL);
+        State repair = WorkflowExecution.review(escalated, escalated.cursor(), WorkflowExecution.Decision.REPAIR, "reason");
+        State held = WorkflowExecution.repairDecision(repair, repair.cursor(),
+                WorkflowExecution.RepairDecision.CANCEL, "cancelled", false);
+        assertEquals(Status.ON_HOLD, held.status());
+        assertEquals(repair.cursor(), held.cursor());
+        assertEquals(List.of(Outcome.PASS), held.outcomes().get(0));
+        assertEquals(List.of(), held.outcomes().get(1));
+        assertEquals(repair.scores().get(0), held.scores().get(0));
+        assertNull(held.scores().get(1));
+        State resumed = WorkflowExecution.command(held, held.cursor(), WorkflowExecution.Command.RESUME);
+        assertEquals(Status.COMPLETED, answer(resumed, Outcome.PASS).status());
+    }
+
+    @Test
+    void repairCancellationWithoutCurrentOutcomePreservesProgressUntilSafetyResume() {
+        Section safety = new Section(List.of(rule(RuleType.INSPECTION_POINT, "1"),
+                rule(RuleType.INSPECTION_POINT, "1")), d("0"), d("0"), false, WorkflowPhaseType.SAFETY_CHECK);
+        State progress = answer(WorkflowExecution.start(List.of(safety)), Outcome.PASS);
+        State escalated = WorkflowExecution.command(progress, progress.cursor(), WorkflowExecution.Command.HELP);
+        State repair = WorkflowExecution.review(escalated, escalated.cursor(), WorkflowExecution.Decision.REPAIR, "reason");
+        State held = WorkflowExecution.repairDecision(repair, repair.cursor(),
+                WorkflowExecution.RepairDecision.CANCEL, "cancelled", false);
+        assertEquals(progress.outcomes(), held.outcomes());
+        assertEquals(progress.cursor(), held.cursor());
+        State resumed = WorkflowExecution.command(held, held.cursor(), WorkflowExecution.Command.RESUME);
+        assertEquals(new Cursor(0, 0), resumed.cursor());
+        assertEquals(List.of(), resumed.outcomes().get(0));
+    }
+
+    @Test
+    void repairScrapUsesEvidenceGateAndRejectsInvalidDecisions() {
+        Section safety = section(List.of(rule(RuleType.SAFETY_GATE, "0")), null, null, false);
+        State start = WorkflowExecution.start(List.of(safety));
+        State escalated = answer(start, Outcome.FAIL);
+        State repair = WorkflowExecution.review(escalated, escalated.cursor(), WorkflowExecution.Decision.REPAIR, "reason");
+        for (boolean outstanding : List.of(false, true)) {
+            State result = WorkflowExecution.repairDecision(repair, repair.cursor(),
+                    WorkflowExecution.RepairDecision.SCRAP_DEVICE, "unrepairable", outstanding);
+            assertEquals(outstanding ? Status.PENDING_EVIDENCE : Status.SCRAPPED, result.status());
+            assertEquals(outstanding ? Status.SCRAPPED : null, result.intendedDisposition());
+            assertEquals(repair.outcomes(), result.outcomes());
+            if (outstanding) {
+                assertEquals(Status.SCRAPPED, WorkflowExecution.resolveEvidence(result, result.cursor(), Status.SCRAPPED).status());
+            }
+        }
+        for (var decision : WorkflowExecution.RepairDecision.values()) {
+            assertThrows(IllegalStateException.class, () -> WorkflowExecution.repairDecision(start, start.cursor(), decision, "reason", false));
+            assertThrows(IllegalStateException.class, () -> WorkflowExecution.repairDecision(repair, new Cursor(1, 0), decision, "reason", false));
+            assertThrows(IllegalArgumentException.class, () -> WorkflowExecution.repairDecision(repair, repair.cursor(), decision, " ", false));
+            assertThrows(IllegalArgumentException.class, () -> WorkflowExecution.repairDecision(repair, repair.cursor(), decision, null, false));
+        }
+        assertThrows(NullPointerException.class, () -> WorkflowExecution.repairDecision(repair, repair.cursor(), null, "reason", false));
+    }
+    @Test
     void terminatesEveryAvailableOpenStateWithoutChangingProgress() {
         Section section = section(List.of(rule(RuleType.INSPECTION_POINT, "1")), "0", "0", true);
         State start = WorkflowExecution.start(List.of(section));

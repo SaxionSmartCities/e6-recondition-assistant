@@ -43,8 +43,16 @@ public class JobWorkflowPersistence {
 
   public record Termination(WorkflowCursor cursor, String issuer, String subject, String justification) {}
 
+  public record RepairDecision(WorkflowCursor cursor, WorkflowExecution.RepairDecision decision,
+      String issuer, String subject, String justification) {}
+
   public record Event(long id, String type, List<WorkflowOutcome> outcomes, WorkflowInvalidation invalidation, Review review,
-      WorkflowCursor cursor, boolean outstandingDispositionEvidence, String resolvedDisposition, Termination termination) {
+      WorkflowCursor cursor, boolean outstandingDispositionEvidence, String resolvedDisposition, Termination termination,
+      RepairDecision repairDecision) {
+    public Event(long id, String type, List<WorkflowOutcome> outcomes, WorkflowInvalidation invalidation, Review review,
+        WorkflowCursor cursor, boolean outstandingDispositionEvidence, String resolvedDisposition, Termination termination) {
+      this(id, type, outcomes, invalidation, review, cursor, outstandingDispositionEvidence, resolvedDisposition, termination, null);
+    }
     public Event(long id, String type, List<WorkflowOutcome> outcomes, WorkflowInvalidation invalidation, Review review,
         WorkflowCursor cursor, boolean outstandingDispositionEvidence, String resolvedDisposition) {
       this(id, type, outcomes, invalidation, review, cursor, outstandingDispositionEvidence, resolvedDisposition, null);
@@ -67,9 +75,10 @@ public class JobWorkflowPersistence {
       throw new IllegalStateException("Inconsistent workflow history");
     var ordered = new java.util.ArrayList<WorkflowRehydration.Event>();
     for (var event : events.subList(1, events.size())) {
-      if ((event.outstandingDispositionEvidence() && !List.of("ANSWER", "REVIEW").contains(event.type()))
+      if ((event.outstandingDispositionEvidence() && !List.of("ANSWER", "REVIEW", "REPAIR_DECISION").contains(event.type()))
           || (event.resolvedDisposition() != null && !event.type().equals("EVIDENCE_RESOLVED"))
-          || (event.termination() != null && !event.type().equals("TERMINATE"))) {
+          || (event.termination() != null && !event.type().equals("TERMINATE"))
+          || (event.repairDecision() != null && !event.type().equals("REPAIR_DECISION"))) {
         throw new IllegalStateException("Inconsistent workflow history");
       }
       if (event.type().equals("TERMINATE") && event.termination() != null && event.outcomes().isEmpty()
@@ -79,6 +88,13 @@ public class JobWorkflowPersistence {
           && !event.termination().subject().isBlank() && event.termination().justification() != null
           && !event.termination().justification().isBlank()) {
         ordered.add(new WorkflowRehydration.TerminationEvent(event.termination().cursor(), event.termination().justification()));
+      } else if (event.type().equals("REPAIR_DECISION") && event.repairDecision() != null
+          && event.outcomes().isEmpty() && event.review() == null && event.cursor() == null && event.termination() == null) {
+        var repair = event.repairDecision();
+        if (repair.issuer() == null || repair.issuer().isBlank() || repair.subject() == null || repair.subject().isBlank())
+          throw new IllegalStateException("Inconsistent repair actor");
+        ordered.add(new WorkflowRehydration.RepairDecisionEvent(repair.cursor(), repair.decision(),
+            repair.issuer() + ":" + repair.subject(), repair.justification(), event.invalidation(), event.outstandingDispositionEvidence()));
       } else if (event.type().equals("REVIEW") && event.review() != null && event.outcomes().isEmpty()) {
         var review = event.review();
         ordered.add(new WorkflowRehydration.DecisionEvent(review.cursor(), review.decision(), review.priority(),
@@ -119,13 +135,15 @@ public class JobWorkflowPersistence {
     if (jobs.find(jobId, organizationId).isEmpty()) throw new IllegalArgumentException("Job not found");
     return events.findByJob(jobId).stream().map(event -> new Event(event.id(), event.type(),
         eventOutcomes.findByEvent(event.id()), new WorkflowInvalidation(invalidations.findByEvent(event.id())),
-        event.decision() == null ? null : new Review(new WorkflowCursor(event.occurrence(), event.rule()),
+        !event.type().equals("REVIEW") ? null : new Review(new WorkflowCursor(event.occurrence(), event.rule()),
             WorkflowExecution.Decision.valueOf(event.decision()), WorkflowExecution.Priority.valueOf(event.priority()),
             event.issuer(), event.subject(), event.justification()),
        event.decision() != null || event.occurrence() == null || event.type().equals("TERMINATE") ? null : new WorkflowCursor(event.occurrence(), event.rule()),
         event.outstandingDispositionEvidence(), event.resolvedDisposition(),
         event.type().equals("TERMINATE") ? new Termination(new WorkflowCursor(event.occurrence(), event.rule()),
-            event.issuer(), event.subject(), event.justification()) : null)).toList();
+            event.issuer(), event.subject(), event.justification()) : null,
+        event.type().equals("REPAIR_DECISION") ? new RepairDecision(new WorkflowCursor(event.occurrence(), event.rule()),
+            WorkflowExecution.RepairDecision.valueOf(event.decision()), event.issuer(), event.subject(), event.justification()) : null)).toList();
   }
 
   /** Caller authorizes the job and verifies that all disposition evidence is resolved. */
@@ -196,13 +214,32 @@ public class JobWorkflowPersistence {
         List.of(), new WorkflowInvalidation(List.of()), null, termination);
   }
 
+  @Transactional(rollbackOn = Exception.class)
+  public long writeRepairDecision(UUID jobId, long organizationId, long expectedVersion, String snapshot,
+      WorkflowLifecycle lifecycle, WorkflowCursor cursor, WorkflowInvalidation invalidation, RepairDecision repair) {
+    Objects.requireNonNull(repair);
+    if (repair.cursor() == null || repair.decision() == null || repair.issuer() == null || repair.issuer().isBlank()
+        || repair.subject() == null || repair.subject().isBlank() || repair.justification() == null || repair.justification().isBlank())
+      throw new IllegalArgumentException("Invalid repair decision");
+    return writeInternal(jobId, organizationId, expectedVersion, snapshot, lifecycle, cursor, "REPAIR_DECISION",
+        List.of(), invalidation, null, null, repair);
+  }
+
   private long writeInternal(UUID jobId, long organizationId, long expectedVersion, String snapshot,
       WorkflowLifecycle lifecycle, WorkflowCursor cursor, String eventType,
       List<WorkflowOutcome> outcomes, WorkflowInvalidation invalidation, Review review, Termination termination) {
+    return writeInternal(jobId, organizationId, expectedVersion, snapshot, lifecycle, cursor, eventType,
+        outcomes, invalidation, review, termination, null);
+  }
+
+  private long writeInternal(UUID jobId, long organizationId, long expectedVersion, String snapshot,
+      WorkflowLifecycle lifecycle, WorkflowCursor cursor, String eventType,
+      List<WorkflowOutcome> outcomes, WorkflowInvalidation invalidation, Review review, Termination termination, RepairDecision repair) {
     validateSnapshot(snapshot);
     Objects.requireNonNull(lifecycle, "lifecycle");
     if (eventType == null || eventType.isBlank()) throw new IllegalArgumentException("eventType required");
     if (eventType.equals("TERMINATE") && termination == null) throw new IllegalArgumentException("Termination details required");
+    if (eventType.equals("REPAIR_DECISION") && repair == null) throw new IllegalArgumentException("Repair details required");
     outcomes = List.copyOf(outcomes);
     Objects.requireNonNull(invalidation, "invalidation");
     var job = revisions.lock(jobId, organizationId).orElseThrow(() -> new IllegalArgumentException("Job not found"));
@@ -215,13 +252,16 @@ public class JobWorkflowPersistence {
     boolean command = List.of("HELP", "TECH_REVIEW", "HOLD", "RESUME", "GO_BACK", "UNDO").contains(eventType);
     boolean pendingDisposition = lifecycle == WorkflowLifecycle.PENDING_EVIDENCE;
     if (pendingDisposition && !(eventType.equals("ANSWER") && review == null
-        || eventType.equals("REVIEW") && review != null)) {
+        || eventType.equals("REVIEW") && review != null || eventType.equals("REPAIR_DECISION") && repair != null
+            && repair.decision() == WorkflowExecution.RepairDecision.SCRAP_DEVICE)) {
       throw new IllegalArgumentException("Pending evidence requires an answer or review decision");
     }
     WorkflowCursor eventCursor = command ? states.find(jobId, organizationId)
         .orElseThrow(() -> new IllegalStateException("Workflow not initialized")).cursor() : null;
     states.upsert(jobId, snapshot, lifecycle, cursor);
-    long event = termination != null ? events.appendTermination(jobId, termination.cursor().occurrenceId(),
+    long event = repair != null ? events.appendRepairDecision(jobId, repair.decision().name(), repair.cursor().occurrenceId(),
+            repair.cursor().ruleId(), repair.issuer(), repair.subject(), repair.justification(), pendingDisposition)
+        : termination != null ? events.appendTermination(jobId, termination.cursor().occurrenceId(),
             termination.cursor().ruleId(), termination.issuer(), termination.subject(), termination.justification())
         : review != null ? events.appendReview(jobId, review.decision().name(), review.priority().name(), review.cursor().occurrenceId(),
             review.cursor().ruleId(), review.issuer(), review.subject(), review.justification(), pendingDisposition)

@@ -460,6 +460,32 @@ paths:
         '403': {description: Access denied.}
         '404': {description: Workflow job not found.}
         '409': {description: 'Stale revision, rejected decision, or invalid, consumed or mismatched evidence.'}
+  '/workflow-jobs/{jobId}/repair-decisions':
+    parameters:
+      - name: jobId
+        in: path
+        required: true
+        schema: {type: string}
+    post:
+      tags: [WorkflowJobs]
+      operationId: decideWorkflowRepair
+      summary: Record a justified repair decision
+      description: Requires a same-organization technician, supervisor or administrator. Reload after an uncertain submission; stale revisions are rejected. Final evidence is accepted only for scrap and must be staged for this job and actor.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/WorkflowRepairRequest'}
+      responses:
+        '200':
+          description: Persisted workflow state.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WorkflowJobState'}
+        '400': {description: Invalid request.}
+        '403': {description: Access denied.}
+        '404': {description: Workflow job not found.}
+        '409': {description: 'Stale revision, rejected decision, or invalid, consumed or mismatched evidence.'}
   /risk-characteristics:
     get:
       tags: [RiskManagement]
@@ -1672,6 +1698,27 @@ components:
           uniqueItems: true
           description: Optional FINAL uploads for a final disposition decision (SCRAP_DEVICE or TERMINATE); omitted and empty are equivalent. Do not supply for non-final decisions.
           items: {type: string, format: uuid}
+    WorkflowRepairRequest:
+      type: object
+      required: [revision, decision, justification]
+      properties:
+        revision: {type: integer, format: int64, minimum: 0}
+        decision: {type: string, enum: [COMPLETE, CANCEL, SCRAP_DEVICE]}
+        justification: {type: string, minLength: 1, pattern: '\S'}
+        finalEvidenceIds:
+          type: array
+          uniqueItems: true
+          description: Optional FINAL uploads for SCRAP_DEVICE only.
+          items: {type: string, format: uuid}
+    WorkflowRepairHistory:
+      type: object
+      required: [cursor, decision, issuer, subject, justification]
+      properties:
+        cursor: {$ref: '#/components/schemas/WorkflowRuleCursor'}
+        decision: {type: string, enum: [COMPLETE, CANCEL, SCRAP_DEVICE]}
+        issuer: {type: string}
+        subject: {type: string}
+        justification: {type: string}
     WorkflowReviewHistory:
       type: object
       required: [cursor, decision, priority, issuer, subject, justification]
@@ -1754,6 +1801,8 @@ components:
           items: {$ref: '#/components/schemas/WorkflowJobOutcome'}
         review:
           $ref: '#/components/schemas/WorkflowReviewHistory'
+        repair:
+          $ref: '#/components/schemas/WorkflowRepairHistory'
     WorkflowJobOutcome:
       type: object
       required: [cursor, answer]

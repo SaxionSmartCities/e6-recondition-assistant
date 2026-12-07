@@ -56,6 +56,16 @@ public class JobWorkflowEventDao {
         .getSingleResult()).longValue();
   }
 
+  public long appendRepairDecision(UUID jobId, String decision, String occurrence, String rule,
+      String issuer, String subject, String justification, boolean outstanding) {
+    return ((Number) em.createNativeQuery("INSERT INTO job_workflow_event "
+            + "(job_id, event_type, decision, cursor_occurrence_id, cursor_rule_id, actor_issuer, actor_subject, justification, outstanding_disposition_evidence) "
+            + "VALUES (:job, 'REPAIR_DECISION', :decision, :occurrence, :rule, :issuer, :subject, :justification, :outstanding) RETURNING id")
+        .setParameter("job", jobId).setParameter("decision", decision).setParameter("occurrence", occurrence)
+        .setParameter("rule", rule).setParameter("issuer", issuer).setParameter("subject", subject)
+        .setParameter("justification", justification).setParameter("outstanding", outstanding).getSingleResult()).longValue();
+  }
+
   public long appendReview(UUID jobId, String decision, String priority, String occurrence, String rule,
       String issuer, String subject, String justification) {
     return appendReview(jobId, decision, priority, occurrence, rule, issuer, subject, justification, false);

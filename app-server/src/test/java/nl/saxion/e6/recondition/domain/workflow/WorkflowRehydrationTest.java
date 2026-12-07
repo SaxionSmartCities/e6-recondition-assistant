@@ -12,6 +12,44 @@ import org.junit.jupiter.api.Test;
 
 class WorkflowRehydrationTest {
     @Test
+    void replaysRepairDecisionsAndRejectsInvalidHistory() {
+        var adapter = adapter();
+        var first = cursor("first", "same");
+        var current = cursor("second", "same");
+        var answer = new WorkflowRehydration.AnswerEvent(outcome("first", "same", WorkflowOutcome.Answer.PASS));
+        var help = new WorkflowRehydration.CommandEvent(current, WorkflowExecution.Command.HELP);
+        var review = new WorkflowRehydration.DecisionEvent(current, WorkflowExecution.Decision.REPAIR,
+                WorkflowExecution.Priority.URGENT, "reviewer", "reason", new WorkflowInvalidation(List.of()));
+        var complete = new WorkflowRehydration.RepairDecisionEvent(current, WorkflowExecution.RepairDecision.COMPLETE,
+                "technician", "fixed", new WorkflowInvalidation(List.of(first)), false);
+        var base = List.<WorkflowRehydration.Event>of(answer, help, review, complete);
+        var repaired = adapter.rehydrateEvents(base, List.of(), WorkflowLifecycle.REPAIRED, first);
+        assertEquals(List.of(), repaired.outcomes().get(0));
+        var resumed = new java.util.ArrayList<>(base);
+        resumed.add(new WorkflowRehydration.CommandEvent(first, WorkflowExecution.Command.RESUME));
+        assertEquals(WorkflowExecution.Status.IN_PROGRESS,
+                adapter.rehydrateEvents(resumed, List.of(), WorkflowLifecycle.IN_PROGRESS, first).status());
+        var terminate = new java.util.ArrayList<>(base);
+        terminate.add(new WorkflowRehydration.TerminationEvent(first, "reason"));
+        assertEquals(WorkflowExecution.Status.TERMINATED,
+                adapter.rehydrateEvents(terminate, List.of(), WorkflowLifecycle.TERMINATED, first).status());
+        var cancel = new WorkflowRehydration.RepairDecisionEvent(current, WorkflowExecution.RepairDecision.CANCEL,
+                "technician", "cancelled", new WorkflowInvalidation(List.of()), false);
+        assertEquals(WorkflowExecution.Status.ON_HOLD, adapter.rehydrateEvents(List.of(answer, help, review, cancel),
+                List.of(), WorkflowLifecycle.ON_HOLD, current).status());
+        var scrap = new WorkflowRehydration.RepairDecisionEvent(current, WorkflowExecution.RepairDecision.SCRAP_DEVICE,
+                "technician", "unrepairable", new WorkflowInvalidation(List.of()), true);
+        assertEquals(WorkflowExecution.Status.PENDING_EVIDENCE,
+                adapter.rehydrateEvents(List.of(answer, help, review, scrap), List.of(),
+                        WorkflowLifecycle.PENDING_EVIDENCE, current).status());
+        var bad = new WorkflowRehydration.RepairDecisionEvent(current, WorkflowExecution.RepairDecision.COMPLETE,
+                "technician", "fixed", new WorkflowInvalidation(List.of()), false);
+        assertThrows(IllegalArgumentException.class, () -> adapter.rehydrateEvents(List.of(answer, help, review, bad),
+                List.of(), WorkflowLifecycle.REPAIRED, first));
+        assertThrows(IllegalArgumentException.class, () -> adapter.rehydrateEvents(List.of(complete), List.of(),
+                WorkflowLifecycle.REPAIRED, first));
+    }
+    @Test
     void replaysTerminationFromAvailableOpenStates() {
         var adapter = adapter();
         var first = cursor("first", "same");

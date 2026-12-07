@@ -435,7 +435,9 @@ public class JobWorkflowApplicationService {
     var state = runtime.readState(jobId, job.getOrganizationId()).orElseThrow(() -> new IllegalStateException("Workflow not initialized"));
     boolean eligible = command == WorkflowExecution.Command.UNDO
         ? List.of(WorkflowLifecycle.COMPLETED, WorkflowLifecycle.SCRAPPED).contains(state.lifecycle())
-        : state.lifecycle() == (command == WorkflowExecution.Command.RESUME ? WorkflowLifecycle.ON_HOLD : WorkflowLifecycle.IN_PROGRESS);
+        : command == WorkflowExecution.Command.RESUME
+            ? List.of(WorkflowLifecycle.ON_HOLD, WorkflowLifecycle.REPAIRED).contains(state.lifecycle())
+            : state.lifecycle() == WorkflowLifecycle.IN_PROGRESS;
     if (!eligible)
       throw new JobWorkflowAnswerOrchestrator.Rejected("Invalid lifecycle for command");
     var payload = payloads.find(job.getConfigurationPayloadId()).orElseThrow(() -> new IllegalStateException("Pinned snapshot missing"));
@@ -500,7 +502,7 @@ public class JobWorkflowApplicationService {
       throw new JobWorkflowAnswerOrchestrator.Rejected("Invalid lifecycle for termination");
     boolean privileged = authorization.hasVerifiedRole(actor, "technician") || authorization.hasVerifiedRole(actor, "supervisor")
         || authorization.hasVerifiedRole(actor, "administrator");
-    if (!privileged && state.lifecycle() != WorkflowLifecycle.ON_HOLD) {
+    if (!privileged && state.lifecycle() != WorkflowLifecycle.ON_HOLD && state.lifecycle() != WorkflowLifecycle.REPAIRED) {
       if (state.lifecycle() != WorkflowLifecycle.IN_PROGRESS) throw new ForbiddenException("Technician required");
       authorization.authorizeAssigned(actor, job);
     }
@@ -582,6 +584,59 @@ public class JobWorkflowApplicationService {
     return result(job);
   }
 
+  @Transactional(rollbackOn = Exception.class)
+  public Result repairDecision(UUID jobId, long revision, WorkflowExecution.RepairDecision decision, String justification,
+      JobWorkflowAnswerOrchestrator.Attempt attempt, Collection<UUID> finals) {
+    Objects.requireNonNull(attempt, "Orchestrator attempt required");
+    if (jobId == null || revision < 0 || decision == null || justification == null || justification.isBlank()
+        || (finals != null && finals.stream().anyMatch(Objects::isNull)))
+      throw new JobWorkflowAnswerOrchestrator.Rejected("Job, non-negative revision, decision and justification required");
+    User actor = authorization.access(true);
+    var job = revisions.lock(jobId, actor.getOrganization().getId())
+        .orElseThrow(() -> new ForbiddenException("Job access denied"));
+    authorization.authorizeMutation(actor, job);
+    revisions.requireRevision(job, revision);
+    attempt.authorized(job.getOrganizationId(), actor.getIssuer(), actor.getSubject());
+    var state = runtime.readState(jobId, job.getOrganizationId()).orElseThrow(() -> new IllegalStateException("Workflow not initialized"));
+    if (state.lifecycle() != WorkflowLifecycle.IN_REPAIR)
+      throw new JobWorkflowAnswerOrchestrator.Rejected("Job is not in repair");
+    var payload = payloads.find(job.getConfigurationPayloadId()).orElseThrow(() -> new IllegalStateException("Pinned snapshot missing"));
+    if (!WorkflowSnapshotResolver.SNAPSHOT_SCHEMA.equals(payload.getSchemaVersion())
+        || !state.snapshot().equals(payload.getPayload())) throw new IllegalStateException("Pinned snapshot mismatch");
+    var pinned = snapshot(state.snapshot());
+    var adapter = new WorkflowRehydration(pinned);
+    var previous = JobWorkflowPersistence.replay(adapter, runtime.readEvents(jobId, job.getOrganizationId()), state);
+    if (!job.getStatus().equals(state.lifecycle().name()) || !Objects.equals(job.getCursor(), write(state.cursor())))
+      throw new IllegalStateException("Inconsistent job state");
+    boolean scrap = decision == WorkflowExecution.RepairDecision.SCRAP_DEVICE;
+    if (!scrap && finals != null && !finals.isEmpty())
+      throw new JobWorkflowAnswerOrchestrator.Rejected("No final disposition produced");
+    boolean pending = scrap && ((pinned.finalPhotoRequired() && (finals == null || finals.isEmpty()))
+        || requirements.findOutstandingByJob(jobId).stream().anyMatch(r -> r.getContext() == EvidenceContext.DEFECT));
+    var next = WorkflowExecution.repairDecision(previous, previous.cursor(), decision, justification, pending);
+    var invalidated = new java.util.ArrayList<WorkflowCursor>();
+    if (decision == WorkflowExecution.RepairDecision.COMPLETE) {
+      for (int s = 0; s < previous.outcomes().size(); s++)
+        for (int r = 0; r < previous.outcomes().get(s).size(); r++)
+          invalidated.add(adapter.identity(new WorkflowExecution.Cursor(s, r)));
+    } else if (decision == WorkflowExecution.RepairDecision.CANCEL
+        && previous.outcomes().get(previous.cursor().section()).size() > previous.cursor().rule()) {
+      invalidated.add(state.cursor());
+    }
+    var repair = new JobWorkflowPersistence.RepairDecision(state.cursor(), decision, actor.getIssuer(), actor.getSubject(), justification);
+    runtime.writeRepairDecision(jobId, job.getOrganizationId(), revision, state.snapshot(),
+        WorkflowLifecycle.valueOf(next.status().name()), adapter.identity(next.cursor()), new WorkflowInvalidation(invalidated), repair);
+    if ((scrap && pinned.finalPhotoRequired()) || (finals != null && !finals.isEmpty())) {
+      long eventId = runtime.readEvents(jobId, job.getOrganizationId()).getLast().id();
+      if (pinned.finalPhotoRequired()) requirements.create(jobId, eventId, EvidenceContext.FINAL, null, null, "SCRAPPED");
+      evidence.associate(finals, actor, jobId, null, eventId, EvidenceContext.FINAL, null, "SCRAPPED");
+    }
+    sync(job, adapter, next);
+    jobs.flush();
+    audit.appendHuman(job, actor, "WORKFLOW_REPAIR_DECIDED", write(repair));
+    return result(job);
+  }
+
   private void sync(Job job, WorkflowRehydration adapter, WorkflowExecution.State state) {
     job.setStatus(state.status().name());
     job.setCursor(write(adapter.identity(state.cursor())));
@@ -604,7 +659,9 @@ public class JobWorkflowApplicationService {
       if (lastWorkflowEvent.type().equals("ANSWER") && pinned.sections().get(position.section()).rules().get(position.rule()).type()
           == nl.saxion.e6.recondition.domain.RuleType.SAFETY_GATE) safetyPriority = priority;
     }
-    var instruction = pinned.statusInstructions().get(state.lifecycle().name());
+    var instruction = state.lifecycle() == WorkflowLifecycle.REPAIRED
+        ? "Repair is complete. Select RESUME to restart the workflow from the beginning."
+        : pinned.statusInstructions().get(state.lifecycle().name());
     return new Result(job.getId(), state, events, safetyPriority, priority,
         instruction == null || instruction.isBlank() ? null : instruction);
   }

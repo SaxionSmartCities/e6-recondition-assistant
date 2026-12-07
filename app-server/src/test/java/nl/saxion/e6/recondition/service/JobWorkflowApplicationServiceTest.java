@@ -85,6 +85,56 @@ class JobWorkflowApplicationServiceTest {
   }
 
   @Test
+  void repairDecisionsPersistTransitionsAndRejectUnrelatedFinalEvidence() {
+    user.setRoles(Set.of("technician"));
+    job.setStatus("IN_REPAIR");
+    var review = new JobWorkflowPersistence.Review(cursor, WorkflowExecution.Decision.REPAIR,
+        WorkflowExecution.Priority.NORMAL, "issuer", "subject", "repair");
+    var history = List.of(start, new JobWorkflowPersistence.Event(2, "TECH_REVIEW", List.of(),
+        new WorkflowInvalidation(List.of()), null, cursor),
+        new JobWorkflowPersistence.Event(3, "REVIEW", List.of(), new WorkflowInvalidation(List.of()), review));
+    when(service.runtime.readEvents(id, 1)).thenReturn(history);
+    when(service.runtime.readState(id, 1)).thenReturn(Optional.of(
+        new JobWorkflowPersistence.State(snapshot, WorkflowLifecycle.IN_REPAIR, cursor, 0)));
+    var orchestrator = new JobWorkflowAnswerOrchestrator();
+    orchestrator.service = service;
+    orchestrator.recorder = mock(JobWorkflowFailureRecorder.class);
+    assertThrows(JobWorkflowAnswerOrchestrator.Rejected.class, () -> orchestrator.repairDecision(id, 0,
+        WorkflowExecution.RepairDecision.COMPLETE, "reason", Set.of(UUID.randomUUID())));
+    for (var decision : WorkflowExecution.RepairDecision.values()) {
+      job.setStatus("IN_REPAIR");
+      orchestrator.repairDecision(id, 0, decision, "reason", Set.of());
+      var expected = switch (decision) {
+        case COMPLETE -> WorkflowLifecycle.REPAIRED;
+        case CANCEL -> WorkflowLifecycle.ON_HOLD;
+        case SCRAP_DEVICE -> WorkflowLifecycle.SCRAPPED;
+      };
+      verify(service.runtime).writeRepairDecision(eq(id), eq(1L), eq(0L), eq(snapshot), eq(expected), eq(cursor),
+          eq(new WorkflowInvalidation(List.of())), eq(new JobWorkflowPersistence.RepairDecision(cursor, decision,
+              "issuer", "subject", "reason")));
+      assertEquals(expected.name(), job.getStatus());
+    }
+  }
+
+  @Test
+  void repairDecisionRejectsOperatorsStaleRequestsAndWrongLifecycle() {
+    var orchestrator = new JobWorkflowAnswerOrchestrator();
+    orchestrator.service = service;
+    orchestrator.recorder = mock(JobWorkflowFailureRecorder.class);
+    assertThrows(ForbiddenException.class, () -> orchestrator.repairDecision(id, 0,
+        WorkflowExecution.RepairDecision.COMPLETE, "reason", Set.of()));
+    user.setRoles(Set.of("technician"));
+    assertThrows(OptimisticLockException.class, () -> orchestrator.repairDecision(id, 5,
+        WorkflowExecution.RepairDecision.COMPLETE, "reason", Set.of()));
+    assertThrows(JobWorkflowAnswerOrchestrator.Rejected.class, () -> orchestrator.repairDecision(id, 0,
+        WorkflowExecution.RepairDecision.COMPLETE, "reason", Set.of()));
+    assertThrows(JobWorkflowAnswerOrchestrator.Rejected.class, () -> orchestrator.repairDecision(id, 0,
+        WorkflowExecution.RepairDecision.COMPLETE, " ", Set.of()));
+    verify(service.runtime, never()).writeRepairDecision(any(), anyLong(), anyLong(), any(), any(), any(), any(), any());
+    verifyNoInteractions(orchestrator.recorder);
+  }
+
+  @Test
   void correctionRejectsUnauthorizedAndClosedJobs() {
     UUID original = UUID.randomUUID();
     UUID replacement = UUID.randomUUID();

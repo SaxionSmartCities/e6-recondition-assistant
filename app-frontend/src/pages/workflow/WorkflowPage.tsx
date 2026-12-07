@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import axios from 'axios';
 import { useTranslation } from 'react-i18next';
-import type { DeviceType, WorkflowJobState, WorkflowReviewRequest, WorkflowStartRequest } from '@api/model';
+import type { DeviceType, WorkflowJobState, WorkflowRepairRequest, WorkflowReviewRequest, WorkflowStartRequest } from '@api/model';
 import { workflowService, type WorkflowCommand } from '../../services/workflow.service';
 import { deviceTypesService } from '../../services/device-types.service';
 import { useAuth } from '../../context/useAuth';
@@ -20,7 +20,8 @@ type PendingStart = WorkflowStartRequest & { intakePhotos?: SavedIntake[]; intak
 type PendingJob = {
   jobId: string; revision: number; photos: (SavedIntake & { context: 'DEFECT' | 'FINAL'; revision?: number })[];
   action: { kind: 'answer'; cursor: NonNullable<WorkflowJobState['cursor']>; answer: 'PASS' | 'FAIL' } |
-    { kind: 'review'; decision: WorkflowReviewRequest['decision']; justification: string };
+    { kind: 'review'; decision: WorkflowReviewRequest['decision']; justification: string } |
+    { kind: 'repair'; decision: 'SCRAP_DEVICE'; justification: string };
   actionStarted?: boolean;
   actionRejected?: boolean;
 };
@@ -41,7 +42,8 @@ function readPendingJob(id: string): PendingJob | 'unrecoverable' | null {
           ['DEFECT', 'FINAL'].includes(p.context) && (p.revision === undefined || (Number.isSafeInteger(p.revision) && p.revision >= 0))) &&
         ((value.action?.kind === 'answer' && ['PASS', 'FAIL'].includes(value.action.answer) &&
           typeof value.action.cursor?.occurrenceId === 'string' && typeof value.action.cursor?.ruleId === 'string') ||
-         (value.action?.kind === 'review' && ['SCRAP_DEVICE', 'TERMINATE'].includes(value.action.decision) && typeof value.action.justification === 'string' && value.action.justification.trim())) &&
+         (value.action?.kind === 'review' && ['SCRAP_DEVICE', 'TERMINATE'].includes(value.action.decision) && typeof value.action.justification === 'string' && value.action.justification.trim()) ||
+         (value.action?.kind === 'repair' && value.action.decision === 'SCRAP_DEVICE' && typeof value.action.justification === 'string' && value.action.justification.trim())) &&
         (value.actionStarted === undefined || typeof value.actionStarted === 'boolean') &&
         (value.actionRejected === undefined || typeof value.actionRejected === 'boolean')) return value;
   } catch { /* Do not discard an unreadable pending upload. */ }
@@ -160,6 +162,7 @@ export default function WorkflowPage() {
   const [preview, setPreview] = useState<{ key: string; status: 'ready' | 'error'; final: boolean } | null>(null);
   const [previewRetry, setPreviewRetry] = useState(0);
   const [decision, setDecision] = useState<WorkflowReviewRequest['decision']>('RESUME');
+  const [repairDecision, setRepairDecision] = useState<WorkflowRepairRequest['decision']>('COMPLETE');
   const [justification, setJustification] = useState('');
   const [terminationJustification, setTerminationJustification] = useState('');
   const [defectPhotos, setDefectPhotos] = useState<Photo[]>([]);
@@ -321,7 +324,9 @@ export default function WorkflowPage() {
         ? await workflowService.answer(pending.jobId, { revision: pending.revision, cursor: action.cursor, answer: action.answer,
           ...(pending.photos.some((p) => p.context === 'DEFECT') ? { defectEvidenceIds: ids('DEFECT') } : {}),
           ...(pending.photos.some((p) => p.context === 'FINAL') ? { finalEvidenceIds: ids('FINAL') } : {}) })
-        : await workflowService.review(pending.jobId, { revision: pending.revision, decision: action.decision, justification: action.justification, finalEvidenceIds: ids('FINAL') });
+        : action.kind === 'repair'
+          ? await workflowService.repair(pending.jobId, { revision: pending.revision, decision: action.decision, justification: action.justification, finalEvidenceIds: ids('FINAL') })
+          : await workflowService.review(pending.jobId, { revision: pending.revision, decision: action.decision, justification: action.justification, finalEvidenceIds: ids('FINAL') });
       } catch (e) {
         const status = axios.isAxiosError(e) ? e.response?.status : undefined;
         if (status && [400, 403, 404, 409, 422].includes(status)) { pending.actionRejected = true; persist(); }
@@ -401,8 +406,8 @@ export default function WorkflowPage() {
     const technician = user?.roles.some((role) => ['technician', 'supervisor', 'administrator'].includes(role)) ?? false;
     const operator = user?.roles.some((role) => ['operator', 'technician', 'supervisor', 'administrator'].includes(role)) ?? false;
     const eligible = state && (value === 'UNDO' ? technician && ['COMPLETED', 'SCRAPPED'].includes(state.lifecycle)
-      : value === 'TERMINATE' ? !!terminationJustification.trim() && (technician && ['IN_PROGRESS', 'ON_HOLD', 'ESCALATED', 'IN_REPAIR', 'PENDING_EVIDENCE'].includes(state.lifecycle) || operator && ['IN_PROGRESS', 'ON_HOLD'].includes(state.lifecycle))
-        : value === 'RESUME' ? state.lifecycle === 'ON_HOLD' : state.lifecycle === 'IN_PROGRESS');
+      : value === 'TERMINATE' ? !!terminationJustification.trim() && (technician && ['IN_PROGRESS', 'ON_HOLD', 'ESCALATED', 'IN_REPAIR', 'REPAIRED', 'PENDING_EVIDENCE'].includes(state.lifecycle) || operator && ['IN_PROGRESS', 'ON_HOLD', 'REPAIRED'].includes(state.lifecycle))
+        : value === 'RESUME' ? operator && ['ON_HOLD', 'REPAIRED'].includes(state.lifecycle) : state.lifecycle === 'IN_PROGRESS');
     if (!state || state.jobId !== jobId || pendingJob || pendingResolution || pendingCorrection || readPendingJob(state.jobId) || !eligible || !state.cursor?.occurrenceId || !state.cursor.ruleId || (value === 'GO_BACK' && !canGoBack(state)) || flight.current || blocked || busy) return;
     flight.current = true; setBusy(true); setError('');
     try { setState(await workflowService.command(state.jobId, { revision: state.revision, cursor: state.cursor, command: value, ...(value === 'TERMINATE' ? { justification: terminationJustification.trim() } : {}) })); setAnswer(''); setTerminationJustification(''); }
@@ -437,6 +442,25 @@ export default function WorkflowPage() {
       setState(await workflowService.review(state.jobId, { revision, decision, justification: justification.trim(), ...(ids.length ? { finalEvidenceIds: ids as unknown as Set<string> } : {}) }));
       setJustification('');
       setFinalPhotos([]);
+    } catch (e) {
+      if (readPendingJob(state.jobId)) { setPendingJob(readPendingJob(state.jobId)); setError(errorText(e)); return; }
+      const status = axios.isAxiosError(e) ? e.response?.status : undefined;
+      if (!status || status >= 500) sessionStorage.setItem(uncertainKey, String(state.revision));
+      setError(errorText(e)); setBlocked(true);
+      if (status === 409) await load();
+    } finally { flight.current = false; setBusy(false); }
+  };
+  const repair = async () => {
+    if (!state || state.jobId !== jobId || pendingJob || pendingResolution || pendingCorrection || readPendingJob(state.jobId) || state.lifecycle !== 'IN_REPAIR' || !justification.trim() || flight.current || blocked || busy ||
+        !user?.roles.some((role) => ['technician', 'supervisor', 'administrator'].includes(role))) return;
+    flight.current = true; setBusy(true); setError('');
+    try {
+      if (repairDecision === 'SCRAP_DEVICE' && finalPhotos.length) {
+        const saved: PendingJob = { jobId: state.jobId, revision: state.revision, photos: await Promise.all(finalPhotos.map(async (photo) => ({ ...await savePhoto(photo), context: 'FINAL' as const }))), action: { kind: 'repair', decision: 'SCRAP_DEVICE', justification: justification.trim() } };
+        await runPendingJob(saved, true); return;
+      }
+      setState(await workflowService.repair(state.jobId, { revision: state.revision, decision: repairDecision, justification: justification.trim() }));
+      setJustification(''); setFinalPhotos([]);
     } catch (e) {
       if (readPendingJob(state.jobId)) { setPendingJob(readPendingJob(state.jobId)); setError(errorText(e)); return; }
       const status = axios.isAxiosError(e) ? e.response?.status : undefined;
@@ -506,6 +530,15 @@ export default function WorkflowPage() {
           {['SCRAP_DEVICE', 'TERMINATE'].includes(decision) && <PhotoCapture label={t('photo.final')} photos={finalPhotos} onChange={setFinalPhotos} disabled={busy || blocked} />}
           <button type="button" disabled={busy || blocked || !justification.trim()} onClick={() => void review()}>Apply review decision</button>
         </div>}
+        {state.lifecycle === 'IN_REPAIR' && canReview && <div>
+          <label>{t('repair.decision')} <select value={repairDecision} onChange={(e) => { setRepairDecision(e.target.value as WorkflowRepairRequest['decision']); setFinalPhotos([]); }}>
+            <option value="COMPLETE">{t('repair.complete')}</option><option value="CANCEL">{t('repair.cancel')}</option><option value="SCRAP_DEVICE">{t('repair.scrap')}</option>
+          </select></label>{' '}
+          <label>{t('repair.justification')} <textarea value={justification} onChange={(e) => setJustification(e.target.value)} /></label>{' '}
+          {repairDecision === 'SCRAP_DEVICE' && <PhotoCapture label={t('photo.final')} photos={finalPhotos} onChange={setFinalPhotos} disabled={busy || blocked} />}
+          <button type="button" disabled={busy || blocked || !justification.trim()} onClick={() => void repair()}>{t('repair.apply')}</button>
+        </div>}
+        {state.history.some((event) => event.repair) && <div><h2>{t('repair.history')}</h2><ul>{state.history.map((event, index) => event.repair && <li key={index}>{t(`repair.values.${event.repair.decision}`)} — {event.repair.cursor.occurrenceId} / {event.repair.cursor.ruleId} — {event.repair.issuer} / {event.repair.subject}: {event.repair.justification}</li>)}</ul></div>}
         {urgent && <div>
           <p>{t('workflowPresentation.technicians')}</p>
           {(!technicians || technicians.jobId !== jobId || technicians.status === 'loading') && <p role="status">{t('workflowPresentation.techniciansLoading')}</p>}
@@ -526,9 +559,9 @@ export default function WorkflowPage() {
           <button type="button" disabled={busy || blocked || !state.cursor?.occurrenceId || !state.cursor.ruleId} onClick={() => void command('HELP')}>{t('workflow.requestHelp')}</button>{' '}
           <button type="button" disabled={busy || blocked || !state.cursor?.occurrenceId || !state.cursor.ruleId} onClick={() => void command('TECH_REVIEW')}>{t('workflow.requestReview')}</button>
         </div>}
-        {canHandover && ['IN_PROGRESS', 'ON_HOLD'].includes(state.lifecycle) && <button type="button" disabled={busy || blocked || !state.cursor?.occurrenceId || !state.cursor.ruleId} onClick={() => void command(state.lifecycle === 'ON_HOLD' ? 'RESUME' : 'HOLD')}>{t(state.lifecycle === 'ON_HOLD' ? 'workflow.resume' : 'workflow.hold')}</button>}
+        {canHandover && ['IN_PROGRESS', 'ON_HOLD', 'REPAIRED'].includes(state.lifecycle) && <button type="button" disabled={busy || blocked || !state.cursor?.occurrenceId || !state.cursor.ruleId} onClick={() => void command(state.lifecycle === 'IN_PROGRESS' ? 'HOLD' : 'RESUME')}>{t(state.lifecycle === 'IN_PROGRESS' ? 'workflow.hold' : 'workflow.resume')}</button>}
         {canReview && ['COMPLETED', 'SCRAPPED'].includes(state.lifecycle) && <div><p>{t('lifecycleActions.undoInstruction')}</p><button type="button" disabled={busy || blocked || !state.cursor?.occurrenceId || !state.cursor.ruleId} onClick={() => void command('UNDO')}>{t('lifecycleActions.undo')}</button></div>}
-        {((canReview && ['IN_PROGRESS', 'ON_HOLD', 'ESCALATED', 'IN_REPAIR', 'PENDING_EVIDENCE'].includes(state.lifecycle)) || (canHandover && ['IN_PROGRESS', 'ON_HOLD'].includes(state.lifecycle))) && <div>
+        {((canReview && ['IN_PROGRESS', 'ON_HOLD', 'ESCALATED', 'IN_REPAIR', 'REPAIRED', 'PENDING_EVIDENCE'].includes(state.lifecycle)) || (canHandover && ['IN_PROGRESS', 'ON_HOLD', 'REPAIRED'].includes(state.lifecycle))) && <div>
           <label>{t('lifecycleActions.terminationJustification')} <textarea value={terminationJustification} onChange={(e) => setTerminationJustification(e.target.value)} /></label>{' '}
           <button type="button" disabled={busy || blocked || !terminationJustification.trim() || !state.cursor?.occurrenceId || !state.cursor.ruleId} onClick={() => void command('TERMINATE')}>{t('lifecycleActions.terminate')}</button>
         </div>}

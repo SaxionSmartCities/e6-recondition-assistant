@@ -1147,6 +1147,78 @@ class JobWorkflowApplicationServicePostgresTest {
     em.getTransaction().rollback();
     em.clear();
     em.getTransaction().begin();
+    var repairJob = pinnedJob(em, 101, "repair-device", "repair-token", false);
+    var operator = new JobWorkflowAnswerOrchestrator();
+    operator.service = service(em, 101, false);
+    operator.recorder = mock(JobWorkflowFailureRecorder.class);
+    var escalation = operator.command(repairJob.jobId(), repairJob.state().revision(), repairJob.state().cursor(),
+        nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.Command.TECH_REVIEW);
+    var technician = new JobWorkflowAnswerOrchestrator();
+    technician.service = service(em, 102, false);
+    technician.recorder = mock(JobWorkflowFailureRecorder.class);
+    var repair = technician.review(repairJob.jobId(), escalation.state().revision(),
+        nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.Decision.REPAIR, "repair");
+    em.getTransaction().commit();
+    em.clear();
+    em.getTransaction().begin();
+    var failedRepair = new JobWorkflowAnswerOrchestrator();
+    failedRepair.service = service(em, 102, true);
+    failedRepair.recorder = mock(JobWorkflowFailureRecorder.class);
+    assertThrows(IllegalStateException.class, () -> failedRepair.repairDecision(repairJob.jobId(), repair.state().revision(),
+        nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.RepairDecision.COMPLETE, "fixed", Set.of()));
+    em.getTransaction().rollback();
+    em.clear();
+    em.getTransaction().begin();
+    technician.service = service(em, 102, false);
+    assertEquals(repair.history(), technician.service.read(repairJob.jobId()).history());
+    var repaired = technician.repairDecision(repairJob.jobId(), repair.state().revision(),
+        nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.RepairDecision.COMPLETE, "fixed", Set.of());
+    int repairBlocker = pid(em);
+    var repairWaitingPid = new CompletableFuture<Integer>();
+    try (var executor = Executors.newSingleThreadExecutor()) {
+      var competing = executor.submit(() -> {
+        var other = factory.createEntityManager();
+        try {
+          other.getTransaction().begin();
+          var rival = new JobWorkflowAnswerOrchestrator();
+          rival.service = service(other, 102, false);
+          rival.recorder = mock(JobWorkflowFailureRecorder.class);
+          repairWaitingPid.complete(pid(other));
+          assertThrows(OptimisticLockException.class, () -> rival.repairDecision(repairJob.jobId(), repair.state().revision(),
+              nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.RepairDecision.CANCEL, "competing", Set.of()));
+          verifyNoInteractions(rival.recorder);
+        } finally {
+          if (other.getTransaction().isActive()) other.getTransaction().rollback();
+          other.close();
+        }
+        return null;
+      });
+      try {
+        assertBlockedBy(source, repairWaitingPid.get(10, TimeUnit.SECONDS), repairBlocker);
+      } finally {
+        em.getTransaction().commit();
+      }
+      competing.get(10, TimeUnit.SECONDS);
+    }
+    em.clear();
+    em.getTransaction().begin();
+    var persisted = service(em, 101, false).read(repairJob.jobId());
+    assertEquals(repaired.state(), persisted.state());
+    assertEquals(repaired.history(), persisted.history());
+    assertEquals(1, persisted.history().stream().filter(e -> e.type().equals("REPAIR_DECISION")).count());
+    assertEquals(nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.RepairDecision.COMPLETE,
+        persisted.history().getLast().repairDecision().decision());
+    assertEquals("REPAIRED", persisted.state().lifecycle().name());
+    assertEquals(repairJob.state().snapshot(), persisted.state().snapshot());
+    assertEquals("fixed", persisted.history().getLast().repairDecision().justification());
+    assertNull(persisted.history().getLast().review());
+    operator.service = service(em, 101, false);
+    var resumed = operator.command(repairJob.jobId(), repaired.state().revision(), repaired.state().cursor(),
+        nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.Command.RESUME);
+    assertEquals("IN_PROGRESS", resumed.state().lifecycle().name());
+    em.getTransaction().commit();
+    em.clear();
+    em.getTransaction().begin();
     em.createNativeQuery("delete from user_role where user_id = 103 and role_name = 'administrator'").executeUpdate();
     em.getTransaction().commit();
   }

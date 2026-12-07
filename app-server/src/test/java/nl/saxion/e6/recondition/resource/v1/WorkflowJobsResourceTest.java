@@ -20,6 +20,7 @@ import nl.saxion.e6.recondition.api.v1.model.WorkflowEvidenceResolution;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowJobState;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowJobSummary;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowReviewRequest;
+import nl.saxion.e6.recondition.api.v1.model.WorkflowRepairRequest;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowRuleCursor;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowStartRequest;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowTechnician;
@@ -47,6 +48,19 @@ class WorkflowJobsResourceTest {
     resource = new WorkflowJobsResource();
     resource.service = service = mock(JobWorkflowApplicationService.class);
     resource.answers = answers = mock(JobWorkflowAnswerOrchestrator.class);
+  }
+
+  @Test
+  void repairDecisionValidatesAndReportsConflicts() {
+    var id = UUID.randomUUID();
+    var request = new WorkflowRepairRequest().revision(2L)
+        .decision(WorkflowRepairRequest.DecisionEnum.COMPLETE).justification("fixed");
+    assertThrows(BadRequestException.class, () -> resource.decideWorkflowRepair(id.toString(), null));
+    assertThrows(BadRequestException.class, () -> resource.decideWorkflowRepair(id.toString(),
+        new WorkflowRepairRequest().revision(2L).decision(WorkflowRepairRequest.DecisionEnum.COMPLETE).justification(" ")));
+    when(answers.repairDecision(eq(id), eq(2L), eq(WorkflowExecution.RepairDecision.COMPLETE), eq("fixed"), any()))
+        .thenThrow(new OptimisticLockException());
+    assertEquals(409, resource.decideWorkflowRepair(id.toString(), request).getStatus());
   }
 
   @Test
