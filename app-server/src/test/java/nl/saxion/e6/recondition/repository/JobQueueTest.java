@@ -36,10 +36,10 @@ class JobQueueTest {
       var otherDevice = new Device(2, "other", 1);
       em.persist(device);
       em.persist(otherDevice);
-      var open = new Job(UUID.randomUUID(), 1, device.getId(), 3, 5, "AWAITING_SUPERVISOR", now);
-      var closed = new Job(UUID.randomUUID(), 1, device.getId(), 3, 5, "COMPLETED", now);
-      var rejected = new Job(UUID.randomUUID(), 1, device.getId(), 3, 5, "REJECTED", now);
-      var other = new Job(UUID.randomUUID(), 2, otherDevice.getId(), 3, 5, "IN_PROGRESS", now);
+      var open = new Job(1L, 1, device.getId(), 3, 5, "AWAITING_SUPERVISOR", now);
+      var closed = new Job(2L, 1, device.getId(), 3, 5, "COMPLETED", now);
+      var rejected = new Job(3L, 1, device.getId(), 3, 5, "REJECTED", now);
+      var other = new Job(4L, 2, otherDevice.getId(), 3, 5, "IN_PROGRESS", now);
       em.persist(open); em.persist(closed); em.persist(rejected); em.persist(other);
       em.persist(new JobEscalationHistory(open.getId(), "ESCALATED", "{}", 3, now.minusMinutes(3)));
       em.persist(new JobEscalationHistory(open.getId(), "RESOLVED", "{}", 3, now.minusMinutes(2)));

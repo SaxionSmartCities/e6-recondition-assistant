@@ -14,7 +14,7 @@ public class WorkflowEvidenceCorrectionDao {
 
   public void persist(WorkflowEvidenceCorrection correction) { em.persist(correction); }
 
-  public WorkflowEvidenceAssociation findOriginal(UUID jobId, UUID evidenceId) {
+  public WorkflowEvidenceAssociation findOriginal(long jobId, UUID evidenceId) {
     var rows = em.createQuery("select a from WorkflowEvidenceAssociation a where a.job.id = :job and a.evidenceId = :id "
             + "and not exists (select c.id from WorkflowEvidenceCorrection c where c.replacement = a)", WorkflowEvidenceAssociation.class)
         .setParameter("job", jobId).setParameter("id", evidenceId).getResultList();
@@ -27,7 +27,7 @@ public class WorkflowEvidenceCorrectionDao {
 
   public record Request(long actorId, long revision, UUID original, UUID current, UUID replacement, String reason) {}
 
-  public Request findRequest(UUID jobId, String token) {
+  public Request findRequest(long jobId, String token) {
     var rows = em.createNativeQuery("select actor_id, expected_revision, original_evidence_id, current_evidence_id, replacement_evidence_id, reason "
             + "from workflow_evidence_correction_request where job_id = :job and token = :token")
         .setParameter("job", jobId).setParameter("token", token).getResultList();
@@ -37,7 +37,7 @@ public class WorkflowEvidenceCorrectionDao {
         (UUID) row[2], (UUID) row[3], (UUID) row[4], (String) row[5]);
   }
 
-  public void insertRequest(UUID jobId, String token, Request request) {
+  public void insertRequest(long jobId, String token, Request request) {
     em.createNativeQuery("insert into workflow_evidence_correction_request "
             + "(job_id, token, actor_id, expected_revision, original_evidence_id, current_evidence_id, replacement_evidence_id, reason) "
             + "values (:job, :token, :actor, :revision, :original, :current, :replacement, :reason)")
@@ -52,7 +52,7 @@ public class WorkflowEvidenceCorrectionDao {
         .setParameter("id", evidenceId).getResultList();
   }
 
-  public List<WorkflowEvidenceCorrection> findByJob(UUID jobId) {
+  public List<WorkflowEvidenceCorrection> findByJob(long jobId) {
     return em.createQuery("select c from WorkflowEvidenceCorrection c where c.original.job.id = :job order by c.id", WorkflowEvidenceCorrection.class)
         .setParameter("job", jobId).getResultList();
   }

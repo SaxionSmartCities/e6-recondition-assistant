@@ -6,7 +6,6 @@ import static org.mockito.Mockito.*;
 import jakarta.persistence.OptimisticLockException;
 import java.time.OffsetDateTime;
 import java.util.Optional;
-import java.util.UUID;
 import nl.saxion.e6.recondition.domain.entity.Job;
 import nl.saxion.e6.recondition.repository.JobDao;
 import org.junit.jupiter.api.Test;
@@ -17,7 +16,7 @@ class JobRevisionBoundaryTest {
     var jobs = mock(JobDao.class);
     var boundary = new JobRevisionBoundary();
     boundary.jobs = jobs;
-    var id = UUID.randomUUID();
+    var id = 1L;
     var job = new Job(id, 1, 2, 3, 4, "IN_PROGRESS", OffsetDateTime.now());
     when(jobs.lock(id, 1)).thenReturn(Optional.of(job));
     assertSame(job, boundary.lock(id, 1).orElseThrow());

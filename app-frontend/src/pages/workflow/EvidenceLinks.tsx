@@ -6,10 +6,10 @@ import { workflowService } from '../../services/workflow.service';
 import { PhotoCapture, type Photo } from './PhotoCapture';
 import { deletePhoto, getPhoto, putPhoto } from './photoStore';
 
-export const correctionKey = (jobId: string) => `restricted-workflow-correction:${jobId}`;
+export const correctionKey = (jobId: number) => `restricted-workflow-correction:${jobId}`;
 type Pending = { request: WorkflowEvidenceCorrectionRequest; photo: { id: string; name: string; type: string; context: WorkflowEvidenceAssociation['context']; revision: number }; staged: boolean };
 
-export function EvidenceLinks({ jobId, revision, disabled = false, onPending, onState, onReload }: { jobId: string; revision: number; disabled?: boolean; onPending?: (pending: boolean) => void; onState?: (state: WorkflowJobState) => void; onReload?: () => void }) {
+export function EvidenceLinks({ jobId, revision, disabled = false, onPending, onState, onReload }: { jobId: number; revision: number; disabled?: boolean; onPending?: (pending: boolean) => void; onState?: (state: WorkflowJobState) => void; onReload?: () => void }) {
   const { t } = useTranslation();
   const [history, setHistory] = useState<WorkflowEvidenceHistory | null>(null);
   const [failed, setFailed] = useState(false);

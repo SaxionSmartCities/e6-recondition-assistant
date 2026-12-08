@@ -15,7 +15,7 @@ class WorkflowEvidenceAssociationsResourceTest {
   @Test void mapsTypedAssociations() {
     var resource = new WorkflowEvidenceAssociationsResource();
     resource.service = mock(WorkflowEvidenceAssociationService.class);
-    var job = UUID.randomUUID();
+    var job = 42L;
     var id = UUID.randomUUID();
     var now = OffsetDateTime.now();
     when(resource.service.list(job)).thenReturn(List.of(
@@ -38,7 +38,7 @@ class WorkflowEvidenceAssociationsResourceTest {
     var resource = new WorkflowEvidenceAssociationsResource();
     resource.service = mock(WorkflowEvidenceAssociationService.class);
     resource.workflow = mock(nl.saxion.e6.recondition.service.JobWorkflowApplicationService.class);
-    var job = UUID.randomUUID();
+    var job = 42L;
     var original = new WorkflowEvidenceAssociationService.Metadata(UUID.randomUUID(), job, 1,
         EvidenceContext.INTAKE, "path", "image/png", "hash", 10, "issuer", "subject",
         OffsetDateTime.now(), null, null, null, null);
@@ -57,7 +57,7 @@ class WorkflowEvidenceAssociationsResourceTest {
   @Test void correctionDelegatesAndMapsStaleRevisionToConflict() {
     var resource = new WorkflowEvidenceAssociationsResource();
     resource.workflow = mock(nl.saxion.e6.recondition.service.JobWorkflowApplicationService.class);
-    var job = UUID.randomUUID();
+    var job = 42L;
     var original = UUID.randomUUID();
     var current = UUID.randomUUID();
     var replacement = UUID.randomUUID();

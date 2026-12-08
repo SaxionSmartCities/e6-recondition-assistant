@@ -16,17 +16,17 @@ function renderList() {
 
 describe('assigned workflow jobs', () => {
   it('lists server jobs and paginates without mixing legacy jobs', async () => {
-    const first = Array.from({ length: 25 }, (_, i) => ({ jobId: `job-${i}`, status: 'IN_PROGRESS', createdAt: '2026-01-01T00:00:00Z' }));
-    const list = vi.spyOn(workflowService, 'list').mockResolvedValueOnce(first).mockResolvedValueOnce([{ jobId: 'last', status: 'COMPLETED', createdAt: '2025-01-01T00:00:00Z' }]).mockResolvedValueOnce(first);
+    const first = Array.from({ length: 25 }, (_, i) => ({ jobId: i + 1, status: 'IN_PROGRESS', createdAt: '2026-01-01T00:00:00Z' }));
+    const list = vi.spyOn(workflowService, 'list').mockResolvedValueOnce(first).mockResolvedValueOnce([{ jobId: 26, status: 'COMPLETED', createdAt: '2025-01-01T00:00:00Z' }]).mockResolvedValueOnce(first);
     renderList();
-    expect(await screen.findByRole('link', { name: 'job-0' })).toHaveAttribute('href', '/workflow-jobs/job-0');
+    expect(await screen.findByRole('link', { name: '1' })).toHaveAttribute('href', '/workflow-jobs/1');
     expect(screen.getAllByText('IN_PROGRESS')).toHaveLength(25);
     fireEvent.click(screen.getByRole('button', { name: 'assignedWorkflows.next' }));
-    expect(await screen.findByRole('link', { name: 'last' })).toHaveAttribute('href', '/workflow-jobs/last');
+    expect(await screen.findByRole('link', { name: '26' })).toHaveAttribute('href', '/workflow-jobs/26');
     expect(list).toHaveBeenNthCalledWith(2, 25, 25);
     expect(screen.getByRole('button', { name: 'assignedWorkflows.next' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'assignedWorkflows.previous' }));
-    await screen.findByRole('link', { name: 'job-0' });
+    await screen.findByRole('link', { name: '1' });
     expect(list).toHaveBeenNthCalledWith(3, 0, 25);
   });
 

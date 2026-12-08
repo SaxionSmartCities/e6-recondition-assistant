@@ -66,7 +66,7 @@ export const JobQueueSection: React.FC<JobQueueSectionProps> = ({
     const q = searchQuery.toLowerCase();
     return activeJobs.filter(
       (j) =>
-        j.jobId.toLowerCase().includes(q) ||
+        String(j.jobId).includes(q) ||
         j.deviceId?.toLowerCase().includes(q) ||
         j.deviceTypeName?.toLowerCase().includes(q) ||
         j.unuCategoryName?.toLowerCase().includes(q) ||
@@ -81,7 +81,7 @@ export const JobQueueSection: React.FC<JobQueueSectionProps> = ({
     const q = searchQuery.toLowerCase();
     return escalations.filter(
       (e) =>
-        e.jobId.toLowerCase().includes(q) ||
+        String(e.jobId).includes(q) ||
         e.deviceId?.toLowerCase().includes(q) ||
         e.deviceTypeName?.toLowerCase().includes(q) ||
         e.unuCategoryName?.toLowerCase().includes(q) ||
@@ -95,7 +95,7 @@ export const JobQueueSection: React.FC<JobQueueSectionProps> = ({
     const q = searchQuery.toLowerCase();
     return completedJobs.filter(
       (j) =>
-        j.jobId.toLowerCase().includes(q) ||
+        String(j.jobId).includes(q) ||
         j.deviceId?.toLowerCase().includes(q) ||
         j.deviceTypeName?.toLowerCase().includes(q) ||
         j.unuCategoryName?.toLowerCase().includes(q) ||

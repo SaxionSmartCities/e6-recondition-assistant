@@ -14,24 +14,30 @@ import type translations from '../../../public/locales/en/translation.json';
 
 export const START_PENDING = 'restricted-workflow-start-pending';
 
+export function parseJobId(value: string | undefined): number | undefined {
+  if (!value || !/^[1-9][0-9]*$/.test(value)) return undefined;
+  const id = Number(value);
+  return Number.isSafeInteger(id) ? id : undefined;
+}
+
 type SavedIntake = { id: string; name: string; type: string; data?: string; storageKey?: string };
 type PendingStart = WorkflowStartRequest & { intakePhotos?: SavedIntake[]; intakeStaged?: boolean };
 
 type PendingJob = {
-  jobId: string; revision: number; photos: (SavedIntake & { context: 'DEFECT' | 'FINAL'; revision?: number })[];
+  jobId: number; revision: number; photos: (SavedIntake & { context: 'DEFECT' | 'FINAL'; revision?: number })[];
   action: { kind: 'answer'; cursor: NonNullable<WorkflowJobState['cursor']>; answer: 'PASS' | 'FAIL' } |
     { kind: 'review'; decision: WorkflowReviewRequest['decision']; justification: string } |
     { kind: 'repair'; decision: 'SCRAP_DEVICE'; justification: string };
   actionStarted?: boolean;
   actionRejected?: boolean;
 };
-const jobPendingKey = (id: string) => `restricted-workflow-job-evidence:${id}`;
+const jobPendingKey = (id: number) => `restricted-workflow-job-evidence:${id}`;
 
 class PhotoError extends Error {
   constructor(public key: `photo.${Exclude<keyof typeof translations.photo, 'context'>}`) { super(key); }
 }
 
-function readPendingJob(id: string): PendingJob | 'unrecoverable' | null {
+function readPendingJob(id: number): PendingJob | 'unrecoverable' | null {
   const saved = localStorage.getItem(jobPendingKey(id));
   if (!saved) return null;
   try {
@@ -144,7 +150,8 @@ export default function WorkflowPage() {
     return t('photo.networkError');
   }, [t]);
   const { user } = useAuth();
-  const { jobId } = useParams();
+  const { jobId: routeJobId } = useParams();
+  const jobId = parseJobId(routeJobId);
   const navigate = useNavigate();
   const [state, setState] = useState<WorkflowJobState | null>(null);
   const identity = JSON.stringify([user?.managedId, user?.organization?.managedId]);
@@ -194,7 +201,7 @@ export default function WorkflowPage() {
   const [investigatedPending, setInvestigatedPending] = useState<string | null>(null);
   const [availability, setAvailability] = useState<{ id: string; status: 'pending' | 'available' | 'unavailable' | 'error' } | null>(null);
   const [availabilityRetry, setAvailabilityRetry] = useState(0);
-  const [technicians, setTechnicians] = useState<{ jobId: string; status: 'loading' | 'loaded' | 'error'; names: string[] } | null>(null);
+  const [technicians, setTechnicians] = useState<{ jobId: number; status: 'loading' | 'loaded' | 'error'; names: string[] } | null>(null);
   const flight = useRef(false);
   const loadGeneration = useRef(0);
   const previewRule = state && state.lifecycle === 'IN_PROGRESS' ? currentRule(state, payload) : null;
@@ -504,7 +511,7 @@ export default function WorkflowPage() {
     <Link to="/">Back to jobs</Link>
     <h1 className="text-2xl font-bold">Workflow</h1>
     {error && <p role="alert">{error}</p>}
-    {!jobId ? <section className="space-y-4">
+    {routeJobId !== undefined && jobId === undefined ? <p role="alert">Invalid job ID.</p> : !jobId ? <section className="space-y-4">
       <label>Search device types <input disabled={!!pendingStart} value={search} onChange={(e) => setSearch(e.target.value)} /></label>{' '}
       <button type="button" disabled={busy || !!pendingStart} onClick={() => {
         setDeviceTypeId(''); setAvailability(null); setSearchError(''); setBusy(true);
@@ -528,7 +535,7 @@ export default function WorkflowPage() {
       {pendingStart === 'unrecoverable' ? <p role="alert">{t('photo.startUnreadable')}</p> : pendingStart && <p>{t('photo.startPending', { device: pendingStart.deviceIdentifier, type: pendingStart.deviceTypeId })}</p>}
       <button type="button" disabled={busy || pendingStart === 'unrecoverable' || (!pendingStart && (!deviceIdentifier.trim() || !deviceTypes.some((type) => String(type.id) === deviceTypeId) || availability?.id !== deviceTypeId || availability.status !== 'available'))} onClick={() => void start()}>{pendingStart && pendingStart !== 'unrecoverable' ? t('photo.retryStart') : 'Start workflow'}</button>
       <div><label>Resume job ID <input value={resumeId} onChange={(e) => setResumeId(e.target.value)} /></label>{' '}
-        <button type="button" disabled={!resumeId.trim()} onClick={() => navigate(`/workflow-jobs/${encodeURIComponent(resumeId.trim())}`)}>Open workflow</button></div>
+        <button type="button" disabled={parseJobId(resumeId) === undefined} onClick={() => navigate(`/workflow-jobs/${parseJobId(resumeId)}`)}>Open workflow</button></div>
     </section> : <section className="space-y-4">
       <p>Job {jobId}</p>
       {pendingJob && <div role="status"><p>{t(pendingJob === 'unrecoverable' ? 'photo.uploadUnreadable' : pendingJob.actionRejected ? 'photo.actionRejected' : pendingJob.actionStarted ? 'photo.actionUncertain' : 'photo.uploadPending')}</p>

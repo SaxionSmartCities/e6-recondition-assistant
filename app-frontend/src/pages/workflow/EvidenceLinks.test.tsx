@@ -11,23 +11,23 @@ it('shows public links for associated evidence and refreshes on revision change'
   vi.stubEnv('VITE_FILE_SYSTEM_URL', 'https://files.example.test/photos/');
   const original = { evidenceId: 'id', context: 'DEFECT', filePath: '/one.png', actorIssuer: 'issuer', actorSubject: 'user', recordedAt: '2026-01-01' } as const;
   const evidence = vi.spyOn(workflowService, 'evidenceHistory').mockImplementation(async () => ({ revision: evidence.mock.calls.length, canCorrect: false, items: [{ original, current: original, corrections: [] }] }) as never);
-  const view = render(<EvidenceLinks jobId="job" revision={1} />);
+  const view = render(<EvidenceLinks jobId={1} revision={1} />);
   expect((await screen.findAllByRole('link'))[0]).toHaveAttribute('href', 'https://files.example.test/photos/one.png');
   expect(screen.getByText('Anyone with a photo link can access it.')).toBeInTheDocument();
-  view.rerender(<EvidenceLinks jobId="job" revision={2} />);
+  view.rerender(<EvidenceLinks jobId={1} revision={2} />);
   await waitFor(() => expect(evidence).toHaveBeenCalledTimes(2));
   expect((await screen.findAllByRole('link'))[0]).toBeInTheDocument();
 });
 
 it('reports lookup errors without preventing workflow actions', async () => {
   vi.spyOn(workflowService, 'evidenceHistory').mockRejectedValue(new Error('offline'));
-  render(<EvidenceLinks jobId="job" revision={1} />);
+  render(<EvidenceLinks jobId={1} revision={1} />);
   expect(await screen.findByRole('alert')).toHaveTextContent('Could not load associated photos.');
 });
 
 it('does not display history from a different revision', async () => {
   vi.spyOn(workflowService, 'evidenceHistory').mockResolvedValue({ revision: 2, canCorrect: true, items: [] });
-  render(<EvidenceLinks jobId="job" revision={1} />);
+  render(<EvidenceLinks jobId={1} revision={1} />);
   expect(await screen.findByRole('alert')).toBeInTheDocument();
 });
 
@@ -36,11 +36,11 @@ it('requires permission and a nonblank reason, stages the photo and retries the 
   Object.defineProperty(navigator, 'locks', { configurable: true, value: { request: async (_name: string, _options: unknown, callback: (lock: object) => unknown) => callback({}) } });
   const original = { evidenceId: 'original', context: 'DEFECT', filePath: 'one.png', actorIssuer: 'issuer', actorSubject: 'user', recordedAt: '2026-01-01' } as const;
   const history = vi.spyOn(workflowService, 'evidenceHistory').mockResolvedValue({ revision: 1, canCorrect: false, items: [{ original, current: original, corrections: [] }] } as never);
-  const view = render(<EvidenceLinks jobId="job" revision={1} />);
+  const view = render(<EvidenceLinks jobId={1} revision={1} />);
   await screen.findByText(/Original:/);
   expect(screen.queryByText('Correct photo')).not.toBeInTheDocument();
   history.mockResolvedValue({ revision: 2, canCorrect: true, items: [{ original, current: original, corrections: [] }] } as never);
-  view.rerender(<EvidenceLinks jobId="job" revision={2} />);
+  view.rerender(<EvidenceLinks jobId={1} revision={2} />);
   const button = await screen.findByText('Correct photo');
   fireEvent.change(screen.getByLabelText('Choose or capture photos'), { target: { files: [new File(['photo'], 'photo.png', { type: 'image/png' })] } });
   expect(button).toBeDisabled();
@@ -55,21 +55,21 @@ it('requires permission and a nonblank reason, stages the photo and retries the 
   expect(stage).toHaveBeenCalledTimes(1);
   expect(correct.mock.calls[0]).toEqual(correct.mock.calls[1]);
   expect(correct.mock.calls[0][1]).toMatchObject({ revision: 3, originalId: 'original', currentId: 'original', reason: 'wrong photo' });
-  await waitFor(() => expect(localStorage.getItem('restricted-workflow-correction:job')).toBeNull());
+  await waitFor(() => expect(localStorage.getItem('restricted-workflow-correction:1')).toBeNull());
 });
 
 it('keeps a conflicting saved correction until explicitly cleared', async () => {
   Object.defineProperty(globalThis, 'indexedDB', { configurable: true, value: new IDBFactory() });
   Object.defineProperty(navigator, 'locks', { configurable: true, value: { request: async (_name: string, _options: unknown, callback: (lock: object) => unknown) => callback({}) } });
-  localStorage.setItem('restricted-workflow-correction:job', JSON.stringify({ request: { revision: 2 }, photo: { id: 'photo' }, staged: true }));
+  localStorage.setItem('restricted-workflow-correction:1', JSON.stringify({ request: { revision: 2 }, photo: { id: 'photo' }, staged: true }));
   vi.spyOn(workflowService, 'evidenceHistory').mockResolvedValue({ revision: 1, canCorrect: false, items: [] });
   vi.spyOn(workflowService, 'correctEvidence').mockRejectedValue(new AxiosError('conflict', undefined, undefined, undefined, { status: 409 } as never));
   const reload = vi.fn();
-  render(<EvidenceLinks jobId="job" revision={1} onReload={reload} />);
+  render(<EvidenceLinks jobId={1} revision={1} onReload={reload} />);
   fireEvent.click(screen.getByText('Retry photo correction'));
   fireEvent.click(await screen.findByText('I investigated; clear the conflicting request and reload'));
   await waitFor(() => expect(reload).toHaveBeenCalled());
-  expect(localStorage.getItem('restricted-workflow-correction:job')).toBeNull();
+  expect(localStorage.getItem('restricted-workflow-correction:1')).toBeNull();
 });
 
 it('recovers the same photo and staging revision after an uncertain upload and remount', async () => {
@@ -79,14 +79,14 @@ it('recovers the same photo and staging revision after an uncertain upload and r
   vi.spyOn(workflowService, 'evidenceHistory').mockResolvedValue({ revision: 1, canCorrect: true, items: [{ original, current: original, corrections: [] }] } as never);
   const stage = vi.spyOn(workflowService, 'stageJobEvidence').mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ revision: 2 } as never);
   const correct = vi.spyOn(workflowService, 'correctEvidence').mockResolvedValue({ revision: 3 } as never);
-  const view = render(<EvidenceLinks jobId="job" revision={1} />);
+  const view = render(<EvidenceLinks jobId={1} revision={1} />);
   fireEvent.change(await screen.findByLabelText('Choose or capture photos'), { target: { files: [new File(['photo'], 'photo.png', { type: 'image/png' })] } });
   fireEvent.change(screen.getByLabelText('Correction reason'), { target: { value: 'replacement' } });
   fireEvent.click(screen.getByText('Correct photo'));
   await waitFor(() => expect(stage).toHaveBeenCalledTimes(1));
   await waitFor(() => expect(screen.getByText('Retry photo correction')).toBeEnabled());
   view.unmount();
-  render(<EvidenceLinks jobId="job" revision={1} />);
+  render(<EvidenceLinks jobId={1} revision={1} />);
   fireEvent.click(screen.getByText('Retry photo correction'));
   await waitFor(() => expect(correct).toHaveBeenCalledTimes(1));
   expect(stage.mock.calls[0].slice(0, 4)).toEqual(stage.mock.calls[1].slice(0, 4));

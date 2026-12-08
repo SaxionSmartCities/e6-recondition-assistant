@@ -21,7 +21,7 @@ class LegacyWorkflowGuardTest {
 
   @Test void persistedRuntimeIsConflictAndLegacyIsAllowed() {
     var job = mock(Job.class);
-    var id = UUID.randomUUID();
+    var id = 1L;
     when(job.getId()).thenReturn(id);
     when(jobs.hasWorkflowRuntime(id)).thenReturn(false, true);
     assertDoesNotThrow(() -> guard.requireLegacyJob(job));

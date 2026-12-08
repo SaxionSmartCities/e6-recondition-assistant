@@ -21,7 +21,7 @@ class JobStartRequestDaoTest {
       var field = JobStartRequestDao.class.getDeclaredField("em");
       field.setAccessible(true);
       field.set(dao, em);
-      var jobId = UUID.randomUUID();
+      var jobId = 1L;
       em.getTransaction().begin();
       em.createNativeQuery("insert into job_start_request (organization_id, actor_id, token, device_type_id, device_identifier, job_id) values (1, 2, 'token', 3, 'device', :job)")
           .setParameter("job", jobId).executeUpdate();

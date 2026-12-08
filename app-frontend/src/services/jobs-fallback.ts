@@ -10,7 +10,7 @@ export const MOCK_KPI_STATS: ShopKpiStats = {
 
 export const MOCK_ACTIVE_JOBS: JobQueueItem[] = [
   {
-    jobId: 'JOB-2026-0891',
+    jobId: 891,
     deviceId: 'DEV-VAC-9021',
     unuCategory: '0204',
     unuCategoryName: 'Vacuum Cleaners',
@@ -23,7 +23,7 @@ export const MOCK_ACTIVE_JOBS: JobQueueItem[] = [
     elapsedMinutes: 25,
   },
   {
-    jobId: 'JOB-2026-0892',
+    jobId: 892,
     deviceId: 'DEV-COF-4412',
     unuCategory: '0202',
     unuCategoryName: 'Coffee Machines & Kettles',
@@ -36,7 +36,7 @@ export const MOCK_ACTIVE_JOBS: JobQueueItem[] = [
     elapsedMinutes: 15,
   },
   {
-    jobId: 'JOB-2026-0895',
+    jobId: 895,
     deviceId: 'DEV-IRN-1088',
     unuCategory: '0203',
     unuCategoryName: 'Irons & Garment Steamers',
@@ -52,7 +52,7 @@ export const MOCK_ACTIVE_JOBS: JobQueueItem[] = [
 
 export const MOCK_ESCALATIONS: EscalationQueueItem[] = [
   {
-    jobId: 'JOB-2026-0884',
+    jobId: 884,
     deviceId: 'DEV-VAC-8812',
     unuCategory: '0204',
     unuCategoryName: 'Vacuum Cleaners',
@@ -68,7 +68,7 @@ export const MOCK_ESCALATIONS: EscalationQueueItem[] = [
     elapsedMinutes: 60,
   },
   {
-    jobId: 'JOB-2026-0879',
+    jobId: 879,
     deviceId: 'DEV-WSH-5011',
     unuCategory: '0101',
     unuCategoryName: 'Washing Machines',
@@ -84,7 +84,7 @@ export const MOCK_ESCALATIONS: EscalationQueueItem[] = [
     elapsedMinutes: 90,
   },
   {
-    jobId: 'JOB-2026-0872',
+    jobId: 872,
     deviceId: 'DEV-LAP-7723',
     unuCategory: '0301',
     unuCategoryName: 'Laptops & Tablets',
@@ -100,7 +100,7 @@ export const MOCK_ESCALATIONS: EscalationQueueItem[] = [
     elapsedMinutes: 40,
   },
   {
-    jobId: 'JOB-2026-0898',
+    jobId: 898,
     deviceId: 'DEV-TOA-3320',
     unuCategory: '0201',
     unuCategoryName: 'Toasters & Grills',
@@ -117,7 +117,7 @@ export const MOCK_ESCALATIONS: EscalationQueueItem[] = [
 
 export const MOCK_RECENT_COMPLETED: JobQueueItem[] = [
   {
-    jobId: 'JOB-2026-0865',
+    jobId: 865,
     deviceId: 'DEV-VAC-8119',
     unuCategory: '0204',
     unuCategoryName: 'Vacuum Cleaners',
@@ -129,7 +129,7 @@ export const MOCK_RECENT_COMPLETED: JobQueueItem[] = [
     elapsedMinutes: 28,
   },
   {
-    jobId: 'JOB-2026-0860',
+    jobId: 860,
     deviceId: 'DEV-COF-4100',
     unuCategory: '0202',
     unuCategoryName: 'Coffee Machines & Kettles',
@@ -141,7 +141,7 @@ export const MOCK_RECENT_COMPLETED: JobQueueItem[] = [
     elapsedMinutes: 20,
   },
   {
-    jobId: 'JOB-2026-0855',
+    jobId: 855,
     deviceId: 'DEV-TOA-3211',
     unuCategory: '0201',
     unuCategoryName: 'Toasters & Grills',

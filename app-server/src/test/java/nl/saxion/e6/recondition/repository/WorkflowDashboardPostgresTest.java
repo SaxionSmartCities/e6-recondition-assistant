@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import jakarta.persistence.Persistence;
 import java.util.Map;
-import java.util.UUID;
 import nl.saxion.e6.recondition.PostgresTestDatabase;
 import nl.saxion.e6.recondition.domain.entity.Job;
 import org.flywaydb.core.Flyway;
@@ -28,10 +27,10 @@ class WorkflowDashboardPostgresTest {
         s.execute("INSERT INTO configuration_payload(id, payload, schema_version, checksum, record_version, created_at, created_by) VALUES (987651, '{\"formatVersion\":3,\"sourceConfigurations\":[{\"id\":1,\"versionNumber\":1,\"status\":\"PUBLISHED\",\"configurationSet\":{\"id\":1,\"displayName\":\"Test\",\"scopeType\":\"ORGANIZATION\"}}],\"sections\":[]}', 'workflow-snapshot/3', 'dashboard', 0, now(), 987651), (987652, '{}', '1', 'legacy', 0, now(), 987651)");
         String[] statuses = {"IN_PROGRESS", "ESCALATED", "PENDING_EVIDENCE", "COMPLETED", "SCRAPPED", "TERMINATED", "FAILED"};
         for (int i = 0; i < statuses.length; i++) {
-          String id = String.format("00000000-0000-0000-0000-%012d", i + 1);
+          long id = i + 1L;
           s.execute("INSERT INTO job(id, organization_id, device_id, operator_id, configuration_payload_id, status, created_at, action_revision) VALUES ('" + id + "', 987651, 987651, 987651, 987651, '" + statuses[i] + "', '2025-01-01', 0)");
         }
-        s.execute("INSERT INTO job(id, organization_id, device_id, operator_id, configuration_payload_id, status, created_at, action_revision) VALUES ('00000000-0000-0000-0000-000000000099', 987651, 987651, 987651, 987652, 'IN_PROGRESS', '2025-01-01', 0)");
+        s.execute("INSERT INTO job(id, organization_id, device_id, operator_id, configuration_payload_id, status, created_at, action_revision) VALUES (99, 987651, 987651, 987651, 987652, 'IN_PROGRESS', '2025-01-01', 0)");
       }
       try (var factory = Persistence.createEntityManagerFactory("migration-metadata", Map.of("jakarta.persistence.nonJtaDataSource", source))) {
         var em = factory.createEntityManager();
@@ -43,7 +42,7 @@ class WorkflowDashboardPostgresTest {
           assertEquals(4, dao.dashboardCount(null, null, "completed"));
           assertEquals(0, dao.dashboardCount(987651L, 123L, "active"));
           var page = dao.dashboardQueue(987651L, null, "active", 1, 1);
-          assertEquals(UUID.fromString("00000000-0000-0000-0000-000000000002"), ((Job) page.getFirst()[0]).getId());
+          assertEquals(2L, ((Job) page.getFirst()[0]).getId());
         } finally { em.close(); }
       }
     }

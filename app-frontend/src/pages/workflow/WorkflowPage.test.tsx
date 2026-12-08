@@ -11,7 +11,7 @@ import WorkflowPage from './WorkflowPage';
 import en from '../../../public/locales/en/translation.json';
 import nl from '../../../public/locales/nl/translation.json';
 
-const getTechnicians = vi.hoisted(() => vi.fn<(jobId: string) => Promise<{ displayName: string }[]>>());
+const getTechnicians = vi.hoisted(() => vi.fn<(jobId: number) => Promise<{ displayName: string }[]>>());
 const roles = vi.hoisted(() => ({ value: ['operator'] }));
 const identity = vi.hoisted(() => ({ user: 'user-1', organization: 'org-1' }));
 vi.mock('../../context/useAuth', () => ({ useAuth: () => ({ user: { roles: roles.value, managedId: identity.user, organization: { managedId: identity.organization } } }) }));
@@ -21,13 +21,13 @@ vi.mock('../../services/workflow.service', async (importOriginal) => {
 });
 
 const state: WorkflowJobState & { snapshot: string } = {
-  jobId: 'job-1', revision: 1, lifecycle: 'IN_PROGRESS', configurationPayloadId: 1, cursor: { occurrenceId: 's1', ruleId: 'r1' }, history: [],
+  jobId: 1, revision: 1, lifecycle: 'IN_PROGRESS', configurationPayloadId: 1, cursor: { occurrenceId: 's1', ruleId: 'r1' }, history: [],
   snapshot: JSON.stringify({ formatVersion: 3, sections: [
     { occurrenceId: 's1', displayName: 'Safety', rules: [{ ruleId: 'r1', type: 'SAFETY_GATE', displayName: 'Hazard?', hazardousAnswer: 'NO' }] },
     { occurrenceId: 's2', displayName: 'Inspection', rules: [{ ruleId: 'r2', type: 'INSPECTION_POINT', displayName: 'Inspect' }] },
   ] }),
 };
-function renderPage(path = '/workflow-jobs/job-1') {
+function renderPage(path = '/workflow-jobs/1') {
   return render(<MemoryRouter initialEntries={[path]}><Routes><Route path="/workflow-jobs" element={<WorkflowPage />} /><Route path="/workflow-jobs/:jobId" element={<WorkflowPage />} /></Routes></MemoryRouter>);
 }
 function httpError(status: number) {
@@ -79,7 +79,7 @@ describe('workflow', () => {
     const view = renderPage();
     expect(await screen.findByText('Hazard?')).toBeInTheDocument();
     identity[field] = 'changed';
-    view.rerender(<MemoryRouter initialEntries={['/workflow-jobs/job-1']}><Routes><Route path="/workflow-jobs/:jobId" element={<WorkflowPage />} /></Routes></MemoryRouter>);
+    view.rerender(<MemoryRouter initialEntries={['/workflow-jobs/1']}><Routes><Route path="/workflow-jobs/:jobId" element={<WorkflowPage />} /></Routes></MemoryRouter>);
     await waitFor(() => expect(fetchPayload).toHaveBeenCalledTimes(2));
     expect(await screen.findByText('Hazard?')).toBeInTheDocument();
   });
@@ -111,7 +111,7 @@ describe('workflow', () => {
     const view = renderPage();
     await screen.findByText('Loading workflow configuration…');
     identity[field] = 'changed';
-    view.rerender(<MemoryRouter initialEntries={['/workflow-jobs/job-1']}><Routes><Route path="/workflow-jobs/:jobId" element={<WorkflowPage />} /></Routes></MemoryRouter>);
+    view.rerender(<MemoryRouter initialEntries={['/workflow-jobs/1']}><Routes><Route path="/workflow-jobs/:jobId" element={<WorkflowPage />} /></Routes></MemoryRouter>);
     expect(await screen.findByText('New identity configuration')).toBeInTheDocument();
     await act(async () => resolveOld(JSON.parse(state.snapshot)));
     expect(screen.getByText('New identity configuration')).toBeInTheDocument();
@@ -145,7 +145,7 @@ describe('workflow', () => {
     expect(button).toBeDisabled();
     fireEvent.change(screen.getByLabelText('Termination justification'), { target: { value: '  reason  ' } });
     fireEvent.click(button);
-    await waitFor(() => expect(command).toHaveBeenCalledWith('job-1', { revision: 1, cursor: state.cursor, command: 'TERMINATE', justification: 'reason' }));
+    await waitFor(() => expect(command).toHaveBeenCalledWith(1, { revision: 1, cursor: state.cursor, command: 'TERMINATE', justification: 'reason' }));
     expect(await screen.findByText('Status: TERMINATED')).toBeInTheDocument();
   });
   it.each(['COMPLETED', 'SCRAPPED'] as const)('reopens %s for technicians but not operators', async (lifecycle) => {
@@ -157,7 +157,7 @@ describe('workflow', () => {
     expect(screen.queryByText('Reopen job')).not.toBeInTheDocument();
     cleanup(); roles.value = ['technician']; renderPage();
     fireEvent.click(await screen.findByText('Reopen job'));
-    await waitFor(() => expect(command).toHaveBeenCalledWith('job-1', { revision: 1, cursor: state.cursor, command: 'UNDO' }));
+    await waitFor(() => expect(command).toHaveBeenCalledWith(1, { revision: 1, cursor: state.cursor, command: 'UNDO' }));
     expect(await screen.findByText('Status: ON_HOLD')).toBeInTheDocument();
   });
   it('refreshes after a conflicting termination without resubmitting', async () => {
@@ -187,7 +187,7 @@ describe('workflow', () => {
     expect(screen.getByText('Apply repair decision')).toBeDisabled();
     fireEvent.change(screen.getByLabelText('Repair justification'), { target: { value: ' reason ' } });
     fireEvent.click(screen.getByText('Apply repair decision'));
-    await waitFor(() => expect(repair).toHaveBeenCalledWith('job-1', { revision: 1, decision, justification: 'reason' }));
+    await waitFor(() => expect(repair).toHaveBeenCalledWith(1, { revision: 1, decision, justification: 'reason' }));
   });
   it('only offers repair decisions to reviewers and allows an operator to resume a repaired job', async () => {
     const get = vi.spyOn(workflowService, 'get').mockResolvedValue({ ...state, lifecycle: 'IN_REPAIR' });
@@ -196,7 +196,7 @@ describe('workflow', () => {
     cleanup(); get.mockResolvedValue({ ...state, lifecycle: 'REPAIRED' });
     const command = vi.spyOn(workflowService, 'command').mockResolvedValue(state);
     renderPage(); fireEvent.click(await screen.findByText('Resume workflow'));
-    await waitFor(() => expect(command).toHaveBeenCalledWith('job-1', { revision: 1, cursor: state.cursor, command: 'RESUME' }));
+    await waitFor(() => expect(command).toHaveBeenCalledWith(1, { revision: 1, cursor: state.cursor, command: 'RESUME' }));
   });
   it('stages final repair evidence and requires investigation after an uncertain decision', async () => {
     roles.value = ['supervisor'];
@@ -208,11 +208,11 @@ describe('workflow', () => {
     fireEvent.change(screen.getByLabelText('Choose or capture photos'), { target: { files: [new File(['x'], 'final.png', { type: 'image/png' })] } });
     fireEvent.click(screen.getByText('Apply repair decision'));
     await screen.findByText('Reload and investigate action');
-    expect(stage.mock.calls[0].slice(0, 4)).toEqual(['job-1', 'test-token', 1, 'FINAL']);
-    expect(repair).toHaveBeenCalledWith('job-1', { revision: 2, decision: 'SCRAP_DEVICE', justification: 'broken', finalEvidenceIds: ['test-token'] });
+    expect(stage.mock.calls[0].slice(0, 4)).toEqual([1, 'test-token', 1, 'FINAL']);
+    expect(repair).toHaveBeenCalledWith(1, { revision: 2, decision: 'SCRAP_DEVICE', justification: 'broken', finalEvidenceIds: ['test-token'] });
     cleanup(); renderPage(); fireEvent.click(await screen.findByText('Reload and investigate action'));
     fireEvent.click(await screen.findByText('I investigated; clear pending action'));
-    await waitFor(() => expect(localStorage.getItem('restricted-workflow-job-evidence:job-1')).toBeNull());
+    await waitFor(() => expect(localStorage.getItem('restricted-workflow-job-evidence:1')).toBeNull());
     expect(repair).toHaveBeenCalledTimes(1);
   });
   it('refreshes a conflicting repair and displays repair history', async () => {
@@ -230,7 +230,7 @@ describe('workflow', () => {
     const command = vi.spyOn(workflowService, 'command').mockResolvedValue({ ...state, lifecycle: 'TERMINATED', revision: 2 });
     renderPage(); fireEvent.change(await screen.findByLabelText('Termination justification'), { target: { value: 'stop' } });
     fireEvent.click(screen.getByText('Terminate job'));
-    await waitFor(() => expect(command).toHaveBeenCalledWith('job-1', { revision: 1, cursor: state.cursor, command: 'TERMINATE', justification: 'stop' }));
+    await waitFor(() => expect(command).toHaveBeenCalledWith(1, { revision: 1, cursor: state.cursor, command: 'TERMINATE', justification: 'stop' }));
   });
   it.each(['operator', 'technician'])('offers repaired actions to an unassigned %s and submits resume', async (role) => {
     roles.value = [role];
@@ -243,7 +243,7 @@ describe('workflow', () => {
     expect(screen.getByText('Terminate job')).toBeDisabled();
     expect(screen.queryByLabelText('Repair decision')).not.toBeInTheDocument();
     fireEvent.click(resume);
-    await waitFor(() => expect(command).toHaveBeenCalledWith('job-1', { revision: 7, cursor: repaired.cursor, command: 'RESUME' }));
+    await waitFor(() => expect(command).toHaveBeenCalledWith(1, { revision: 7, cursor: repaired.cursor, command: 'RESUME' }));
     expect(await screen.findByText('Status: IN_PROGRESS')).toBeInTheDocument();
   });
   it.each(['operator', 'technician'])('requires justification for an unassigned %s terminating a repaired job', async (role) => {
@@ -261,7 +261,7 @@ describe('workflow', () => {
     fireEvent.change(justification, { target: { value: '  no longer needed  ' } });
     expect(terminate).toBeEnabled();
     fireEvent.click(terminate);
-    await waitFor(() => expect(command).toHaveBeenCalledWith('job-1', { revision: 7, cursor: repaired.cursor, command: 'TERMINATE', justification: 'no longer needed' }));
+    await waitFor(() => expect(command).toHaveBeenCalledWith(1, { revision: 7, cursor: repaired.cursor, command: 'TERMINATE', justification: 'no longer needed' }));
     expect(await screen.findByText('Status: TERMINATED')).toBeInTheDocument();
   });
   it.each(['operator', 'technician'])('refreshes repaired state after an unassigned %s termination conflicts', async (role) => {
@@ -275,7 +275,7 @@ describe('workflow', () => {
     expect(await screen.findByText('Status: IN_PROGRESS')).toBeInTheDocument();
     expect(get).toHaveBeenCalledTimes(2);
     expect(command).toHaveBeenCalledTimes(1);
-    expect(command).toHaveBeenCalledWith('job-1', { revision: 7, cursor: repaired.cursor, command: 'TERMINATE', justification: 'stop' });
+    expect(command).toHaveBeenCalledWith(1, { revision: 7, cursor: repaired.cursor, command: 'TERMINATE', justification: 'stop' });
     expect(screen.queryByText('Resume workflow')).not.toBeInTheDocument();
   });
   it.each(['operator', 'technician'])('reloads after an unassigned %s resume conflicts in repaired state', async (role) => {
@@ -292,7 +292,7 @@ describe('workflow', () => {
     expect(await screen.findByText('Status: IN_PROGRESS')).toBeInTheDocument();
     expect(get).toHaveBeenCalledTimes(2);
     expect(command).toHaveBeenCalledTimes(1);
-    expect(command).toHaveBeenCalledWith('job-1', { revision: 7, cursor: repaired.cursor, command: 'RESUME' });
+    expect(command).toHaveBeenCalledWith(1, { revision: 7, cursor: repaired.cursor, command: 'RESUME' });
     expect(screen.queryByText('Resume workflow')).not.toBeInTheDocument();
   });
   it('hides repaired actions from a user without a workflow role', async () => {
@@ -318,20 +318,20 @@ describe('workflow', () => {
     expect(repair).toHaveBeenCalledTimes(1);
   });
   it('blocks workflow mutations when a correction is pending', async () => {
-    localStorage.setItem('restricted-workflow-correction:job-1', JSON.stringify({ request: { revision: 1 }, photo: { id: 'p' }, staged: true }));
+    localStorage.setItem('restricted-workflow-correction:1', JSON.stringify({ request: { revision: 1 }, photo: { id: 'p' }, staged: true }));
     vi.spyOn(workflowService, 'get').mockResolvedValue(state);
     renderPage();
     expect(await screen.findByText('Retry photo correction')).toBeEnabled();
     expect(await screen.findByText('Submit')).toBeDisabled();
   });
   it('allows explicit recovery after a saved resolution conflicts', async () => {
-    localStorage.setItem('restricted-workflow-resolution:job-1', JSON.stringify({ requirementId: 5, request: { revision: 1, idempotencyToken: 'token', reason: 'unsafe' } }));
+    localStorage.setItem('restricted-workflow-resolution:1', JSON.stringify({ requirementId: 5, request: { revision: 1, idempotencyToken: 'token', reason: 'unsafe' } }));
     const get = vi.spyOn(workflowService, 'get').mockResolvedValue(state);
     vi.spyOn(workflowService, 'resolveEvidence').mockRejectedValue(httpError(409));
     renderPage();
     fireEvent.click(await screen.findByText('Retry evidence resolution'));
     fireEvent.click(await screen.findByText(en.evidenceClearConflict));
-    await waitFor(() => expect(localStorage.getItem('restricted-workflow-resolution:job-1')).toBeNull());
+    await waitFor(() => expect(localStorage.getItem('restricted-workflow-resolution:1')).toBeNull());
     await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
   });
   it('resolves an intake requirement using the staged revision and exact retry request', async () => {
@@ -345,7 +345,7 @@ describe('workflow', () => {
     fireEvent.click(screen.getByText('Attach evidence'));
     expect(await screen.findByText('Retry evidence resolution')).toBeInTheDocument();
     await waitFor(() => expect(resolve).toHaveBeenCalledTimes(1));
-    expect(stage).toHaveBeenCalledWith('job-1', 'test-token', 1, 'INTAKE', expect.any(File));
+    expect(stage).toHaveBeenCalledWith(1, 'test-token', 1, 'INTAKE', expect.any(File));
     fireEvent.click(screen.getByText('Retry evidence resolution'));
     await waitFor(() => expect(resolve).toHaveBeenCalledTimes(2));
     expect(resolve.mock.calls[0]).toEqual(resolve.mock.calls[1]);
@@ -361,7 +361,7 @@ describe('workflow', () => {
     expect(screen.getByText('Waive requirement')).toBeDisabled();
     fireEvent.change(screen.getByLabelText('Waiver reason'), { target: { value: '  justified  ' } });
     fireEvent.click(screen.getByText('Waive requirement'));
-    await waitFor(() => expect(resolve).toHaveBeenCalledWith('job-1', 5, { revision: 1, idempotencyToken: 'test-token', reason: 'justified' }));
+    await waitFor(() => expect(resolve).toHaveBeenCalledWith(1, 5, { revision: 1, idempotencyToken: 'test-token', reason: 'justified' }));
   });
   it('attaches outstanding evidence during escalation', async () => {
     vi.spyOn(workflowService, 'get').mockResolvedValue({ ...state, lifecycle: 'ESCALATED' });
@@ -371,8 +371,8 @@ describe('workflow', () => {
     renderPage();
     fireEvent.change(await screen.findByLabelText('Choose or capture photos'), { target: { files: [new File(['x'], 'image.png', { type: 'image/png' })] } });
     fireEvent.click(screen.getByText('Attach evidence'));
-    await waitFor(() => expect(resolve).toHaveBeenCalledWith('job-1', 5, { revision: 2, idempotencyToken: 'test-token', evidenceId: 'test-token' }));
-    expect(stage).toHaveBeenCalledWith('job-1', 'test-token', 1, 'DEFECT', expect.any(File));
+    await waitFor(() => expect(resolve).toHaveBeenCalledWith(1, 5, { revision: 2, idempotencyToken: 'test-token', evidenceId: 'test-token' }));
+    expect(stage).toHaveBeenCalledWith(1, 'test-token', 1, 'DEFECT', expect.any(File));
   });
   it('does not expose actions for stale requirements', async () => {
     vi.spyOn(workflowService, 'get').mockResolvedValue(state);
@@ -389,7 +389,7 @@ describe('workflow', () => {
     fireEvent.change(await screen.findByLabelText('Waiver reason'), { target: { value: 'justified' } });
     fireEvent.click(screen.getByText('Waive requirement'));
     await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
-    expect(localStorage.getItem('restricted-workflow-resolution:job-1')).toBeNull();
+    expect(localStorage.getItem('restricted-workflow-resolution:1')).toBeNull();
   });
   it('translates all requirement messages with matching interpolation', () => {
     expect(Object.keys(nl.evidenceRequirements).sort()).toEqual(Object.keys(en.evidenceRequirements).sort());
@@ -408,7 +408,7 @@ describe('workflow', () => {
   });
   it('renders upload recovery and lock errors in Dutch', async () => {
     await i18n.changeLanguage('nl');
-    localStorage.setItem('restricted-workflow-job-evidence:job-1', JSON.stringify({ jobId: 'job-1', revision: 1, photos: [{ id: 'p', name: 'a.png', type: 'image/png', storageKey: 'p', context: 'DEFECT' }], action: { kind: 'answer', cursor: state.cursor, answer: 'FAIL' } }));
+    localStorage.setItem('restricted-workflow-job-evidence:1', JSON.stringify({ jobId: 1, revision: 1, photos: [{ id: 'p', name: 'a.png', type: 'image/png', storageKey: 'p', context: 'DEFECT' }], action: { kind: 'answer', cursor: state.cursor, answer: 'FAIL' } }));
     vi.spyOn(workflowService, 'get').mockResolvedValue(state);
     Object.defineProperty(navigator, 'locks', { configurable: true, value: undefined });
     renderPage();
@@ -426,11 +426,11 @@ describe('workflow', () => {
     fireEvent.change(screen.getByLabelText('Choose or capture photos'), { target: { files: [new File(['x'], 'a.png', { type: 'image/png' })] } });
     fireEvent.click(screen.getByText('Submit')); await screen.findByRole('alert');
     fireEvent.click(screen.getByText('Abandon photos and reload'));
-    await waitFor(() => expect(localStorage.getItem('restricted-workflow-job-evidence:job-1')).toBeNull());
+    await waitFor(() => expect(localStorage.getItem('restricted-workflow-job-evidence:1')).toBeNull());
     expect(get).toHaveBeenCalledTimes(2);
-    expect(locks).toHaveBeenCalledWith('restricted-workflow-job-evidence:job-1', { ifAvailable: true }, expect.any(Function));
+    expect(locks).toHaveBeenCalledWith('restricted-workflow-job-evidence:1', { ifAvailable: true }, expect.any(Function));
     fireEvent.click(screen.getByLabelText('Defect found')); fireEvent.click(screen.getByText('Submit'));
-    await waitFor(() => expect(submit).toHaveBeenCalledWith('job-1', { revision: 2, cursor: inspection.cursor, answer: 'FAIL' }));
+    await waitFor(() => expect(submit).toHaveBeenCalledWith(1, { revision: 2, cursor: inspection.cursor, answer: 'FAIL' }));
   });
   it('requires investigation and explicit acknowledgment after an uncertain action, including after reload', async () => {
     const inspection = { ...state, cursor: { occurrenceId: 's2', ruleId: 'r2' } };
@@ -442,9 +442,9 @@ describe('workflow', () => {
     fireEvent.click(screen.getByText('Submit')); await screen.findByText('Reload and investigate action');
     cleanup(); renderPage(); fireEvent.click(await screen.findByText('Reload and investigate action'));
     const acknowledge = await screen.findByText('I investigated; clear pending action');
-    expect(localStorage.getItem('restricted-workflow-job-evidence:job-1')).not.toBeNull();
+    expect(localStorage.getItem('restricted-workflow-job-evidence:1')).not.toBeNull();
     fireEvent.click(acknowledge);
-    await waitFor(() => expect(localStorage.getItem('restricted-workflow-job-evidence:job-1')).toBeNull());
+    await waitFor(() => expect(localStorage.getItem('restricted-workflow-job-evidence:1')).toBeNull());
     expect(get).toHaveBeenCalledTimes(4); expect(submit).toHaveBeenCalledTimes(1);
   });
   it('allows immediate photo-free safety escalation after abandoning a failed upload', async () => {
@@ -457,7 +457,7 @@ describe('workflow', () => {
     fireEvent.click(screen.getByText('Submit')); await screen.findByRole('alert');
     fireEvent.click(screen.getByText('Abandon photos and reload')); await screen.findByText('Hazard?');
     fireEvent.click(screen.getByLabelText('No')); fireEvent.click(screen.getByText('Submit'));
-    await waitFor(() => expect(submit).toHaveBeenCalledWith('job-1', { revision: 2, cursor: state.cursor, answer: 'FAIL' }));
+    await waitFor(() => expect(submit).toHaveBeenCalledWith(1, { revision: 2, cursor: state.cursor, answer: 'FAIL' }));
     expect(stage).toHaveBeenCalledTimes(1);
   });
   it('identifies definite action rejection and permits abandoning after reload', async () => {
@@ -470,7 +470,7 @@ describe('workflow', () => {
     fireEvent.click(screen.getByText('Submit')); await screen.findByText(/The action was rejected/);
     expect(screen.queryByText('Reload and investigate action')).not.toBeInTheDocument();
     fireEvent.click(screen.getByText('Abandon photos and reload'));
-    await waitFor(() => expect(localStorage.getItem('restricted-workflow-job-evidence:job-1')).toBeNull());
+    await waitFor(() => expect(localStorage.getItem('restricted-workflow-job-evidence:1')).toBeNull());
   });
   it('keeps pending uploads when recovery cannot acquire the lock or reload the job', async () => {
     const inspection = { ...state, cursor: { occurrenceId: 's2', ruleId: 'r2' } };
@@ -485,7 +485,7 @@ describe('workflow', () => {
     expect(get).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByText('Abandon photos and reload'));
     await screen.findByText(en.photo.networkError);
-    expect(localStorage.getItem('restricted-workflow-job-evidence:job-1')).not.toBeNull();
+    expect(localStorage.getItem('restricted-workflow-job-evidence:1')).not.toBeNull();
   });
   it('uses the preview for a multi-rule version 2 scrap and retries the staged final photo', async () => {
     const scored = { ...state, cursor: { occurrenceId: 's', ruleId: 'r2' }, snapshot: JSON.stringify({ formatVersion: 2, sections: [
@@ -500,8 +500,8 @@ describe('workflow', () => {
     fireEvent.change(within(group).getByLabelText('Choose or capture photos'), { target: { files: [new File(['x'], 'final.png', { type: 'image/png' })] } });
     fireEvent.click(screen.getByText('Submit')); await screen.findByText('Retry saved upload');
     cleanup(); renderPage(); fireEvent.click(await screen.findByText('Retry saved upload'));
-    await waitFor(() => expect(submit).toHaveBeenCalledWith('job-1', { revision: 2, cursor: scored.cursor, answer: 'FAIL', finalEvidenceIds: ['test-token'] }));
-    expect(stage.mock.calls.map((call) => call.slice(0, 4))).toEqual([['job-1', 'test-token', 1, 'FINAL'], ['job-1', 'test-token', 1, 'FINAL']]);
+    await waitFor(() => expect(submit).toHaveBeenCalledWith(1, { revision: 2, cursor: scored.cursor, answer: 'FAIL', finalEvidenceIds: ['test-token'] }));
+    expect(stage.mock.calls.map((call) => call.slice(0, 4))).toEqual([[1, 'test-token', 1, 'FINAL'], [1, 'test-token', 1, 'FINAL']]);
   });
   it('never waits for a preview or uploads when a hazardous answer is selected', async () => {
     vi.spyOn(workflowService, 'get').mockResolvedValue(state);
@@ -510,7 +510,7 @@ describe('workflow', () => {
     const stage = vi.spyOn(workflowService, 'stageJobEvidence');
     renderPage(); await screen.findByText('Hazard?'); fireEvent.click(screen.getByLabelText('Yes'));
     fireEvent.click(screen.getByLabelText('No')); fireEvent.click(screen.getByText('Submit'));
-    await waitFor(() => expect(submit).toHaveBeenCalledWith('job-1', { revision: 1, cursor: state.cursor, answer: 'FAIL' }));
+    await waitFor(() => expect(submit).toHaveBeenCalledWith(1, { revision: 1, cursor: state.cursor, answer: 'FAIL' }));
     expect(preview).toHaveBeenCalledTimes(1); expect(stage).not.toHaveBeenCalled();
   });
   it('ignores a late preview for a different answer', async () => {
@@ -542,15 +542,15 @@ describe('workflow', () => {
     fireEvent.change(screen.getByLabelText('Choose or capture photos'), { target: { files: [new File(['image'], 'defect.png', { type: 'image/png' })] } });
     fireEvent.click(screen.getByText('Submit'));
     await screen.findByText('Retry saved upload');
-    expect(localStorage.getItem('restricted-workflow-job-evidence:job-1')).not.toContain('aW1hZ2U=');
+    expect(localStorage.getItem('restricted-workflow-job-evidence:1')).not.toContain('aW1hZ2U=');
     expect(submit).not.toHaveBeenCalled();
     cleanup(); renderPage();
     fireEvent.click(await screen.findByText('Retry saved upload'));
-    await waitFor(() => expect(submit).toHaveBeenCalledWith('job-1', { revision: 2, cursor: inspection.cursor, answer: 'FAIL', defectEvidenceIds: ['test-token'] }));
-    expect(stage.mock.calls[0].slice(0, 4)).toEqual(['job-1', 'test-token', 1, 'DEFECT']);
+    await waitFor(() => expect(submit).toHaveBeenCalledWith(1, { revision: 2, cursor: inspection.cursor, answer: 'FAIL', defectEvidenceIds: ['test-token'] }));
+    expect(stage.mock.calls[0].slice(0, 4)).toEqual([1, 'test-token', 1, 'DEFECT']);
     expect(stage.mock.calls[1].slice(0, 4)).toEqual(stage.mock.calls[0].slice(0, 4));
     expect(stage.mock.calls[1][4]).toEqual(stage.mock.calls[0][4]);
-    expect(localStorage.getItem('restricted-workflow-job-evidence:job-1')).toBeNull();
+    expect(localStorage.getItem('restricted-workflow-job-evidence:1')).toBeNull();
   });
   it('does not upload or submit when durable photo storage is unavailable', async () => {
     Object.defineProperty(globalThis, 'indexedDB', { configurable: true, value: undefined });
@@ -597,7 +597,7 @@ describe('workflow', () => {
     fireEvent.click(screen.getByText('Apply review decision'));
     await screen.findByText('Retry saved upload');
     cleanup(); renderPage(); fireEvent.click(await screen.findByText('Retry saved upload'));
-    await waitFor(() => expect(review).toHaveBeenCalledWith('job-1', { revision: 3, decision: 'SCRAP_DEVICE', justification: 'reason', finalEvidenceIds: ['photo-1', 'photo-2'] }));
+    await waitFor(() => expect(review).toHaveBeenCalledWith(1, { revision: 3, decision: 'SCRAP_DEVICE', justification: 'reason', finalEvidenceIds: ['photo-1', 'photo-2'] }));
     expect(stage.mock.calls.map((call) => call.slice(1, 4))).toEqual([['photo-1', 1, 'FINAL'], ['photo-2', 2, 'FINAL'], ['photo-1', 1, 'FINAL'], ['photo-2', 2, 'FINAL']]);
   });
   it('stages an optional final photo before an unscored completing answer', async () => {
@@ -614,8 +614,8 @@ describe('workflow', () => {
     const file = new File(['image'], 'final.png', { type: 'image/png' });
     fireEvent.change(await screen.findByLabelText('Choose or capture photos'), { target: { files: [file] } });
     fireEvent.click(screen.getByText('Submit'));
-    await waitFor(() => expect(submit).toHaveBeenCalledWith('job-1', { revision: 2, cursor: completing.cursor, answer: 'PASS', finalEvidenceIds: ['test-token'] }));
-    expect(stage).toHaveBeenCalledWith('job-1', 'test-token', 1, 'FINAL', file);
+    await waitFor(() => expect(submit).toHaveBeenCalledWith(1, { revision: 2, cursor: completing.cursor, answer: 'PASS', finalEvidenceIds: ['test-token'] }));
+    expect(stage).toHaveBeenCalledWith(1, 'test-token', 1, 'FINAL', file);
   });
   it.each(['PASS', 'FAIL'] as const)('stages final evidence for a provable single-scored-rule %s disposition', async (answer) => {
     vi.mocked(workflowService.previewAnswer).mockResolvedValue({ revision: 1, disposition: answer === 'PASS' ? 'COMPLETED' : 'SCRAPPED' });
@@ -631,8 +631,8 @@ describe('workflow', () => {
     const file = new File(['image'], 'final.png', { type: 'image/png' });
     fireEvent.change(within(await screen.findByRole('group', { name: 'Final disposition photos (optional)' })).getByLabelText('Choose or capture photos'), { target: { files: [file] } });
     fireEvent.click(screen.getByText('Submit'));
-    await waitFor(() => expect(submit).toHaveBeenCalledWith('job-1', { revision: 2, cursor: scored.cursor, answer, finalEvidenceIds: ['test-token'] }));
-    expect(stage).toHaveBeenCalledWith('job-1', 'test-token', 1, 'FINAL', file);
+    await waitFor(() => expect(submit).toHaveBeenCalledWith(1, { revision: 2, cursor: scored.cursor, answer, finalEvidenceIds: ['test-token'] }));
+    expect(stage).toHaveBeenCalledWith(1, 'test-token', 1, 'FINAL', file);
   });
   it('does not offer final evidence for an all-failed section configured to escalate', async () => {
     const scored = { ...state, cursor: { occurrenceId: 's', ruleId: 'r' }, snapshot: JSON.stringify({ formatVersion: 1, sections: [
@@ -644,7 +644,7 @@ describe('workflow', () => {
     renderPage(); await screen.findByText('Check'); fireEvent.click(screen.getByLabelText('Defect found'));
     expect(screen.queryByRole('group', { name: 'Final disposition photos (optional)' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByText('Submit'));
-    await waitFor(() => expect(submit).toHaveBeenCalledWith('job-1', { revision: 1, cursor: scored.cursor, answer: 'FAIL' }));
+    await waitFor(() => expect(submit).toHaveBeenCalledWith(1, { revision: 1, cursor: scored.cursor, answer: 'FAIL' }));
     expect(stage).not.toHaveBeenCalled();
   });
   it('does not offer or stage final evidence for a hazardous safety answer', async () => {
@@ -659,7 +659,7 @@ describe('workflow', () => {
     fireEvent.click(screen.getByLabelText('No'));
     expect(screen.queryByLabelText('Choose or capture photos')).not.toBeInTheDocument();
     fireEvent.click(screen.getByText('Submit'));
-    await waitFor(() => expect(submit).toHaveBeenCalledWith('job-1', { revision: 1, cursor: safety.cursor, answer: 'FAIL' }));
+    await waitFor(() => expect(submit).toHaveBeenCalledWith(1, { revision: 1, cursor: safety.cursor, answer: 'FAIL' }));
     expect(stage).not.toHaveBeenCalled();
   });
   it('retries an uncertain intake upload after reload with the same bytes and evidence ID before starting', async () => {
@@ -721,8 +721,8 @@ describe('workflow', () => {
     const file = new File(['image'], 'defect.png', { type: 'image/png' });
     fireEvent.change(screen.getByLabelText('Choose or capture photos'), { target: { files: [file] } });
     fireEvent.click(screen.getByText('Submit'));
-    await waitFor(() => expect(answer).toHaveBeenCalledWith('job-1', { revision: 2, cursor: inspection.cursor, answer: 'FAIL', defectEvidenceIds: ['test-token'] }));
-    expect(stage).toHaveBeenCalledWith('job-1', 'test-token', 1, 'DEFECT', file);
+    await waitFor(() => expect(answer).toHaveBeenCalledWith(1, { revision: 2, cursor: inspection.cursor, answer: 'FAIL', defectEvidenceIds: ['test-token'] }));
+    expect(stage).toHaveBeenCalledWith(1, 'test-token', 1, 'DEFECT', file);
   });
   it('does not apply a final review when staging fails', async () => {
     roles.value = ['supervisor'];
@@ -747,7 +747,7 @@ describe('workflow', () => {
     fireEvent.change(screen.getByLabelText('Review decision'), { target: { value: 'REPAIR' } });
     fireEvent.click(screen.getByText('Apply review decision'));
     await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
-    expect(review).toHaveBeenCalledWith('job-1', { revision: 1, decision: 'REPAIR', justification: 'inspected' });
+    expect(review).toHaveBeenCalledWith(1, { revision: 1, decision: 'REPAIR', justification: 'inspected' });
     expect(review).toHaveBeenCalledTimes(1);
   });
   it('disables going back at the first rule and submits the server cursor across empty sections', async () => {
@@ -767,7 +767,7 @@ describe('workflow', () => {
     expect(screen.getByText('Go back')).toBeEnabled();
     fireEvent.click(screen.getByText('Go back'));
     await screen.findByText('Hazard?');
-    expect(command).toHaveBeenCalledWith('job-1', { command: 'GO_BACK', revision: 2, cursor: second.cursor });
+    expect(command).toHaveBeenCalledWith(1, { command: 'GO_BACK', revision: 2, cursor: second.cursor });
     expect(screen.getByText('Go back')).toBeDisabled();
   });
   it('allows going back within a section and prevents duplicate in-flight commands', async () => {
@@ -835,11 +835,11 @@ describe('workflow', () => {
     fireEvent.click(screen.getByText('Put on hold'));
     fireEvent.click(screen.getByText('Put on hold'));
     expect(command).toHaveBeenCalledTimes(1);
-    expect(command).toHaveBeenCalledWith('job-1', { command: 'HOLD', revision: 1, cursor: state.cursor });
+    expect(command).toHaveBeenCalledWith(1, { command: 'HOLD', revision: 1, cursor: state.cursor });
     await act(async () => resolve(held));
     expect(screen.getByText('Held guidance')).toBeInTheDocument();
     fireEvent.click(screen.getByText('Resume workflow'));
-    await waitFor(() => expect(command).toHaveBeenCalledWith('job-1', { command: 'RESUME', revision: 2, cursor: state.cursor }));
+    await waitFor(() => expect(command).toHaveBeenCalledWith(1, { command: 'RESUME', revision: 2, cursor: state.cursor }));
     expect(await screen.findByText('Hazard?')).toBeInTheDocument();
   });
   it('blocks rejected commands until reload and hides controls for users without workflow roles', async () => {
@@ -916,7 +916,7 @@ describe('workflow', () => {
     vi.spyOn(workflowService, 'get').mockResolvedValue({ ...state, lifecycle: 'ESCALATED', escalationPriority: 'URGENT' });
     renderPage();
     expect(await screen.findByText('Loading technicians...')).toBeInTheDocument();
-    expect(getTechnicians).toHaveBeenCalledWith('job-1');
+    expect(getTechnicians).toHaveBeenCalledWith(1);
     await act(async () => resolve([{ displayName: 'Alex' }, { displayName: 'Sam' }]));
     expect(screen.getByText('Alex')).toBeInTheDocument();
     expect(screen.getByText('Sam')).toBeInTheDocument();
@@ -942,13 +942,13 @@ describe('workflow', () => {
     let resolve!: (people: { displayName: string }[]) => void;
     getTechnicians.mockReturnValueOnce(new Promise((done) => { resolve = done; })).mockResolvedValueOnce([{ displayName: 'New technician' }]);
     vi.spyOn(workflowService, 'get').mockImplementation(async (id) => ({ ...state, jobId: id, lifecycle: 'ESCALATED', escalationPriority: 'URGENT' }));
-    render(<MemoryRouter initialEntries={['/workflow-jobs/job-1']}><Link to="/workflow-jobs/job-2">Switch job</Link><Routes><Route path="/workflow-jobs/:jobId" element={<WorkflowPage />} /></Routes></MemoryRouter>);
+    render(<MemoryRouter initialEntries={['/workflow-jobs/1']}><Link to="/workflow-jobs/2">Switch job</Link><Routes><Route path="/workflow-jobs/:jobId" element={<WorkflowPage />} /></Routes></MemoryRouter>);
     await screen.findByText('Loading technicians...');
     fireEvent.click(screen.getByText('Switch job'));
     expect(await screen.findByText('New technician')).toBeInTheDocument();
     await act(async () => resolve([{ displayName: 'Old technician' }]));
     expect(screen.queryByText('Old technician')).not.toBeInTheDocument();
-    expect(getTechnicians).toHaveBeenCalledWith('job-2');
+    expect(getTechnicians).toHaveBeenCalledWith(2);
   });
   it('starts a workflow and reloads the returned job', async () => {
     vi.spyOn(workflowService, 'start').mockResolvedValue(state);
@@ -964,7 +964,7 @@ describe('workflow', () => {
     fireEvent.click(screen.getByText('Start workflow'));
     await screen.findByText('Hazard?');
     expect(workflowService.start).toHaveBeenCalledWith({ deviceTypeId: 12, deviceIdentifier: 'device', idempotencyToken: 'test-token' });
-    expect(workflowService.get).toHaveBeenCalledWith('job-1');
+    expect(workflowService.get).toHaveBeenCalledWith(1);
     expect(deviceTypesService.searchDeviceTypes).toHaveBeenCalledWith('vac');
     expect(localStorage.getItem('restricted-workflow-start-pending')).toBeNull();
   });
@@ -975,7 +975,7 @@ describe('workflow', () => {
     renderPage(); await screen.findByText('Hazard?');
     fireEvent.click(screen.getByLabelText('No')); fireEvent.click(screen.getByText('Submit'));
     await screen.findByText('Inspect');
-    expect(workflowService.answer).toHaveBeenCalledWith('job-1', { revision: 1, cursor: state.cursor, answer: 'FAIL' });
+    expect(workflowService.answer).toHaveBeenCalledWith(1, { revision: 1, cursor: state.cursor, answer: 'FAIL' });
     expect(screen.getByLabelText('No defect found')).toBeInTheDocument();
     expect(screen.getByLabelText('Defect found')).toBeInTheDocument();
   });
@@ -1001,7 +1001,7 @@ describe('workflow', () => {
     const send = vi.spyOn(workflowService, 'answer').mockResolvedValue({ ...current, revision: 8 });
     renderPage(); await screen.findByText('Hazard?');
     fireEvent.click(screen.getByLabelText(label)); fireEvent.click(screen.getByText('Submit'));
-    await waitFor(() => expect(send).toHaveBeenCalledWith('job-1', { revision: 7, cursor: current.cursor, answer: result }));
+    await waitFor(() => expect(send).toHaveBeenCalledWith(1, { revision: 7, cursor: current.cursor, answer: result }));
   });
   it.each([
     ['YES', 'Yes', 'FAIL'], ['YES', 'No', 'PASS'],
@@ -1014,7 +1014,7 @@ describe('workflow', () => {
     const send = vi.spyOn(workflowService, 'answer').mockResolvedValue({ ...current, revision: 4 });
     renderPage(); await screen.findByText('Hazard?');
     fireEvent.click(screen.getByLabelText(label)); fireEvent.click(screen.getByText('Submit'));
-    await waitFor(() => expect(send).toHaveBeenCalledWith('job-1', { revision: 3, cursor: current.cursor, answer: result }));
+    await waitFor(() => expect(send).toHaveBeenCalledWith(1, { revision: 3, cursor: current.cursor, answer: result }));
   });
   it.each([
     ['en', 'INSPECTION_POINT', 'No defect found', 'Defect found'],
@@ -1044,7 +1044,7 @@ describe('workflow', () => {
     renderPage(); await screen.findByText('Hazard?');
     expect(screen.getByText('Submit')).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: label }));
-    await waitFor(() => expect(send).toHaveBeenCalledWith('job-1', { revision: 1, cursor: state.cursor, command }));
+    await waitFor(() => expect(send).toHaveBeenCalledWith(1, { revision: 1, cursor: state.cursor, command }));
     expect(answer).not.toHaveBeenCalled();
     expect(await screen.findByText(/Workflow stopped: ESCALATED/)).toBeInTheDocument();
     expect(screen.getByText(priorityText)).toBeInTheDocument();
@@ -1061,7 +1061,7 @@ describe('workflow', () => {
     expect(await screen.findByText(/Unsupported or invalid pinned workflow rule/)).toBeInTheDocument();
     expect(screen.queryByText('Submit')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Request urgent assistance' }));
-    await waitFor(() => expect(send).toHaveBeenCalledWith('job-1', { revision: 1, cursor: state.cursor, command: 'HELP' }));
+    await waitFor(() => expect(send).toHaveBeenCalledWith(1, { revision: 1, cursor: state.cursor, command: 'HELP' }));
   });
   it.each([
     { ...state, lifecycle: 'ESCALATED' as const },
@@ -1108,7 +1108,7 @@ describe('workflow', () => {
     await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Request urgent assistance' })).toBeEnabled());
     fireEvent.click(screen.getByRole('button', { name: 'Request urgent assistance' }));
-    await waitFor(() => expect(command).toHaveBeenLastCalledWith('job-1', { revision: 2, cursor: state.cursor, command: 'HELP' }));
+    await waitFor(() => expect(command).toHaveBeenLastCalledWith(1, { revision: 2, cursor: state.cursor, command: 'HELP' }));
   });
   it.each([httpError(500), new AxiosError('network')])('keeps an uncertain command blocked at the same revision and reconciles an escalation', async (error) => {
     vi.spyOn(workflowService, 'get').mockResolvedValueOnce(state).mockResolvedValueOnce(state).mockResolvedValueOnce({ ...state, revision: 2, lifecycle: 'ESCALATED', escalationPriority: 'URGENT' });
@@ -1124,7 +1124,7 @@ describe('workflow', () => {
     expect(await screen.findByText('Escalation priority: Urgent')).toBeInTheDocument();
     expect(screen.getByText('Seek a technician urgently.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Request technician review' })).not.toBeInTheDocument();
-    expect(sessionStorage.getItem('restricted-workflow-uncertain:job-1')).toBeNull();
+    expect(sessionStorage.getItem('restricted-workflow-uncertain:1')).toBeNull();
   });
   it('blocks stale answers until reload and displays terminal state', async () => {
     const get = vi.spyOn(workflowService, 'get').mockResolvedValueOnce(state).mockResolvedValueOnce({ ...state, revision: 2, lifecycle: 'ESCALATED' });
@@ -1221,10 +1221,10 @@ describe('workflow', () => {
   it('opens a job by ID using server state', async () => {
     vi.spyOn(workflowService, 'get').mockResolvedValue(state);
     renderPage('/workflow-jobs');
-    fireEvent.change(screen.getByLabelText('Resume job ID'), { target: { value: ' job-1 ' } });
+    fireEvent.change(screen.getByLabelText('Resume job ID'), { target: { value: '1' } });
     fireEvent.click(screen.getByText('Open workflow'));
     expect(await screen.findByText('Hazard?')).toBeInTheDocument();
-    expect(workflowService.get).toHaveBeenCalledWith('job-1');
+    expect(workflowService.get).toHaveBeenCalledWith(1);
   });
   it('does not offer fake device types on search failure', async () => {
     vi.spyOn(deviceTypesService, 'searchDeviceTypes').mockRejectedValue(new Error('offline'));

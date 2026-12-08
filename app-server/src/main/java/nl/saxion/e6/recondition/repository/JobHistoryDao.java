@@ -5,7 +5,6 @@ import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
 import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
 import nl.saxion.e6.recondition.domain.entity.JobAttempt;
 import nl.saxion.e6.recondition.domain.entity.JobEscalationHistory;
 import nl.saxion.e6.recondition.domain.entity.JobIdempotencyResult;
@@ -20,7 +19,7 @@ public class JobHistoryDao {
   public void appendEscalation(JobEscalationHistory event) { em.persist(event); }
   public void saveResult(JobIdempotencyResult result) { em.persist(result); }
 
-  public List<JobStep> steps(UUID jobId) {
+  public List<JobStep> steps(long jobId) {
     return em.createQuery("select s from JobStep s where s.jobId = :job order by s.position", JobStep.class)
         .setParameter("job", jobId).getResultList();
   }
@@ -28,11 +27,11 @@ public class JobHistoryDao {
     return em.createQuery("select a from JobAttempt a where a.jobStepId = :step order by a.id", JobAttempt.class)
         .setParameter("step", stepId).getResultList();
   }
-  public List<JobEscalationHistory> escalations(UUID jobId) {
+  public List<JobEscalationHistory> escalations(long jobId) {
     return em.createQuery("select e from JobEscalationHistory e where e.jobId = :job order by e.id", JobEscalationHistory.class)
         .setParameter("job", jobId).getResultList();
   }
-  public Optional<JobIdempotencyResult> result(UUID jobId, String key) {
+  public Optional<JobIdempotencyResult> result(long jobId, String key) {
     return em.createQuery("select r from JobIdempotencyResult r where r.jobId = :job and r.idempotencyKey = :key", JobIdempotencyResult.class)
         .setParameter("job", jobId).setParameter("key", key).getResultStream().findFirst();
   }

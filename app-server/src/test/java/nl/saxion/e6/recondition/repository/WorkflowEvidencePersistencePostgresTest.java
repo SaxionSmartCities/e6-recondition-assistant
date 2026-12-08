@@ -27,7 +27,7 @@ class WorkflowEvidencePersistencePostgresTest {
   void correctionChainIsImmutableAndScoped() throws Exception {
     String url = System.getenv("TEST_POSTGRES_URL");
     assumeTrue(url != null && !url.isBlank(), "TEST_POSTGRES_URL not configured");
-    UUID job = UUID.fromString("00000000-0000-0000-0000-000000000001");
+    long job = 1L;
     UUID original = UUID.fromString("00000000-0000-0000-0000-000000000002");
     UUID replacement = UUID.fromString("00000000-0000-0000-0000-000000000003");
     UUID last = UUID.fromString("00000000-0000-0000-0000-000000000004");
@@ -85,7 +85,7 @@ class WorkflowEvidencePersistencePostgresTest {
   void persistsScopedRequirementsAndImmutableWaivers() throws Exception {
     String url = System.getenv("TEST_POSTGRES_URL");
     assumeTrue(url != null && !url.isBlank(), "TEST_POSTGRES_URL not configured");
-    UUID job = UUID.fromString("00000000-0000-0000-0000-000000000001");
+    long job = 1L;
     try (var db = new PostgresTestDatabase(url)) {
       var source = db.source();
       Flyway.configure().dataSource(source).load().migrate();
@@ -132,7 +132,7 @@ class WorkflowEvidencePersistencePostgresTest {
           assertFalse(associations.satisfiesRequirement(end.getId()));
           assertEquals(java.util.List.of(end.getId()), requirements.findOutstandingByJob(job).stream()
               .map(WorkflowEvidenceRequirement::getId).toList());
-          assertTrue(requirements.findOutstandingByJob(UUID.randomUUID()).isEmpty());
+          assertTrue(requirements.findOutstandingByJob(2L).isEmpty());
         } finally { em.close(); }
       }
       try (var c = source.getConnection(); var s = c.createStatement()) {

@@ -5,7 +5,6 @@ import static org.mockito.Mockito.*;
 
 import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
 import nl.saxion.e6.recondition.domain.entity.Job;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowCursor;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowExecution;
@@ -38,7 +37,7 @@ class JobWorkflowPersistencePendingTest {
     var states = mock(JobWorkflowStateDao.class);
     var events = mock(JobWorkflowEventDao.class);
     var job = mock(Job.class);
-    var id = UUID.randomUUID();
+    var id = 1L;
     var cursor = new WorkflowCursor("occurrence", "rule");
     when(revisions.lock(id, 1)).thenReturn(Optional.of(job));
     when(states.findSnapshot(id)).thenReturn(Optional.empty());

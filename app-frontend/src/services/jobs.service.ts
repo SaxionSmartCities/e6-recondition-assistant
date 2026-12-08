@@ -6,7 +6,7 @@ import { MOCK_KPI_STATS } from './jobs-fallback';
 export { MOCK_KPI_STATS, MOCK_ACTIVE_JOBS, MOCK_ESCALATIONS, MOCK_RECENT_COMPLETED } from './jobs-fallback';
 
 interface UnavailableAction {
-  jobId: string;
+  jobId: number;
   completionMessage?: string;
   displayName?: string;
   stepKey?: string;

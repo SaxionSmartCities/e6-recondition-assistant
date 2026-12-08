@@ -6,7 +6,6 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import java.util.Optional;
 import java.util.List;
-import java.util.UUID;
 import jakarta.persistence.TypedQuery;
 import nl.saxion.e6.recondition.domain.JobExecutionState;
 import nl.saxion.e6.recondition.filter.JobFilter;
@@ -18,35 +17,39 @@ import nl.saxion.e6.recondition.domain.entity.Job;
 public class JobDao {
   @Inject private EntityManager em;
 
+  public long allocateId() {
+    return ((Number) em.createNativeQuery("select nextval('public.job_id_seq')").getSingleResult()).longValue();
+  }
+
   public Job save(Job job) { em.persist(job); return job; }
 
   public void flush() { em.flush(); }
 
-  public Optional<Job> find(UUID id) { return Optional.ofNullable(em.find(Job.class, id)); }
+  public Optional<Job> find(long id) { return Optional.ofNullable(em.find(Job.class, id)); }
 
-  public Optional<Job> lock(UUID id) {
+  public Optional<Job> lock(long id) {
     return Optional.ofNullable(em.find(Job.class, id, LockModeType.PESSIMISTIC_WRITE));
   }
 
-  public boolean hasWorkflowRuntime(UUID id) {
+  public boolean hasWorkflowRuntime(long id) {
     return !em.createQuery("select j.id from Job j where j.id = :job and (j.workflowWriteCount > 0 "
             + "or exists (select s.jobId from JobWorkflowState s where s.jobId = j.id) "
-            + "or exists (select e.id from JobWorkflowEvent e where e.jobId = j.id))", UUID.class)
+            + "or exists (select e.id from JobWorkflowEvent e where e.jobId = j.id))", Long.class)
         .setParameter("job", id).getResultList().isEmpty();
   }
 
-  public Optional<Job> find(UUID id, long organizationId) {
+  public Optional<Job> find(long id, long organizationId) {
     return em.createQuery("select j from Job j where j.id = :id and j.organizationId = :org", Job.class)
         .setParameter("id", id).setParameter("org", organizationId).getResultStream().findFirst();
   }
 
   public boolean hasPayloadInOrganization(long payloadId, long organizationId) {
-    return !em.createQuery("select j.id from Job j where j.configurationPayloadId = :payload and j.organizationId = :org", UUID.class)
+    return !em.createQuery("select j.id from Job j where j.configurationPayloadId = :payload and j.organizationId = :org", Long.class)
         .setParameter("payload", payloadId).setParameter("org", organizationId)
         .setMaxResults(1).getResultList().isEmpty();
   }
 
-  public Optional<Job> lock(UUID id, long organizationId) {
+  public Optional<Job> lock(long id, long organizationId) {
     return em.createQuery("select j from Job j where j.id = :id and j.organizationId = :org", Job.class)
         .setParameter("id", id).setParameter("org", organizationId)
         .setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultStream().findFirst();

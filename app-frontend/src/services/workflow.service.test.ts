@@ -16,8 +16,8 @@ it('retrieves and validates pinned payloads', async () => {
 it('forwards repair decisions', async () => {
   const api = vi.spyOn(appServerApi.workflowJobs, 'decideWorkflowRepair').mockResolvedValue({ data: { revision: 2 } } as never);
   const request = { revision: 1, decision: 'COMPLETE' as const, justification: 'done' };
-  await expect(workflowService.repair('job', request)).resolves.toEqual({ revision: 2 });
-  expect(api).toHaveBeenCalledWith('job', request);
+  await expect(workflowService.repair(1, request)).resolves.toEqual({ revision: 2 });
+  expect(api).toHaveBeenCalledWith(1, request);
 });
 
 it('forwards evidence requirement reads and resolution requests', async () => {
@@ -25,24 +25,24 @@ it('forwards evidence requirement reads and resolution requests', async () => {
   const query = vi.spyOn(appServerApi.workflowJobs, 'getWorkflowEvidenceRequirements').mockResolvedValue({ data } as never);
   const resolve = vi.spyOn(appServerApi.workflowJobs, 'resolveWorkflowEvidence').mockResolvedValue({ data: { revision: 2 } } as never);
   const request = { revision: 1, idempotencyToken: 'token', reason: 'reason' };
-  await expect(workflowService.requirements('job')).resolves.toEqual(data);
-  await expect(workflowService.resolveEvidence('job', 3, request)).resolves.toEqual({ revision: 2 });
-  expect(query).toHaveBeenCalledWith('job');
-  expect(resolve).toHaveBeenCalledWith('job', 3, request);
+  await expect(workflowService.requirements(1)).resolves.toEqual(data);
+  await expect(workflowService.resolveEvidence(1, 3, request)).resolves.toEqual({ revision: 2 });
+  expect(query).toHaveBeenCalledWith(1);
+  expect(resolve).toHaveBeenCalledWith(1, 3, request);
 });
 
 it('rejects malformed evidence requirements', async () => {
   vi.spyOn(appServerApi.workflowJobs, 'getWorkflowEvidenceRequirements').mockResolvedValue({ data: {} } as never);
-  await expect(workflowService.requirements('job')).rejects.toThrow('Invalid evidence requirements response');
+  await expect(workflowService.requirements(1)).rejects.toThrow('Invalid evidence requirements response');
 });
 
 it('forwards answer previews and rejects stale or invalid responses', async () => {
   const request = { revision: 7, cursor: { occurrenceId: 's', ruleId: 'r' }, answer: 'FAIL' as const };
   const api = vi.spyOn(appServerApi.workflowJobs, 'previewWorkflowAnswer').mockResolvedValueOnce({ data: { revision: 7, disposition: 'SCRAPPED' } } as never)
     .mockResolvedValueOnce({ data: { revision: 8, disposition: 'COMPLETED' } } as never);
-  await expect(workflowService.previewAnswer('job', request)).resolves.toEqual({ revision: 7, disposition: 'SCRAPPED' });
-  expect(api).toHaveBeenCalledWith('job', request);
-  await expect(workflowService.previewAnswer('job', request)).rejects.toThrow('Invalid answer preview');
+  await expect(workflowService.previewAnswer(1, request)).resolves.toEqual({ revision: 7, disposition: 'SCRAPPED' });
+  expect(api).toHaveBeenCalledWith(1, request);
+  await expect(workflowService.previewAnswer(1, request)).rejects.toThrow('Invalid answer preview');
 });
 
 it('forwards intake and job uploads with their original scope, revision and media type', async () => {
@@ -51,30 +51,30 @@ it('forwards intake and job uploads with their original scope, revision and medi
   const intake = vi.spyOn(appServerApi.stagedWorkflowEvidence, 'stagePreStartEvidence').mockResolvedValue({ data: metadata } as never);
   const job = vi.spyOn(appServerApi.stagedWorkflowEvidence, 'stageJobEvidence').mockResolvedValue({ data: metadata } as never);
   await expect(workflowService.stageIntake('evidence', 'token', file)).resolves.toEqual(metadata);
-  await expect(workflowService.stageJobEvidence('job', 'evidence', 7, 'FINAL', file)).resolves.toEqual(metadata);
+  await expect(workflowService.stageJobEvidence(1, 'evidence', 7, 'FINAL', file)).resolves.toEqual(metadata);
   expect(intake).toHaveBeenCalledWith('evidence', 'token', 'INTAKE', file, { headers: { 'Content-Type': 'image/png' } });
-  expect(job).toHaveBeenCalledWith('job', 'evidence', 7, 'FINAL', file, { headers: { 'Content-Type': 'image/png' } });
+  expect(job).toHaveBeenCalledWith(1, 'evidence', 7, 'FINAL', file, { headers: { 'Content-Type': 'image/png' } });
 });
 
 it('loads workflow technicians for the requested job, including an empty list', async () => {
   const api = vi.spyOn(appServerApi.workflowJobs, 'getWorkflowTechnicians')
     .mockResolvedValueOnce({ data: [{ displayName: 'Alex' }] } as never)
     .mockResolvedValueOnce({ data: [] } as never);
-  await expect(workflowService.getTechnicians('job-1')).resolves.toEqual([{ displayName: 'Alex' }]);
-  await expect(workflowService.getTechnicians('job-2')).resolves.toEqual([]);
-  expect(api).toHaveBeenNthCalledWith(1, 'job-1');
-  expect(api).toHaveBeenNthCalledWith(2, 'job-2');
+  await expect(workflowService.getTechnicians(1)).resolves.toEqual([{ displayName: 'Alex' }]);
+  await expect(workflowService.getTechnicians(2)).resolves.toEqual([]);
+  expect(api).toHaveBeenNthCalledWith(1, 1);
+  expect(api).toHaveBeenNthCalledWith(2, 2);
 });
 
 it.each([null, {}, [null], [{}], [{ displayName: 42 }]])('rejects malformed technician payload %j', async (data) => {
   vi.spyOn(appServerApi.workflowJobs, 'getWorkflowTechnicians').mockResolvedValue({ data } as never);
-  await expect(workflowService.getTechnicians('job')).rejects.toThrow('Invalid workflow technicians response');
+  await expect(workflowService.getTechnicians(1)).rejects.toThrow('Invalid workflow technicians response');
 });
 
 it('preserves technician lookup errors', async () => {
   const error = new Error('denied');
   vi.spyOn(appServerApi.workflowJobs, 'getWorkflowTechnicians').mockRejectedValue(error);
-  await expect(workflowService.getTechnicians('job')).rejects.toBe(error);
+  await expect(workflowService.getTechnicians(1)).rejects.toBe(error);
 });
 
 it('rejects malformed workflow list responses instead of treating them as empty', async () => {
@@ -83,7 +83,7 @@ it('rejects malformed workflow list responses instead of treating them as empty'
 });
 
 it('returns valid workflow lists and forwards pagination', async () => {
-  const jobs = [{ jobId: 'job', status: 'IN_PROGRESS', createdAt: '2026-01-01' }];
+  const jobs = [{ jobId: 1, status: 'IN_PROGRESS', createdAt: '2026-01-01' }];
   const api = vi.spyOn(appServerApi.workflowJobs, 'listWorkflowJobs')
     .mockResolvedValueOnce({ data: jobs } as never).mockResolvedValueOnce({ data: [] } as never);
   await expect(workflowService.list(25, 10)).resolves.toEqual(jobs);
@@ -101,6 +101,6 @@ it.each(['HELP', 'TECH_REVIEW', 'HOLD', 'RESUME', 'GO_BACK'] as const)('forwards
   const api = vi.spyOn(appServerApi.workflowJobs, 'commandWorkflowJob').mockResolvedValue({ data: state } as never);
   const request = { revision: 7, cursor: { occurrenceId: 'occurrence', ruleId: 'rule' }, command };
 
-  await expect(workflowService.command('job', request)).resolves.toEqual(state);
-  expect(api).toHaveBeenCalledWith('job', request);
+  await expect(workflowService.command(1, request)).resolves.toEqual(state);
+  expect(api).toHaveBeenCalledWith(1, request);
 });

@@ -48,10 +48,10 @@ public class JobAuthorization {
   }
 
   nl.saxion.e6.recondition.domain.entity.Job job(String jobId, boolean lock) {
-    java.util.UUID id;
+    long id;
     try {
-      id = java.util.UUID.fromString(jobId);
-      if (!id.toString().equals(jobId)) throw new IllegalArgumentException();
+      id = Long.parseLong(jobId);
+      if (id <= 0 || id > 9007199254740991L || !Long.toString(id).equals(jobId)) throw new IllegalArgumentException();
     } catch (IllegalArgumentException | NullPointerException e) {
       throw new jakarta.ws.rs.NotFoundException("Job not found");
     }

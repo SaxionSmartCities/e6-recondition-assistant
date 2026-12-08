@@ -30,14 +30,14 @@ class JobEvidenceResourceTest {
     byte[] bytes = {1, 2, 3};
     Path file = tempDir.resolve("upload");
     Files.write(file, bytes);
-    var metadata = new JobEvidenceService.Metadata(rawId, "job", 1L, "image/png", "hash", 3);
-    when(resource.evidence.upload("job", rawId, "image/png", bytes)).thenReturn(metadata);
+    var metadata = new JobEvidenceService.Metadata(rawId, 42L, 1L, "image/png", "hash", 3);
+    when(resource.evidence.upload("42", rawId, "image/png", bytes)).thenReturn(metadata);
 
-    var response = resource.uploadJobEvidence("job", UUID.fromString(rawId), file.toFile());
+    var response = resource.uploadJobEvidence(42L, UUID.fromString(rawId), file.toFile());
 
     assertEquals(200, response.getStatus());
     assertSame(metadata, response.getEntity());
-    verify(resource.evidence).upload("job", rawId, "image/png", bytes);
+    verify(resource.evidence).upload("42", rawId, "image/png", bytes);
   }
 
   @Test
@@ -50,12 +50,12 @@ class JobEvidenceResourceTest {
     params.add("evidenceId", id.toString());
     when(resource.uriInfo.getPathParameters()).thenReturn(params);
     byte[] bytes = {1, 2};
-    var metadata = new JobEvidenceService.Metadata(id.toString(), "job", 1L, "image/png", "hash", 2);
-    when(resource.evidence.get("job", id.toString()))
+    var metadata = new JobEvidenceService.Metadata(id.toString(), 42L, 1L, "image/png", "hash", 2);
+    when(resource.evidence.get("42", id.toString()))
         .thenReturn(new JobEvidenceService.Evidence(metadata, bytes));
 
-    assertSame(metadata, resource.getJobEvidenceMetadata("job", id).getEntity());
-    var response = resource.getJobEvidenceContent("job", id);
+    assertSame(metadata, resource.getJobEvidenceMetadata(42L, id).getEntity());
+    var response = resource.getJobEvidenceContent(42L, id);
     assertSame(bytes, response.getEntity());
     assertEquals("image/png", response.getMediaType().toString());
     assertEquals("nosniff", response.getHeaderString("X-Content-Type-Options"));

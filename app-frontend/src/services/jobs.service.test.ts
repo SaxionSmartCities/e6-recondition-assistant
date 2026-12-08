@@ -7,10 +7,10 @@ afterEach(() => vi.restoreAllMocks());
 describe('JobsService', () => {
   it('reads scoped statistics and each live queue, preserving errors', async () => {
     vi.spyOn(appServerApi.workflowDashboard, 'getWorkflowStats').mockResolvedValue({ data: { active: 9, escalated: 2, completed: 7 } } as never);
-    const row = { jobId: 'live-id', deviceIdentifier: 'serial', deviceTypeId: 3, status: 'ESCALATED', createdAt: '2026-01-01', organizationId: 1, revision: 1, escalationPriority: 'URGENT' };
+    const row = { jobId: 1, deviceIdentifier: 'serial', deviceTypeId: 3, status: 'ESCALATED', createdAt: '2026-01-01', organizationId: 1, revision: 1, escalationPriority: 'URGENT' };
     const queue = vi.spyOn(appServerApi.workflowDashboard, 'getWorkflowQueue').mockResolvedValue({ data: [row] } as never);
     expect(await jobsService.getKpiStats()).toMatchObject({ activeJobsCount: 9, escalationsPendingCount: 2, completedTodayCount: 7 });
-    expect(await jobsService.getActiveJobs()).toMatchObject([{ jobId: 'live-id', deviceId: 'serial' }]);
+    expect(await jobsService.getActiveJobs()).toMatchObject([{ jobId: 1, deviceId: 'serial' }]);
     expect(await jobsService.getEscalations()).toMatchObject([{ escalationReason: 'Priority: URGENT' }]);
     await jobsService.getRecentCompleted();
     expect(queue.mock.calls.map(call => call.slice(0, 3))).toEqual([['active', 0, 25], ['escalated', 0, 25], ['completed', 0, 25]]);
@@ -20,11 +20,11 @@ describe('JobsService', () => {
 
   it('rejects retired actions without reporting success', async () => {
     await expect(jobsService.createIntakeJob({ deviceIdentifier: 'device', deviceTypeId: 1 })).rejects.toThrow('not available yet');
-    await expect(jobsService.resolveEscalation({ jobId: 'job', decision: 'RETRY_STEP', justificationText: 'retry' })).rejects.toThrow('not available yet');
+    await expect(jobsService.resolveEscalation({ jobId: 1, decision: 'RETRY_STEP', justificationText: 'retry' })).rejects.toThrow('not available yet');
   });
 
   it('does not present job creation time as an escalation timestamp', async () => {
-    vi.spyOn(appServerApi.workflowDashboard, 'getWorkflowQueue').mockResolvedValue({ data: [{ jobId: 'live', deviceIdentifier: 'device', deviceTypeId: 1, status: 'ESCALATED', createdAt: '2026-01-01', organizationId: 1, revision: 1 }] } as never);
+    vi.spyOn(appServerApi.workflowDashboard, 'getWorkflowQueue').mockResolvedValue({ data: [{ jobId: 1, deviceIdentifier: 'device', deviceTypeId: 1, status: 'ESCALATED', createdAt: '2026-01-01', organizationId: 1, revision: 1 }] } as never);
     expect((await jobsService.getEscalations())[0].escalatedAt).toBeUndefined();
   });
 

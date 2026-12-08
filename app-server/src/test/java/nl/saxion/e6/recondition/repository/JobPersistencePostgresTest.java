@@ -68,8 +68,13 @@ class JobPersistencePostgresTest {
           DeviceDao devices = inject(new DeviceDao(), em);
           JobDao jobs = inject(new JobDao(), em);
           JobHistoryDao history = inject(new JobHistoryDao(), em);
-          UUID id = UUID.randomUUID();
           em.getTransaction().begin();
+          long rolledBackId = jobs.allocateId();
+          assertTrue(rolledBackId > 0);
+          em.getTransaction().rollback();
+          em.getTransaction().begin();
+          long id = jobs.allocateId();
+          assertTrue(id > rolledBackId);
           Device device = devices.register(987651, "serial", 987651);
           assertEquals(device.getId(), devices.register(987651, "serial", 987651).getId());
           assertThrows(IllegalArgumentException.class, () -> devices.register(987651, "serial", 987652));

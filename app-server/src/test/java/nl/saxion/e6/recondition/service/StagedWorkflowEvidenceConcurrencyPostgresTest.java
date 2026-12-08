@@ -196,7 +196,8 @@ class StagedWorkflowEvidenceConcurrencyPostgresTest {
         var out = new ByteArrayOutputStream();
         ImageIO.write(new BufferedImage(2, 3, BufferedImage.TYPE_INT_RGB), "png", out);
         byte[] image = out.toByteArray();
-        UUID job = UUID.randomUUID(), id = UUID.randomUUID();
+        long job = 1L;
+        UUID id = UUID.randomUUID();
         try (var db = new PostgresTestDatabase(url)) {
             var source = db.source();
             Flyway.configure().dataSource(source).load().migrate();

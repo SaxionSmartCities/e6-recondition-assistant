@@ -12,7 +12,7 @@ const renderWithTheme = (ui: React.ReactElement) => {
 describe('JobQueueSection', () => {
   const mockActiveJobs: JobQueueItem[] = [
     {
-      jobId: 'JOB-2026-0001',
+      jobId: 12345,
       deviceId: 'DEV-VAC-001',
       unuCategory: '0204',
       unuCategoryName: 'Vacuum Cleaners',
@@ -27,7 +27,7 @@ describe('JobQueueSection', () => {
 
   const mockEscalations: EscalationQueueItem[] = [
     {
-      jobId: 'JOB-2026-0002',
+      jobId: 2,
       deviceId: 'DEV-COF-002',
       unuCategory: '0202',
       unuCategoryName: 'Coffee Machines & Kettles',
@@ -44,7 +44,7 @@ describe('JobQueueSection', () => {
 
   const mockCompleted: JobQueueItem[] = [
     {
-      jobId: 'JOB-2026-0003',
+      jobId: 3,
       deviceId: 'DEV-TOA-003',
       unuCategory: '0201',
       unuCategoryName: 'Toasters & Grills',
@@ -73,7 +73,7 @@ describe('JobQueueSection', () => {
 
     expect(screen.getByText(/Station Jobs/i)).toBeInTheDocument();
     expect(screen.getByText(/Escalations & Hard-Stops/i)).toBeInTheDocument();
-    expect(screen.getByText('JOB-2026-0001')).toBeInTheDocument();
+    expect(screen.getByText('12345')).toBeInTheDocument();
 
     const resumeBtn = screen.getByRole('button', { name: /Resume/i });
     fireEvent.click(resumeBtn);
@@ -95,7 +95,7 @@ describe('JobQueueSection', () => {
     const searchInput = screen.getByPlaceholderText(/Search by Job ID, Device Barcode/i);
     fireEvent.change(searchInput, { target: { value: 'NONEXISTENT_BARCODE' } });
 
-    expect(screen.queryByText('JOB-2026-0001')).not.toBeInTheDocument();
+    expect(screen.queryByText('12345')).not.toBeInTheDocument();
     expect(screen.getByText(/No active jobs/i)).toBeInTheDocument();
   });
 
@@ -105,13 +105,13 @@ describe('JobQueueSection', () => {
     expect(screen.getByText('Electrical checks')).toBeInTheDocument();
     expect(screen.getByText('AWAITING SUPERVISOR')).toBeInTheDocument();
     fireEvent.change(screen.getByPlaceholderText(/Search by Job ID, Device Barcode/i), { target: { value: 'checks' } });
-    expect(screen.getByText('JOB-2026-0001')).toBeInTheDocument();
+    expect(screen.getByText('12345')).toBeInTheDocument();
     fireEvent.change(screen.getByPlaceholderText(/Search by Job ID, Device Barcode/i), { target: { value: 'electrical' } });
-    expect(screen.getByText('JOB-2026-0001')).toBeInTheDocument();
+    expect(screen.getByText('12345')).toBeInTheDocument();
   });
 
   it('uses the section key or an unavailable marker when the name is absent', () => {
-    const jobs = [{ ...mockActiveJobs[0], currentSection: null, currentSectionKey: 'inspection' }, { ...mockActiveJobs[0], jobId: 'JOB-2', currentSection: null, currentSectionKey: null }];
+    const jobs = [{ ...mockActiveJobs[0], currentSection: null, currentSectionKey: 'inspection' }, { ...mockActiveJobs[0], jobId: 2, currentSection: null, currentSectionKey: null }];
     renderWithTheme(<JobQueueSection activeJobs={jobs} escalations={[]} completedJobs={[]} currentPerspective="OPERATOR" onResumeJob={vi.fn()} onReviewEscalation={vi.fn()} />);
     expect(screen.getByText('inspection')).toBeInTheDocument();
     expect(screen.getByText('—')).toBeInTheDocument();

@@ -4,7 +4,6 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
 import java.util.List;
-import java.util.UUID;
 import nl.saxion.e6.recondition.domain.entity.JobWorkflowRuleAnswer;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowOutcome;
 
@@ -18,7 +17,7 @@ public class JobWorkflowRuleAnswerDao {
         .setParameter("event", eventId).getResultList().stream().map(JobWorkflowRuleAnswer::toOutcome).toList();
   }
 
-  public void append(long eventId, UUID jobId, WorkflowOutcome outcome) {
+  public void append(long eventId, long jobId, WorkflowOutcome outcome) {
     em.persist(new JobWorkflowRuleAnswer(eventId, jobId, outcome));
   }
 }

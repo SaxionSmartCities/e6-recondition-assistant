@@ -15,11 +15,11 @@ import org.junit.jupiter.api.Test;
 class WorkflowReviewContractTest {
   @Test
   void generatedEndpointAndJsonModelsMatchContract() throws Exception {
-    var method = WorkflowJobsApi.class.getMethod("reviewWorkflowJob", String.class, WorkflowReviewRequest.class);
+    var method = WorkflowJobsApi.class.getMethod("reviewWorkflowJob", Long.class, WorkflowReviewRequest.class);
     assertNotNull(method.getAnnotation(POST.class));
     assertEquals("/workflow-jobs/{jobId}/review-decisions",
         WorkflowJobsApi.class.getAnnotation(Path.class).value() + method.getAnnotation(Path.class).value());
-    var resourceMethod = WorkflowJobsResource.class.getMethod("reviewWorkflowJob", String.class, WorkflowReviewRequest.class);
+    var resourceMethod = WorkflowJobsResource.class.getMethod("reviewWorkflowJob", Long.class, WorkflowReviewRequest.class);
     assertEquals(Set.of("technician", "supervisor", "administrator"),
         Set.of(resourceMethod.getAnnotation(RolesAllowed.class).value()));
     var json = new ObjectMapper();

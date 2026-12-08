@@ -12,7 +12,7 @@ public class JobEvidenceDao {
   @Inject private EntityManager em;
 
 
-  public void insertIfAbsent(String id, String jobId, long organizationId, long actorId,
+  public void insertIfAbsent(String id, long jobId, long organizationId, long actorId,
                              String contentType, String sha, byte[] bytes) {
     em.createNativeQuery("insert into job_evidence (evidence_id, job_id, organization_id, created_by, content_type, content_sha256, content_bytes) values (:id, :job, :org, :actor, :type, :sha, :bytes) on conflict (evidence_id) do nothing")
         .setParameter("id", id).setParameter("job", jobId).setParameter("org", organizationId)
@@ -25,7 +25,7 @@ public class JobEvidenceDao {
         .setParameter("id", id).getResultList();
     if (rows.isEmpty()) return Optional.empty();
     Object[] row = (Object[]) rows.get(0);
-    return Optional.of(new StoredEvidence((String) row[0], ((Number) row[1]).longValue(),
+    return Optional.of(new StoredEvidence(((Number) row[0]).longValue(), ((Number) row[1]).longValue(),
         (String) row[2], (String) row[3], (byte[]) row[4]));
   }
 }

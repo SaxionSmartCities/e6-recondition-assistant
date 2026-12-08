@@ -6,7 +6,6 @@ import static org.mockito.Mockito.*;
 import jakarta.persistence.EntityManager;
 import java.time.OffsetDateTime;
 import java.util.List;
-import java.util.UUID;
 import nl.saxion.e6.recondition.domain.entity.Job;
 import nl.saxion.e6.recondition.domain.entity.JobWorkflowEvent;
 import nl.saxion.e6.recondition.domain.entity.JobWorkflowInvalidation;
@@ -31,7 +30,7 @@ class WorkflowRuntimeDaoTest {
     var emField = JobWorkflowStateDao.class.getDeclaredField("em");
     emField.setAccessible(true);
     emField.set(states, em);
-    var job = UUID.randomUUID();
+    var job = 1L;
     when(jobs.lock(job)).thenReturn(java.util.Optional.empty());
 
     states.upsert(job, "snapshot", WorkflowLifecycle.IN_PROGRESS, null);
@@ -65,7 +64,7 @@ class WorkflowRuntimeDaoTest {
       var jobsField = JobWorkflowStateDao.class.getDeclaredField("jobs");
       jobsField.setAccessible(true);
       jobsField.set(states, jobs);
-      var job = UUID.randomUUID();
+      var job = 1L;
       var first = new WorkflowCursor("a", "z");
       var second = new WorkflowCursor("b", "a");
       var answer = new WorkflowOutcome(first, WorkflowOutcome.Answer.PASS);
@@ -88,7 +87,7 @@ class WorkflowRuntimeDaoTest {
       assertEquals(first, states.find(job, 42).orElseThrow().cursor());
       assertEquals(List.of("ANSWER", "NOTE"), events.findByJob(job).stream().map(e -> e.type()).toList());
       assertEquals(List.of(firstEvent, secondEvent), events.findByJob(job).stream().map(e -> e.id()).toList());
-      assertTrue(events.findByJob(UUID.randomUUID()).isEmpty());
+      assertTrue(events.findByJob(2L).isEmpty());
       assertEquals(List.of(answer, other), outcomes.findByEvent(10));
       assertEquals(List.of(first, second), invalidations.findByEvent(10));
       assertTrue(outcomes.findByEvent(11).isEmpty());

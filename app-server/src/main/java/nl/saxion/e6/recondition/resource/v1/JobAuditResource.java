@@ -13,7 +13,8 @@ public class JobAuditResource implements JobAuditApi {
 
   @Override
   @RolesAllowed({"operator", "technician", "supervisor", "administrator"})
-  public Response listJobAuditEvents(String jobId) {
-    return Response.ok(audit.list(jobId)).build();
+  public Response listJobAuditEvents(Long jobId) {
+    JobPathId.validate(jobId);
+    return Response.ok(audit.list(jobId == null ? null : jobId.toString())).build();
   }
 }

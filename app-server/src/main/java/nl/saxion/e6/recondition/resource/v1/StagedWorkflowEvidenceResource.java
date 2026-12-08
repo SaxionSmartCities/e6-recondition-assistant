@@ -35,8 +35,9 @@ public class StagedWorkflowEvidenceResource implements StagedWorkflowEvidenceApi
   }
 
   @Override
-  public Response stageJobEvidence(UUID jobId, UUID evidenceId, Long expectedRevision, String context,
+  public Response stageJobEvidence(Long jobId, UUID evidenceId, Long expectedRevision, String context,
       File body) {
+    JobPathId.validate(jobId);
     if (expectedRevision == null) throw new BadRequestException("Revision required");
     try {
       return Response.ok(evidence.stageJob(evidenceId, jobId, expectedRevision, parseContext(context),

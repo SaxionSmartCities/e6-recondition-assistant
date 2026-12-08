@@ -31,7 +31,7 @@ class JobAuditDaoTest {
     when(lookup.setParameter(anyString(), any())).thenReturn(lookup);
     when(insert.executeUpdate()).thenReturn(1, 0);
     when(lookup.getSingleResult()).thenReturn(1L, 0L);
-    JobAudit event = new JobAudit("job", "event", 10, "STEP", "detail", "issuer", "worker");
+    JobAudit event = new JobAudit(1L, "event", 10, "STEP", "detail", "issuer", "worker");
     assertTrue(dao.insertIfAbsent(event));
     assertFalse(dao.insertIfAbsent(event));
     assertTrue(dao.matches(event));
@@ -48,8 +48,8 @@ class JobAuditDaoTest {
     when(em.createQuery(anyString(), eq(JobAudit.class))).thenReturn(query);
     when(query.setParameter(anyString(), any())).thenReturn(query);
     when(query.getResultList()).thenReturn(List.of());
-    assertEquals(List.of(), dao.list("job", 10));
-    verify(query).setParameter("job", "job");
+    assertEquals(List.of(), dao.list(1L, 10));
+    verify(query).setParameter("job", 1L);
     verify(query).setParameter("org", 10L);
   }
 }

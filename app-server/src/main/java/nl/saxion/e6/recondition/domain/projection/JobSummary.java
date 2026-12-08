@@ -19,7 +19,7 @@ public class JobSummary implements Serializable {
     /**
      * Identifier of the job A jobId is not necessarily unique.
      */
-    protected String jobId;
+    protected Long jobId;
 
     /**
      * Current workflow execution lifecycle status.
@@ -86,11 +86,11 @@ public class JobSummary implements Serializable {
     public JobSummary() {
     }
 
-    public String getJobId() {
+    public Long getJobId() {
         return jobId;
     }
 
-    public void setJobId(String jobId) {
+    public void setJobId(Long jobId) {
         this.jobId = jobId;
     }
 

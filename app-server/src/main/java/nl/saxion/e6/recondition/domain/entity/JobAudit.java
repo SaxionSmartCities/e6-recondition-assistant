@@ -19,7 +19,7 @@ public class JobAudit {
 
   protected JobAudit() {}
 
-  public JobAudit(String jobId, String eventId, long organizationId, String eventType,
+  public JobAudit(long jobId, String eventId, long organizationId, String eventType,
       String detail, String actorIssuer, String actorSubject) {
     this.id = new JobAuditId(jobId, eventId);
     this.organizationId = organizationId;

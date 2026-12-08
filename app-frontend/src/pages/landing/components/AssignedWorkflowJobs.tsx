@@ -40,7 +40,7 @@ export default function AssignedWorkflowJobs() {
         {jobs && jobs.length === 0 && <Text>{t('assignedWorkflows.empty')}</Text>}
         {jobs && jobs.map((job) => (
           <Group key={job.jobId}>
-            <Link to={`/workflow-jobs/${encodeURIComponent(job.jobId)}`}>{job.jobId}</Link>
+            <Link to={`/workflow-jobs/${job.jobId}`}>{job.jobId}</Link>
             <Text>{job.status}</Text>
             <Text>{job.createdAt}</Text>
           </Group>

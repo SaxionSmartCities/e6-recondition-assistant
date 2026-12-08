@@ -18,7 +18,7 @@ class JobSummaryTest {
     JobSummary summary = new JobSummary();
     Instant now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
 
-    summary.setJobId("job-123");
+    summary.setJobId(123L);
     summary.setExecutionStatus(JobExecutionStatus.RUNNING);
     summary.setStartTime(now);
     summary.setExecuteTime(now.plusSeconds(10));
@@ -30,7 +30,7 @@ class JobSummaryTest {
     summary.setAssignedOperatorId(1L);
     summary.setOrganizationId(2L);
 
-    assertEquals("job-123", summary.getJobId());
+    assertEquals(123L, summary.getJobId());
     assertEquals(JobExecutionStatus.RUNNING, summary.getExecutionStatus());
     assertEquals(now, summary.getStartTime());
     assertEquals(now.plusSeconds(10), summary.getExecuteTime());
@@ -47,17 +47,17 @@ class JobSummaryTest {
   void testEqualsAndHashCode() {
     Instant now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
     JobSummary s1 = new JobSummary();
-    s1.setJobId("job-1");
+    s1.setJobId(1L);
     s1.setStartTime(now);
     s1.setJobStatus(JobStatus.IN_PROGRESS);
 
     JobSummary s2 = new JobSummary();
-    s2.setJobId("job-1");
+    s2.setJobId(1L);
     s2.setStartTime(now);
     s2.setJobStatus(JobStatus.COMPLETED);
 
     JobSummary s3 = new JobSummary();
-    s3.setJobId("job-2");
+    s3.setJobId(2L);
     s3.setStartTime(now);
     s3.setJobStatus(JobStatus.IN_PROGRESS);
 
@@ -73,13 +73,13 @@ class JobSummaryTest {
   void testToString() {
     Instant now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
     JobSummary summary = new JobSummary();
-    summary.setJobId("job-1");
+    summary.setJobId(1L);
     summary.setExecutionStatus(JobExecutionStatus.RUNNING);
     summary.setStartTime(now);
 
     String str = summary.toString();
     assertNotNull(str);
-    assertTrue(str.contains("job-1"));
+    assertTrue(str.contains("jobId='1'"));
     assertTrue(str.contains("RUNNING"));
   }
 }

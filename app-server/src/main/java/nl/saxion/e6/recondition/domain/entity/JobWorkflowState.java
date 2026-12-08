@@ -6,14 +6,13 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
-import java.util.UUID;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowCursor;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowLifecycle;
 
 @Entity
 @Table(name = "job_workflow_state")
 public class JobWorkflowState {
-  @Id @Column(name = "job_id") private UUID jobId;
+  @Id @Column(name = "job_id") private long jobId;
   @Column(nullable = false, updatable = false, columnDefinition = "text") private String snapshot;
   @Enumerated(EnumType.STRING) @Column(nullable = false) private WorkflowLifecycle lifecycle;
   @Column(name = "cursor_occurrence_id") private String cursorOccurrenceId;
@@ -21,7 +20,7 @@ public class JobWorkflowState {
 
   protected JobWorkflowState() {}
 
-  public JobWorkflowState(UUID jobId, String snapshot, WorkflowLifecycle lifecycle, WorkflowCursor cursor) {
+  public JobWorkflowState(long jobId, String snapshot, WorkflowLifecycle lifecycle, WorkflowCursor cursor) {
     this.jobId = jobId;
     this.snapshot = snapshot;
     update(lifecycle, cursor);

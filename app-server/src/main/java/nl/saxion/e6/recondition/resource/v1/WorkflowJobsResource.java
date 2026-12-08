@@ -7,7 +7,6 @@ import jakarta.persistence.OptimisticLockException;
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.core.Response;
-import java.util.UUID;
 import nl.saxion.e6.recondition.api.v1.WorkflowJobsApi;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowAnswerRequest;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowAnswerPreview;
@@ -77,13 +76,15 @@ public class WorkflowJobsResource implements WorkflowJobsApi {
   }
 
   @Override
-  public Response getWorkflowJob(String jobId) {
-    return Response.ok(map(service.read(id(jobId)))).build();
+  public Response getWorkflowJob(Long jobId) {
+    JobPathId.validate(jobId);
+    return Response.ok(map(service.read(jobId))).build();
   }
 
   @Override
-  public Response getWorkflowEvidenceRequirements(String jobId) {
-    var result = service.evidenceRequirements(id(jobId));
+  public Response getWorkflowEvidenceRequirements(Long jobId) {
+    JobPathId.validate(jobId);
+    var result = service.evidenceRequirements(jobId);
     var response = new WorkflowEvidenceRequirements().revision(result.revision())
         .canAttach(result.canAttach()).canWaive(result.canWaive())
         .requirements(result.requirements().stream().map(item -> new WorkflowEvidenceRequirement()
@@ -98,8 +99,8 @@ public class WorkflowJobsResource implements WorkflowJobsApi {
   }
 
   @Override
-  public Response resolveWorkflowEvidence(String jobId, Long requirementId, WorkflowEvidenceResolution request) {
-    UUID id = id(jobId);
+  public Response resolveWorkflowEvidence(Long jobId, Long requirementId, WorkflowEvidenceResolution request) {
+    JobPathId.validate(jobId);
     if (requirementId == null || requirementId <= 0 || request == null || request.getRevision() == null
         || request.getRevision() < 0 || request.getIdempotencyToken() == null
         || !request.getIdempotencyToken().matches("[A-Za-z0-9._~-]{1,128}")
@@ -107,7 +108,7 @@ public class WorkflowJobsResource implements WorkflowJobsApi {
         || (request.getReason() != null && request.getReason().isBlank()))
       throw new BadRequestException("Revision, token and exactly one evidence ID or nonblank reason required");
     try {
-      return Response.ok(map(service.resolveEvidence(id, request.getRevision(), requirementId,
+      return Response.ok(map(service.resolveEvidence(jobId, request.getRevision(), requirementId,
           request.getIdempotencyToken(), request.getEvidenceId(), request.getReason()))).build();
     } catch (OptimisticLockException | JobWorkflowAnswerOrchestrator.Rejected | JobWorkflowApplicationService.StartConflict e) {
       return Response.status(Response.Status.CONFLICT).entity(e.getMessage()).build();
@@ -115,14 +116,15 @@ public class WorkflowJobsResource implements WorkflowJobsApi {
   }
 
   @Override
-  public Response getWorkflowTechnicians(String jobId) {
-    return Response.ok(service.technicians(id(jobId)).stream()
+  public Response getWorkflowTechnicians(Long jobId) {
+    JobPathId.validate(jobId);
+    return Response.ok(service.technicians(jobId).stream()
         .map(user -> new WorkflowTechnician().displayName(user.getDisplayName())).toList()).build();
   }
 
   @Override
-  public Response previewWorkflowAnswer(String jobId, WorkflowAnswerPreviewRequest request) {
-    UUID id = id(jobId);
+  public Response previewWorkflowAnswer(Long jobId, WorkflowAnswerPreviewRequest request) {
+    JobPathId.validate(jobId);
     if (request == null || request.getRevision() == null || request.getRevision() < 0
         || request.getAnswer() == null || request.getCursor() == null
         || request.getCursor().getOccurrenceId() == null || request.getCursor().getOccurrenceId().isBlank()
@@ -130,7 +132,7 @@ public class WorkflowJobsResource implements WorkflowJobsApi {
       throw new BadRequestException("Revision, cursor and answer required");
     var cursor = new WorkflowCursor(request.getCursor().getOccurrenceId(), request.getCursor().getRuleId());
     try {
-      var preview = service.previewAnswer(id, request.getRevision(), cursor, WorkflowOutcome.Answer.valueOf(request.getAnswer().name()));
+      var preview = service.previewAnswer(jobId, request.getRevision(), cursor, WorkflowOutcome.Answer.valueOf(request.getAnswer().name()));
       var response = new WorkflowAnswerPreview().revision(preview.revision());
       if (preview.disposition() != null)
         response.disposition(WorkflowAnswerPreview.DispositionEnum.valueOf(preview.disposition().name()));
@@ -141,8 +143,8 @@ public class WorkflowJobsResource implements WorkflowJobsApi {
   }
 
   @Override
-  public Response answerWorkflowJob(String jobId, WorkflowAnswerRequest request) {
-    UUID id = id(jobId);
+  public Response answerWorkflowJob(Long jobId, WorkflowAnswerRequest request) {
+    JobPathId.validate(jobId);
     if (request == null || request.getRevision() == null || request.getRevision() < 0
         || request.getAnswer() == null || request.getCursor() == null
         || request.getCursor().getOccurrenceId() == null || request.getCursor().getOccurrenceId().isBlank()
@@ -153,8 +155,8 @@ public class WorkflowJobsResource implements WorkflowJobsApi {
       var answer = WorkflowOutcome.Answer.valueOf(request.getAnswer().name());
       var result = (request.getDefectEvidenceIds() == null || request.getDefectEvidenceIds().isEmpty())
           && (request.getFinalEvidenceIds() == null || request.getFinalEvidenceIds().isEmpty())
-          ? answers.answer(id, request.getRevision(), cursor, answer)
-          : answers.answer(id, request.getRevision(), cursor, answer, request.getDefectEvidenceIds(), request.getFinalEvidenceIds());
+          ? answers.answer(jobId, request.getRevision(), cursor, answer)
+          : answers.answer(jobId, request.getRevision(), cursor, answer, request.getDefectEvidenceIds(), request.getFinalEvidenceIds());
       return Response.ok(map(result)).build();
     } catch (OptimisticLockException | JobWorkflowAnswerOrchestrator.Rejected e) {
       return Response.status(Response.Status.CONFLICT).entity(e.getMessage()).build();
@@ -163,8 +165,8 @@ public class WorkflowJobsResource implements WorkflowJobsApi {
 
 
   @Override
-  public Response commandWorkflowJob(String jobId, WorkflowCommandRequest request) {
-    UUID id = id(jobId);
+  public Response commandWorkflowJob(Long jobId, WorkflowCommandRequest request) {
+    JobPathId.validate(jobId);
     if (request == null || request.getRevision() == null || request.getRevision() < 0
         || request.getCommand() == null || request.getCursor() == null
         || request.getCursor().getOccurrenceId() == null || request.getCursor().getOccurrenceId().isBlank()
@@ -176,8 +178,8 @@ public class WorkflowJobsResource implements WorkflowJobsApi {
     var cursor = new WorkflowCursor(request.getCursor().getOccurrenceId(), request.getCursor().getRuleId());
     try {
       var result = request.getCommand() == WorkflowCommandRequest.CommandEnum.TERMINATE
-          ? answers.terminate(id, request.getRevision(), cursor, request.getJustification())
-          : answers.command(id, request.getRevision(), cursor, WorkflowExecution.Command.valueOf(request.getCommand().name()));
+          ? answers.terminate(jobId, request.getRevision(), cursor, request.getJustification())
+          : answers.command(jobId, request.getRevision(), cursor, WorkflowExecution.Command.valueOf(request.getCommand().name()));
       return Response.ok(map(result)).build();
     } catch (OptimisticLockException | JobWorkflowAnswerOrchestrator.Rejected e) {
       return Response.status(Response.Status.CONFLICT).entity(e.getMessage()).build();
@@ -186,16 +188,16 @@ public class WorkflowJobsResource implements WorkflowJobsApi {
 
   @Override
   @RolesAllowed({"technician", "supervisor", "administrator"})
-  public Response reviewWorkflowJob(String jobId, WorkflowReviewRequest request) {
-    UUID id = id(jobId);
+  public Response reviewWorkflowJob(Long jobId, WorkflowReviewRequest request) {
+    JobPathId.validate(jobId);
     if (request == null || request.getRevision() == null || request.getRevision() < 0
         || request.getDecision() == null || request.getJustification() == null || request.getJustification().isBlank())
       throw new BadRequestException("Revision, decision and nonblank justification required");
     try {
       var decision = WorkflowExecution.Decision.valueOf(request.getDecision().name());
       var result = request.getFinalEvidenceIds() == null || request.getFinalEvidenceIds().isEmpty()
-          ? answers.review(id, request.getRevision(), decision, request.getJustification())
-          : answers.review(id, request.getRevision(), decision, request.getJustification(), request.getFinalEvidenceIds());
+          ? answers.review(jobId, request.getRevision(), decision, request.getJustification())
+          : answers.review(jobId, request.getRevision(), decision, request.getJustification(), request.getFinalEvidenceIds());
       return Response.ok(map(result)).build();
     } catch (OptimisticLockException | JobWorkflowAnswerOrchestrator.Rejected e) {
       return Response.status(Response.Status.CONFLICT).entity(e.getMessage()).build();
@@ -205,13 +207,13 @@ public class WorkflowJobsResource implements WorkflowJobsApi {
 
   @Override
   @RolesAllowed({"technician", "supervisor", "administrator"})
-  public Response decideWorkflowRepair(String jobId, WorkflowRepairRequest request) {
-    UUID id = id(jobId);
+  public Response decideWorkflowRepair(Long jobId, WorkflowRepairRequest request) {
+    JobPathId.validate(jobId);
     if (request == null || request.getRevision() == null || request.getRevision() < 0
         || request.getDecision() == null || request.getJustification() == null || request.getJustification().isBlank())
       throw new BadRequestException("Revision, decision and nonblank justification required");
     try {
-      return Response.ok(map(answers.repairDecision(id, request.getRevision(),
+      return Response.ok(map(answers.repairDecision(jobId, request.getRevision(),
           WorkflowExecution.RepairDecision.valueOf(request.getDecision().name()), request.getJustification(),
           request.getFinalEvidenceIds()))).build();
     } catch (OptimisticLockException | JobWorkflowAnswerOrchestrator.Rejected e) {
@@ -219,10 +221,6 @@ public class WorkflowJobsResource implements WorkflowJobsApi {
     }
   }
 
-  private UUID id(String value) {
-    try { return UUID.fromString(value); }
-    catch (IllegalArgumentException | NullPointerException e) { throw new BadRequestException("Invalid job ID"); }
-  }
 
   private static WorkflowRuleCursor cursor(WorkflowCursor value) {
     return value == null ? null : new WorkflowRuleCursor().occurrenceId(value.occurrenceId()).ruleId(value.ruleId());

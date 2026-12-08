@@ -20,7 +20,7 @@ import java.util.List;
  * @param actionRevision Workflow-generated identity of this action instance
  */
 public record StepAction(
-    String jobId,
+    long jobId,
     String stepKey,
     String displayName,
     String instructionText,
@@ -35,21 +35,21 @@ public record StepAction(
     String currentSection,
     EscalationResolution reviewHandoff) {
   public StepAction(
-      String jobId, String stepKey, String displayName, String instructionText, String stepType,
+      long jobId, String stepKey, String displayName, String instructionText, String stepType,
       boolean required, boolean photoRequired, List<StepRulePrompt> rules, JobStatus status,
       String completionMessage, long actionRevision, String currentSectionKey, String currentSection) {
     this(jobId, stepKey, displayName, instructionText, stepType, required, photoRequired, rules,
         status, completionMessage, actionRevision, currentSectionKey, currentSection, null);
   }
   public StepAction(
-      String jobId, String stepKey, String displayName, String instructionText, String stepType,
+      long jobId, String stepKey, String displayName, String instructionText, String stepType,
       boolean required, boolean photoRequired, List<StepRulePrompt> rules, JobStatus status,
       String completionMessage, long actionRevision) {
     this(jobId, stepKey, displayName, instructionText, stepType, required, photoRequired, rules,
         status, completionMessage, actionRevision, null, null);
   }
   public StepAction(
-      String jobId, String stepKey, String displayName, String instructionText, String stepType,
+      long jobId, String stepKey, String displayName, String instructionText, String stepType,
       boolean required, boolean photoRequired, List<StepRulePrompt> rules, JobStatus status,
       String completionMessage) {
     this(jobId, stepKey, displayName, instructionText, stepType, required, photoRequired, rules,

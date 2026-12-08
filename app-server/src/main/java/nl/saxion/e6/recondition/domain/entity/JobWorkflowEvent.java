@@ -7,7 +7,6 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.OffsetDateTime;
-import java.util.UUID;
 import org.hibernate.annotations.Immutable;
 
 @Entity
@@ -15,7 +14,7 @@ import org.hibernate.annotations.Immutable;
 @Table(name = "job_workflow_event")
 public class JobWorkflowEvent {
   @Id @GeneratedValue(strategy = GenerationType.IDENTITY) private Long id;
-  @Column(name = "job_id", nullable = false) private UUID jobId;
+  @Column(name = "job_id", nullable = false) private long jobId;
   @Column(name = "event_type", nullable = false) private String eventType;
   private String decision;
   private String priority;
@@ -30,12 +29,12 @@ public class JobWorkflowEvent {
 
   protected JobWorkflowEvent() {}
 
-  public JobWorkflowEvent(UUID jobId, String eventType) {
+  public JobWorkflowEvent(long jobId, String eventType) {
     this.jobId = jobId;
     this.eventType = eventType;
   }
 
-  public JobWorkflowEvent(UUID jobId, String eventType, String occurrence, String rule) {
+  public JobWorkflowEvent(long jobId, String eventType, String occurrence, String rule) {
     this(jobId, eventType);
     this.cursorOccurrenceId = occurrence;
     this.cursorRuleId = rule;
@@ -44,7 +43,7 @@ public class JobWorkflowEvent {
   public void setOutstandingDispositionEvidence(boolean outstanding) { this.outstandingDispositionEvidence = outstanding; }
   public void setResolvedDisposition(String disposition) { this.resolvedDisposition = disposition; }
 
-  public JobWorkflowEvent(UUID jobId, String decision, String priority, String occurrence, String rule,
+  public JobWorkflowEvent(long jobId, String decision, String priority, String occurrence, String rule,
       String issuer, String subject, String justification) {
     this(jobId, "REVIEW");
     this.decision = decision;

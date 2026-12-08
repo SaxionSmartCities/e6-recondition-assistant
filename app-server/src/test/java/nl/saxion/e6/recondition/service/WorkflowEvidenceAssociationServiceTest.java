@@ -27,7 +27,7 @@ import org.junit.jupiter.api.Test;
 
 class WorkflowEvidenceAssociationServiceTest {
   private final WorkflowEvidenceAssociationService service = new WorkflowEvidenceAssociationService();
-  private final UUID jobId = UUID.randomUUID();
+  private final Long jobId = 1L;
 
   WorkflowEvidenceAssociationServiceTest() {
     service.authorization = mock(JobAuthorization.class);
@@ -62,10 +62,10 @@ class WorkflowEvidenceAssociationServiceTest {
     assertThrows(JobWorkflowAnswerOrchestrator.Rejected.class,
         () -> service.associate(List.of(id), actor, jobId, null, 8, EvidenceContext.DEFECT, cursor, null));
     assertThrows(JobWorkflowAnswerOrchestrator.Rejected.class,
-        () -> service.associate(List.of(id), actor, UUID.randomUUID(), null, 8, EvidenceContext.DEFECT, cursor, null));
+        () -> service.associate(List.of(id), actor, 2L, null, 8, EvidenceContext.DEFECT, cursor, null));
     assertThrows(JobWorkflowAnswerOrchestrator.Rejected.class,
         () -> service.associate(List.of(id), actor, jobId, null, 8, EvidenceContext.FINAL, null, "COMPLETED"));
-    verify(service.associations, never()).associate(any(), any(), anyLong(), any(), any(), any(), any());
+    verify(service.associations, never()).associate(any(), anyLong(), anyLong(), any(), any(), any(), any());
   }
 
   @Test void accessIsCheckedBeforeReadingMetadata() {

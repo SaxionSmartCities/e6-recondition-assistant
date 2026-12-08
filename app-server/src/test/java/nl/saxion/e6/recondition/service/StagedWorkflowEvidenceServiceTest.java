@@ -46,7 +46,7 @@ class StagedWorkflowEvidenceServiceTest {
   @Mock TransactionSynchronizationRegistry transactions;
   @InjectMocks StagedWorkflowEvidenceService service;
   UUID id = UUID.randomUUID();
-  UUID jobId = UUID.randomUUID();
+  Long jobId = 1L;
   byte[] jpeg;
   User actor;
 

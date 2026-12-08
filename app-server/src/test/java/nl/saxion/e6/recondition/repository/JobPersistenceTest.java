@@ -27,9 +27,9 @@ class JobPersistenceTest {
       try {
         var jobs = inject(new JobDao(), em);
         em.getTransaction().begin();
-        jobs.save(new Job(UUID.randomUUID(), 1, 1, 3, 42, "INTAKE", OffsetDateTime.now()));
-        jobs.save(new Job(UUID.randomUUID(), 2, 2, 4, 42, "INTAKE", OffsetDateTime.now()));
-        jobs.save(new Job(UUID.randomUUID(), 2, 2, 4, 43, "INTAKE", OffsetDateTime.now()));
+        jobs.save(new Job(1L, 1, 1, 3, 42, "INTAKE", OffsetDateTime.now()));
+        jobs.save(new Job(2L, 2, 2, 4, 42, "INTAKE", OffsetDateTime.now()));
+        jobs.save(new Job(3L, 2, 2, 4, 43, "INTAKE", OffsetDateTime.now()));
         em.flush();
         assertTrue(jobs.hasPayloadInOrganization(42, 1));
         assertTrue(jobs.hasPayloadInOrganization(42, 2));
@@ -47,7 +47,7 @@ class JobPersistenceTest {
     try (var factory = Persistence.createEntityManagerFactory("job-persistence-test", Map.of(
         "jakarta.persistence.jdbc.url", "jdbc:h2:mem:" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1",
         "jakarta.persistence.jdbc.driver", "org.h2.Driver", "hibernate.hbm2ddl.auto", "create-drop"))) {
-      var id = UUID.randomUUID();
+      var id = 1L;
       var em = factory.createEntityManager();
       try {
         var devices = inject(new DeviceDao(), em);
@@ -82,7 +82,7 @@ class JobPersistenceTest {
         DeviceDao devices = inject(new DeviceDao(), em);
         JobDao jobs = inject(new JobDao(), em);
         JobHistoryDao history = inject(new JobHistoryDao(), em);
-        UUID id = UUID.randomUUID();
+        long id = 1L;
         em.getTransaction().begin();
         Device device = devices.save(new Device(1, "serial", 2));
         Job job = jobs.save(new Job(id, 1, device.getId(), 3, 4, "INTAKE", OffsetDateTime.now()));

@@ -50,7 +50,7 @@ describe('LandingPage Integration', () => {
     });
     Object.defineProperty(navigator, 'locks', { configurable: true, value: { request: async (_name: string, _options: unknown, callback: (lock: object) => Promise<void>) => callback({}) } });
     vi.spyOn(jobsService, 'searchDeviceTypes').mockResolvedValue([{ id: 42, displayName: 'Vacuum' }]);
-    const start = vi.spyOn(workflowService, 'start').mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ jobId: 'job-1' } as never);
+    const start = vi.spyOn(workflowService, 'start').mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ jobId: 1 } as never);
     renderLandingPage();
     fireEvent.click(screen.getAllByRole('button', { name: /Scan \/ Intake Device/i })[0]);
     fireEvent.change(await screen.findByPlaceholderText(/Scan barcode or type serial number/i), { target: { value: 'serial' } });
@@ -60,7 +60,7 @@ describe('LandingPage Integration', () => {
     fireEvent.click(screen.getByRole('button', { name: /Start Guided Workflow/i }));
     expect(await screen.findByText(/Start failed or its result is uncertain/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Start Guided Workflow/i }));
-    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/workflow-jobs/job-1'));
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/workflow-jobs/1'));
     expect(start).toHaveBeenCalledTimes(2);
     expect(start.mock.calls[0][0]).toEqual(start.mock.calls[1][0]);
     expect(start.mock.calls[0][0]).toEqual({ deviceTypeId: 42, deviceIdentifier: 'serial', idempotencyToken: expect.any(String) });
@@ -151,15 +151,15 @@ describe('LandingPage Integration', () => {
       loading: false, initialized: true, initAuth: vi.fn().mockResolvedValue(true),
       keycloak: {} as unknown as Keycloak, hasValidToken: vi.fn().mockReturnValue(true),
     });
-    vi.spyOn(jobsService, 'getEscalations').mockResolvedValue([{ ...MOCK_ESCALATIONS[0], jobId: 'live-job' }]);
+    vi.spyOn(jobsService, 'getEscalations').mockResolvedValue([{ ...MOCK_ESCALATIONS[0], jobId: 123 }]);
     renderLandingPage();
     await screen.findByText(/Closed jobs \(all outcomes\)/i);
     fireEvent.click(screen.getByRole('tab', { name: /Escalations/i }));
-    fireEvent.click((await screen.findByText('live-job')).closest('tr')!.querySelector('button')!);
-    expect(mockNavigate).toHaveBeenCalledWith('/workflow-jobs/live-job');
+    fireEvent.click((await screen.findByText('123')).closest('tr')!.querySelector('button')!);
+    expect(mockNavigate).toHaveBeenCalledWith('/workflow-jobs/123');
     mockNavigate.mockClear();
     fireEvent.click(screen.getByRole('tab', { name: /Station Jobs/i }));
-    fireEvent.click((await screen.findByText('JOB-2026-0891')).closest('tr')!.querySelector('button')!);
+    fireEvent.click((await screen.findByText(String(MOCK_ACTIVE_JOBS[0].jobId))).closest('tr')!.querySelector('button')!);
     expect(mockNavigate).not.toHaveBeenCalled();
   });
 

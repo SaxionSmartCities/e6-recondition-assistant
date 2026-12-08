@@ -60,14 +60,14 @@ public class JobWorkflowApplicationService {
   @Inject WorkflowEvidenceWaiverDao waivers;
   @Inject WorkflowEvidenceCorrectionDao corrections;
 
-  public record Result(UUID jobId, long configurationPayloadId, JobWorkflowPersistence.State state,
+  public record Result(Long jobId, long configurationPayloadId, JobWorkflowPersistence.State state,
                         List<JobWorkflowPersistence.Event> history, WorkflowExecution.Priority safetyEscalationPriority,
                         WorkflowExecution.Priority escalationPriority, String statusInstruction) {
-    public Result(UUID jobId, long configurationPayloadId, JobWorkflowPersistence.State state, List<JobWorkflowPersistence.Event> history,
+    public Result(Long jobId, long configurationPayloadId, JobWorkflowPersistence.State state, List<JobWorkflowPersistence.Event> history,
         WorkflowExecution.Priority safetyEscalationPriority, WorkflowExecution.Priority escalationPriority) {
       this(jobId, configurationPayloadId, state, history, safetyEscalationPriority, escalationPriority, null);
     }
-    public Result(UUID jobId, long configurationPayloadId, JobWorkflowPersistence.State state, List<JobWorkflowPersistence.Event> history,
+    public Result(Long jobId, long configurationPayloadId, JobWorkflowPersistence.State state, List<JobWorkflowPersistence.Event> history,
         WorkflowExecution.Priority safetyEscalationPriority) {
       this(jobId, configurationPayloadId, state, history, safetyEscalationPriority, safetyEscalationPriority);
     }
@@ -80,7 +80,7 @@ public class JobWorkflowApplicationService {
       WorkflowExecution.Decision pendingDecision) {}
 
   @Transactional
-  public EvidenceRequirements evidenceRequirements(UUID jobId) {
+  public EvidenceRequirements evidenceRequirements(Long jobId) {
     User actor = authorization.access(false);
     var job = jobs.find(jobId).orElseThrow(() -> new ForbiddenException("Job access denied"));
     authorization.authorizeOwner(actor, job);
@@ -130,12 +130,12 @@ public class JobWorkflowApplicationService {
   }
 
   @Transactional
-  public Result read(UUID jobId) {
+  public Result read(Long jobId) {
     return readJob(authorizedReadJob(jobId));
   }
 
   @Transactional
-  public List<User> technicians(UUID jobId) {
+  public List<User> technicians(Long jobId) {
     var job = authorizedReadJob(jobId);
     var result = readJob(job);
     if (result.state().lifecycle() != WorkflowLifecycle.ESCALATED
@@ -143,7 +143,7 @@ public class JobWorkflowApplicationService {
     return users.findActiveTechnicians(job.getOrganizationId());
   }
 
-  private Job authorizedReadJob(UUID jobId) {
+  private Job authorizedReadJob(Long jobId) {
     User actor = authorization.access(false);
     var job = jobs.find(jobId)
         .orElseThrow(() -> new ForbiddenException("Job access denied"));
@@ -158,7 +158,7 @@ public class JobWorkflowApplicationService {
   }
 
   @Transactional(rollbackOn = Exception.class)
-  public Result resolveEvidence(UUID jobId, long revision, long requirementId, String token,
+  public Result resolveEvidence(Long jobId, long revision, long requirementId, String token,
       UUID evidenceId, String reason) {
     User actor = authorization.access(reason != null);
     if (jobId == null || revision < 0 || requirementId <= 0 || token == null
@@ -213,7 +213,7 @@ public class JobWorkflowApplicationService {
   private record EvidenceResolution(long requirementId, UUID evidenceId, String reason) {}
 
   @Transactional(rollbackOn = Exception.class)
-  public Result correctEvidence(UUID jobId, long revision, UUID originalId, UUID currentId,
+  public Result correctEvidence(Long jobId, long revision, UUID originalId, UUID currentId,
       UUID replacementId, String reason, String token) {
     User actor = authorization.access(false);
     if (jobId == null || revision < 0 || originalId == null || currentId == null || replacementId == null
@@ -267,7 +267,7 @@ public class JobWorkflowApplicationService {
     if (deviceTypeId <= 0 || deviceIdentifier == null || deviceIdentifier.isBlank()
         || token == null || !token.matches("[A-Za-z0-9._~-]{1,128}"))
       throw new IllegalArgumentException("Device type, identifier and valid idempotency token required");
-    UUID jobId = UUID.randomUUID();
+    long jobId = jobs.allocateId();
     if (!startIdempotency.insert(actor.getOrganization().getId(), actor.getId(), token, deviceTypeId, deviceIdentifier, jobId)) {
       var existingStart = startIdempotency.find(actor.getOrganization().getId(), actor.getId(), token);
       if (existingStart.deviceTypeId() != deviceTypeId || !deviceIdentifier.equals(existingStart.deviceIdentifier()))
@@ -308,29 +308,29 @@ public class JobWorkflowApplicationService {
     public StartConflict(String message) { super(message); }
   }
 
-  Result answer(UUID jobId, long revision, WorkflowCursor cursor, WorkflowOutcome.Answer answer) {
+  Result answer(Long jobId, long revision, WorkflowCursor cursor, WorkflowOutcome.Answer answer) {
     return answerInternal(jobId, revision, cursor, answer, null);
   }
 
   @Transactional(rollbackOn = Exception.class)
-  public Result answer(UUID jobId, long revision, WorkflowCursor cursor, WorkflowOutcome.Answer answer,
+  public Result answer(Long jobId, long revision, WorkflowCursor cursor, WorkflowOutcome.Answer answer,
       JobWorkflowAnswerOrchestrator.Attempt attempt) {
     return answer(jobId, revision, cursor, answer, attempt, Set.of(), Set.of());
   }
 
   @Transactional(rollbackOn = Exception.class)
-  public Result answer(UUID jobId, long revision, WorkflowCursor cursor, WorkflowOutcome.Answer answer,
+  public Result answer(Long jobId, long revision, WorkflowCursor cursor, WorkflowOutcome.Answer answer,
       JobWorkflowAnswerOrchestrator.Attempt attempt, Collection<UUID> defect, Collection<UUID> finals) {
     Objects.requireNonNull(attempt, "Orchestrator attempt required");
     return answerInternal(jobId, revision, cursor, answer, attempt, defect, finals);
   }
 
-  private Result answerInternal(UUID jobId, long revision, WorkflowCursor cursor, WorkflowOutcome.Answer answer,
+  private Result answerInternal(Long jobId, long revision, WorkflowCursor cursor, WorkflowOutcome.Answer answer,
       JobWorkflowAnswerOrchestrator.Attempt attempt) {
     return answerInternal(jobId, revision, cursor, answer, attempt, Set.of(), Set.of());
   }
 
-  private Result answerInternal(UUID jobId, long revision, WorkflowCursor cursor, WorkflowOutcome.Answer answer,
+  private Result answerInternal(Long jobId, long revision, WorkflowCursor cursor, WorkflowOutcome.Answer answer,
       JobWorkflowAnswerOrchestrator.Attempt attempt, Collection<UUID> defect, Collection<UUID> finals) {
     var calculation = calculateAnswer(jobId, revision, cursor, answer, attempt);
     var actor = calculation.actor();
@@ -374,7 +374,7 @@ public class JobWorkflowApplicationService {
   public record AnswerPreview(long revision, WorkflowExecution.Status disposition) {}
 
   @Transactional(rollbackOn = Exception.class)
-  public AnswerPreview previewAnswer(UUID jobId, long revision, WorkflowCursor cursor, WorkflowOutcome.Answer answer) {
+  public AnswerPreview previewAnswer(Long jobId, long revision, WorkflowCursor cursor, WorkflowOutcome.Answer answer) {
     var next = calculateAnswer(jobId, revision, cursor, answer, null).next();
     var disposition = List.of(WorkflowExecution.Status.COMPLETED, WorkflowExecution.Status.SCRAPPED).contains(next.status())
         ? next.status() : null;
@@ -384,7 +384,7 @@ public class JobWorkflowApplicationService {
   private record AnswerCalculation(User actor, Job job, JobWorkflowPersistence.State state,
       WorkflowRehydration adapter, WorkflowExecution.State previous, WorkflowExecution.State next) {}
 
-  private AnswerCalculation calculateAnswer(UUID jobId, long revision, WorkflowCursor cursor, WorkflowOutcome.Answer answer,
+  private AnswerCalculation calculateAnswer(Long jobId, long revision, WorkflowCursor cursor, WorkflowOutcome.Answer answer,
       JobWorkflowAnswerOrchestrator.Attempt attempt) {
     if (jobId == null || revision < 0 || cursor == null || answer == null)
       throw new JobWorkflowAnswerOrchestrator.Rejected("Job, non-negative revision, cursor and answer required");
@@ -419,7 +419,7 @@ public class JobWorkflowApplicationService {
   }
 
   @Transactional(rollbackOn = Exception.class)
-  public Result command(UUID jobId, long revision, WorkflowCursor cursor, WorkflowExecution.Command command,
+  public Result command(Long jobId, long revision, WorkflowCursor cursor, WorkflowExecution.Command command,
       JobWorkflowAnswerOrchestrator.Attempt attempt) {
     Objects.requireNonNull(attempt, "Orchestrator attempt required");
     if (jobId == null || revision < 0 || cursor == null || command == null)
@@ -485,7 +485,7 @@ public class JobWorkflowApplicationService {
   }
 
   @Transactional(rollbackOn = Exception.class)
-  public Result terminate(UUID jobId, long revision, WorkflowCursor cursor, String justification,
+  public Result terminate(Long jobId, long revision, WorkflowCursor cursor, String justification,
       JobWorkflowAnswerOrchestrator.Attempt attempt) {
     Objects.requireNonNull(attempt, "Orchestrator attempt required");
     if (jobId == null || revision < 0 || cursor == null || justification == null || justification.isBlank())
@@ -530,13 +530,13 @@ public class JobWorkflowApplicationService {
   }
 
   @Transactional(rollbackOn = Exception.class)
-  public Result review(UUID jobId, long revision, WorkflowExecution.Decision decision, String justification,
+  public Result review(Long jobId, long revision, WorkflowExecution.Decision decision, String justification,
       JobWorkflowAnswerOrchestrator.Attempt attempt) {
     return review(jobId, revision, decision, justification, attempt, Set.of());
   }
 
   @Transactional(rollbackOn = Exception.class)
-  public Result review(UUID jobId, long revision, WorkflowExecution.Decision decision, String justification,
+  public Result review(Long jobId, long revision, WorkflowExecution.Decision decision, String justification,
       JobWorkflowAnswerOrchestrator.Attempt attempt, Collection<UUID> finals) {
     Objects.requireNonNull(attempt, "Orchestrator attempt required");
     if (jobId == null || revision < 0 || decision == null || justification == null || justification.isBlank())
@@ -585,7 +585,7 @@ public class JobWorkflowApplicationService {
   }
 
   @Transactional(rollbackOn = Exception.class)
-  public Result repairDecision(UUID jobId, long revision, WorkflowExecution.RepairDecision decision, String justification,
+  public Result repairDecision(Long jobId, long revision, WorkflowExecution.RepairDecision decision, String justification,
       JobWorkflowAnswerOrchestrator.Attempt attempt, Collection<UUID> finals) {
     Objects.requireNonNull(attempt, "Orchestrator attempt required");
     if (jobId == null || revision < 0 || decision == null || justification == null || justification.isBlank()

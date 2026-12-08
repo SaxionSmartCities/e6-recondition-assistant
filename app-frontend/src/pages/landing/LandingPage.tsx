@@ -98,10 +98,10 @@ export const LandingPage: React.FC = () => {
   const handleResumeActiveJob = (job?: JobQueueItem) => {
     const targetJob = job || activeJobs[0];
     if (targetJob) {
-      if ([...MOCK_ACTIVE_JOBS, ...MOCK_ESCALATIONS, ...MOCK_RECENT_COMPLETED].some(sample => sample.jobId === targetJob.jobId)) {
+      if ([...MOCK_ACTIVE_JOBS, ...MOCK_ESCALATIONS, ...MOCK_RECENT_COMPLETED].includes(targetJob)) {
         toast.info('Sample jobs cannot be opened as live workflows.');
       } else {
-        navigate(`/workflow-jobs/${encodeURIComponent(targetJob.jobId)}`);
+        navigate(`/workflow-jobs/${targetJob.jobId}`);
       }
     } else {
       setIntakeModalOpen(true);
@@ -145,7 +145,7 @@ export const LandingPage: React.FC = () => {
       try {
         const result = await workflowService.start(pending);
         localStorage.removeItem(START_PENDING);
-        navigate(`/workflow-jobs/${encodeURIComponent(result.jobId)}`);
+        navigate(`/workflow-jobs/${result.jobId}`);
       } catch (error) {
         const status = axios.isAxiosError(error) ? error.response?.status : undefined;
         if (fresh && status && [400, 403, 404, 422].includes(status)) localStorage.removeItem(START_PENDING);

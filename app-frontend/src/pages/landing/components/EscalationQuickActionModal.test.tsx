@@ -11,7 +11,7 @@ const renderWithTheme = (ui: React.ReactElement) => {
 
 describe('EscalationQuickActionModal', () => {
   const mockItem: EscalationQueueItem = {
-    jobId: 'JOB-2026-0884',
+    jobId: 884,
     deviceId: 'DEV-VAC-8812',
     unuCategory: '0204',
     unuCategoryName: 'Vacuum Cleaners',
@@ -38,7 +38,7 @@ describe('EscalationQuickActionModal', () => {
     );
 
     expect(screen.getByText('Supervisor Escalation Review')).toBeInTheDocument();
-    expect(screen.getByText('JOB-2026-0884')).toBeInTheDocument();
+    expect(screen.getByText('884')).toBeInTheDocument();
     expect(screen.getByText(/Insulation resistance below 2 MΩ threshold/i)).toBeInTheDocument();
     expect(screen.getByText(/Unlock & Resume Workflow/i)).toBeInTheDocument();
     expect(screen.queryByRole('radio', { name: /Route to Technical Repair Workbench/i })).not.toBeInTheDocument();
@@ -106,7 +106,7 @@ describe('EscalationQuickActionModal', () => {
     });
 
     expect(handleSubmit).toHaveBeenCalledWith({
-      jobId: 'JOB-2026-0884',
+      jobId: 884,
       decision: 'UNLOCK_AND_PROCEED',
       justificationText:
         'Tested and verified insulation with secondary multimeter. Passed safety margin.',

@@ -4,7 +4,6 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
 import java.util.List;
-import java.util.UUID;
 import nl.saxion.e6.recondition.domain.entity.JobWorkflowInvalidation;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowCursor;
 
@@ -18,7 +17,7 @@ public class JobWorkflowInvalidationDao {
         .setParameter("event", eventId).getResultList().stream().map(JobWorkflowInvalidation::toCursor).toList();
   }
 
-  public void append(long eventId, UUID jobId, WorkflowCursor cursor) {
+  public void append(long eventId, long jobId, WorkflowCursor cursor) {
     em.persist(new JobWorkflowInvalidation(eventId, jobId, cursor));
   }
 }

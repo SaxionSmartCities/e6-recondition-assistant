@@ -5,7 +5,6 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import jakarta.persistence.OptimisticLockException;
-import java.util.UUID;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowCursor;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowExecution;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowOutcome;
@@ -18,7 +17,7 @@ class JobWorkflowAnswerOrchestratorTest {
     orchestrator.service = mock(JobWorkflowApplicationService.class);
     orchestrator.recorder = mock(JobWorkflowFailureRecorder.class);
     var cursor = new WorkflowCursor("section", "rule");
-    var id = UUID.randomUUID();
+    var id = 1L;
     assertThrows(JobWorkflowAnswerOrchestrator.Rejected.class, () -> orchestrator.answer(null, 1, cursor, WorkflowOutcome.Answer.PASS));
     assertThrows(JobWorkflowAnswerOrchestrator.Rejected.class, () -> orchestrator.answer(id, -1, cursor, WorkflowOutcome.Answer.PASS));
     assertThrows(JobWorkflowAnswerOrchestrator.Rejected.class, () -> orchestrator.answer(id, 1, null, WorkflowOutcome.Answer.PASS));
@@ -39,7 +38,7 @@ class JobWorkflowAnswerOrchestratorTest {
       throw failure;
     });
     doThrow(recordingFailure).when(recorder).record(any(), anyLong(), anyLong(), any(), any(), any());
-    var id = UUID.randomUUID();
+    var id = 1L;
     var cursor = new WorkflowCursor("section", "rule");
     assertSame(failure, assertThrows(IllegalStateException.class,
         () -> orchestrator.answer(id, 4, cursor, WorkflowOutcome.Answer.PASS)));
@@ -59,7 +58,7 @@ class JobWorkflowAnswerOrchestratorTest {
       ((JobWorkflowAnswerOrchestrator.Attempt) call.getArgument(4)).authorized(7, "issuer", "subject");
       throw failure;
     });
-    var id = UUID.randomUUID();
+    var id = 1L;
     var thrown = assertThrows(RuntimeException.class, () -> orchestrator.answer(id, 4,
         new WorkflowCursor("section", "rule"), WorkflowOutcome.Answer.PASS));
     assertSame(failure, thrown.getCause());
@@ -77,7 +76,7 @@ class JobWorkflowAnswerOrchestratorTest {
       ((JobWorkflowAnswerOrchestrator.Attempt) call.getArgument(4)).authorized(7, "issuer", "subject");
       throw new OptimisticLockException("stale");
     });
-    assertThrows(OptimisticLockException.class, () -> orchestrator.answer(UUID.randomUUID(), 1,
+    assertThrows(OptimisticLockException.class, () -> orchestrator.answer(1L, 1,
         new WorkflowCursor("section", "rule"), WorkflowOutcome.Answer.PASS));
     verifyNoInteractions(recorder);
   }
@@ -87,7 +86,7 @@ class JobWorkflowAnswerOrchestratorTest {
     var orchestrator = new JobWorkflowAnswerOrchestrator();
     orchestrator.service = mock(JobWorkflowApplicationService.class);
     orchestrator.recorder = mock(JobWorkflowFailureRecorder.class);
-    var id = UUID.randomUUID();
+    var id = 1L;
     assertThrows(JobWorkflowAnswerOrchestrator.Rejected.class,
         () -> orchestrator.review(null, 0, WorkflowExecution.Decision.RESUME, "reason"));
     assertThrows(JobWorkflowAnswerOrchestrator.Rejected.class,
@@ -106,7 +105,7 @@ class JobWorkflowAnswerOrchestratorTest {
     var orchestrator = new JobWorkflowAnswerOrchestrator();
     orchestrator.service = mock(JobWorkflowApplicationService.class);
     orchestrator.recorder = mock(JobWorkflowFailureRecorder.class);
-    var id = UUID.randomUUID();
+    var id = 1L;
     var failure = new IllegalStateException("failure");
     when(orchestrator.service.review(any(), anyLong(), any(), any(), any())).thenAnswer(call -> {
       ((JobWorkflowAnswerOrchestrator.Attempt) call.getArgument(4)).authorized(7, "issuer", "subject");
@@ -128,7 +127,7 @@ class JobWorkflowAnswerOrchestratorTest {
     var orchestrator = new JobWorkflowAnswerOrchestrator();
     orchestrator.service = mock(JobWorkflowApplicationService.class);
     orchestrator.recorder = mock(JobWorkflowFailureRecorder.class);
-    var id = UUID.randomUUID();
+    var id = 1L;
     var cursor = new WorkflowCursor("section", "rule");
     var failure = new IllegalStateException("failure");
     when(orchestrator.service.command(any(), anyLong(), any(), any(), any())).thenAnswer(call -> {

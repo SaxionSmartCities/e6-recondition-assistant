@@ -2,7 +2,7 @@
 export type JobStatus = string;
 export type RiskLevel = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
 export interface JobQueueItem {
-  jobId: string;
+  jobId: number;
   deviceId?: string;
   deviceTypeId?: number;
   deviceTypeName?: string;
@@ -44,7 +44,7 @@ export interface UNUCategoryOption {
 }
 
 export interface EscalationResolutionRequest {
-  jobId: string;
+  jobId: number;
   supervisorId?: number;
   decision: 'UNLOCK_AND_PROCEED' | 'RETRY_STEP' | 'SCRAP_DEVICE';
   justificationText: string;

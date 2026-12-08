@@ -12,14 +12,14 @@ import nl.saxion.e6.recondition.domain.JobStatus;
  * @param finalGrade Final classification grade if completed
  */
 public record JobStatusInfo(
-    String jobId,
+    long jobId,
     JobStatus status,
     String currentStepKey,
     int totalStepsCompleted,
     String finalGrade,
     String currentSectionKey,
     String currentSection) {
-  public JobStatusInfo(String jobId, JobStatus status, String currentStepKey,
+  public JobStatusInfo(long jobId, JobStatus status, String currentStepKey,
       int totalStepsCompleted, String finalGrade) {
     this(jobId, status, currentStepKey, totalStepsCompleted, finalGrade, null, null);
   }

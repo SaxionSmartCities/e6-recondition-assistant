@@ -89,7 +89,7 @@ class WorkflowEvidenceResolutionPostgresTest {
           assertEquals(started.state().revision(), app.runtime.readState(started.jobId(), 101).orElseThrow().revision());
           var corrected = app.correctEvidence(started.jobId(), started.state().revision(), original, original, replacement, "wrong photo", "correction");
           assertEquals(1, app.corrections.findByJob(started.jobId()).size());
-          assertTrue(app.corrections.findByJob(UUID.randomUUID()).isEmpty());
+          assertTrue(app.corrections.findByJob(Long.MAX_VALUE).isEmpty());
           int blockerPid = ((Number) em.createNativeQuery("select pg_backend_pid()").getSingleResult()).intValue();
           var correctionPid = new CompletableFuture<Integer>();
           var competingCorrection = executor.submit(() -> {

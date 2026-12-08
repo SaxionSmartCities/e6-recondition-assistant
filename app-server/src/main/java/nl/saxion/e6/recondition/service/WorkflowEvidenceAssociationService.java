@@ -25,7 +25,7 @@ public class WorkflowEvidenceAssociationService {
   @Inject JobWorkflowRuleAnswerDao answers;
   @Inject WorkflowEvidenceCorrectionDao corrections;
 
-  public record Metadata(UUID evidenceId, UUID jobId, long eventId, EvidenceContext context,
+  public record Metadata(UUID evidenceId, Long jobId, long eventId, EvidenceContext context,
       String filePath, String contentType, String sha256, int size, String actorIssuer,
       String actorSubject, OffsetDateTime recordedAt, String occurrenceId, String ruleId,
       String answer, String disposition) {}
@@ -36,7 +36,7 @@ public class WorkflowEvidenceAssociationService {
   public record History(long revision, boolean canCorrect, List<HistoryItem> items) {}
 
   @jakarta.transaction.Transactional
-  public History history(UUID jobId) {
+  public History history(Long jobId) {
     if (jobId == null) throw new jakarta.ws.rs.BadRequestException("Invalid job ID");
     var actor = authorization.authorizeJob(jobId.toString(), false);
     var job = authorization.job(jobId.toString(), true);
@@ -60,7 +60,7 @@ public class WorkflowEvidenceAssociationService {
     return new History(state.revision(), canCorrect, items);
   }
 
-  public Set<UUID> intakeIds(UUID jobId, String startToken) {
+  public Set<UUID> intakeIds(Long jobId, String startToken) {
     return associations.findByJob(jobId).stream()
         .filter(a -> a.getContext() == EvidenceContext.INTAKE)
         .filter(a -> Objects.equals(a.getEvidence().getStartToken(), startToken))
@@ -68,7 +68,7 @@ public class WorkflowEvidenceAssociationService {
   }
 
   /** Called inside the workflow action transaction after its event has been written. */
-  public void associate(Collection<UUID> ids, User actor, UUID jobId, String startToken,
+  public void associate(Collection<UUID> ids, User actor, Long jobId, String startToken,
       long eventId, EvidenceContext context, WorkflowCursor cursor, String disposition) {
     if (ids == null || ids.isEmpty()) return;
     if (ids.stream().anyMatch(Objects::isNull) || Set.copyOf(ids).size() != ids.size())
@@ -88,7 +88,7 @@ public class WorkflowEvidenceAssociationService {
     }
   }
 
-  public List<Metadata> list(UUID jobId) {
+  public List<Metadata> list(Long jobId) {
     if (jobId == null) throw new jakarta.ws.rs.BadRequestException("Invalid job ID");
     authorization.authorizeJob(jobId.toString(), false);
     if (states.findSnapshot(jobId).isEmpty()) throw new NotFoundException("Workflow job not found");
@@ -98,7 +98,7 @@ public class WorkflowEvidenceAssociationService {
         .map(a -> metadata(a, jobId)).toList();
   }
 
-  private Metadata metadata(nl.saxion.e6.recondition.domain.entity.WorkflowEvidenceAssociation a, UUID jobId) {
+  private Metadata metadata(nl.saxion.e6.recondition.domain.entity.WorkflowEvidenceAssociation a, Long jobId) {
       var evidence = a.getEvidence();
       var event = a.getEvent();
       String answer = null;

@@ -9,7 +9,6 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
 import nl.saxion.e6.recondition.domain.RuleType;
 import nl.saxion.e6.recondition.domain.WorkflowPhaseType;
 import nl.saxion.e6.recondition.domain.entity.Job;
@@ -85,7 +84,7 @@ class JobWorkflowPersistenceReplayTest {
     var states = mock(JobWorkflowStateDao.class);
     var events = mock(JobWorkflowEventDao.class);
     var job = mock(Job.class);
-    var id = UUID.randomUUID();
+    var id = 1L;
     var snapshot = new ObjectMapper().writeValueAsString(new WorkflowSnapshot(3,
         List.of(source()), List.of(), java.util.Map.of(), false, false));
     inject(writer, "revisions", revisions);
@@ -211,7 +210,7 @@ class JobWorkflowPersistenceReplayTest {
     var states = mock(JobWorkflowStateDao.class);
     var events = mock(JobWorkflowEventDao.class);
     var job = mock(Job.class);
-    var id = UUID.randomUUID();
+    var id = 1L;
     var section = new WorkflowSnapshot.Section("safety", "safety", "Safety", WorkflowPhaseType.SAFETY_CHECK,
         List.of(rule("one"), rule("two"), rule("three")), null, null, true);
     var snapshot = new ObjectMapper().writeValueAsString(new WorkflowSnapshot(3,
@@ -229,7 +228,7 @@ class JobWorkflowPersistenceReplayTest {
     when(events.appendResolution(id, "safety", "three", "COMPLETED")).thenReturn(5L);
 
     assertThrows(IllegalStateException.class, () -> writer.resolveEvidence(id, 1, 4, state, "SCRAPPED"));
-    verify(events, never()).appendResolution(any(), any(), any(), any());
+    verify(events, never()).appendResolution(anyLong(), any(), any(), any());
     assertEquals(5, writer.resolveEvidence(id, 1, 4, state, "COMPLETED"));
     verify(revisions, times(2)).requireRevision(job, 4);
     verify(states).upsert(id, snapshot, WorkflowLifecycle.COMPLETED, THREE);
@@ -244,7 +243,7 @@ class JobWorkflowPersistenceReplayTest {
     var states = mock(JobWorkflowStateDao.class);
     var events = mock(JobWorkflowEventDao.class);
     var job = mock(Job.class);
-    var id = UUID.randomUUID();
+    var id = 1L;
     inject(writer, "revisions", revisions);
     inject(writer, "states", states);
     inject(writer, "events", events);
@@ -256,7 +255,7 @@ class JobWorkflowPersistenceReplayTest {
     verify(revisions).requireRevision(job, 4);
     verify(job).markWorkflowWrite();
     verify(states).flush();
-    verify(states, never()).upsert(any(), any(), any(), any());
+    verify(states, never()).upsert(anyLong(), any(), any(), any());
     doReturn(Optional.of(new JobWorkflowPersistence.State("snapshot", WorkflowLifecycle.COMPLETED, THREE, 5)))
         .when(writer).readState(id, 1);
     assertThrows(IllegalStateException.class, () -> writer.recordEvidenceProgress(id, 1, 5));

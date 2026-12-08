@@ -33,8 +33,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 class WorkflowEvidenceAssociationPostgresTest {
-    private static final UUID JOB = UUID.fromString("00000000-0000-0000-0000-000000000001");
-    private static final UUID OTHER = UUID.fromString("00000000-0000-0000-0000-000000000002");
+    private static final Long JOB = 1L;
+    private static final Long OTHER = 2L;
 
     @Test
     void associationRollsBackAndCannotBeConsumedTwice() throws Exception {

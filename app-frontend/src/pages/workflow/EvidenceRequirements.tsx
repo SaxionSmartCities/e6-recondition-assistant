@@ -7,7 +7,7 @@ import { PhotoCapture, type Photo } from './PhotoCapture';
 import { deletePhoto, getPhoto, putPhoto } from './photoStore';
 
 type Pending = { requirementId: number; request: WorkflowEvidenceResolution; photo?: { id: string; name: string; type: string; context: WorkflowEvidenceRequirement['context']; revision: number }; staged?: boolean };
-export const resolutionKey = (jobId: string) => `restricted-workflow-resolution:${jobId}`;
+export const resolutionKey = (jobId: number) => `restricted-workflow-resolution:${jobId}`;
 
 export function EvidenceRequirements({ state, disabled, onState, onPending, onReload }: {
   state: WorkflowJobState; disabled: boolean; onState: (state: WorkflowJobState) => void; onPending: (pending: boolean) => void; onReload: () => void;

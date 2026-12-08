@@ -25,14 +25,14 @@ class JobAuditServiceTest {
   @Test
   void rejectsUntrustedWorkerAndMissingSubjectBeforeWriting() {
     var event = new JobAuditService.EventInput("event", "STEP", "detail");
-    assertThrows(ForbiddenException.class, () -> service.append("job", event));
+    assertThrows(ForbiddenException.class, () -> service.append("1", event));
     verifyNoInteractions(authorization);
     verifyNoInteractions(auditDao);
   }
 
   @Test
   void authenticatedWorkerCannotAppendLegacyAudit() {
-    assertThrows(ForbiddenException.class, () -> service.append("job",
+    assertThrows(ForbiddenException.class, () -> service.append("1",
         new JobAuditService.EventInput("event", "STEP", "detail")));
     verifyNoInteractions(authorization);
     verifyNoInteractions(auditDao);
@@ -40,8 +40,8 @@ class JobAuditServiceTest {
 
   @Test
   void readAuthorizationPrecedesDatabaseAccess() {
-    doThrow(new ForbiddenException()).when(authorization).authorizeJob("job", false);
-    assertThrows(ForbiddenException.class, () -> service.list("job"));
+    doThrow(new ForbiddenException()).when(authorization).authorizeJob("1", false);
+    assertThrows(ForbiddenException.class, () -> service.list("1"));
     verifyNoInteractions(auditDao);
   }
 
@@ -58,8 +58,9 @@ class JobAuditServiceTest {
     var org = new Organization(); org.setId(10L);
     var user = new User(); user.setOrganization(org);
     var job = mock(Job.class);
+    when(job.getId()).thenReturn(1L);
     doReturn(user).when(auth).access(false);
-    doReturn(job).when(auth).job("job", false);
+    doReturn(job).when(auth).job("1", false);
     for (String role : List.of("operator", "technician", "supervisor", "administrator")) {
       user.setRoles(Set.of(role));
       doReturn(role.equals("administrator")).when(auth).hasVerifiedRole(user, "administrator");
@@ -67,10 +68,10 @@ class JobAuditServiceTest {
         reset(auditDao);
         when(job.getOrganizationId()).thenReturn(sameOrg ? 10L : 11L);
         if (sameOrg || role.equals("administrator")) {
-          assertEquals(List.of(), target.list("job"));
-          verify(auditDao).list("job", sameOrg ? 10L : 11L);
+          assertEquals(List.of(), target.list("1"));
+          verify(auditDao).list(1L, sameOrg ? 10L : 11L);
         } else {
-          assertThrows(ForbiddenException.class, () -> target.list("job"));
+          assertThrows(ForbiddenException.class, () -> target.list("1"));
           verifyNoInteractions(auditDao);
         }
       }

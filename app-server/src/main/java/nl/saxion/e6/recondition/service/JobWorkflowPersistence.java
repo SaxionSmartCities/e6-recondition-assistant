@@ -9,7 +9,6 @@ import jakarta.transaction.Transactional;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.UUID;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowCursor;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowInvalidation;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowLifecycle;
@@ -126,12 +125,12 @@ public class JobWorkflowPersistence {
     }
   }
 
-  public Optional<State> readState(UUID jobId, long organizationId) {
+  public Optional<State> readState(Long jobId, long organizationId) {
     return states.find(jobId, organizationId)
         .map(state -> new State(state.snapshot(), state.lifecycle(), state.cursor(), state.revision()));
   }
 
-  public List<Event> readEvents(UUID jobId, long organizationId) {
+  public List<Event> readEvents(Long jobId, long organizationId) {
     if (jobs.find(jobId, organizationId).isEmpty()) throw new IllegalArgumentException("Job not found");
     return events.findByJob(jobId).stream().map(event -> new Event(event.id(), event.type(),
         eventOutcomes.findByEvent(event.id()), new WorkflowInvalidation(invalidations.findByEvent(event.id())),
@@ -148,7 +147,7 @@ public class JobWorkflowPersistence {
 
   /** Caller authorizes the job and verifies that all disposition evidence is resolved. */
   @Transactional(rollbackOn = Exception.class)
-  public long resolveEvidence(UUID jobId, long organizationId, long expectedVersion, State expectedState,
+  public long resolveEvidence(Long jobId, long organizationId, long expectedVersion, State expectedState,
       String disposition) {
     var job = revisions.lock(jobId, organizationId).orElseThrow(() -> new IllegalArgumentException("Job not found"));
     revisions.requireRevision(job, expectedVersion);
@@ -173,7 +172,7 @@ public class JobWorkflowPersistence {
 
   /** Records a non-final evidence operation without changing the execution state. */
   @Transactional(rollbackOn = Exception.class)
-  public long recordEvidenceProgress(UUID jobId, long organizationId, long expectedVersion) {
+  public long recordEvidenceProgress(Long jobId, long organizationId, long expectedVersion) {
     var job = revisions.lock(jobId, organizationId).orElseThrow(() -> new IllegalArgumentException("Job not found"));
     revisions.requireRevision(job, expectedVersion);
     var current = readState(jobId, organizationId).orElseThrow(() -> new IllegalStateException("Workflow not initialized"));
@@ -186,14 +185,14 @@ public class JobWorkflowPersistence {
   }
 
   @Transactional(rollbackOn = Exception.class)
-  public long write(UUID jobId, long organizationId, long expectedVersion, String snapshot,
+  public long write(Long jobId, long organizationId, long expectedVersion, String snapshot,
       WorkflowLifecycle lifecycle, WorkflowCursor cursor, String eventType,
       List<WorkflowOutcome> outcomes, WorkflowInvalidation invalidation) {
     return write(jobId, organizationId, expectedVersion, snapshot, lifecycle, cursor, eventType, outcomes, invalidation, null);
   }
 
   @Transactional(rollbackOn = Exception.class)
-  public long write(UUID jobId, long organizationId, long expectedVersion, String snapshot,
+  public long write(Long jobId, long organizationId, long expectedVersion, String snapshot,
       WorkflowLifecycle lifecycle, WorkflowCursor cursor, String eventType,
       List<WorkflowOutcome> outcomes, WorkflowInvalidation invalidation, Review review) {
     return writeInternal(jobId, organizationId, expectedVersion, snapshot, lifecycle, cursor, eventType,
@@ -201,7 +200,7 @@ public class JobWorkflowPersistence {
   }
 
   @Transactional(rollbackOn = Exception.class)
-  public long writeTermination(UUID jobId, long organizationId, long expectedVersion, String snapshot,
+  public long writeTermination(Long jobId, long organizationId, long expectedVersion, String snapshot,
       WorkflowLifecycle lifecycle, WorkflowCursor cursor, Termination termination) {
     Objects.requireNonNull(termination, "termination");
     if (lifecycle != WorkflowLifecycle.TERMINATED || cursor == null || !Objects.equals(cursor, termination.cursor())
@@ -215,7 +214,7 @@ public class JobWorkflowPersistence {
   }
 
   @Transactional(rollbackOn = Exception.class)
-  public long writeRepairDecision(UUID jobId, long organizationId, long expectedVersion, String snapshot,
+  public long writeRepairDecision(Long jobId, long organizationId, long expectedVersion, String snapshot,
       WorkflowLifecycle lifecycle, WorkflowCursor cursor, WorkflowInvalidation invalidation, RepairDecision repair) {
     Objects.requireNonNull(repair);
     if (repair.cursor() == null || repair.decision() == null || repair.issuer() == null || repair.issuer().isBlank()
@@ -225,14 +224,14 @@ public class JobWorkflowPersistence {
         List.of(), invalidation, null, null, repair);
   }
 
-  private long writeInternal(UUID jobId, long organizationId, long expectedVersion, String snapshot,
+  private long writeInternal(Long jobId, long organizationId, long expectedVersion, String snapshot,
       WorkflowLifecycle lifecycle, WorkflowCursor cursor, String eventType,
       List<WorkflowOutcome> outcomes, WorkflowInvalidation invalidation, Review review, Termination termination) {
     return writeInternal(jobId, organizationId, expectedVersion, snapshot, lifecycle, cursor, eventType,
         outcomes, invalidation, review, termination, null);
   }
 
-  private long writeInternal(UUID jobId, long organizationId, long expectedVersion, String snapshot,
+  private long writeInternal(Long jobId, long organizationId, long expectedVersion, String snapshot,
       WorkflowLifecycle lifecycle, WorkflowCursor cursor, String eventType,
       List<WorkflowOutcome> outcomes, WorkflowInvalidation invalidation, Review review, Termination termination, RepairDecision repair) {
     validateSnapshot(snapshot);

@@ -4,7 +4,6 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.persistence.OptimisticLockException;
 import java.util.Optional;
-import java.util.UUID;
 import nl.saxion.e6.recondition.domain.entity.Job;
 import nl.saxion.e6.recondition.repository.JobDao;
 
@@ -13,7 +12,7 @@ import nl.saxion.e6.recondition.repository.JobDao;
 public class JobRevisionBoundary {
   @Inject JobDao jobs;
 
-  public Optional<Job> lock(UUID jobId, long organizationId) {
+  public Optional<Job> lock(Long jobId, long organizationId) {
     return jobs.lock(jobId, organizationId);
   }
 

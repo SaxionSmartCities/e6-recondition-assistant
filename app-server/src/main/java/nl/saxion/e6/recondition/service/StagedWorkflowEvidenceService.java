@@ -55,7 +55,7 @@ public class StagedWorkflowEvidenceService {
   }
 
   @Transactional(rollbackOn = Exception.class)
-  public Result stageJob(UUID evidenceId, UUID jobId, long expectedRevision, EvidenceContext context, String contentType, byte[] bytes) throws IOException {
+  public Result stageJob(UUID evidenceId, Long jobId, long expectedRevision, EvidenceContext context, String contentType, byte[] bytes) throws IOException {
     var actor = authorization.access(false);
     if (jobId == null || expectedRevision < 0 || context == null) throw new BadRequestException("Job, revision and context required");
     validate(evidenceId, contentType, bytes);

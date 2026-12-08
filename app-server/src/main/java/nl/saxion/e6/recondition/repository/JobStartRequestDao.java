@@ -6,14 +6,12 @@ import jakarta.persistence.EntityManager;
 import nl.saxion.e6.recondition.domain.entity.JobStartRequest;
 import nl.saxion.e6.recondition.domain.projection.JobStartRequestDetails;
 
-import java.util.UUID;
-
 @ApplicationScoped
 public class JobStartRequestDao {
   @Inject private EntityManager em;
 
   public boolean insert(long organizationId, long actorId, String token, long deviceTypeId,
-      String deviceIdentifier, UUID jobId) {
+      String deviceIdentifier, long jobId) {
     return em.createNativeQuery("insert into job_start_request (organization_id, actor_id, token, device_type_id, device_identifier, job_id) values (:org, :actor, :token, :type, :identifier, :job) on conflict (organization_id, actor_id, token) do nothing")
         .setParameter("org", organizationId).setParameter("actor", actorId)
         .setParameter("token", token).setParameter("type", deviceTypeId)

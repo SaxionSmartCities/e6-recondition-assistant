@@ -6,12 +6,11 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import java.time.OffsetDateTime;
-import java.util.UUID;
 
 @Entity
 @Table(name = "job")
 public class Job {
-  @Id private UUID id;
+  @Id private long id;
   @Column(name = "organization_id", nullable = false, updatable = false) private long organizationId;
   @Column(name = "device_id", nullable = false, updatable = false) private long deviceId;
   @Column(name = "operator_id", nullable = false) private long operatorId;
@@ -27,7 +26,7 @@ public class Job {
 
   protected Job() {}
 
-  public Job(UUID id, long organizationId, long deviceId, long operatorId,
+  public Job(long id, long organizationId, long deviceId, long operatorId,
       long configurationPayloadId, String status, OffsetDateTime createdAt) {
     this.id = id;
     this.organizationId = organizationId;
@@ -38,7 +37,7 @@ public class Job {
     this.createdAt = createdAt;
   }
 
-  public UUID getId() { return id; }
+  public long getId() { return id; }
   public long getOrganizationId() { return organizationId; }
   public long getDeviceId() { return deviceId; }
   public long getOperatorId() { return operatorId; }

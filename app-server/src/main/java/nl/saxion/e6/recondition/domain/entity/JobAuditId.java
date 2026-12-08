@@ -6,5 +6,5 @@ import java.io.Serializable;
 
 @Embeddable
 public record JobAuditId(
-    @Column(name = "job_id") String jobId, @Column(name = "event_id") String eventId)
+    @Column(name = "job_id") long jobId, @Column(name = "event_id") String eventId)
     implements Serializable {}

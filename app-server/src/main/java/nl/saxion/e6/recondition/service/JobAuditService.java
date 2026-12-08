@@ -16,7 +16,7 @@ public class JobAuditService {
 
   public record EventInput(String eventId, String eventType, String detail) {}
 
-  public record Event(String jobId, String eventId, long organizationId, String eventType,
+  public record Event(Long jobId, String eventId, long organizationId, String eventType,
                       String detail, String actorIssuer, String actorSubject, String recordedAt) {}
 
   @Transactional
@@ -30,8 +30,8 @@ public class JobAuditService {
       throw new BadRequestException("Job id required");
     }
     authorization.authorizeJob(jobId, false);
-    long org = authorization.job(jobId, false).getOrganizationId();
-    return auditDao.list(jobId, org).stream().map(event -> new Event(
+    var job = authorization.job(jobId, false);
+    return auditDao.list(job.getId(), job.getOrganizationId()).stream().map(event -> new Event(
         event.getId().jobId(), event.getId().eventId(), event.getOrganizationId(),
         event.getEventType(), event.getDetail(), event.getActorIssuer(), event.getActorSubject(),
         event.getRecordedAt().toString())).toList();
@@ -39,7 +39,7 @@ public class JobAuditService {
 
   void appendHuman(nl.saxion.e6.recondition.domain.entity.Job job, nl.saxion.e6.recondition.domain.entity.User actor,
                    String type, String detail) {
-    var event = new JobAudit(job.getId().toString(), java.util.UUID.randomUUID().toString(),
+    var event = new JobAudit(job.getId(), java.util.UUID.randomUUID().toString(),
         job.getOrganizationId(), type, detail, actor.getIssuer(), actor.getSubject());
     if (!auditDao.insertIfAbsent(event)) throw new IllegalStateException("Duplicate audit event");
   }

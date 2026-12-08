@@ -4,7 +4,6 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
 import java.util.Optional;
-import java.util.UUID;
 import nl.saxion.e6.recondition.domain.entity.JobWorkflowState;
 import nl.saxion.e6.recondition.domain.projection.WorkflowRuntimeStateSummary;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowCursor;
@@ -15,7 +14,7 @@ public class JobWorkflowStateDao {
   @Inject private EntityManager em;
   @Inject private JobDao jobs;
 
-  public Optional<WorkflowRuntimeStateSummary> find(UUID jobId, long organizationId) {
+  public Optional<WorkflowRuntimeStateSummary> find(long jobId, long organizationId) {
     var rows = em.createQuery("select s, j.version from JobWorkflowState s, Job j "
             + "where j.id = s.jobId and j.id = :job and j.organizationId = :org", Object[].class)
         .setParameter("job", jobId).setParameter("org", organizationId).getResultList();
@@ -25,11 +24,11 @@ public class JobWorkflowStateDao {
     return Optional.of(new WorkflowRuntimeStateSummary(state.getSnapshot(), state.getLifecycle(), state.getCursor(), (Long) row[1]));
   }
 
-  public Optional<String> findSnapshot(UUID jobId) {
+  public Optional<String> findSnapshot(long jobId) {
     return Optional.ofNullable(em.find(JobWorkflowState.class, jobId)).map(JobWorkflowState::getSnapshot);
   }
 
-  public void upsert(UUID jobId, String snapshot, WorkflowLifecycle lifecycle, WorkflowCursor cursor) {
+  public void upsert(long jobId, String snapshot, WorkflowLifecycle lifecycle, WorkflowCursor cursor) {
     jobs.lock(jobId);
     var state = em.find(JobWorkflowState.class, jobId);
     if (state == null) {

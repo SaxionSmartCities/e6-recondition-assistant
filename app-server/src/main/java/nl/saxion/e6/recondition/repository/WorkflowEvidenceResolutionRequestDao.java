@@ -12,7 +12,7 @@ public class WorkflowEvidenceResolutionRequestDao {
 
   public record Request(long actorId, long requirementId, long revision, UUID evidenceId, String reason) {}
 
-  public Request find(UUID jobId, String token) {
+  public Request find(long jobId, String token) {
     List<?> rows = em.createNativeQuery("select actor_id, requirement_id, expected_revision, evidence_id, reason "
         + "from workflow_evidence_resolution_request where job_id = :job and token = :token")
         .setParameter("job", jobId).setParameter("token", token).getResultList();
@@ -22,7 +22,7 @@ public class WorkflowEvidenceResolutionRequestDao {
         ((Number) row[2]).longValue(), (UUID) row[3], (String) row[4]);
   }
 
-  public void insert(UUID jobId, String token, Request request) {
+  public void insert(long jobId, String token, Request request) {
     em.createNativeQuery("insert into workflow_evidence_resolution_request "
         + "(job_id, token, actor_id, requirement_id, expected_revision, evidence_id, reason) "
         + "values (:job, :token, :actor, :requirement, :revision, :evidence, :reason)")

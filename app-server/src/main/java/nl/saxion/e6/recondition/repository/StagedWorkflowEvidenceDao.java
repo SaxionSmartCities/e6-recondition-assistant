@@ -18,7 +18,7 @@ import nl.saxion.e6.recondition.domain.entity.User;
 public class StagedWorkflowEvidenceDao {
   @Inject EntityManager em;
 
-  public record Entry(UUID id, long organizationId, long actorId, String startToken, UUID jobId,
+  public record Entry(UUID id, long organizationId, long actorId, String startToken, Long jobId,
       EvidenceContext context, String contentType, String sha256, Long fileId, Long expectedRevision,
       Long resultRevision) {}
 

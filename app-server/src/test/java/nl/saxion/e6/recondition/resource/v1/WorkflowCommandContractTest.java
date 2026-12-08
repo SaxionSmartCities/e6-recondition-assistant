@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test;
 class WorkflowCommandContractTest {
   @Test
   void generatedEndpointAndJsonModelsMatchContract() throws Exception {
-    var method = WorkflowJobsApi.class.getMethod("commandWorkflowJob", String.class, WorkflowCommandRequest.class);
+    var method = WorkflowJobsApi.class.getMethod("commandWorkflowJob", Long.class, WorkflowCommandRequest.class);
     assertNotNull(method.getAnnotation(POST.class));
     assertEquals("/workflow-jobs/{jobId}/commands",
         WorkflowJobsApi.class.getAnnotation(Path.class).value() + method.getAnnotation(Path.class).value());

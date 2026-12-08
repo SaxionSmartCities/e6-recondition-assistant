@@ -20,7 +20,7 @@ class EscalationSummaryTest {
     EscalationSummary summary = new EscalationSummary();
     Instant now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
 
-    summary.setJobId("job-esc-1");
+    summary.setJobId(1L);
     summary.setExecutionStatus(JobExecutionStatus.RUNNING);
     summary.setJobStatus(JobStatus.ESCALATED);
     summary.setStartTime(now);
@@ -37,7 +37,7 @@ class EscalationSummaryTest {
     summary.setSeverity("HIGH");
     summary.setEvidencePhotoUrl("https://example.com/battery.png");
 
-    assertEquals("job-esc-1", summary.getJobId());
+    assertEquals(1L, summary.getJobId());
     assertEquals(JobExecutionStatus.RUNNING, summary.getExecutionStatus());
     assertEquals(JobStatus.ESCALATED, summary.getJobStatus());
     assertEquals(now, summary.getStartTime());
@@ -59,7 +59,7 @@ class EscalationSummaryTest {
   void testCopyConstructor() {
     Instant now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
     JobSummary job = new JobSummary();
-    job.setJobId("job-esc-2");
+    job.setJobId(2L);
     job.setExecutionStatus(JobExecutionStatus.RUNNING);
     job.setStartTime(now);
     job.setExecuteTime(now.plusSeconds(30));
@@ -73,7 +73,7 @@ class EscalationSummaryTest {
 
     EscalationSummary summary = new EscalationSummary(job);
 
-    assertEquals("job-esc-2", summary.getJobId());
+    assertEquals(2L, summary.getJobId());
     assertEquals(JobExecutionStatus.RUNNING, summary.getExecutionStatus());
     assertEquals(now, summary.getStartTime());
     assertEquals(now.plusSeconds(30), summary.getExecuteTime());
@@ -98,19 +98,19 @@ class EscalationSummaryTest {
   void testEqualsAndHashCode() {
     Instant now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
     EscalationSummary e1 = new EscalationSummary();
-    e1.setJobId("job-1");
+    e1.setJobId(1L);
     e1.setStartTime(now);
     e1.setJobStatus(JobStatus.ESCALATED);
     e1.setEscalationReason("reason 1");
 
     EscalationSummary e2 = new EscalationSummary();
-    e2.setJobId("job-1");
+    e2.setJobId(1L);
     e2.setStartTime(now);
     e2.setJobStatus(JobStatus.AWAITING_SUPERVISOR);
     e2.setEscalationReason("reason 2");
 
     EscalationSummary e3 = new EscalationSummary();
-    e3.setJobId("job-2");
+    e3.setJobId(2L);
     e3.setStartTime(now);
     e3.setJobStatus(JobStatus.ESCALATED);
 
@@ -125,13 +125,13 @@ class EscalationSummaryTest {
   @Test
   void testToString() {
     EscalationSummary summary = new EscalationSummary();
-    summary.setJobId("job-1");
+    summary.setJobId(1L);
     summary.setJobStatus(JobStatus.ESCALATED);
     summary.setFailedRuleId("RULE-BATTERY-01");
 
     String str = summary.toString();
     assertNotNull(str);
-    assertTrue(str.contains("job-1"));
+    assertTrue(str.contains("jobId='1'"));
     assertTrue(str.contains("ESCALATED"));
     assertTrue(str.contains("RULE-BATTERY-01"));
   }

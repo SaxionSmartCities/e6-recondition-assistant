@@ -24,10 +24,11 @@ public class JobEvidenceResource implements JobEvidenceApi {
   @Context UriInfo uriInfo;
 
   @Override
-  public Response uploadJobEvidence(String jobId, UUID id, File body) {
+  public Response uploadJobEvidence(Long jobId, UUID id, File body) {
+    JobPathId.validate(jobId);
     try (InputStream input = new FileInputStream(body)) {
       byte[] bytes = input.readNBytes(JobEvidenceService.MAX_BYTES + 1);
-      return Response.ok(evidence.upload(jobId, evidenceId(id),
+      return Response.ok(evidence.upload(jobId == null ? null : jobId.toString(), evidenceId(id),
           headers.getHeaderString(HttpHeaders.CONTENT_TYPE), bytes)).build();
     } catch (IOException e) {
       throw new WebApplicationException(e);
@@ -35,13 +36,15 @@ public class JobEvidenceResource implements JobEvidenceApi {
   }
 
   @Override
-  public Response getJobEvidenceMetadata(String jobId, UUID id) {
-    return Response.ok(evidence.get(jobId, evidenceId(id)).metadata()).build();
+  public Response getJobEvidenceMetadata(Long jobId, UUID id) {
+    JobPathId.validate(jobId);
+    return Response.ok(evidence.get(jobId == null ? null : jobId.toString(), evidenceId(id)).metadata()).build();
   }
 
   @Override
-  public Response getJobEvidenceContent(String jobId, UUID id) {
-    var item = evidence.get(jobId, evidenceId(id));
+  public Response getJobEvidenceContent(Long jobId, UUID id) {
+    JobPathId.validate(jobId);
+    var item = evidence.get(jobId == null ? null : jobId.toString(), evidenceId(id));
     return Response.ok(item.bytes(), item.metadata().contentType())
         .header("X-Content-Type-Options", "nosniff").header("Cache-Control", "no-store").build();
   }

@@ -34,13 +34,13 @@ public class WorkflowEvidenceAssociationDao {
         .setParameter("id", requirementId).setMaxResults(1).getResultList().isEmpty();
   }
 
-  public void associate(StagedWorkflowEvidence evidence, UUID jobId, long eventId,
+  public void associate(StagedWorkflowEvidence evidence, long jobId, long eventId,
       EvidenceContext context, String occurrence, String rule, String disposition) {
     em.persist(new WorkflowEvidenceAssociation(evidence, em.getReference(Job.class, jobId),
         em.getReference(JobWorkflowEvent.class, eventId), context, occurrence, rule, disposition));
   }
 
-  public List<WorkflowEvidenceAssociation> findByJob(UUID jobId) {
+  public List<WorkflowEvidenceAssociation> findByJob(long jobId) {
     return em.createQuery("select a from WorkflowEvidenceAssociation a join fetch a.evidence e "
             + "join fetch e.file join fetch e.actor join fetch a.event where a.job.id = :job "
             + "order by a.event.id, a.evidenceId", WorkflowEvidenceAssociation.class)

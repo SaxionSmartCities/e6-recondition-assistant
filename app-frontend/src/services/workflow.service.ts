@@ -16,15 +16,15 @@ export const workflowService = {
         !rule || typeof rule.ruleId !== 'string' || typeof rule.type !== 'string' || typeof rule.displayName !== 'string'))) throw new Error('Invalid workflow payload');
     return payload;
   },
-  async evidenceHistory(jobId: string) {
+  async evidenceHistory(jobId: number) {
     const data = (await appServerApi.workflowEvidenceAssociations.getWorkflowEvidenceHistory(jobId)).data;
     if (!data || !Number.isSafeInteger(data.revision) || data.revision < 0 || typeof data.canCorrect !== 'boolean' || !Array.isArray(data.items)) throw new Error('Invalid workflow evidence history');
     return data;
   },
-  async correctEvidence(jobId: string, request: WorkflowEvidenceCorrectionRequest) {
+  async correctEvidence(jobId: number, request: WorkflowEvidenceCorrectionRequest) {
     return (await appServerApi.workflowEvidenceAssociations.correctWorkflowEvidence(jobId, request)).data;
   },
-  async evidence(jobId: string) {
+  async evidence(jobId: number) {
     const response = await appServerApi.workflowEvidenceAssociations.listWorkflowEvidenceAssociations(jobId);
     if (!Array.isArray(response.data)) throw new Error('Invalid workflow evidence response');
     return response.data;
@@ -34,7 +34,7 @@ export const workflowService = {
       evidenceId, startToken, 'INTAKE', file, { headers: { 'Content-Type': file.type } },
     )).data;
   },
-  async stageJobEvidence(jobId: string, evidenceId: string, revision: number, context: 'INTAKE' | 'DEFECT' | 'FINAL', file: File) {
+  async stageJobEvidence(jobId: number, evidenceId: string, revision: number, context: 'INTAKE' | 'DEFECT' | 'FINAL', file: File) {
     return (await appServerApi.stagedWorkflowEvidence.stageJobEvidence(
       jobId, evidenceId, revision, context, file, { headers: { 'Content-Type': file.type } },
     )).data;
@@ -52,18 +52,18 @@ export const workflowService = {
   async start(request: WorkflowStartRequest) {
     return (await appServerApi.workflowJobs.startWorkflowJob(request)).data;
   },
-  async get(jobId: string) {
+  async get(jobId: number) {
     return (await appServerApi.workflowJobs.getWorkflowJob(jobId)).data;
   },
-  async requirements(jobId: string) {
+  async requirements(jobId: number) {
     const data = (await appServerApi.workflowJobs.getWorkflowEvidenceRequirements(jobId)).data;
     if (!data || !Number.isSafeInteger(data.revision) || !Array.isArray(data.requirements) || typeof data.canAttach !== 'boolean' || typeof data.canWaive !== 'boolean') throw new Error('Invalid evidence requirements response');
     return data;
   },
-  async resolveEvidence(jobId: string, requirementId: number, request: WorkflowEvidenceResolution) {
+  async resolveEvidence(jobId: number, requirementId: number, request: WorkflowEvidenceResolution) {
     return (await appServerApi.workflowJobs.resolveWorkflowEvidence(jobId, requirementId, request)).data;
   },
-  async getTechnicians(jobId: string): Promise<{ displayName: string }[]> {
+  async getTechnicians(jobId: number): Promise<{ displayName: string }[]> {
     const response = await appServerApi.workflowJobs.getWorkflowTechnicians(jobId);
     if (!Array.isArray(response.data) || response.data.some((technician) =>
       !technician || typeof technician.displayName !== 'string')) {
@@ -71,21 +71,21 @@ export const workflowService = {
     }
     return response.data;
   },
-  async answer(jobId: string, request: WorkflowAnswerRequest) {
+  async answer(jobId: number, request: WorkflowAnswerRequest) {
     return (await appServerApi.workflowJobs.answerWorkflowJob(jobId, request)).data;
   },
-  async previewAnswer(jobId: string, request: WorkflowAnswerPreviewRequest) {
+  async previewAnswer(jobId: number, request: WorkflowAnswerPreviewRequest) {
     const data = (await appServerApi.workflowJobs.previewWorkflowAnswer(jobId, request)).data;
     if (!data || data.revision !== request.revision || ![null, undefined, 'COMPLETED', 'SCRAPPED'].includes(data.disposition)) throw new Error('Invalid answer preview');
     return data;
   },
-  async command(jobId: string, request: WorkflowCommand) {
+  async command(jobId: number, request: WorkflowCommand) {
     return (await appServerApi.workflowJobs.commandWorkflowJob(jobId, request)).data;
   },
-  async review(jobId: string, request: WorkflowReviewRequest) {
+  async review(jobId: number, request: WorkflowReviewRequest) {
     return (await appServerApi.workflowJobs.reviewWorkflowJob(jobId, request)).data;
   },
-  async repair(jobId: string, request: WorkflowRepairRequest) {
+  async repair(jobId: number, request: WorkflowRepairRequest) {
     return (await appServerApi.workflowJobs.decideWorkflowRepair(jobId, request)).data;
   },
 };

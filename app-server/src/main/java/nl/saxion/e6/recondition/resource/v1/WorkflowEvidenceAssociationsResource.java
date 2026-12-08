@@ -4,7 +4,6 @@ import jakarta.annotation.security.RolesAllowed;
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.core.Response;
-import java.util.UUID;
 import nl.saxion.e6.recondition.api.v1.WorkflowEvidenceAssociationsApi;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowEvidenceAssociation;
 import nl.saxion.e6.recondition.api.v1.model.WorkflowRuleCursor;
@@ -23,7 +22,8 @@ public class WorkflowEvidenceAssociationsResource implements WorkflowEvidenceAss
   @Inject JobWorkflowApplicationService workflow;
 
   @Override
-  public Response correctWorkflowEvidence(UUID jobId, WorkflowEvidenceCorrectionRequest request) {
+  public Response correctWorkflowEvidence(Long jobId, WorkflowEvidenceCorrectionRequest request) {
+    JobPathId.validate(jobId);
     if (jobId == null || request == null || request.getRevision() == null || request.getRevision() < 0
         || request.getOriginalId() == null || request.getCurrentId() == null || request.getReplacementId() == null
         || request.getReason() == null || request.getReason().isBlank() || request.getIdempotencyToken() == null
@@ -40,7 +40,8 @@ public class WorkflowEvidenceAssociationsResource implements WorkflowEvidenceAss
   }
 
   @Override
-  public Response getWorkflowEvidenceHistory(UUID jobId) {
+  public Response getWorkflowEvidenceHistory(Long jobId) {
+    JobPathId.validate(jobId);
     var history = service.history(jobId);
     return Response.ok(new WorkflowEvidenceHistory().revision(history.revision()).canCorrect(history.canCorrect())
         .items(history.items().stream().map(item -> new WorkflowEvidenceHistoryItem()
@@ -51,7 +52,8 @@ public class WorkflowEvidenceAssociationsResource implements WorkflowEvidenceAss
   }
 
   @Override
-  public Response listWorkflowEvidenceAssociations(UUID jobId) {
+  public Response listWorkflowEvidenceAssociations(Long jobId) {
+    JobPathId.validate(jobId);
     return Response.ok(service.list(jobId).stream().map(WorkflowEvidenceAssociationsResource::map).toList()).build();
   }
 

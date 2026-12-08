@@ -8,7 +8,6 @@ import jakarta.persistence.OptimisticLockException;
 import jakarta.persistence.Persistence;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -37,7 +36,7 @@ class JobWorkflowPersistencePostgresTest {
     try (var db = new PostgresTestDatabase(url)) {
       var source = db.source();
       Flyway.configure().dataSource(source).load().migrate();
-      UUID id = UUID.randomUUID();
+      long id = 1L;
       try (var c = source.getConnection(); var s = c.createStatement()) {
         s.execute("INSERT INTO organization(id, code, display_name, email_domain, managed_id, status, record_version) VALUES (987651, 'one', 'One', 'one.test', 'one', 'ACTIVE', 0)");
         s.execute("INSERT INTO app_user(id, email, issuer, subject, status, organization_id) VALUES (987651, 'a@one.test', 'i', 's', 'ACTIVE', 987651)");

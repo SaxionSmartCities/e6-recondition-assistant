@@ -50,7 +50,7 @@ class StagedWorkflowEvidenceResourceTest {
   void delegatesJobAndReturnsRevision() throws Exception {
     var resource = resource();
     var id = UUID.randomUUID();
-    var job = UUID.randomUUID();
+    var job = 42L;
     byte[] bytes = {1, 2};
     var file = tempDir.resolve("image");
     Files.write(file, bytes);
@@ -67,7 +67,7 @@ class StagedWorkflowEvidenceResourceTest {
   void rejectsMissingOrInvalidParameters() {
     var resource = resource();
     var id = UUID.randomUUID();
-    assertThrows(BadRequestException.class, () -> resource.stageJobEvidence(id, id, null, "FINAL", null));
+    assertThrows(BadRequestException.class, () -> resource.stageJobEvidence(42L, id, null, "FINAL", null));
     assertThrows(BadRequestException.class, () -> resource.stagePreStartEvidence(id, "token", "invalid", null));
     assertThrows(BadRequestException.class, () -> resource.stagePreStartEvidence(id, "token", null, null));
     assertThrows(BadRequestException.class, () -> resource.stagePreStartEvidence(id, "token", "INTAKE", null));

@@ -32,7 +32,7 @@ public class JobWorkflowFailureRecorder {
   @Inject ObjectMapper json;
 
   @Transactional(value = Transactional.TxType.REQUIRES_NEW, rollbackOn = Exception.class)
-  public void record(UUID jobId, long organizationId, long observedRevision, String issuer,
+  public void record(Long jobId, long organizationId, long observedRevision, String issuer,
       String subject, Throwable failure) throws Exception {
     var job = revisions.lock(jobId, organizationId).orElseThrow(() -> new IllegalStateException("Job missing during failure recording"));
     var lifecycle = WorkflowLifecycle.valueOf(job.getStatus());
@@ -61,7 +61,7 @@ public class JobWorkflowFailureRecorder {
     }
     var detail = json.writeValueAsString(new FailureDetail(trace.toString(), lifecycle.name(),
         transition ? WorkflowLifecycle.FAILED.name() : lifecycle.name(), observedRevision, changed));
-    var event = new JobAudit(jobId.toString(), UUID.randomUUID().toString(), organizationId,
+    var event = new JobAudit(jobId, UUID.randomUUID().toString(), organizationId,
         "WORKFLOW_FAILURE", detail, issuer, subject);
     if (!audits.insertIfAbsent(event)) throw new IllegalStateException("Duplicate failure audit event");
     jobs.flush();

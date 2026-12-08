@@ -20,7 +20,7 @@ public class JobAuditDao {
     return count.longValue() == 1;
   }
 
-  public List<JobAudit> list(String jobId, long organizationId) {
+  public List<JobAudit> list(long jobId, long organizationId) {
     return em.createQuery("select a from JobAudit a where a.id.jobId = :job and a.organizationId = :org order by a.recordedAt, a.id.eventId", JobAudit.class)
         .setParameter("job", jobId).setParameter("org", organizationId).getResultList();
   }

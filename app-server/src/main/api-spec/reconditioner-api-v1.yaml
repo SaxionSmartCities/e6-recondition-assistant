@@ -52,7 +52,7 @@ paths:
       summary: Stage evidence against a workflow job
       description: Upload 1 byte to 5 MiB of JPEG or PNG with a matching signature and valid image data. The upload is scoped to the authenticated actor, organization and job. An identical retry (same evidence ID, scope, context, content type, image bytes and expected revision) returns the original metadata and resulting revision, even if the current job revision has since changed or the job has closed; reuse with any different parameter conflicts. A new upload requires an open initialized job and the current revision, which it advances once.
       parameters:
-        - {name: jobId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: jobId, in: path, required: true, schema: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}}
         - {name: evidenceId, in: path, required: true, schema: {type: string, format: uuid}}
         - {name: expectedRevision, in: query, required: true, schema: {type: integer, format: int64, minimum: 0}}
         - {name: context, in: query, required: true, schema: {type: string, enum: [INTAKE, DEFECT, FINAL]}}
@@ -220,7 +220,7 @@ paths:
       - name: jobId
         in: path
         required: true
-        schema: {type: string}
+        schema: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
     get:
       tags: [WorkflowJobs]
       operationId: getWorkflowEvidenceRequirements
@@ -244,7 +244,7 @@ paths:
         - name: jobId
           in: path
           required: true
-          schema: {type: string}
+          schema: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
         - name: requirementId
           in: path
           required: true
@@ -268,7 +268,7 @@ paths:
       - name: jobId
         in: path
         required: true
-        schema: {type: string}
+        schema: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
     get:
       tags: [WorkflowJobs]
       operationId: getWorkflowJob
@@ -287,7 +287,7 @@ paths:
       - name: jobId
         in: path
         required: true
-        schema: {type: string}
+        schema: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
     get:
       tags: [WorkflowJobs]
       operationId: getWorkflowTechnicians
@@ -309,7 +309,7 @@ paths:
       - name: jobId
         in: path
         required: true
-        schema: {type: string}
+        schema: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
     post:
       tags: [WorkflowJobs]
       operationId: answerWorkflowJob
@@ -335,7 +335,7 @@ paths:
       - name: jobId
         in: path
         required: true
-        schema: {type: string}
+        schema: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
     post:
       tags: [WorkflowJobs]
       operationId: previewWorkflowAnswer
@@ -357,7 +357,7 @@ paths:
         '409': {description: Stale revision or rejected answer.}
   '/workflow-jobs/{jobId}/evidence-history':
     parameters:
-      - {name: jobId, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: jobId, in: path, required: true, schema: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}}
     get:
       tags: [WorkflowEvidenceAssociations]
       operationId: getWorkflowEvidenceHistory
@@ -395,7 +395,7 @@ paths:
       summary: List associated workflow evidence metadata
       description: Requires verified membership. Non-administrators can read jobs in their own organization; administrators can read jobs across organizations. Metadata is protected, but the file paths identify publicly accessible photos. Staged evidence not associated with an event is excluded.
       parameters:
-        - {name: jobId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: jobId, in: path, required: true, schema: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}}
       responses:
         '200':
           description: Typed associations for the job, including for closed jobs.
@@ -413,7 +413,7 @@ paths:
       - name: jobId
         in: path
         required: true
-        schema: {type: string}
+        schema: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
     post:
       tags: [WorkflowJobs]
       operationId: commandWorkflowJob
@@ -439,7 +439,7 @@ paths:
       - name: jobId
         in: path
         required: true
-        schema: {type: string}
+        schema: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
     post:
       tags: [WorkflowJobs]
       operationId: reviewWorkflowJob
@@ -465,7 +465,7 @@ paths:
       - name: jobId
         in: path
         required: true
-        schema: {type: string}
+        schema: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
     post:
       tags: [WorkflowJobs]
       operationId: decideWorkflowRepair
@@ -1364,7 +1364,10 @@ paths:
         in: path
         required: true
         schema:
-          type: string
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
     get:
       tags: [JobAudit]
       summary: List job audit events
@@ -1380,7 +1383,7 @@ paths:
                 items:
                   $ref: '#/components/schemas/JobAuditEvent'
         '400':
-          description: Job ID is blank.
+          description: Invalid job ID.
         '401':
           description: Authentication required.
         '403':
@@ -1393,7 +1396,10 @@ paths:
         in: path
         required: true
         schema:
-          type: string
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
       - name: evidenceId
         in: path
         required: true
@@ -1467,7 +1473,10 @@ paths:
           in: path
           required: true
           schema:
-            type: string
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 9007199254740991
         - name: evidenceId
           in: path
           required: true
@@ -1612,7 +1621,7 @@ components:
       type: object
       required: [jobId, organizationId, status, createdAt, deviceIdentifier, deviceTypeId, revision]
       properties:
-        jobId: {type: string, format: uuid}
+        jobId: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
         organizationId: {type: integer, format: int64}
         status: {type: string}
         createdAt: {type: string, format: date-time}
@@ -1769,7 +1778,7 @@ components:
       type: object
       required: [jobId, revision, lifecycle, configurationPayloadId, history]
       properties:
-        jobId: {type: string, format: uuid}
+        jobId: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
         revision: {type: integer, format: int64}
         lifecycle: {type: string}
         statusInstruction:
@@ -2710,7 +2719,10 @@ components:
         - lastUpdated
       properties:
         jobId:
-          type: string
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
         deviceId:
           type: string
           description: Unique device identifier/serial number.
@@ -2875,7 +2887,10 @@ components:
         - actionRevision
       properties:
         jobId:
-          type: string
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
         stepKey:
           type: string
         currentSectionKey:
@@ -2975,7 +2990,10 @@ components:
       required: [jobId, eventId, organizationId, eventType, detail, actorIssuer, actorSubject, recordedAt]
       properties:
         jobId:
-          type: string
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
         eventId:
           type: string
         organizationId:
@@ -3001,7 +3019,7 @@ components:
       type: object
       required: [jobId, status, createdAt]
       properties:
-        jobId: {type: string, format: uuid}
+        jobId: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
         status: {type: string}
         createdAt: {type: string, format: date-time}
     StagedWorkflowEvidence:
@@ -3057,7 +3075,7 @@ components:
       required: [evidenceId, jobId, eventId, context, filePath, contentType, sha256, size, actorIssuer, actorSubject, recordedAt]
       properties:
         evidenceId: {type: string, format: uuid}
-        jobId: {type: string, format: uuid}
+        jobId: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
         eventId: {type: integer, format: int64, description: Workflow event ID.}
         context: {type: string, enum: [INTAKE, DEFECT, FINAL]}
         filePath: {type: string, description: 'Public file path relative to VITE_FILE_SYSTEM_URL; anyone knowing the URL can access the photo.'}
@@ -3078,7 +3096,10 @@ components:
           type: string
           format: uuid
         jobId:
-          type: string
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
         organizationId:
           type: integer
           format: int64
@@ -3100,7 +3121,10 @@ components:
         - status
       properties:
         jobId:
-          type: string
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
         status:
           $ref: '#/components/schemas/JobStatus'
         currentStepKey:

@@ -20,7 +20,7 @@ public class JobEvidenceService {
   @Inject JobAuthorization authorization;
   @Inject JobEvidenceDao evidenceDao;
 
-  public record Metadata(String evidenceId, String jobId, Long organizationId,
+  public record Metadata(String evidenceId, Long jobId, Long organizationId,
                          String contentType, String sha256, int size) {}
   public record Evidence(Metadata metadata, byte[] bytes) {}
 
@@ -34,9 +34,9 @@ public class JobEvidenceService {
     authorization.requireLegacyJob(job);
     long organizationId = job.getOrganizationId();
     String sha = sha256(bytes);
-    evidenceDao.insertIfAbsent(id, jobId, organizationId, user.getId(), contentType, sha, bytes);
+    evidenceDao.insertIfAbsent(id, job.getId(), organizationId, user.getId(), contentType, sha, bytes);
     Evidence existing = load(id);
-    if (!existing.metadata().jobId().equals(jobId)
+    if (!existing.metadata().jobId().equals(job.getId())
         || !existing.metadata().organizationId().equals(organizationId)
         || !existing.metadata().contentType().equals(contentType)
         || !existing.metadata().sha256().equals(sha)) {
@@ -47,9 +47,11 @@ public class JobEvidenceService {
 
   public Evidence get(String jobId, String evidenceId) {
     User user = authorization.authorizeJob(jobId, false);
-    long organizationId = organization(jobId, user);
+    var job = authorization.job(jobId, false);
+    authorization.authorizeOwner(user, job);
+    long organizationId = job.getOrganizationId();
     Evidence evidence = load(canonicalId(evidenceId));
-    if (!evidence.metadata().jobId().equals(jobId)
+    if (!evidence.metadata().jobId().equals(job.getId())
         || !evidence.metadata().organizationId().equals(organizationId)) {
       throw new NotFoundException("Evidence not found");
     }
@@ -63,11 +65,6 @@ public class JobEvidenceService {
     }
   }
 
-  private long organization(String jobId, User user) {
-    var job = authorization.job(jobId, false);
-    authorization.authorizeOwner(user, job);
-    return job.getOrganizationId();
-  }
 
   private Evidence load(String id) {
     var stored = evidenceDao.find(id).orElseThrow(() -> new NotFoundException("Evidence not found"));

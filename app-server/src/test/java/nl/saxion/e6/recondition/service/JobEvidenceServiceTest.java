@@ -49,54 +49,55 @@ class JobEvidenceServiceTest {
     Organization org = new Organization();
     org.setId(10L);
     user.setOrganization(org);
-    lenient().when(authorization.authorizeJob("job", false)).thenReturn(user);
+    lenient().when(authorization.authorizeJob("1", false)).thenReturn(user);
     var job = mock(nl.saxion.e6.recondition.domain.entity.Job.class);
+    lenient().when(job.getId()).thenReturn(1L);
     lenient().when(job.getOrganizationId()).thenReturn(10L);
-    lenient().when(authorization.job("job", false)).thenReturn(job);
-    lenient().when(authorization.job("job", true)).thenReturn(job);
+    lenient().when(authorization.job("1", false)).thenReturn(job);
+    lenient().when(authorization.job("1", true)).thenReturn(job);
   }
 
   @Test void rejectsInvalidInputAndCrossTenantBeforeStorage() {
-    assertThrows(BadRequestException.class, () -> service.upload("job", "bad", "image/jpeg", JPEG));
-    assertThrows(BadRequestException.class, () -> service.upload("job", ID, "image/png", JPEG));
-    assertThrows(BadRequestException.class, () -> service.upload("job", ID, "image/jpeg", new byte[JobEvidenceService.MAX_BYTES + 1]));
-    doThrow(new ForbiddenException()).when(authorization).authorizeJob("job", false);
-    assertThrows(ForbiddenException.class, () -> service.upload("job", ID, "image/jpeg", JPEG));
+    assertThrows(BadRequestException.class, () -> service.upload("1", "bad", "image/jpeg", JPEG));
+    assertThrows(BadRequestException.class, () -> service.upload("1", ID, "image/png", JPEG));
+    assertThrows(BadRequestException.class, () -> service.upload("1", ID, "image/jpeg", new byte[JobEvidenceService.MAX_BYTES + 1]));
+    doThrow(new ForbiddenException()).when(authorization).authorizeJob("1", false);
+    assertThrows(ForbiddenException.class, () -> service.upload("1", ID, "image/jpeg", JPEG));
     verifyNoInteractions(em);
   }
 
   @Test void storageFailurePropagates() {
     when(em.createNativeQuery(anyString())).thenThrow(new IllegalStateException("unavailable"));
-    assertThrows(IllegalStateException.class, () -> service.upload("job", ID, "image/jpeg", JPEG));
+    assertThrows(IllegalStateException.class, () -> service.upload("1", ID, "image/jpeg", JPEG));
   }
 
   @Test void validatesEveryReferenceAgainstJobAndTenant() {
     Query select = mock(Query.class, RETURNS_SELF);
     when(em.createNativeQuery(startsWith("select"))).thenReturn(select);
     when(select.getResultList()).thenReturn(
-        Collections.singletonList(new Object[] {"job", 10L, "image/jpeg", "hash", JPEG}));
-    service.validateReferences("job", List.of(ID));
+        Collections.singletonList(new Object[] {1L, 10L, "image/jpeg", "hash", JPEG}));
+    service.validateReferences("1", List.of(ID));
     when(select.getResultList()).thenReturn(
-        Collections.singletonList(new Object[] {"other", 10L, "image/jpeg", "hash", JPEG}),
-        Collections.singletonList(new Object[] {"job", 11L, "image/jpeg", "hash", JPEG}),
+        Collections.singletonList(new Object[] {2L, 10L, "image/jpeg", "hash", JPEG}),
+        Collections.singletonList(new Object[] {1L, 11L, "image/jpeg", "hash", JPEG}),
         Collections.emptyList());
-    assertThrows(jakarta.ws.rs.NotFoundException.class, () -> service.validateReferences("job", List.of(ID)));
-    assertThrows(jakarta.ws.rs.NotFoundException.class, () -> service.validateReferences("job", List.of(ID)));
-    assertThrows(jakarta.ws.rs.NotFoundException.class, () -> service.validateReferences("job", List.of(ID)));
-    assertThrows(BadRequestException.class, () -> service.validateReferences("job", List.of("https://example.com/image.jpg")));
-    assertThrows(BadRequestException.class, () -> service.validateReferences("job", java.util.Arrays.asList((String) null)));
+    assertThrows(jakarta.ws.rs.NotFoundException.class, () -> service.validateReferences("1", List.of(ID)));
+    assertThrows(jakarta.ws.rs.NotFoundException.class, () -> service.validateReferences("1", List.of(ID)));
+    assertThrows(jakarta.ws.rs.NotFoundException.class, () -> service.validateReferences("1", List.of(ID)));
+    assertThrows(BadRequestException.class, () -> service.validateReferences("1", List.of("https://example.com/image.jpg")));
+    assertThrows(BadRequestException.class, () -> service.validateReferences("1", java.util.Arrays.asList((String) null)));
   }
 
   @Test void validatesAllReferencesAndAllowsNoReferences() {
-    service.validateReferences("job", null);
-    service.validateReferences("job", List.of());
+    service.validateReferences("1", null);
+    service.validateReferences("1", List.of());
     verifyNoInteractions(em);
     Query select = mock(Query.class, RETURNS_SELF);
     when(em.createNativeQuery(startsWith("select"))).thenReturn(select);
     when(select.getResultList()).thenReturn(
-        Collections.singletonList(new Object[] {"job", 10L, "image/jpeg", "hash", JPEG}),
+        Collections.singletonList(new Object[] {1L, 10L, "image/jpeg", "hash", JPEG}),
         Collections.emptyList());
-    assertThrows(jakarta.ws.rs.NotFoundException.class, () -> service.validateReferences("job",
+    assertThrows(jakarta.ws.rs.NotFoundException.class, () -> service.validateReferences("1",
         List.of(ID, "253d8c64-84b4-4d92-b2d8-15dc0c59a0ee")));
     verify(select, times(2)).getResultList();
   }
@@ -107,20 +108,20 @@ class JobEvidenceServiceTest {
     when(em.createNativeQuery(startsWith("insert"))).thenReturn(insert);
     when(em.createNativeQuery(startsWith("select"))).thenReturn(select);
     String sha = java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(JPEG));
-    when(select.getResultList()).thenReturn(Collections.singletonList(new Object[] {"job", 10L, "image/jpeg", sha, JPEG}));
-    assertEquals(ID, service.upload("job", ID, "image/jpeg", JPEG).evidenceId());
-    assertEquals(ID, service.upload("job", ID, "image/jpeg", JPEG).evidenceId());
+    when(select.getResultList()).thenReturn(Collections.singletonList(new Object[] {1L, 10L, "image/jpeg", sha, JPEG}));
+    assertEquals(ID, service.upload("1", ID, "image/jpeg", JPEG).evidenceId());
+    assertEquals(ID, service.upload("1", ID, "image/jpeg", JPEG).evidenceId());
     verify(insert, times(2)).setParameter("id", ID);
-    verify(insert, times(2)).setParameter("job", "job");
+    verify(insert, times(2)).setParameter("job", 1L);
     verify(insert, times(2)).setParameter("org", 10L);
     verify(insert, times(2)).setParameter("actor", 7L);
     verify(insert, times(2)).setParameter("type", "image/jpeg");
     verify(insert, times(2)).setParameter("sha", sha);
     verify(insert, times(2)).setParameter("bytes", JPEG);
     verify(select, times(2)).setParameter("id", ID);
-    when(select.getResultList()).thenReturn(Collections.singletonList(new Object[] {"other", 10L, "image/jpeg", sha, JPEG}));
+    when(select.getResultList()).thenReturn(Collections.singletonList(new Object[] {2L, 10L, "image/jpeg", sha, JPEG}));
     assertEquals(409, assertThrows(ClientErrorException.class,
-        () -> service.upload("job", ID, "image/jpeg", JPEG)).getResponse().getStatus());
+        () -> service.upload("1", ID, "image/jpeg", JPEG)).getResponse().getStatus());
   }
 
   @Test void permissionMatrixUsesVerifiedRolesAndRestrictsWrites() {
@@ -143,10 +144,11 @@ class JobEvidenceServiceTest {
           when(auth.tokenMapper.mapToUser(token)).thenReturn(claims);
           when(auth.users.findByIssuerSubject(anyString(), anyString(), anyString())).thenReturn(Optional.of(user));
           var job = mock(Job.class);
+          lenient().when(job.getId()).thenReturn(1L);
           when(job.getOrganizationId()).thenReturn(sameOrg ? 10L : 11L);
           lenient().when(job.getOperatorId()).thenReturn(assigned ? 7L : 8L);
-          doReturn(job).when(auth).job("job", false);
-          lenient().doReturn(job).when(auth).job("job", true);
+          doReturn(job).when(auth).job("1", false);
+          lenient().doReturn(job).when(auth).job("1", true);
           lenient().doNothing().when(auth).requireLegacyJob(job);
           var dao = mock(JobEvidenceDao.class);
           var target = new JobEvidenceService(); target.authorization = auth; target.evidenceDao = dao;
@@ -155,23 +157,23 @@ class JobEvidenceServiceTest {
           String scenario = role + " sameOrg=" + sameOrg + " assigned=" + assigned;
           if (canRead) {
             when(dao.find(ID)).thenReturn(Optional.empty());
-            assertThrows(jakarta.ws.rs.NotFoundException.class, () -> target.get("job", ID), scenario);
+            assertThrows(jakarta.ws.rs.NotFoundException.class, () -> target.get("1", ID), scenario);
             verify(dao).find(ID);
           } else {
-            assertThrows(ForbiddenException.class, () -> target.get("job", ID), scenario);
+            assertThrows(ForbiddenException.class, () -> target.get("1", ID), scenario);
             verifyNoInteractions(dao);
           }
           if (canWrite) {
-            assertThrows(jakarta.ws.rs.NotFoundException.class, () -> target.upload("job", ID, "image/jpeg", JPEG), scenario);
-            verify(dao).insertIfAbsent(eq(ID), eq("job"), eq(10L), eq(7L), eq("image/jpeg"), anyString(), eq(JPEG));
+            assertThrows(jakarta.ws.rs.NotFoundException.class, () -> target.upload("1", ID, "image/jpeg", JPEG), scenario);
+            verify(dao).insertIfAbsent(eq(ID), eq(1L), eq(10L), eq(7L), eq("image/jpeg"), anyString(), eq(JPEG));
           } else {
-            assertThrows(ForbiddenException.class, () -> target.upload("job", ID, "image/jpeg", JPEG), scenario);
-            verify(dao, never()).insertIfAbsent(anyString(), anyString(), anyLong(), anyLong(), anyString(), anyString(), any());
+            assertThrows(ForbiddenException.class, () -> target.upload("1", ID, "image/jpeg", JPEG), scenario);
+            verify(dao, never()).insertIfAbsent(anyString(), anyLong(), anyLong(), anyLong(), anyString(), anyString(), any());
           }
           reset(dao);
           claims.setRoles(Set.of());
-          assertThrows(ForbiddenException.class, () -> target.get("job", ID), scenario);
-          assertThrows(ForbiddenException.class, () -> target.upload("job", ID, "image/jpeg", JPEG), scenario);
+          assertThrows(ForbiddenException.class, () -> target.get("1", ID), scenario);
+          assertThrows(ForbiddenException.class, () -> target.upload("1", ID, "image/jpeg", JPEG), scenario);
           verifyNoInteractions(dao);
         }
       }
@@ -181,7 +183,7 @@ class JobEvidenceServiceTest {
   @Test void rejectsWorkflowEvidenceWritesBeforeStorage() {
     doThrow(new ClientErrorException("Legacy only", 409)).when(authorization).requireLegacyJob(any());
     assertEquals(409, assertThrows(ClientErrorException.class,
-        () -> service.upload("job", ID, "image/jpeg", JPEG)).getResponse().getStatus());
+        () -> service.upload("1", ID, "image/jpeg", JPEG)).getResponse().getStatus());
     verifyNoInteractions(em);
   }
 }

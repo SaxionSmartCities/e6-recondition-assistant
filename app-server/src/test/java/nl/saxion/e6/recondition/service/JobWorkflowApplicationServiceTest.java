@@ -36,7 +36,7 @@ import org.junit.jupiter.api.Test;
 
 class JobWorkflowApplicationServiceTest {
   private final JobWorkflowApplicationService service = new JobWorkflowApplicationService();
-  private final UUID id = UUID.randomUUID();
+  private final Long id = 1L;
   private final WorkflowCursor cursor = new WorkflowCursor("s", "r");
   private final String snapshot = "{\"formatVersion\":3,\"sourceConfigurations\":[{\"id\":1,\"versionNumber\":1,\"status\":\"PUBLISHED\",\"configurationSet\":{\"id\":1,\"displayName\":\"Test\",\"scopeType\":\"GLOBAL\"}}],\"sections\":[{\"occurrenceId\":\"s\",\"sectionKey\":\"s\",\"displayName\":\"S\",\"phase\":\"INSPECTION\",\"rules\":[{\"ruleId\":\"r\",\"type\":\"INSPECTION_POINT\",\"displayName\":\"R\",\"weight\":0}]}]}";
   private Job job;
@@ -51,6 +51,7 @@ class JobWorkflowApplicationServiceTest {
     service.authorization.users = mock(UserDao.class);
     service.users = mock(UserDao.class);
     service.jobs = mock(JobDao.class);
+    when(service.jobs.allocateId()).thenReturn(2L);
     service.revisions = new JobRevisionBoundary();
     service.revisions.jobs = service.jobs;
     service.startIdempotency = mock(JobStartRequestDao.class);
@@ -212,7 +213,7 @@ class JobWorkflowApplicationServiceTest {
     service.devices = mock(nl.saxion.e6.recondition.repository.DeviceDao.class);
     var type = new nl.saxion.e6.recondition.domain.entity.DeviceType();
     when(service.deviceService.findDeviceType(101L)).thenReturn(Optional.of(type));
-    when(service.startIdempotency.insert(anyLong(), anyLong(), anyString(), anyLong(), anyString(), any())).thenReturn(true);
+    when(service.startIdempotency.insert(anyLong(), anyLong(), anyString(), anyLong(), anyString(), anyLong())).thenReturn(true);
     var payload = new ConfigurationPayload();
     payload.setId(4L);
     when(service.resolver.resolveAndPersist(type, user.getOrganization())).thenReturn(payload);
@@ -375,7 +376,7 @@ class JobWorkflowApplicationServiceTest {
 
   @Test
   void listingUsesVerifiedOrganizationAndPagination() {
-    var coworkerJob = new Job(UUID.randomUUID(), 1, 3, 99, 4, "IN_PROGRESS", OffsetDateTime.now());
+    var coworkerJob = new Job(1L, 1, 3, 99, 4, "IN_PROGRESS", OffsetDateTime.now());
     when(service.jobs.workflowQueue(1L, 3, 10)).thenReturn(List.of(coworkerJob));
     assertEquals(List.of(coworkerJob), service.list(3, 10));
     verify(service.jobs).workflowQueue(1L, 3, 10);
@@ -383,7 +384,7 @@ class JobWorkflowApplicationServiceTest {
 
   @Test
   void listingAllowsOnlyVerifiedAdministratorsCrossOrganization() {
-    var foreignJob = new Job(UUID.randomUUID(), 9, 3, 99, 4, "IN_PROGRESS", OffsetDateTime.now());
+    var foreignJob = new Job(2L, 9, 3, 99, 4, "IN_PROGRESS", OffsetDateTime.now());
     user.setRoles(Set.of("administrator"));
     when(service.jobs.workflowQueue(null, 0, 25)).thenReturn(List.of(foreignJob));
     assertEquals(List.of(foreignJob), service.list(0, 25));
@@ -528,7 +529,7 @@ class JobWorkflowApplicationServiceTest {
     when(service.startIdempotency.find(1L, 2L, "token"))
         .thenReturn(new JobStartRequestDetails(101L, "serial", id));
     assertEquals(id, service.start(101L, "serial", "token").jobId());
-    verify(service.startIdempotency).insert(eq(1L), eq(2L), eq("token"), eq(101L), eq("serial"), any(UUID.class));
+    verify(service.startIdempotency).insert(eq(1L), eq(2L), eq("token"), eq(101L), eq("serial"), eq(2L));
     assertThrows(JobWorkflowApplicationService.StartConflict.class, () -> service.start(102L, "serial", "token"));
     assertThrows(JobWorkflowApplicationService.StartConflict.class, () -> service.start(101L, "other", "token"));
     job.setOperatorId(99);

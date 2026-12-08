@@ -42,7 +42,7 @@ public class JobWorkflowAnswerOrchestrator {
   }
 
   @Transactional(Transactional.TxType.NOT_SUPPORTED)
-  public JobWorkflowApplicationService.Result answer(UUID jobId, long revision, WorkflowCursor cursor,
+  public JobWorkflowApplicationService.Result answer(Long jobId, long revision, WorkflowCursor cursor,
                                                      WorkflowOutcome.Answer answer) {
     if (jobId == null || revision < 0 || cursor == null || answer == null)
       throw new Rejected("Job, non-negative revision, cursor and answer required");
@@ -51,7 +51,7 @@ public class JobWorkflowAnswerOrchestrator {
   }
 
   @Transactional(Transactional.TxType.NOT_SUPPORTED)
-  public JobWorkflowApplicationService.Result answer(UUID jobId, long revision, WorkflowCursor cursor,
+  public JobWorkflowApplicationService.Result answer(Long jobId, long revision, WorkflowCursor cursor,
       WorkflowOutcome.Answer answer, Collection<UUID> defect, Collection<UUID> finals) {
     if (jobId == null || cursor == null || answer == null || revision < 0) {
       throw new Rejected("Job, non-negative revision, cursor and answer required");
@@ -61,7 +61,7 @@ public class JobWorkflowAnswerOrchestrator {
   }
 
   @Transactional(Transactional.TxType.NOT_SUPPORTED)
-  public JobWorkflowApplicationService.Result command(UUID jobId, long revision, WorkflowCursor cursor,
+  public JobWorkflowApplicationService.Result command(Long jobId, long revision, WorkflowCursor cursor,
       WorkflowExecution.Command command) {
     if (jobId == null || cursor == null || command == null || revision < 0)
       throw new Rejected("Job, non-negative revision, cursor and command required");
@@ -70,7 +70,7 @@ public class JobWorkflowAnswerOrchestrator {
   }
 
   @Transactional(Transactional.TxType.NOT_SUPPORTED)
-  public JobWorkflowApplicationService.Result terminate(UUID jobId, long revision, WorkflowCursor cursor,
+  public JobWorkflowApplicationService.Result terminate(Long jobId, long revision, WorkflowCursor cursor,
       String justification) {
     if (jobId == null || cursor == null || revision < 0 || justification == null || justification.isBlank())
       throw new Rejected("Job, non-negative revision, cursor and justification required");
@@ -79,7 +79,7 @@ public class JobWorkflowAnswerOrchestrator {
   }
 
   @Transactional(Transactional.TxType.NOT_SUPPORTED)
-  public JobWorkflowApplicationService.Result review(UUID jobId, long revision, WorkflowExecution.Decision decision,
+  public JobWorkflowApplicationService.Result review(Long jobId, long revision, WorkflowExecution.Decision decision,
       String justification) {
     if (jobId == null || revision < 0 || decision == null || justification == null || justification.isBlank())
       throw new Rejected("Job, non-negative revision, decision and justification required");
@@ -88,7 +88,7 @@ public class JobWorkflowAnswerOrchestrator {
   }
 
   @Transactional(Transactional.TxType.NOT_SUPPORTED)
-  public JobWorkflowApplicationService.Result review(UUID jobId, long revision, WorkflowExecution.Decision decision,
+  public JobWorkflowApplicationService.Result review(Long jobId, long revision, WorkflowExecution.Decision decision,
       String justification, Collection<UUID> finals) {
     if (jobId == null || revision < 0 || decision == null || justification == null || justification.isBlank())
       throw new Rejected("Job, non-negative revision, decision and justification required");
@@ -97,7 +97,7 @@ public class JobWorkflowAnswerOrchestrator {
   }
 
   @Transactional(Transactional.TxType.NOT_SUPPORTED)
-  public JobWorkflowApplicationService.Result repairDecision(UUID jobId, long revision,
+  public JobWorkflowApplicationService.Result repairDecision(Long jobId, long revision,
       WorkflowExecution.RepairDecision decision, String justification, Collection<UUID> finals) {
     if (jobId == null || revision < 0 || decision == null || justification == null || justification.isBlank())
       throw new Rejected("Job, non-negative revision, decision and justification required");
@@ -105,7 +105,7 @@ public class JobWorkflowAnswerOrchestrator {
     return execute(jobId, revision, attempt, () -> service.repairDecision(jobId, revision, decision, justification, attempt, finals));
   }
 
-  private JobWorkflowApplicationService.Result execute(UUID jobId, long revision, Attempt attempt,
+  private JobWorkflowApplicationService.Result execute(Long jobId, long revision, Attempt attempt,
       java.util.function.Supplier<JobWorkflowApplicationService.Result> operation) {
     try {
       return operation.get();

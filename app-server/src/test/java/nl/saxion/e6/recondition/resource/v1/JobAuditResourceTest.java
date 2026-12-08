@@ -16,8 +16,8 @@ class JobAuditResourceTest {
     Field field = JobAuditResource.class.getDeclaredField("audit");
     field.setAccessible(true);
     field.set(resource, service);
-    var events = List.of(new JobAuditService.Event("job", "id", 1L, "type", "detail", "issuer", "subject", "time"));
-    when(service.list("job")).thenReturn(events);
-    assertSame(events, resource.listJobAuditEvents("job").getEntity());
+    var events = List.of(new JobAuditService.Event(42L, "id", 1L, "type", "detail", "issuer", "subject", "time"));
+    when(service.list("42")).thenReturn(events);
+    assertSame(events, resource.listJobAuditEvents(42L).getEntity());
   }
 }
