@@ -203,7 +203,7 @@ class WorkflowJobsResourceTest {
   void listingMapsSummariesAndForwardsPaginationAndAuthorization() {
     var id = 42L;
     var created = OffsetDateTime.parse("2025-01-01T12:00:00Z");
-    var job = new Job(id, 1, 3, 2, 4, "IN_PROGRESS", created);
+    var job = nl.saxion.e6.recondition.JobFixtures.job(id, 1, 3, 2, 4, "IN_PROGRESS", created);
     when(service.list(5, 2)).thenReturn(List.of(job)).thenThrow(new ForbiddenException());
     var response = resource.listWorkflowJobs(5, 2);
     assertEquals(200, response.getStatus());

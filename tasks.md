@@ -81,6 +81,8 @@ The [configuration model](docs/requirements/Functional_Requirements.md#174-layer
 - [x] **Current 3.1b: Generate safe-integer job IDs** - Generate safe-integer job IDs from a database sequence and
   use them throughout the workflow
   API and frontend while preserving idempotent starts. *Link: [DP 3.1], [US-2.1], [US-3.1]*
+- [x] **Current 3.1c: Start request relationships** — Map request organization and actor to their entities while retaining the composite key and idempotent insert; verify relationship loading and scoped lookup with Hibernate/H2. *Link: [DP 3.1], [US-2.1], [US-3.1]*
+- [x] **Current 3.1d: Job relationships** — Map job ownership, device, operator and pinned payload to entities; verify persistence, reassignment and organization scoping. *Link: [DP 3.1], [US-2.1], [US-3.1]*
 - [ ] **Current 3.2: Execution and scoring** — Execute snapshot rules in order without operator-initiated skipping of included sections, with atomic history and stale-request rejection; implement exact weighted cutoffs, configurable all-scored-rules-failed scrapping or `NORMAL` escalation, and unscored/empty sections. Verify both setting values, defaulting, cutoff precedence and safety precedence. *Link: [DP 3.2], [DP 3.3], [US-5.1], [US-7.1], [US-11.1]*
 - [x] **Current 3.2a: Restricted scoring core** — Evaluate ordered rules, weighted cutoff boundaries, all-fail settings and unscored and empty sections, with safety escalation taking precedence. *Link: [DP 3.2], [DP 3.3], [US-5.1], [US-7.1], [US-11.1]*
 - [x] **Current 3.2b: Optional scoring weights** — Default omitted rule weights to null and exclude them from scoring while preserving explicit positive weights and zero-weight behavior. *Link: [DP 3.2], [DP 3.3], [US-5.1], [US-7.1]*

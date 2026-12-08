@@ -39,25 +39,25 @@ public class JobDao {
   }
 
   public Optional<Job> find(long id, long organizationId) {
-    return em.createQuery("select j from Job j where j.id = :id and j.organizationId = :org", Job.class)
+    return em.createQuery("select j from Job j where j.id = :id and j.organization.id = :org", Job.class)
         .setParameter("id", id).setParameter("org", organizationId).getResultStream().findFirst();
   }
 
   public boolean hasPayloadInOrganization(long payloadId, long organizationId) {
-    return !em.createQuery("select j.id from Job j where j.configurationPayloadId = :payload and j.organizationId = :org", Long.class)
+    return !em.createQuery("select j.id from Job j where j.configurationPayload.id = :payload and j.organization.id = :org", Long.class)
         .setParameter("payload", payloadId).setParameter("org", organizationId)
         .setMaxResults(1).getResultList().isEmpty();
   }
 
   public Optional<Job> lock(long id, long organizationId) {
-    return em.createQuery("select j from Job j where j.id = :id and j.organizationId = :org", Job.class)
+    return em.createQuery("select j from Job j where j.id = :id and j.organization.id = :org", Job.class)
         .setParameter("id", id).setParameter("org", organizationId)
         .setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultStream().findFirst();
   }
 
   private static final List<String> CLOSED = List.of("COMPLETED", "SCRAPPED", "REJECTED", "FAILED");
   private static final String WORKFLOW = "(j.workflowWriteCount > 0 or exists (select p.id from ConfigurationPayload p"
-      + " where p.id = j.configurationPayloadId and p.schemaVersion = 'workflow-snapshot/3')"
+      + " where p.id = j.configurationPayload.id and p.schemaVersion = 'workflow-snapshot/3')"
       + " or exists (select s.jobId from JobWorkflowState s where s.jobId = j.id)"
       + " or exists (select e.id from JobWorkflowEvent e where e.jobId = j.id))";
 
@@ -81,11 +81,11 @@ public class JobDao {
   private String fromWhere(JobFilter filter, boolean escalations) {
     StringBuilder sql = new StringBuilder(" from Job j, Device d");
     if (escalations) sql.append(", JobEscalationHistory e");
-    sql.append(" where d.id = j.deviceId");
+    sql.append(" where d.id = j.device.id");
     sql.append(" and not ").append(WORKFLOW);
     if (escalations) sql.append(" and e.jobId = j.id and e.eventType = 'ESCALATED'");
-    if (filter.getOrganizationId() != null) sql.append(" and j.organizationId = :org");
-    if (filter.getOperatorId() != null) sql.append(" and j.operatorId = :operator");
+    if (filter.getOrganizationId() != null) sql.append(" and j.organization.id = :org");
+    if (filter.getOperatorId() != null) sql.append(" and j.operator.id = :operator");
     if (filter.getStatus() != null && !filter.getStatus().isEmpty()) sql.append(" and j.status in :statuses");
     JobExecutionState state = filter.getExecutionState();
     if (state != JobExecutionState.ALL) {
@@ -102,7 +102,7 @@ public class JobDao {
 
   public List<Job> workflowQueue(Long organizationId, int offset, int limit) {
     var query = em.createQuery("select j from Job j where " + WORKFLOW
-            + (organizationId == null ? "" : " and j.organizationId = :org")
+            + (organizationId == null ? "" : " and j.organization.id = :org")
             + " order by j.createdAt desc, j.id desc", Job.class);
     if (organizationId != null) query.setParameter("org", organizationId);
     return query.setFirstResult(offset).setMaxResults(limit).getResultList();
@@ -111,9 +111,9 @@ public class JobDao {
   private static final List<String> WORKFLOW_CLOSED = List.of("COMPLETED", "SCRAPPED", "TERMINATED", "FAILED");
 
   private String dashboardWhere(Long organizationId, Long operatorId, String view) {
-    return " from Job j, Device d where d.id = j.deviceId and " + WORKFLOW
-        + (organizationId == null ? "" : " and j.organizationId = :org")
-        + (operatorId == null ? "" : " and j.operatorId = :operator")
+    return " from Job j, Device d where d.id = j.device.id and " + WORKFLOW
+        + (organizationId == null ? "" : " and j.organization.id = :org")
+        + (operatorId == null ? "" : " and j.operator.id = :operator")
         + switch (view) {
           case "active" -> " and j.status not in :closed";
           case "completed" -> " and j.status in :closed";

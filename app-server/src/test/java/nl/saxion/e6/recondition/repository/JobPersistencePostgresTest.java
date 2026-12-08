@@ -18,6 +18,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import nl.saxion.e6.recondition.domain.EvidenceContext;
+import nl.saxion.e6.recondition.domain.entity.ConfigurationPayload;
 import nl.saxion.e6.recondition.domain.entity.Device;
 import nl.saxion.e6.recondition.domain.entity.Job;
 import nl.saxion.e6.recondition.domain.entity.JobAttempt;
@@ -26,7 +27,9 @@ import nl.saxion.e6.recondition.domain.entity.JobIdempotencyResult;
 import nl.saxion.e6.recondition.domain.entity.JobStep;
 import nl.saxion.e6.recondition.domain.entity.JobWorkflowEvent;
 import nl.saxion.e6.recondition.domain.entity.JobWorkflowRuleAnswer;
+import nl.saxion.e6.recondition.domain.entity.Organization;
 import nl.saxion.e6.recondition.domain.entity.StagedWorkflowEvidence;
+import nl.saxion.e6.recondition.domain.entity.User;
 import nl.saxion.e6.recondition.domain.entity.WorkflowEvidenceAssociation;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowCursor;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowOutcome;
@@ -56,7 +59,7 @@ class JobPersistencePostgresTest {
       Flyway.configure().dataSource(source).locations("classpath:db/migration").load().migrate();
       try (Connection c = source.getConnection(); var s = c.createStatement()) {
         s.execute("INSERT INTO organization(id, code, display_name, email_domain, managed_id, status, record_version) VALUES (987651, 'one', 'One', 'one.test', 'one', 'ACTIVE', 0), (987652, 'two', 'Two', 'two.test', 'two', 'ACTIVE', 0)");
-        s.execute("INSERT INTO app_user(id, email, issuer, subject, status, organization_id) VALUES (987651, 'a@one.test', 'i', 's', 'ACTIVE', 987651)");
+        s.execute("INSERT INTO app_user(id, email, issuer, subject, status, organization_id) VALUES (987651, 'a@one.test', 'i', 's', 'ACTIVE', 987651), (987652, 'b@one.test', 'i', 's2', 'ACTIVE', 987651)");
         s.execute("INSERT INTO file_descriptor(id, owned_by, filename, file_size, system_file, temp_file, created_at, created_by) VALUES (987651, 987651, 'photo.jpg', 10, false, false, now(), 987651)");
         s.execute("INSERT INTO device_family(id) VALUES (987651)");
         s.execute("INSERT INTO device_type(id, device_family) VALUES (987651, 987651), (987652, 987651)");
@@ -79,7 +82,9 @@ class JobPersistencePostgresTest {
           assertEquals(device.getId(), devices.register(987651, "serial", 987651).getId());
           assertThrows(IllegalArgumentException.class, () -> devices.register(987651, "serial", 987652));
           assertNotEquals(device.getId(), devices.register(987652, "serial", 987652).getId());
-          Job job = jobs.save(new Job(id, 987651, device.getId(), 987651, 987651, "INTAKE", OffsetDateTime.now()));
+          Job job = jobs.save(new Job(id, em.getReference(Organization.class, 987651L), device,
+              em.getReference(User.class, 987651L), em.getReference(ConfigurationPayload.class, 987651L),
+              "INTAKE", OffsetDateTime.now()));
           job.setCurrentAction("{\"step\":1}");
           JobStep step = new JobStep(id, "inspection", 0, "{}");
           history.saveStep(step);
@@ -142,12 +147,19 @@ class JobPersistencePostgresTest {
           em.persist(new WorkflowEvidenceAssociation(em.getReference(StagedWorkflowEvidence.class, jobEvidenceId),
               em.getReference(Job.class, id), event, EvidenceContext.DEFECT, "occurrence", "rule", null));
           assertTrue(jobs.find(id, 987652).isEmpty());
-          assertEquals(987651, jobs.lock(id, 987651).orElseThrow().getConfigurationPayloadId());
+          Job loaded = jobs.lock(id, 987651).orElseThrow();
+          assertEquals(987651L, loaded.getOrganization().getId());
+          assertEquals(device.getId(), loaded.getDevice().getId());
+          assertEquals(987651L, loaded.getOperator().getId());
+          assertEquals(987651L, loaded.getConfigurationPayload().getId());
           assertEquals("{\"step\":1}", jobs.find(id, 987651).orElseThrow().getCurrentAction());
           assertEquals("note", history.attempts(history.steps(id).getFirst().getId()).getFirst().getNotes());
           assertEquals("opened", history.escalations(id).getFirst().getEventType());
           assertEquals("response", history.result(id, "key").orElseThrow().getResponse());
+          loaded.setOperator(em.getReference(User.class, 987652L));
           em.getTransaction().commit();
+          em.clear();
+          assertEquals(987652L, jobs.find(id, 987651).orElseThrow().getOperator().getId());
         } finally {
           if (em.getTransaction().isActive()) em.getTransaction().rollback();
           em.close();
@@ -157,6 +169,17 @@ class JobPersistencePostgresTest {
         try (var rows = s.executeQuery("SELECT count(*) FROM workflow_evidence_association")) {
           assertTrue(rows.next());
           assertEquals(1, rows.getInt(1));
+        }
+        assertEquals("23503", assertThrows(SQLException.class, () -> s.executeUpdate(
+            "INSERT INTO job(id, organization_id, device_id, operator_id, configuration_payload_id, status, action_revision, created_at) "
+                + "SELECT nextval('job_id_seq'), 987652, device_id, operator_id, configuration_payload_id, 'INTAKE', 0, now() FROM job LIMIT 1"))
+            .getSQLState());
+        try (var rows = s.executeQuery("SELECT organization_id, device_id, operator_id, configuration_payload_id FROM job")) {
+          assertTrue(rows.next());
+          assertEquals(987651, rows.getLong(1));
+          assertTrue(rows.getLong(2) > 0);
+          assertEquals(987652, rows.getLong(3));
+          assertEquals(987651, rows.getLong(4));
         }
         assertEquals("P0001", assertThrows(SQLException.class, () -> s.executeUpdate("DELETE FROM workflow_evidence_association")).getSQLState());
         assertEquals("P0001", assertThrows(SQLException.class, () -> s.executeUpdate("DELETE FROM job_attempt")).getSQLState());

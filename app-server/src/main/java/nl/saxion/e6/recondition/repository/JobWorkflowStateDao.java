@@ -16,7 +16,7 @@ public class JobWorkflowStateDao {
 
   public Optional<WorkflowRuntimeStateSummary> find(long jobId, long organizationId) {
     var rows = em.createQuery("select s, j.version from JobWorkflowState s, Job j "
-            + "where j.id = s.jobId and j.id = :job and j.organizationId = :org", Object[].class)
+            + "where j.id = s.jobId and j.id = :job and j.organization.id = :org", Object[].class)
         .setParameter("job", jobId).setParameter("org", organizationId).getResultList();
     if (rows.isEmpty()) return Optional.empty();
     var row = rows.getFirst();

@@ -75,7 +75,7 @@ class JobWorkflowApplicationServiceTest {
     when(service.authorization.identity.getRealUser()).thenReturn(user);
     when(service.authorization.tokenMapper.mapToUser(token)).thenReturn(user);
     when(service.authorization.users.findByIssuerSubject(anyString(), anyString(), anyString())).thenReturn(Optional.of(user));
-    job = new Job(id, 1, 3, 2, 4, "IN_PROGRESS", OffsetDateTime.now());
+    job = nl.saxion.e6.recondition.JobFixtures.job(id, 1, 3, 2, 4, "IN_PROGRESS", OffsetDateTime.now());
     job.setCursor(service.json.writeValueAsString(cursor));
     when(service.jobs.lock(id, 1)).thenReturn(Optional.of(job));
     var payload = new ConfigurationPayload(); payload.setPayload(snapshot); payload.setSchemaVersion("workflow-snapshot/3");
@@ -237,7 +237,7 @@ class JobWorkflowApplicationServiceTest {
     assertThrows(OptimisticLockException.class, () -> service.previewAnswer(id, 1, cursor, WorkflowOutcome.Answer.PASS));
     assertThrows(JobWorkflowAnswerOrchestrator.Rejected.class,
         () -> service.previewAnswer(id, 0, new WorkflowCursor("s", "wrong"), WorkflowOutcome.Answer.PASS));
-    job.setOperatorId(99);
+    job.setOperator(nl.saxion.e6.recondition.JobFixtures.user(99));
     assertThrows(ForbiddenException.class, () -> service.previewAnswer(id, 0, cursor, WorkflowOutcome.Answer.PASS));
     verify(service.runtime, never()).write(any(), anyLong(), anyLong(), any(), any(), any(), any(), anyList(), any());
     verify(service.jobs, never()).flush();
@@ -350,7 +350,8 @@ class JobWorkflowApplicationServiceTest {
     when(service.runtime.readState(id, 1)).thenReturn(Optional.of(
         new JobWorkflowPersistence.State(pinned, WorkflowLifecycle.IN_PROGRESS, cursor, 2)));
     assertNull(service.read(id).statusInstruction());
-    when(service.jobs.find(id)).thenReturn(Optional.of(new Job(id, 99, 3, 2, 4, "ON_HOLD", OffsetDateTime.now())));
+    var foreignJob = nl.saxion.e6.recondition.JobFixtures.job(id, 99, 3, 2, 4, "ON_HOLD", OffsetDateTime.now());
+    when(service.jobs.find(id)).thenReturn(Optional.of(foreignJob));
     assertThrows(ForbiddenException.class, () -> service.read(id));
     verify(service.runtime, times(4)).readState(id, 1);
   }
@@ -376,7 +377,7 @@ class JobWorkflowApplicationServiceTest {
 
   @Test
   void listingUsesVerifiedOrganizationAndPagination() {
-    var coworkerJob = new Job(1L, 1, 3, 99, 4, "IN_PROGRESS", OffsetDateTime.now());
+    var coworkerJob = nl.saxion.e6.recondition.JobFixtures.job(1L, 1, 3, 99, 4, "IN_PROGRESS", OffsetDateTime.now());
     when(service.jobs.workflowQueue(1L, 3, 10)).thenReturn(List.of(coworkerJob));
     assertEquals(List.of(coworkerJob), service.list(3, 10));
     verify(service.jobs).workflowQueue(1L, 3, 10);
@@ -384,7 +385,7 @@ class JobWorkflowApplicationServiceTest {
 
   @Test
   void listingAllowsOnlyVerifiedAdministratorsCrossOrganization() {
-    var foreignJob = new Job(2L, 9, 3, 99, 4, "IN_PROGRESS", OffsetDateTime.now());
+    var foreignJob = nl.saxion.e6.recondition.JobFixtures.job(2L, 9, 3, 99, 4, "IN_PROGRESS", OffsetDateTime.now());
     user.setRoles(Set.of("administrator"));
     when(service.jobs.workflowQueue(null, 0, 25)).thenReturn(List.of(foreignJob));
     assertEquals(List.of(foreignJob), service.list(0, 25));
@@ -532,7 +533,7 @@ class JobWorkflowApplicationServiceTest {
     verify(service.startIdempotency).insert(eq(1L), eq(2L), eq("token"), eq(101L), eq("serial"), eq(2L));
     assertThrows(JobWorkflowApplicationService.StartConflict.class, () -> service.start(102L, "serial", "token"));
     assertThrows(JobWorkflowApplicationService.StartConflict.class, () -> service.start(101L, "other", "token"));
-    job.setOperatorId(99);
+    job.setOperator(nl.saxion.e6.recondition.JobFixtures.user(99));
     assertThrows(ForbiddenException.class, () -> service.start(101L, "serial", "token"));
     verifyNoInteractions(service.deviceService, service.resolver);
   }
@@ -577,7 +578,7 @@ class JobWorkflowApplicationServiceTest {
 
   @Test
   void readsOrganizationJobsAndAllowsAdministratorsCrossOrganizationReadOnly() {
-    job.setOperatorId(99);
+    job.setOperator(nl.saxion.e6.recondition.JobFixtures.user(99));
     when(service.jobs.find(id)).thenReturn(Optional.of(job));
     assertEquals(id, service.read(id).jobId());
 
@@ -609,7 +610,7 @@ class JobWorkflowApplicationServiceTest {
   @Test
   void rejectsStaleAndUnassignedRequests() {
     assertThrows(OptimisticLockException.class, () -> service.answer(id, 1, cursor, WorkflowOutcome.Answer.PASS));
-    job.setOperatorId(99);
+    job.setOperator(nl.saxion.e6.recondition.JobFixtures.user(99));
     assertThrows(ForbiddenException.class, () -> service.answer(id, 0, cursor, WorkflowOutcome.Answer.PASS));
     verify(service.runtime, never()).write(any(), anyLong(), anyLong(), any(), any(), any(), any(), anyList(), any());
   }
@@ -620,7 +621,7 @@ class JobWorkflowApplicationServiceTest {
     orchestrator.service = service;
     orchestrator.recorder = mock(JobWorkflowFailureRecorder.class);
 
-    job.setOperatorId(99);
+    job.setOperator(nl.saxion.e6.recondition.JobFixtures.user(99));
     assertThrows(ForbiddenException.class, () -> orchestrator.answer(id, 0, cursor, WorkflowOutcome.Answer.PASS));
     assertThrows(ForbiddenException.class, () -> orchestrator.command(id, 0, cursor, WorkflowExecution.Command.HELP));
     assertThrows(ForbiddenException.class, () -> orchestrator.review(id, 0, WorkflowExecution.Decision.RESUME, "reason"));
@@ -684,7 +685,7 @@ class JobWorkflowApplicationServiceTest {
     assertThrows(OptimisticLockException.class, () -> orchestrator.command(id, 1, cursor, WorkflowExecution.Command.HELP));
     assertThrows(JobWorkflowAnswerOrchestrator.Rejected.class,
         () -> orchestrator.command(id, 0, new WorkflowCursor("s", "other"), WorkflowExecution.Command.HELP));
-    job.setOperatorId(99);
+    job.setOperator(nl.saxion.e6.recondition.JobFixtures.user(99));
     assertThrows(ForbiddenException.class, () -> orchestrator.command(id, 0, cursor, WorkflowExecution.Command.HELP));
     verify(service.runtime, never()).write(any(), anyLong(), anyLong(), any(), any(), any(), any(), anyList(), any());
     verifyNoInteractions(orchestrator.recorder, service.audit);
@@ -699,7 +700,7 @@ class JobWorkflowApplicationServiceTest {
     assertThrows(OptimisticLockException.class, () -> orchestrator.terminate(id, 1, cursor, "reason"));
     assertThrows(JobWorkflowAnswerOrchestrator.Rejected.class,
         () -> orchestrator.terminate(id, 0, new WorkflowCursor("s", "wrong"), "reason"));
-    job.setOperatorId(99);
+    job.setOperator(nl.saxion.e6.recondition.JobFixtures.user(99));
     assertThrows(ForbiddenException.class, () -> orchestrator.terminate(id, 0, cursor, "reason"));
     user.setRoles(Set.of("administrator"));
     user.getOrganization().setId(9L);
@@ -729,7 +730,7 @@ class JobWorkflowApplicationServiceTest {
     var orchestrator = new JobWorkflowAnswerOrchestrator(); orchestrator.service = service;
     orchestrator.recorder = mock(JobWorkflowFailureRecorder.class);
     var none = new WorkflowInvalidation(List.of());
-    job.setOperatorId(99); job.setStatus("ON_HOLD");
+    job.setOperator(nl.saxion.e6.recondition.JobFixtures.user(99)); job.setStatus("ON_HOLD");
     when(service.runtime.readState(id, 1)).thenReturn(Optional.of(
         new JobWorkflowPersistence.State(snapshot, WorkflowLifecycle.ON_HOLD, cursor, 0)));
     when(service.runtime.readEvents(id, 1)).thenReturn(List.of(start,
@@ -754,7 +755,7 @@ class JobWorkflowApplicationServiceTest {
   void technicianCanTerminatePendingEvidenceWithoutRemovingIt() {
     var orchestrator = new JobWorkflowAnswerOrchestrator(); orchestrator.service = service;
     orchestrator.recorder = mock(JobWorkflowFailureRecorder.class);
-    user.setRoles(Set.of("technician")); job.setOperatorId(99); job.setStatus("PENDING_EVIDENCE");
+    user.setRoles(Set.of("technician")); job.setOperator(nl.saxion.e6.recondition.JobFixtures.user(99)); job.setStatus("PENDING_EVIDENCE");
     var none = new WorkflowInvalidation(List.of());
     when(service.runtime.readState(id, 1)).thenReturn(Optional.of(
         new JobWorkflowPersistence.State(snapshot, WorkflowLifecycle.PENDING_EVIDENCE, cursor, 0)));
@@ -767,7 +768,7 @@ class JobWorkflowApplicationServiceTest {
   }
 
   private void repairedHistory() {
-    job.setOperatorId(99);
+    job.setOperator(nl.saxion.e6.recondition.JobFixtures.user(99));
     job.setStatus("REPAIRED");
     var none = new WorkflowInvalidation(List.of());
     var review = new JobWorkflowPersistence.Review(cursor, WorkflowExecution.Decision.REPAIR,
@@ -904,7 +905,7 @@ class JobWorkflowApplicationServiceTest {
         "HOLD", List.of(), new WorkflowInvalidation(List.of()));
     verify(service.audit).appendHuman(eq(job), eq(user), eq("WORKFLOW_HOLD"), anyString());
 
-    job.setOperatorId(99);
+    job.setOperator(nl.saxion.e6.recondition.JobFixtures.user(99));
     when(service.runtime.readState(id, 1)).thenReturn(Optional.of(new JobWorkflowPersistence.State(snapshot, WorkflowLifecycle.ON_HOLD, cursor, 0)));
     when(service.runtime.readEvents(id, 1)).thenReturn(List.of(start,
         new JobWorkflowPersistence.Event(2, "HOLD", List.of(), new WorkflowInvalidation(List.of()), null, cursor)));
@@ -954,7 +955,7 @@ class JobWorkflowApplicationServiceTest {
     assertThrows(OptimisticLockException.class, () -> orchestrator.command(id, 1, cursor, WorkflowExecution.Command.HOLD));
     assertThrows(JobWorkflowAnswerOrchestrator.Rejected.class, () -> orchestrator.command(id, 0, new WorkflowCursor("s", "other"), WorkflowExecution.Command.HOLD));
     assertThrows(JobWorkflowAnswerOrchestrator.Rejected.class, () -> orchestrator.command(id, 0, cursor, WorkflowExecution.Command.RESUME));
-    job.setOperatorId(99);
+    job.setOperator(nl.saxion.e6.recondition.JobFixtures.user(99));
     assertThrows(ForbiddenException.class, () -> orchestrator.command(id, 0, cursor, WorkflowExecution.Command.HOLD));
     verify(service.runtime, never()).write(any(), anyLong(), anyLong(), any(), any(), any(), any(), anyList(), any());
     verifyNoInteractions(orchestrator.recorder, service.audit);

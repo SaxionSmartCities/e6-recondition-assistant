@@ -1,0 +1,163 @@
+{
+  "formatVersion": 3,
+  "sourceConfigurations": [
+    {
+      "id": 1,
+      "versionNumber": 1,
+      "status": "PUBLISHED",
+      "configurationSet": {
+        "id": 1,
+        "displayName": "Household vacuum cleaners",
+        "scopeType": "ORGANIZATION"
+      }
+    }
+  ],
+  "sections": [
+    {
+      "occurrenceId": "section:1",
+      "sectionKey": "safety-gate",
+      "displayName": "Safety Gate",
+      "phase": "SAFETY_CHECK",
+      "rules": [
+        {
+          "ruleId": "power_cable",
+          "type": "SAFETY_GATE",
+          "displayName": "Is the power cable, plug, or battery connector damaged?",
+          "instructions": null,
+          "weight": null,
+          "hazardousAnswer": "YES",
+          "safetyPriority": "NORMAL",
+          "photoRequired": false
+        },
+        {
+          "ruleId": "burnt_smell",
+          "type": "SAFETY_GATE",
+          "displayName": "Are there signs of burning, melting, or strong burnt smell?",
+          "instructions": null,
+          "weight": null,
+          "hazardousAnswer": "YES",
+          "safetyPriority": "NORMAL",
+          "photoRequired": false
+        },
+        {
+          "ruleId": "leaking_battery",
+          "type": "SAFETY_GATE",
+          "displayName": "Is the battery swollen, leaking, or cracked?",
+          "instructions": null,
+          "weight": null,
+          "hazardousAnswer": "YES",
+          "safetyPriority": "NORMAL",
+          "photoRequired": false
+        },
+        {
+          "ruleId": "liquid_inside",
+          "type": "SAFETY_GATE",
+          "displayName": "Is liquid visible inside the dust compartment or motor area?",
+          "instructions": null,
+          "weight": null,
+          "hazardousAnswer": "YES",
+          "safetyPriority": "NORMAL",
+          "photoRequired": false
+        }
+      ],
+      "scrapCutoff": null,
+      "escalationCutoff": null,
+      "scrapOnAllScoredRulesFail": true
+    },
+    {
+      "occurrenceId": "section:2",
+      "sectionKey": "visual-inspection",
+      "displayName": "Visual Inspection",
+      "phase": "INSPECTION",
+      "rules": [
+        {
+          "ruleId": "housing",
+          "type": "INSPECTION_POINT",
+          "displayName": "Housing (Cracks/Seams)",
+          "instructions": "Instructions for housing inspection",
+          "weight": null,
+          "hazardousAnswer": null,
+          "safetyPriority": null,
+          "photoRequired": false
+        },
+        {
+          "ruleId": "wheels",
+          "type": "INSPECTION_POINT",
+          "displayName": "Wheels (Rotation)",
+          "instructions": "Instructions for wheels inspection",
+          "weight": null,
+          "hazardousAnswer": null,
+          "safetyPriority": null,
+          "photoRequired": false
+        },
+        {
+          "ruleId": "buttons",
+          "type": "INSPECTION_POINT",
+          "displayName": "Buttons / Switch",
+          "instructions": "Instructions for buttons inspection",
+          "weight": null,
+          "hazardousAnswer": null,
+          "safetyPriority": null,
+          "photoRequired": false
+        },
+        {
+          "ruleId": "hose",
+          "type": "INSPECTION_POINT",
+          "displayName": "Hose / Nozzle (Tears/Blockages)",
+          "instructions": "Instructions for hose inspection",
+          "weight": null,
+          "hazardousAnswer": null,
+          "safetyPriority": null,
+          "photoRequired": false
+        }
+      ],
+      "scrapCutoff": null,
+      "escalationCutoff": null,
+      "scrapOnAllScoredRulesFail": true
+    },
+    {
+      "occurrenceId": "section:3",
+      "sectionKey": "corrective-actions",
+      "displayName": "Corrective Actions",
+      "phase": "ACTION",
+      "rules": [
+        {
+          "ruleId": "clean_container",
+          "type": "APPROVED_ACTION",
+          "displayName": "Clean dust container",
+          "instructions": "Details on cleaning",
+          "weight": null,
+          "hazardousAnswer": null,
+          "safetyPriority": null,
+          "photoRequired": false
+        },
+        {
+          "ruleId": "clear_blockage",
+          "type": "APPROVED_ACTION",
+          "displayName": "Clear hose and nozzle blockages",
+          "instructions": "Details on clearing blockages",
+          "weight": null,
+          "hazardousAnswer": null,
+          "safetyPriority": null,
+          "photoRequired": false
+        },
+        {
+          "ruleId": "clean_brush",
+          "type": "APPROVED_ACTION",
+          "displayName": "Remove wrapped debris from brush roll (manual)",
+          "instructions": "Details on brush cleaning",
+          "weight": null,
+          "hazardousAnswer": null,
+          "safetyPriority": null,
+          "photoRequired": false
+        }
+      ],
+      "scrapCutoff": null,
+      "escalationCutoff": null,
+      "scrapOnAllScoredRulesFail": true
+    }
+  ],
+  "statusInstructions": {},
+  "intakePhotoRequired": false,
+  "finalPhotoRequired": false
+}

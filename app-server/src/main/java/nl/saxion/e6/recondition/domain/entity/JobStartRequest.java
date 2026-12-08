@@ -3,6 +3,10 @@ package nl.saxion.e6.recondition.domain.entity;
 import jakarta.persistence.Column;
 import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.MapsId;
 import jakarta.persistence.Table;
 import nl.saxion.e6.recondition.domain.projection.JobStartRequestDetails;
 
@@ -12,6 +16,16 @@ import nl.saxion.e6.recondition.domain.projection.JobStartRequestDetails;
 public class JobStartRequest {
   /** Composite request identifier. */
   @EmbeddedId private JobStartRequestId id;
+  /** Organization owning the request. */
+  @MapsId("organizationId")
+  @ManyToOne(fetch = FetchType.LAZY, optional = false)
+  @JoinColumn(name = "organization_id", nullable = false)
+  private Organization organization;
+  /** User who initiated the request. */
+  @MapsId("actorId")
+  @ManyToOne(fetch = FetchType.LAZY, optional = false)
+  @JoinColumn(name = "actor_id", nullable = false)
+  private User actor;
   /** Identifier of the requested device type. */
   @Column(name = "device_type_id", nullable = false) private long deviceTypeId;
   /** Identifier of the requested device. */
@@ -20,6 +34,14 @@ public class JobStartRequest {
   @Column(name = "job_id", nullable = false) private long jobId;
 
   protected JobStartRequest() {}
+
+  public Organization getOrganization() {
+    return organization;
+  }
+
+  public User getActor() {
+    return actor;
+  }
 
   public JobStartRequestDetails toJobStartRequestDetails() {
     return new JobStartRequestDetails(deviceTypeId, deviceIdentifier, jobId);

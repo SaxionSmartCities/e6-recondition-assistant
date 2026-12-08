@@ -17,7 +17,7 @@ class JobRevisionBoundaryTest {
     var boundary = new JobRevisionBoundary();
     boundary.jobs = jobs;
     var id = 1L;
-    var job = new Job(id, 1, 2, 3, 4, "IN_PROGRESS", OffsetDateTime.now());
+    var job = nl.saxion.e6.recondition.JobFixtures.job(id, 1, 2, 3, 4, "IN_PROGRESS", OffsetDateTime.now());
     when(jobs.lock(id, 1)).thenReturn(Optional.of(job));
     assertSame(job, boundary.lock(id, 1).orElseThrow());
     assertTrue(boundary.lock(id, 2).isEmpty());

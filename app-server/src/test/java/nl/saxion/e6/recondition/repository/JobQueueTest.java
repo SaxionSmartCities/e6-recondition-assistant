@@ -1,6 +1,7 @@
 package nl.saxion.e6.recondition.repository;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 import jakarta.persistence.Persistence;
 import java.time.OffsetDateTime;
@@ -32,14 +33,19 @@ class JobQueueTest {
       field.set(dao, em);
       var now = OffsetDateTime.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
       em.getTransaction().begin();
-      var device = new Device(1, "serial", 1);
-      var otherDevice = new Device(2, "other", 1);
+      var org = JobTestFixtures.organization(em, "queue");
+      var otherOrg = JobTestFixtures.organization(em, "other");
+      var operator = JobTestFixtures.user(em, org, "operator");
+      var otherOperator = JobTestFixtures.user(em, otherOrg, "other");
+      var payload = JobTestFixtures.payload(em, "queue");
+      var device = new Device(org.getId(), "serial", 1);
+      var otherDevice = new Device(otherOrg.getId(), "other", 1);
       em.persist(device);
       em.persist(otherDevice);
-      var open = new Job(1L, 1, device.getId(), 3, 5, "AWAITING_SUPERVISOR", now);
-      var closed = new Job(2L, 1, device.getId(), 3, 5, "COMPLETED", now);
-      var rejected = new Job(3L, 1, device.getId(), 3, 5, "REJECTED", now);
-      var other = new Job(4L, 2, otherDevice.getId(), 3, 5, "IN_PROGRESS", now);
+      var open = new Job(1L, org, device, operator, payload, "AWAITING_SUPERVISOR", now);
+      var closed = new Job(2L, org, device, operator, payload, "COMPLETED", now);
+      var rejected = new Job(3L, org, device, operator, payload, "REJECTED", now);
+      var other = new Job(4L, otherOrg, otherDevice, otherOperator, payload, "IN_PROGRESS", now);
       em.persist(open); em.persist(closed); em.persist(rejected); em.persist(other);
       em.persist(new JobEscalationHistory(open.getId(), "ESCALATED", "{}", 3, now.minusMinutes(3)));
       em.persist(new JobEscalationHistory(open.getId(), "RESOLVED", "{}", 3, now.minusMinutes(2)));
@@ -47,7 +53,7 @@ class JobQueueTest {
       em.persist(new JobEscalationHistory(other.getId(), "ESCALATED", "{}", 3, now));
       em.getTransaction().commit();
       var filter = new JobFilter();
-      filter.setOrganizationId(1L);
+      filter.setOrganizationId(org.getId());
       assertEquals(1, dao.countQueue(filter, false));
       assertEquals(open.getId(), ((Job) dao.queue(filter, new Cursor(10, 0), false).get(0)[0]).getId());
       filter.setExecutionState(JobExecutionState.CLOSED);
@@ -61,13 +67,13 @@ class JobQueueTest {
       assertEquals(3, dao.countQueue(filter, false));
       filter.setOperatorId(99L);
       assertEquals(0, dao.countQueue(filter, false));
-      filter.setOperatorId(3L);
+      filter.setOperatorId(operator.getId());
       assertEquals(3, dao.countQueue(filter, false));
       var first = dao.queue(filter, new Cursor(1, 0), false);
       var second = dao.queue(filter, new Cursor(1, 1), false);
       assertEquals(1, first.size());
       assertEquals(1, second.size());
-      org.junit.jupiter.api.Assertions.assertNotEquals(((Job) first.get(0)[0]).getId(), ((Job) second.get(0)[0]).getId());
+      assertNotEquals(((Job) first.get(0)[0]).getId(), ((Job) second.get(0)[0]).getId());
       assertEquals(2, dao.countQueue(filter, true));
       filter.setExecutionState(JobExecutionState.OPEN);
       assertEquals(1, dao.countQueue(filter, true));

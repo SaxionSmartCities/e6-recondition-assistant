@@ -1576,8 +1576,8 @@ class JobWorkflowApplicationServicePostgresTest {
     var cursor = adapter.identity(initial.cursor());
     var id = inject(new JobDao(), "em", em).allocateId();
     var device = inject(new DeviceDao(), "em", em).register(actor.getOrganization().getId(), identifier, 101);
-    var job = new nl.saxion.e6.recondition.domain.entity.Job(id, actor.getOrganization().getId(), device.getId(),
-        actorId, payload.getId(), initial.status().name(), java.time.OffsetDateTime.now());
+    var job = new nl.saxion.e6.recondition.domain.entity.Job(id, actor.getOrganization(), device,
+        actor, payload, initial.status().name(), java.time.OffsetDateTime.now());
     job.setCursor(new ObjectMapper().writeValueAsString(cursor));
     inject(new JobDao(), "em", em).save(job);
     runtime(em).write(id, actor.getOrganization().getId(), job.getVersion(), payload.getPayload(),

@@ -7,6 +7,10 @@ import jakarta.persistence.EntityManager;
 import java.time.OffsetDateTime;
 import java.util.List;
 import nl.saxion.e6.recondition.domain.entity.Job;
+import nl.saxion.e6.recondition.domain.entity.ConfigurationPayload;
+import nl.saxion.e6.recondition.domain.entity.Device;
+import nl.saxion.e6.recondition.domain.entity.Organization;
+import nl.saxion.e6.recondition.domain.entity.User;
 import nl.saxion.e6.recondition.domain.entity.JobWorkflowEvent;
 import nl.saxion.e6.recondition.domain.entity.JobWorkflowInvalidation;
 import nl.saxion.e6.recondition.domain.entity.JobWorkflowRuleAnswer;
@@ -48,6 +52,8 @@ class WorkflowRuntimeDaoTest {
         .applySetting("hibernate.connection.url", "jdbc:h2:mem:workflow_runtime_dao;DB_CLOSE_DELAY=-1")
         .applySetting("hibernate.hbm2ddl.auto", "create-drop").build();
     try (var factory = new MetadataSources(registry).addAnnotatedClass(Job.class).addAnnotatedClass(JobWorkflowEvent.class)
+        .addAnnotatedClass(Organization.class).addAnnotatedClass(Device.class)
+        .addAnnotatedClass(User.class).addAnnotatedClass(ConfigurationPayload.class)
         .addAnnotatedClass(JobWorkflowState.class).addAnnotatedClass(JobWorkflowRuleAnswer.class)
         .addAnnotatedClass(JobWorkflowInvalidation.class).buildMetadata().buildSessionFactory();
          var em = factory.createEntityManager()) {
@@ -70,7 +76,12 @@ class WorkflowRuntimeDaoTest {
       var answer = new WorkflowOutcome(first, WorkflowOutcome.Answer.PASS);
       var other = new WorkflowOutcome(second, WorkflowOutcome.Answer.FAIL);
       em.getTransaction().begin();
-      em.persist(new Job(job, 42, 1, 1, 1, "IN_PROGRESS", OffsetDateTime.now()));
+      var org = JobTestFixtures.organization(em, "runtime");
+      var operator = JobTestFixtures.user(em, org, "runtime");
+      var payload = JobTestFixtures.payload(em, "runtime");
+      var device = new Device(org.getId(), "runtime", 1);
+      em.persist(device);
+      em.persist(new Job(job, org, device, operator, payload, "IN_PROGRESS", OffsetDateTime.now()));
       em.flush();
       states.upsert(job, "original", WorkflowLifecycle.IN_PROGRESS, first);
       long firstEvent = events.append(job, "ANSWER");
@@ -83,8 +94,8 @@ class WorkflowRuntimeDaoTest {
       em.clear();
 
       em.getTransaction().begin();
-      assertTrue(states.find(job, 43).isEmpty());
-      assertEquals(first, states.find(job, 42).orElseThrow().cursor());
+      assertTrue(states.find(job, 999).isEmpty());
+      assertEquals(first, states.find(job, org.getId()).orElseThrow().cursor());
       assertEquals(List.of("ANSWER", "NOTE"), events.findByJob(job).stream().map(e -> e.type()).toList());
       assertEquals(List.of(firstEvent, secondEvent), events.findByJob(job).stream().map(e -> e.id()).toList());
       assertTrue(events.findByJob(2L).isEmpty());
@@ -94,7 +105,7 @@ class WorkflowRuntimeDaoTest {
       states.upsert(job, "replacement", WorkflowLifecycle.ON_HOLD, null);
       em.getTransaction().commit();
       em.clear();
-      var state = states.find(job, 42).orElseThrow();
+      var state = states.find(job, org.getId()).orElseThrow();
       assertEquals("original", state.snapshot());
       assertEquals(WorkflowLifecycle.ON_HOLD, state.lifecycle());
       assertNull(state.cursor());

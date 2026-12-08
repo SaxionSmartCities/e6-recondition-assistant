@@ -7,6 +7,12 @@ import jakarta.persistence.NoResultException;
 import jakarta.persistence.Persistence;
 import java.util.Map;
 import java.util.UUID;
+import nl.saxion.e6.recondition.domain.OrgStatusType;
+import nl.saxion.e6.recondition.domain.UserStatusType;
+import nl.saxion.e6.recondition.domain.entity.JobStartRequest;
+import nl.saxion.e6.recondition.domain.entity.JobStartRequestId;
+import nl.saxion.e6.recondition.domain.entity.Organization;
+import nl.saxion.e6.recondition.domain.entity.User;
 import nl.saxion.e6.recondition.domain.projection.JobStartRequestDetails;
 import org.junit.jupiter.api.Test;
 
@@ -23,13 +29,36 @@ class JobStartRequestDaoTest {
       field.set(dao, em);
       var jobId = 1L;
       em.getTransaction().begin();
-      em.createNativeQuery("insert into job_start_request (organization_id, actor_id, token, device_type_id, device_identifier, job_id) values (1, 2, 'token', 3, 'device', :job)")
+      var organization = new Organization();
+      organization.setManagedId("org");
+      organization.setCode("org");
+      organization.setDisplayName("Organization");
+      organization.setEmailDomain("example.com");
+      organization.setStatus(OrgStatusType.ACTIVE);
+      em.persist(organization);
+      var actor = new User();
+      actor.setOrganization(organization);
+      actor.setIssuer("issuer");
+      actor.setSubject("subject");
+      actor.setEmail("actor@example.com");
+      actor.setStatus(UserStatusType.ACTIVE);
+      em.persist(actor);
+      var organizationId = organization.getId();
+      var actorId = actor.getId();
+      em.createNativeQuery("insert into job_start_request (organization_id, actor_id, token, device_type_id, device_identifier, job_id) values (:org, :actor, 'token', 3, 'device', :job)")
+          .setParameter("org", organizationId).setParameter("actor", actorId)
           .setParameter("job", jobId).executeUpdate();
       em.getTransaction().commit();
-      assertEquals(new JobStartRequestDetails(3, "device", jobId), dao.find(1, 2, "token"));
-      assertThrows(NoResultException.class, () -> dao.find(2, 2, "token"));
-      assertThrows(NoResultException.class, () -> dao.find(1, 3, "token"));
-      assertThrows(NoResultException.class, () -> dao.find(1, 2, "other"));
+      em.clear();
+      var request = em.find(JobStartRequest.class, new JobStartRequestId(organizationId, actorId, "token"));
+      assertEquals(organizationId, request.getOrganization().getId());
+      assertEquals(actorId, request.getActor().getId());
+      assertEquals("org", request.getOrganization().getManagedId());
+      assertEquals("subject", request.getActor().getSubject());
+      assertEquals(new JobStartRequestDetails(3, "device", jobId), dao.find(organizationId, actorId, "token"));
+      assertThrows(NoResultException.class, () -> dao.find(organizationId + 1, actorId, "token"));
+      assertThrows(NoResultException.class, () -> dao.find(organizationId, actorId + 1, "token"));
+      assertThrows(NoResultException.class, () -> dao.find(organizationId, actorId, "other"));
     }
   }
 }

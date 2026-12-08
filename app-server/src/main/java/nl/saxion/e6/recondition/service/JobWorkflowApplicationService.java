@@ -286,8 +286,8 @@ public class JobWorkflowApplicationService {
     var adapter = new WorkflowRehydration(pinned);
     var next = adapter.start();
     var device = devices.register(actor.getOrganization().getId(), deviceIdentifier, deviceTypeId);
-    var job = new Job(jobId, actor.getOrganization().getId(), device.getId(), actor.getId(),
-        payload.getId(), next.status().name(), OffsetDateTime.now());
+    var job = new Job(jobId, actor.getOrganization(), device, actor,
+        payload, next.status().name(), OffsetDateTime.now());
     sync(job, adapter, next);
     jobs.save(job);
     if (runtime.readState(job.getId(), job.getOrganizationId()).isPresent()
@@ -476,7 +476,7 @@ public class JobWorkflowApplicationService {
     var nextCursor = adapter.identity(next.cursor());
     runtime.write(jobId, job.getOrganizationId(), revision, state.snapshot(), WorkflowLifecycle.valueOf(next.status().name()),
         nextCursor, command.name(), List.of(), new WorkflowInvalidation(invalidated));
-    if (command == WorkflowExecution.Command.RESUME) job.setOperatorId(actor.getId());
+    if (command == WorkflowExecution.Command.RESUME) job.setOperator(actor);
     sync(job, adapter, next);
     jobs.flush();
     audit.appendHuman(job, actor, "WORKFLOW_" + command.name(), write(new Transition(previous.status().name(),
