@@ -9,6 +9,7 @@ import jakarta.persistence.Persistence;
 import java.time.OffsetDateTime;
 import java.util.Map;
 import java.util.UUID;
+import nl.saxion.e6.recondition.domain.JobStatus;
 import nl.saxion.e6.recondition.domain.entity.Device;
 import nl.saxion.e6.recondition.domain.entity.Job;
 import nl.saxion.e6.recondition.domain.entity.JobAttempt;
@@ -18,6 +19,32 @@ import nl.saxion.e6.recondition.domain.entity.JobStep;
 import org.junit.jupiter.api.Test;
 
 class JobPersistenceTest {
+  @Test
+  void everyStatusRoundTripsAsItsName() {
+    try (var factory = Persistence.createEntityManagerFactory("job-persistence-test", Map.of(
+        "jakarta.persistence.jdbc.url", "jdbc:h2:mem:" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1",
+        "jakarta.persistence.jdbc.driver", "org.h2.Driver", "hibernate.hbm2ddl.auto", "create-drop"));
+         var em = factory.createEntityManager()) {
+      em.getTransaction().begin();
+      var org = JobTestFixtures.organization(em, "statuses");
+      var user = JobTestFixtures.user(em, org, "statuses");
+      var payload = JobTestFixtures.payload(em, "statuses");
+      var device = new Device(org.getId(), "statuses", 1);
+      em.persist(device);
+      var job = new Job(1L, org, device, user, payload, JobStatus.IN_PROGRESS, OffsetDateTime.now());
+      em.persist(job);
+      em.getTransaction().commit();
+      for (var status : JobStatus.values()) {
+        em.getTransaction().begin();
+        em.find(Job.class, 1L).setStatus(status);
+        em.getTransaction().commit();
+        em.clear();
+        assertEquals(status, em.find(Job.class, 1L).getStatus());
+        assertEquals(status.name(), em.createNativeQuery("select status from job where id = 1").getSingleResult());
+        em.clear();
+      }
+    }
+  }
   @Test
   void payloadAssociationIsOrganizationScopedAndSupportsSharing() throws Exception {
     try (var factory = Persistence.createEntityManagerFactory("job-persistence-test", Map.of(
@@ -36,9 +63,9 @@ class JobPersistenceTest {
         var device1 = new Device(org1.getId(), "one", 1);
         var device2 = new Device(org2.getId(), "two", 1);
         em.persist(device1); em.persist(device2);
-        jobs.save(new Job(1L, org1, device1, user1, payload1, "INTAKE", OffsetDateTime.now()));
-        jobs.save(new Job(2L, org2, device2, user2, payload1, "INTAKE", OffsetDateTime.now()));
-        jobs.save(new Job(3L, org2, device2, user2, payload2, "INTAKE", OffsetDateTime.now()));
+        jobs.save(new Job(1L, org1, device1, user1, payload1, JobStatus.IN_PROGRESS, OffsetDateTime.now()));
+        jobs.save(new Job(2L, org2, device2, user2, payload1, JobStatus.IN_PROGRESS, OffsetDateTime.now()));
+        jobs.save(new Job(3L, org2, device2, user2, payload2, JobStatus.IN_PROGRESS, OffsetDateTime.now()));
         em.flush();
         assertTrue(jobs.hasPayloadInOrganization(payload1.getId(), org1.getId()));
         assertTrue(jobs.hasPayloadInOrganization(payload1.getId(), org2.getId()));
@@ -67,7 +94,7 @@ class JobPersistenceTest {
         var user = JobTestFixtures.user(em, org, "rollback");
         var payload = JobTestFixtures.payload(em, "rollback");
         var device = devices.save(new Device(org.getId(), "rollback", 2));
-        jobs.save(new Job(id, org, device, user, payload, "INTAKE", OffsetDateTime.now()));
+        jobs.save(new Job(id, org, device, user, payload, JobStatus.IN_PROGRESS, OffsetDateTime.now()));
         history.saveResult(new JobIdempotencyResult(id, "key", "hash", "result"));
         em.flush();
         em.getTransaction().rollback();
@@ -101,7 +128,7 @@ class JobPersistenceTest {
         var replacement = JobTestFixtures.user(em, org, "replacement");
         var payload = JobTestFixtures.payload(em, "roundtrip");
         Device device = devices.save(new Device(org.getId(), "serial", 2));
-        Job job = jobs.save(new Job(id, org, device, user, payload, "INTAKE", OffsetDateTime.now()));
+        Job job = jobs.save(new Job(id, org, device, user, payload, JobStatus.IN_PROGRESS, OffsetDateTime.now()));
         job.setCurrentAction("action");
         job.setActionRevision(5);
         JobStep step = new JobStep(id, "inspect", 0, "state");
@@ -119,6 +146,7 @@ class JobPersistenceTest {
         assertEquals(device.getId(), loaded.getDevice().getId());
         assertEquals(user.getId(), loaded.getOperator().getId());
         assertEquals(payload.getId(), loaded.getConfigurationPayload().getId());
+        assertEquals(JobStatus.IN_PROGRESS, loaded.getStatus());
         assertEquals(5, loaded.getActionRevision());
         assertEquals("action", loaded.getCurrentAction());
         assertEquals("notes", history.attempts(history.steps(id).getFirst().getId()).getFirst().getNotes());

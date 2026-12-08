@@ -18,6 +18,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import nl.saxion.e6.recondition.domain.EvidenceContext;
+import nl.saxion.e6.recondition.domain.JobStatus;
 import nl.saxion.e6.recondition.domain.entity.ConfigurationPayload;
 import nl.saxion.e6.recondition.domain.entity.Device;
 import nl.saxion.e6.recondition.domain.entity.Job;
@@ -84,7 +85,7 @@ class JobPersistencePostgresTest {
           assertNotEquals(device.getId(), devices.register(987652, "serial", 987652).getId());
           Job job = jobs.save(new Job(id, em.getReference(Organization.class, 987651L), device,
               em.getReference(User.class, 987651L), em.getReference(ConfigurationPayload.class, 987651L),
-              "INTAKE", OffsetDateTime.now()));
+              JobStatus.IN_PROGRESS, OffsetDateTime.now()));
           job.setCurrentAction("{\"step\":1}");
           JobStep step = new JobStep(id, "inspection", 0, "{}");
           history.saveStep(step);
@@ -139,7 +140,7 @@ class JobPersistencePostgresTest {
           em.getTransaction().begin();
           assertEquals(new StagedWorkflowEvidenceDao.Entry(jobEvidenceId, 987651, 987651, null, id,
               EvidenceContext.DEFECT, "image/jpeg", "hash", 987651L, 0L, 1L), evidence.find(jobEvidenceId));
-          var event = new JobWorkflowEvent(id, "ANSWER");
+          var event = new JobWorkflowEvent(em.getReference(Job.class, id), "ANSWER");
           em.persist(event);
           em.persist(new JobWorkflowRuleAnswer(event.getId(), id,
               new WorkflowOutcome(new WorkflowCursor("occurrence", "rule"), WorkflowOutcome.Answer.FAIL)));
@@ -152,6 +153,7 @@ class JobPersistencePostgresTest {
           assertEquals(device.getId(), loaded.getDevice().getId());
           assertEquals(987651L, loaded.getOperator().getId());
           assertEquals(987651L, loaded.getConfigurationPayload().getId());
+          assertEquals(JobStatus.IN_PROGRESS, loaded.getStatus());
           assertEquals("{\"step\":1}", jobs.find(id, 987651).orElseThrow().getCurrentAction());
           assertEquals("note", history.attempts(history.steps(id).getFirst().getId()).getFirst().getNotes());
           assertEquals("opened", history.escalations(id).getFirst().getEventType());
@@ -172,7 +174,10 @@ class JobPersistencePostgresTest {
         }
         assertEquals("23503", assertThrows(SQLException.class, () -> s.executeUpdate(
             "INSERT INTO job(id, organization_id, device_id, operator_id, configuration_payload_id, status, action_revision, created_at) "
-                + "SELECT nextval('job_id_seq'), 987652, device_id, operator_id, configuration_payload_id, 'INTAKE', 0, now() FROM job LIMIT 1"))
+                + "SELECT nextval('job_id_seq'), 987652, device_id, operator_id, configuration_payload_id, 'IN_PROGRESS', 0, now() FROM job LIMIT 1"))
+            .getSQLState());
+        assertEquals("23514", assertThrows(SQLException.class, () -> s.executeUpdate(
+            "UPDATE job SET status = 'INVALID_STATUS' WHERE id = (SELECT id FROM job LIMIT 1)"))
             .getSQLState());
         try (var rows = s.executeQuery("SELECT organization_id, device_id, operator_id, configuration_payload_id FROM job")) {
           assertTrue(rows.next());

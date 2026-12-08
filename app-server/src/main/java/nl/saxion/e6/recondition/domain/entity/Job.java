@@ -2,6 +2,8 @@ package nl.saxion.e6.recondition.domain.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
@@ -9,6 +11,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import java.time.OffsetDateTime;
+import nl.saxion.e6.recondition.domain.JobStatus;
 
 /** Persisted job and its current operational state. */
 @Entity
@@ -29,7 +32,7 @@ public class Job {
   @ManyToOne(fetch = FetchType.LAZY, optional = false)
   @JoinColumn(name = "configuration_payload_id", nullable = false, updatable = false) private ConfigurationPayload configurationPayload;
   /** Current job status. */
-  @Column(nullable = false) private String status;
+  @Enumerated(EnumType.STRING) @Column(nullable = false) private JobStatus status;
   /** Stored workflow cursor. */
   @Column(columnDefinition = "text") private String cursor;
   /** Revision of the current action. */
@@ -48,7 +51,7 @@ public class Job {
   protected Job() {}
 
   public Job(long id, Organization organization, Device device, User operator,
-      ConfigurationPayload configurationPayload, String status, OffsetDateTime createdAt) {
+      ConfigurationPayload configurationPayload, JobStatus status, OffsetDateTime createdAt) {
     this.id = id;
     this.organization = organization;
     this.device = device;
@@ -67,7 +70,7 @@ public class Job {
   public long getDeviceId() { return device.getId(); }
   public long getOperatorId() { return operator.getId(); }
   public long getConfigurationPayloadId() { return configurationPayload.getId(); }
-  public String getStatus() { return status; }
+  public JobStatus getStatus() { return status; }
   public String getCursor() { return cursor; }
   public long getActionRevision() { return actionRevision; }
   public String getCurrentAction() { return currentAction; }
@@ -76,7 +79,7 @@ public class Job {
   public long getVersion() { return version; }
   public void markWorkflowWrite() { workflowWriteCount = Math.addExact(workflowWriteCount, 1); }
   public void setOperator(User operator) { this.operator = operator; }
-  public void setStatus(String status) { this.status = status; }
+  public void setStatus(JobStatus status) { this.status = status; }
   public void setCursor(String cursor) { this.cursor = cursor; }
   public void setActionRevision(long actionRevision) { this.actionRevision = actionRevision; }
   public void setCurrentAction(String currentAction) { this.currentAction = currentAction; }

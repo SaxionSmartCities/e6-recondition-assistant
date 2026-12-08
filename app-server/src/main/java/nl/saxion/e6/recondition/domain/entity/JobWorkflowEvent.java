@@ -2,9 +2,12 @@ package nl.saxion.e6.recondition.domain.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.time.OffsetDateTime;
 import org.hibernate.annotations.Immutable;
@@ -16,8 +19,9 @@ import org.hibernate.annotations.Immutable;
 public class JobWorkflowEvent {
   /** Generated event identifier. */
   @Id @GeneratedValue(strategy = GenerationType.IDENTITY) private Long id;
-  /** Identifier of the job. */
-  @Column(name = "job_id", nullable = false) private long jobId;
+  /** Job associated with this event. */
+  @ManyToOne(fetch = FetchType.LAZY, optional = false)
+  @JoinColumn(name = "job_id", nullable = false, updatable = false) private Job job;
   /** Type of the workflow event. */
   @Column(name = "event_type", nullable = false) private String eventType;
   /** Decision recorded for the event, if present. */
@@ -43,13 +47,13 @@ public class JobWorkflowEvent {
 
   protected JobWorkflowEvent() {}
 
-  public JobWorkflowEvent(long jobId, String eventType) {
-    this.jobId = jobId;
+  public JobWorkflowEvent(Job job, String eventType) {
+    this.job = job;
     this.eventType = eventType;
   }
 
-  public JobWorkflowEvent(long jobId, String eventType, String occurrence, String rule) {
-    this(jobId, eventType);
+  public JobWorkflowEvent(Job job, String eventType, String occurrence, String rule) {
+    this(job, eventType);
     this.cursorOccurrenceId = occurrence;
     this.cursorRuleId = rule;
   }
@@ -57,9 +61,9 @@ public class JobWorkflowEvent {
   public void setOutstandingDispositionEvidence(boolean outstanding) { this.outstandingDispositionEvidence = outstanding; }
   public void setResolvedDisposition(String disposition) { this.resolvedDisposition = disposition; }
 
-  public JobWorkflowEvent(long jobId, String decision, String priority, String occurrence, String rule,
+  public JobWorkflowEvent(Job job, String decision, String priority, String occurrence, String rule,
       String issuer, String subject, String justification) {
-    this(jobId, "REVIEW");
+    this(job, "REVIEW");
     this.decision = decision;
     this.priority = priority;
     this.cursorOccurrenceId = occurrence;
@@ -70,5 +74,6 @@ public class JobWorkflowEvent {
   }
 
   public Long getId() { return id; }
+  public Job getJob() { return job; }
   public OffsetDateTime getRecordedAt() { return recordedAt; }
 }

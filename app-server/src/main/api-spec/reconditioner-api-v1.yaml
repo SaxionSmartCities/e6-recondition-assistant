@@ -2830,7 +2830,7 @@ components:
       title: Domain state of a job, used for querying
       description: |
         * `OPEN` — jobs in nonterminal business statuses, including those awaiting review.
-        * `CLOSED` — jobs with status `COMPLETED`, `SCRAPPED`, `REJECTED`, or `FAILED`.
+        * `CLOSED` — jobs with status `COMPLETED`, `SCRAPPED`, `TERMINATED`, or `FAILED`.
         * `ALL` — both open and closed jobs.
       type: string
       enum:
@@ -2843,12 +2843,13 @@ components:
       enum:
         - IN_PROGRESS
         - ESCALATED
-        - SAFETY_STOP
         - ON_HOLD
+        - IN_REPAIR
+        - REPAIRED
+        - PENDING_EVIDENCE
         - COMPLETED
         - SCRAPPED
-        - REJECTED
-        - AWAITING_SUPERVISOR
+        - TERMINATED
         - FAILED
     StepRulePrompt:
       title: Rule prompt presented in a step

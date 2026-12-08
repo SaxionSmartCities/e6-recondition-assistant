@@ -13,6 +13,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import nl.saxion.e6.recondition.domain.EvidenceContext;
+import nl.saxion.e6.recondition.domain.JobStatus;
 import nl.saxion.e6.recondition.domain.entity.Job;
 import nl.saxion.e6.recondition.domain.entity.User;
 import nl.saxion.e6.recondition.domain.entity.WorkflowEvidenceCorrection;
@@ -287,7 +288,7 @@ public class JobWorkflowApplicationService {
     var next = adapter.start();
     var device = devices.register(actor.getOrganization().getId(), deviceIdentifier, deviceTypeId);
     var job = new Job(jobId, actor.getOrganization(), device, actor,
-        payload, next.status().name(), OffsetDateTime.now());
+        payload, JobStatus.valueOf(next.status().name()), OffsetDateTime.now());
     sync(job, adapter, next);
     jobs.save(job);
     if (runtime.readState(job.getId(), job.getOrganizationId()).isPresent()
@@ -404,7 +405,7 @@ public class JobWorkflowApplicationService {
     var pinned = snapshot(state.snapshot());
     var adapter = new WorkflowRehydration(pinned);
     var previous = JobWorkflowPersistence.replay(adapter, events, state);
-    if (!job.getStatus().equals(state.lifecycle().name()) || !Objects.equals(job.getCursor(), write(state.cursor())))
+    if (!job.getStatus().name().equals(state.lifecycle().name()) || !Objects.equals(job.getCursor(), write(state.cursor())))
       throw new IllegalStateException("Inconsistent job state");
     if (!Objects.equals(cursor, state.cursor())) throw new JobWorkflowAnswerOrchestrator.Rejected("Not the current rule");
     var next = WorkflowExecution.answer(previous, adapter.position(cursor),
@@ -446,7 +447,7 @@ public class JobWorkflowApplicationService {
     var pinned = snapshot(state.snapshot());
     var adapter = new WorkflowRehydration(pinned);
     var previous = JobWorkflowPersistence.replay(adapter, runtime.readEvents(jobId, job.getOrganizationId()), state);
-    if (!job.getStatus().equals(state.lifecycle().name()) || !Objects.equals(job.getCursor(), write(state.cursor())))
+    if (!job.getStatus().name().equals(state.lifecycle().name()) || !Objects.equals(job.getCursor(), write(state.cursor())))
       throw new IllegalStateException("Inconsistent job state");
     if (!Objects.equals(cursor, state.cursor())) throw new JobWorkflowAnswerOrchestrator.Rejected("Not the current rule");
     WorkflowExecution.State next;
@@ -511,7 +512,7 @@ public class JobWorkflowApplicationService {
         || !state.snapshot().equals(payload.getPayload())) throw new IllegalStateException("Pinned snapshot mismatch");
     var adapter = new WorkflowRehydration(snapshot(state.snapshot()));
     var previous = JobWorkflowPersistence.replay(adapter, runtime.readEvents(jobId, job.getOrganizationId()), state);
-    if (!job.getStatus().equals(state.lifecycle().name()) || !Objects.equals(job.getCursor(), write(state.cursor())))
+    if (!job.getStatus().name().equals(state.lifecycle().name()) || !Objects.equals(job.getCursor(), write(state.cursor())))
       throw new IllegalStateException("Inconsistent job state");
     if (!Objects.equals(cursor, state.cursor())) throw new JobWorkflowAnswerOrchestrator.Rejected("Not the current rule");
     WorkflowExecution.State next;
@@ -556,7 +557,7 @@ public class JobWorkflowApplicationService {
     var pinned = snapshot(state.snapshot());
     var adapter = new WorkflowRehydration(pinned);
     var previous = JobWorkflowPersistence.replay(adapter, runtime.readEvents(jobId, job.getOrganizationId()), state);
-    if (!job.getStatus().equals(state.lifecycle().name()) || !Objects.equals(job.getCursor(), write(state.cursor()))
+    if (!job.getStatus().name().equals(state.lifecycle().name()) || !Objects.equals(job.getCursor(), write(state.cursor()))
         || !Objects.equals(job.getEscalationContext(), previous.priority().name()))
       throw new IllegalStateException("Inconsistent job state");
     var active = previous.outcomes().get(previous.cursor().section());
@@ -606,7 +607,7 @@ public class JobWorkflowApplicationService {
     var pinned = snapshot(state.snapshot());
     var adapter = new WorkflowRehydration(pinned);
     var previous = JobWorkflowPersistence.replay(adapter, runtime.readEvents(jobId, job.getOrganizationId()), state);
-    if (!job.getStatus().equals(state.lifecycle().name()) || !Objects.equals(job.getCursor(), write(state.cursor())))
+    if (!job.getStatus().name().equals(state.lifecycle().name()) || !Objects.equals(job.getCursor(), write(state.cursor())))
       throw new IllegalStateException("Inconsistent job state");
     boolean scrap = decision == WorkflowExecution.RepairDecision.SCRAP_DEVICE;
     if (!scrap && finals != null && !finals.isEmpty())
@@ -638,7 +639,7 @@ public class JobWorkflowApplicationService {
   }
 
   private void sync(Job job, WorkflowRehydration adapter, WorkflowExecution.State state) {
-    job.setStatus(state.status().name());
+    job.setStatus(JobStatus.valueOf(state.status().name()));
     job.setCursor(write(adapter.identity(state.cursor())));
     job.setEscalationContext(state.priority() == null ? null : state.priority().name());
   }

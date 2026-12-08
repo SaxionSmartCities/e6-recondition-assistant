@@ -22,6 +22,7 @@ import java.util.Objects;
 import java.util.UUID;
 import javax.imageio.ImageIO;
 import nl.saxion.e6.recondition.domain.EvidenceContext;
+import nl.saxion.e6.recondition.domain.JobStatus;
 import nl.saxion.e6.recondition.domain.entity.FileDescriptor;
 import nl.saxion.e6.recondition.repository.JobDao;
 import nl.saxion.e6.recondition.repository.JobWorkflowStateDao;
@@ -78,7 +79,7 @@ public class StagedWorkflowEvidenceService {
       return result(existing);
     }
     if (job != null) {
-      if (List.of("COMPLETED", "SCRAPPED", "TERMINATED", "FAILED", "REJECTED").contains(job.getStatus()))
+      if (List.of(JobStatus.COMPLETED, JobStatus.SCRAPPED, JobStatus.TERMINATED, JobStatus.FAILED).contains(job.getStatus()))
         throw new ClientErrorException("Job is closed", 409);
       revisions.requireRevision(job, request.expectedRevision());
     }

@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.logging.Logger;
+import nl.saxion.e6.recondition.domain.JobStatus;
 import nl.saxion.e6.recondition.domain.entity.JobAudit;
 import nl.saxion.e6.recondition.domain.entity.Job;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowInvalidation;
@@ -35,7 +36,7 @@ public class JobWorkflowFailureRecorder {
   public void record(Long jobId, long organizationId, long observedRevision, String issuer,
       String subject, Throwable failure) throws Exception {
     var job = revisions.lock(jobId, organizationId).orElseThrow(() -> new IllegalStateException("Job missing during failure recording"));
-    var lifecycle = WorkflowLifecycle.valueOf(job.getStatus());
+    var lifecycle = WorkflowLifecycle.valueOf(job.getStatus().name());
     boolean changed = job.getVersion() != observedRevision;
     boolean transition = !changed && !lifecycle.isTerminal();
     var trace = new StringWriter();
@@ -55,7 +56,7 @@ public class JobWorkflowFailureRecorder {
       } else {
         job.markWorkflowWrite();
       }
-      job.setStatus(WorkflowLifecycle.FAILED.name());
+      job.setStatus(JobStatus.FAILED);
     } else {
       job.markWorkflowWrite();
     }

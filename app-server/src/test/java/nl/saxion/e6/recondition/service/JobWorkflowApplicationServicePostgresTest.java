@@ -638,7 +638,7 @@ class JobWorkflowApplicationServicePostgresTest {
           em.getTransaction().commit();
           em.clear();
           em.getTransaction().begin();
-          assertEquals("COMPLETED", em.find(nl.saxion.e6.recondition.domain.entity.Job.class, start.jobId()).getStatus());
+          assertEquals(nl.saxion.e6.recondition.domain.JobStatus.COMPLETED, em.find(nl.saxion.e6.recondition.domain.entity.Job.class, start.jobId()).getStatus());
           var fresh = pinnedJob(em, 101, "failure-test", "failure-test", false);
           var changed = pinnedJob(em, 101, "changed-test", "changed-test", false);
           var missing = pinnedJob(em, 101, "missing-state-test", "missing-state-test", false);
@@ -664,7 +664,7 @@ class JobWorkflowApplicationServicePostgresTest {
             em.clear();
             em.getTransaction().begin();
             var brokenJob = em.find(nl.saxion.e6.recondition.domain.entity.Job.class, broken.jobId());
-            assertEquals("FAILED", brokenJob.getStatus());
+            assertEquals(nl.saxion.e6.recondition.domain.JobStatus.FAILED, brokenJob.getStatus());
             assertEquals(new ObjectMapper().writeValueAsString(broken.state().cursor()), brokenJob.getCursor());
             assertTrue(brokenJob.getVersion() > broken.state().revision());
             var authorization = inject(new JobAuthorization(), "jobs", inject(new JobDao(), "em", em));
@@ -706,7 +706,7 @@ class JobWorkflowApplicationServicePostgresTest {
           em.getTransaction().commit();
           em.clear();
           em.getTransaction().begin();
-          assertEquals("FAILED", em.find(nl.saxion.e6.recondition.domain.entity.Job.class, fresh.jobId()).getStatus());
+          assertEquals(nl.saxion.e6.recondition.domain.JobStatus.FAILED, em.find(nl.saxion.e6.recondition.domain.entity.Job.class, fresh.jobId()).getStatus());
           var state = runtime(em).readState(fresh.jobId(), 101).orElseThrow();
           assertEquals(nl.saxion.e6.recondition.domain.workflow.WorkflowLifecycle.FAILED, state.lifecycle());
           assertEquals(fresh.state().cursor(), state.cursor());
@@ -1187,7 +1187,7 @@ class JobWorkflowApplicationServicePostgresTest {
     assertEquals("b", event.review().subject());
     assertEquals("retry", event.review().justification());
     var job = em.find(nl.saxion.e6.recondition.domain.entity.Job.class, started.jobId());
-    assertEquals("ON_HOLD", job.getStatus());
+    assertEquals(nl.saxion.e6.recondition.domain.JobStatus.ON_HOLD, job.getStatus());
     assertNull(job.getEscalationContext());
     var audits = inject(new JobAuditDao(), "em", em).list(started.jobId(), 101);
     assertEquals(3, audits.size());
@@ -1577,7 +1577,7 @@ class JobWorkflowApplicationServicePostgresTest {
     var id = inject(new JobDao(), "em", em).allocateId();
     var device = inject(new DeviceDao(), "em", em).register(actor.getOrganization().getId(), identifier, 101);
     var job = new nl.saxion.e6.recondition.domain.entity.Job(id, actor.getOrganization(), device,
-        actor, payload, initial.status().name(), java.time.OffsetDateTime.now());
+        actor, payload, nl.saxion.e6.recondition.domain.JobStatus.valueOf(initial.status().name()), java.time.OffsetDateTime.now());
     job.setCursor(new ObjectMapper().writeValueAsString(cursor));
     inject(new JobDao(), "em", em).save(job);
     runtime(em).write(id, actor.getOrganization().getId(), job.getVersion(), payload.getPayload(),

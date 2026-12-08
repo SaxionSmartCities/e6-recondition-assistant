@@ -52,7 +52,7 @@ public class WorkflowJobsResource implements WorkflowJobsApi {
     int size = limit == null ? 25 : limit;
     if (start < 0 || size < 1 || size > 100) throw new BadRequestException("Invalid pagination");
     return Response.ok(service.list(start, size).stream().map(job -> new WorkflowJobSummary()
-        .jobId(job.getId()).status(job.getStatus()).createdAt(job.getCreatedAt())).toList()).build();
+        .jobId(job.getId()).status(job.getStatus().name()).createdAt(job.getCreatedAt())).toList()).build();
   }
 
   @Override

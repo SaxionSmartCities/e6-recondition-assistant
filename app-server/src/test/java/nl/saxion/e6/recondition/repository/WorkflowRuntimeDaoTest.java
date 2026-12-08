@@ -81,7 +81,10 @@ class WorkflowRuntimeDaoTest {
       var payload = JobTestFixtures.payload(em, "runtime");
       var device = new Device(org.getId(), "runtime", 1);
       em.persist(device);
-      em.persist(new Job(job, org, device, operator, payload, "IN_PROGRESS", OffsetDateTime.now()));
+      var jobEntity = new Job(job, org, device, operator, payload, nl.saxion.e6.recondition.domain.JobStatus.IN_PROGRESS, OffsetDateTime.now());
+      em.persist(jobEntity);
+      var constructed = new JobWorkflowEvent(jobEntity, "NOTE");
+      assertSame(jobEntity, constructed.getJob());
       em.flush();
       states.upsert(job, "original", WorkflowLifecycle.IN_PROGRESS, first);
       long firstEvent = events.append(job, "ANSWER");
@@ -94,6 +97,7 @@ class WorkflowRuntimeDaoTest {
       em.clear();
 
       em.getTransaction().begin();
+      assertEquals(job, em.find(JobWorkflowEvent.class, firstEvent).getJob().getId());
       assertTrue(states.find(job, 999).isEmpty());
       assertEquals(first, states.find(job, org.getId()).orElseThrow().cursor());
       assertEquals(List.of("ANSWER", "NOTE"), events.findByJob(job).stream().map(e -> e.type()).toList());

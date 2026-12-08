@@ -64,7 +64,7 @@ class EscalationSummaryTest {
     job.setStartTime(now);
     job.setExecuteTime(now.plusSeconds(30));
     job.setCloseTime(now.plusSeconds(1200));
-    job.setJobStatus(JobStatus.AWAITING_SUPERVISOR);
+    job.setJobStatus(JobStatus.ON_HOLD);
     job.setDeviceId("DEV-444");
     job.setDeviceTypeId(60L);
     job.setDeviceFamily("UNU-05");
@@ -78,7 +78,7 @@ class EscalationSummaryTest {
     assertEquals(now, summary.getStartTime());
     assertEquals(now.plusSeconds(30), summary.getExecuteTime());
     assertEquals(now.plusSeconds(1200), summary.getCloseTime());
-    assertEquals(JobStatus.AWAITING_SUPERVISOR, summary.getJobStatus());
+    assertEquals(JobStatus.ON_HOLD, summary.getJobStatus());
     assertEquals("DEV-444", summary.getDeviceId());
     assertEquals(60L, summary.getDeviceTypeId());
     assertEquals("UNU-05", summary.getDeviceFamily());
@@ -106,7 +106,7 @@ class EscalationSummaryTest {
     EscalationSummary e2 = new EscalationSummary();
     e2.setJobId(1L);
     e2.setStartTime(now);
-    e2.setJobStatus(JobStatus.AWAITING_SUPERVISOR);
+    e2.setJobStatus(JobStatus.ON_HOLD);
     e2.setEscalationReason("reason 2");
 
     EscalationSummary e3 = new EscalationSummary();

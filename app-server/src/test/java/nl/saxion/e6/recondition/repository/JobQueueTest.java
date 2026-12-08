@@ -42,10 +42,10 @@ class JobQueueTest {
       var otherDevice = new Device(otherOrg.getId(), "other", 1);
       em.persist(device);
       em.persist(otherDevice);
-      var open = new Job(1L, org, device, operator, payload, "AWAITING_SUPERVISOR", now);
-      var closed = new Job(2L, org, device, operator, payload, "COMPLETED", now);
-      var rejected = new Job(3L, org, device, operator, payload, "REJECTED", now);
-      var other = new Job(4L, otherOrg, otherDevice, otherOperator, payload, "IN_PROGRESS", now);
+      var open = new Job(1L, org, device, operator, payload, JobStatus.ESCALATED, now);
+      var closed = new Job(2L, org, device, operator, payload, JobStatus.COMPLETED, now);
+      var rejected = new Job(3L, org, device, operator, payload, JobStatus.TERMINATED, now);
+      var other = new Job(4L, otherOrg, otherDevice, otherOperator, payload, JobStatus.IN_PROGRESS, now);
       em.persist(open); em.persist(closed); em.persist(rejected); em.persist(other);
       em.persist(new JobEscalationHistory(open.getId(), "ESCALATED", "{}", 3, now.minusMinutes(3)));
       em.persist(new JobEscalationHistory(open.getId(), "RESOLVED", "{}", 3, now.minusMinutes(2)));
@@ -83,7 +83,7 @@ class JobQueueTest {
       assertEquals(now.minusMinutes(3).toInstant(), ((JobEscalationHistory) dao.queue(filter, new Cursor(10, 0), true).get(0)[2]).getRecordedAt().toInstant());
       em.getTransaction().begin();
       em.persist(new JobWorkflowState(open.getId(), "snapshot", WorkflowLifecycle.IN_PROGRESS, null));
-      em.persist(new JobWorkflowEvent(closed.getId(), "ANSWER"));
+      em.persist(new JobWorkflowEvent(closed, "ANSWER"));
       em.getTransaction().commit();
       assertEquals(true, dao.hasWorkflowRuntime(open.getId()));
       assertEquals(true, dao.hasWorkflowRuntime(closed.getId()));

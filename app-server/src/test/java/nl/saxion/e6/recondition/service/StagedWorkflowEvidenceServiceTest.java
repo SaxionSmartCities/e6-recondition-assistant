@@ -80,7 +80,7 @@ class StagedWorkflowEvidenceServiceTest {
     when(revisions.lock(jobId, 10)).thenReturn(Optional.of(job));
     when(states.findSnapshot(jobId)).thenReturn(Optional.of("snapshot"));
     when(evidence.reserve(any())).thenReturn(true);
-    when(job.getStatus()).thenReturn("COMPLETED", "IN_PROGRESS");
+    when(job.getStatus()).thenReturn(nl.saxion.e6.recondition.domain.JobStatus.COMPLETED, nl.saxion.e6.recondition.domain.JobStatus.IN_PROGRESS);
     assertThrows(ClientErrorException.class, () -> service.stageJob(id, jobId, 0, EvidenceContext.FINAL, "image/jpeg", jpeg));
     doThrow(new OptimisticLockException()).when(revisions).requireRevision(job, 0);
     assertThrows(OptimisticLockException.class, () -> service.stageJob(id, jobId, 0, EvidenceContext.DEFECT, "image/jpeg", jpeg));
@@ -99,7 +99,7 @@ class StagedWorkflowEvidenceServiceTest {
   @Test void stagesJobAndReturnsFileMetadataAndRevision() throws Exception {
     var job = mock(Job.class);
     when(job.getOrganizationId()).thenReturn(10L);
-    when(job.getStatus()).thenReturn("IN_PROGRESS");
+    when(job.getStatus()).thenReturn(nl.saxion.e6.recondition.domain.JobStatus.IN_PROGRESS);
     when(job.getVersion()).thenReturn(4L);
     when(revisions.lock(jobId, 10)).thenReturn(Optional.of(job));
     when(states.findSnapshot(jobId)).thenReturn(Optional.of("snapshot"));

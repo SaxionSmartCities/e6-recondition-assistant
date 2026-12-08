@@ -34,7 +34,7 @@ public class JobDao {
   public boolean hasWorkflowRuntime(long id) {
     return !em.createQuery("select j.id from Job j where j.id = :job and (j.workflowWriteCount > 0 "
             + "or exists (select s.jobId from JobWorkflowState s where s.jobId = j.id) "
-            + "or exists (select e.id from JobWorkflowEvent e where e.jobId = j.id))", Long.class)
+            + "or exists (select e.id from JobWorkflowEvent e where e.job.id = j.id))", Long.class)
         .setParameter("job", id).getResultList().isEmpty();
   }
 
@@ -55,11 +55,11 @@ public class JobDao {
         .setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultStream().findFirst();
   }
 
-  private static final List<String> CLOSED = List.of("COMPLETED", "SCRAPPED", "REJECTED", "FAILED");
+  private static final List<JobStatus> CLOSED = List.of(JobStatus.COMPLETED, JobStatus.SCRAPPED, JobStatus.TERMINATED, JobStatus.FAILED);
   private static final String WORKFLOW = "(j.workflowWriteCount > 0 or exists (select p.id from ConfigurationPayload p"
       + " where p.id = j.configurationPayload.id and p.schemaVersion = 'workflow-snapshot/3')"
       + " or exists (select s.jobId from JobWorkflowState s where s.jobId = j.id)"
-      + " or exists (select e.id from JobWorkflowEvent e where e.jobId = j.id))";
+      + " or exists (select e.id from JobWorkflowEvent e where e.job.id = j.id))";
 
   public long countQueue(JobFilter filter, boolean escalations) {
     var query = em.createQuery("select count(" + (escalations ? "e" : "j") + ")" + fromWhere(filter, escalations), Long.class);
@@ -108,7 +108,7 @@ public class JobDao {
     return query.setFirstResult(offset).setMaxResults(limit).getResultList();
   }
 
-  private static final List<String> WORKFLOW_CLOSED = List.of("COMPLETED", "SCRAPPED", "TERMINATED", "FAILED");
+  private static final List<JobStatus> WORKFLOW_CLOSED = CLOSED;
 
   private String dashboardWhere(Long organizationId, Long operatorId, String view) {
     return " from Job j, Device d where d.id = j.device.id and " + WORKFLOW
@@ -117,7 +117,7 @@ public class JobDao {
         + switch (view) {
           case "active" -> " and j.status not in :closed";
           case "completed" -> " and j.status in :closed";
-          case "escalated" -> " and j.status = 'ESCALATED'";
+          case "escalated" -> " and j.status = :escalated";
           default -> throw new IllegalArgumentException("Invalid dashboard view");
         };
   }
@@ -125,7 +125,8 @@ public class JobDao {
   private void bindDashboard(TypedQuery<?> query, Long organizationId, Long operatorId, String view) {
     if (organizationId != null) query.setParameter("org", organizationId);
     if (operatorId != null) query.setParameter("operator", operatorId);
-    if (!view.equals("escalated")) query.setParameter("closed", WORKFLOW_CLOSED);
+    if (view.equals("escalated")) query.setParameter("escalated", JobStatus.ESCALATED);
+    else query.setParameter("closed", WORKFLOW_CLOSED);
   }
 
   public List<Object[]> dashboardQueue(Long organizationId, Long operatorId, String view, int offset, int limit) {
@@ -145,7 +146,7 @@ public class JobDao {
     if (filter.getOrganizationId() != null) query.setParameter("org", filter.getOrganizationId());
     if (filter.getOperatorId() != null) query.setParameter("operator", filter.getOperatorId());
     if (filter.getStatus() != null && !filter.getStatus().isEmpty())
-      query.setParameter("statuses", filter.getStatus().stream().map(JobStatus::name).toList());
+      query.setParameter("statuses", filter.getStatus());
     if (!escalations && filter.getExecutionState() != JobExecutionState.ALL) query.setParameter("closed", CLOSED);
   }
 }

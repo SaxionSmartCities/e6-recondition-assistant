@@ -25,7 +25,7 @@ public class WorkflowDashboardResource implements WorkflowDashboardApi {
         var job = (Job) row[0];
         var device = (Device) row[1];
         return new WorkflowDashboardJob().jobId(job.getId()).organizationId(job.getOrganizationId())
-            .status(job.getStatus()).createdAt(job.getCreatedAt()).deviceIdentifier(device.getIdentifier())
+            .status(job.getStatus().name()).createdAt(job.getCreatedAt()).deviceIdentifier(device.getIdentifier())
             .deviceTypeId(device.getDeviceTypeId()).revision(job.getActionRevision())
             .escalationPriority(job.getEscalationContext());
       }).toList()).build();

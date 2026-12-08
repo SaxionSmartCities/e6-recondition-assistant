@@ -4,6 +4,7 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 
 import java.time.OffsetDateTime;
+import nl.saxion.e6.recondition.domain.JobStatus;
 import nl.saxion.e6.recondition.domain.entity.ConfigurationPayload;
 import nl.saxion.e6.recondition.domain.entity.Device;
 import nl.saxion.e6.recondition.domain.entity.Job;
@@ -27,6 +28,6 @@ public final class JobFixtures {
     lenient().when(device.getId()).thenReturn(deviceId);
     var payload = new ConfigurationPayload();
     payload.setId(payloadId);
-    return new Job(id, org, device, user(operatorId), payload, status, createdAt);
+    return new Job(id, org, device, user(operatorId), payload, JobStatus.valueOf(status), createdAt);
   }
 }

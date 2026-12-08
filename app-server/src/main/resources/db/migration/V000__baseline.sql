@@ -1480,7 +1480,7 @@ CREATE TABLE public.job (
     device_id bigint NOT NULL,
     operator_id bigint NOT NULL REFERENCES public.app_user(id),
     configuration_payload_id bigint NOT NULL REFERENCES public.configuration_payload(id),
-    status varchar(255) NOT NULL,
+    status varchar(255) NOT NULL CHECK (status IN ('IN_PROGRESS', 'ESCALATED', 'ON_HOLD', 'IN_REPAIR', 'REPAIRED', 'PENDING_EVIDENCE', 'COMPLETED', 'SCRAPPED', 'TERMINATED', 'FAILED')),
     cursor text,
     action_revision bigint NOT NULL,
     current_action text,

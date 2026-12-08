@@ -4,6 +4,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
 import java.util.List;
+import nl.saxion.e6.recondition.domain.entity.Job;
 import nl.saxion.e6.recondition.domain.entity.JobWorkflowEvent;
 import nl.saxion.e6.recondition.domain.projection.WorkflowRuntimeEventSummary;
 
@@ -15,32 +16,32 @@ public class JobWorkflowEventDao {
     return em.createQuery("select new nl.saxion.e6.recondition.domain.projection.WorkflowRuntimeEventSummary(e.id, e.eventType, "
             + "e.decision, e.priority, e.cursorOccurrenceId, e.cursorRuleId, e.actorIssuer, e.actorSubject, e.justification, "
             + "e.outstandingDispositionEvidence, e.resolvedDisposition) "
-            + "from JobWorkflowEvent e where e.jobId = :job order by e.id", WorkflowRuntimeEventSummary.class)
+            + "from JobWorkflowEvent e where e.job.id = :job order by e.id", WorkflowRuntimeEventSummary.class)
         .setParameter("job", jobId).getResultList();
   }
 
   public long append(long jobId, String type) {
-    var event = new JobWorkflowEvent(jobId, type);
+    var event = new JobWorkflowEvent(em.getReference(Job.class, jobId), type);
     em.persist(event);
     return event.getId();
   }
 
   public long appendPendingAnswer(long jobId) {
-    var event = new JobWorkflowEvent(jobId, "ANSWER");
+    var event = new JobWorkflowEvent(em.getReference(Job.class, jobId), "ANSWER");
     event.setOutstandingDispositionEvidence(true);
     em.persist(event);
     return event.getId();
   }
 
   public long appendResolution(long jobId, String occurrence, String rule, String disposition) {
-    var event = new JobWorkflowEvent(jobId, "EVIDENCE_RESOLVED", occurrence, rule);
+    var event = new JobWorkflowEvent(em.getReference(Job.class, jobId), "EVIDENCE_RESOLVED", occurrence, rule);
     event.setResolvedDisposition(disposition);
     em.persist(event);
     return event.getId();
   }
 
   public long appendCommand(long jobId, String type, String occurrence, String rule) {
-    var event = new JobWorkflowEvent(jobId, type, occurrence, rule);
+    var event = new JobWorkflowEvent(em.getReference(Job.class, jobId), type, occurrence, rule);
     em.persist(event);
     return event.getId();
   }
@@ -72,7 +73,7 @@ public class JobWorkflowEventDao {
 
   public long appendReview(long jobId, String decision, String priority, String occurrence, String rule,
       String issuer, String subject, String justification, boolean outstanding) {
-    var event = new JobWorkflowEvent(jobId, decision, priority, occurrence, rule, issuer, subject, justification);
+    var event = new JobWorkflowEvent(em.getReference(Job.class, jobId), decision, priority, occurrence, rule, issuer, subject, justification);
     event.setOutstandingDispositionEvidence(outstanding);
     em.persist(event);
     return event.getId();
