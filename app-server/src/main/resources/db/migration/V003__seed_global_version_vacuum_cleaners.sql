@@ -115,9 +115,9 @@ VALUES (recas_vacuum_version_id, 1, now(), supervisor1_user_id, now(), superviso
 
 INSERT INTO public.configuration_section (id, record_version, created_at, created_by, modified_at, modified_by,
                                           configuration_version_id, section_definition, override_mode, required, sort_order)
-VALUES (recas_vacuum_safety_section_id, 1, now(), supervisor1_user_id, now(), supervisor1_user_id, recas_vacuum_version_id, 'safety-gate', 'LOCKED', TRUE, 10),
-       (recas_vacuum_visual_section_id, 1, now(), supervisor1_user_id, now(), supervisor1_user_id, recas_vacuum_version_id, 'visual-inspection', 'APPEND', TRUE, 20),
-       (recas_vacuum_corrective_section_id, 1, now(), supervisor1_user_id, now(), supervisor1_user_id, recas_vacuum_version_id, 'corrective-actions', 'APPEND', TRUE, 30);
+VALUES (recas_vacuum_safety_section_id, 1, now(), supervisor1_user_id, now(), supervisor1_user_id, recas_vacuum_version_id, 'safety-gate', 'REPLACE', TRUE, 10),
+       (recas_vacuum_visual_section_id, 1, now(), supervisor1_user_id, now(), supervisor1_user_id, recas_vacuum_version_id, 'visual-inspection', 'MERGE', TRUE, 20),
+       (recas_vacuum_corrective_section_id, 1, now(), supervisor1_user_id, now(), supervisor1_user_id, recas_vacuum_version_id, 'corrective-actions', 'MERGE', TRUE, 30);
 
 INSERT INTO public.config_section_rule (configuration_section_id, rule_id, sort_order)
 VALUES (recas_vacuum_safety_section_id, power_cable_id, 10),
@@ -154,7 +154,7 @@ VALUES (recas_water_vacuum_version_id, 1, now(), supervisor1_user_id, now(), sup
 INSERT INTO public.configuration_section (id, record_version, created_at, created_by, modified_at, modified_by,
                                           configuration_version_id, section_definition, override_mode, required, sort_order)
 VALUES (recas_wvc_visual_section_id, 1, now(), supervisor1_user_id, now(), supervisor1_user_id,
-        recas_water_vacuum_version_id, 'visual-inspection', 'APPEND', TRUE, 20),
+        recas_water_vacuum_version_id, 'visual-inspection', 'MERGE', TRUE, 20),
        (recas_wvc_corrective_section_id, 1, now(), supervisor1_user_id, now(), supervisor1_user_id,
         recas_water_vacuum_version_id, 'corrective-actions', 'MERGE', TRUE, 30);
 

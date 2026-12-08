@@ -98,7 +98,8 @@ public final class WorkflowRehydration {
                 section.rules().stream().map(rule -> new WorkflowExecution.Rule(
                         WorkflowExecution.RuleType.valueOf(rule.type().name()), rule.weight(),
                         rule.safetyPriority() == null ? null
-                                : WorkflowExecution.Priority.valueOf(rule.safetyPriority().name()))).toList(),
+                                : WorkflowExecution.Priority.valueOf(rule.safetyPriority().name()),
+                        rule.scrapOnFailure(), rule.handlingInstructions())).toList(),
                 section.scrapCutoff(), section.escalationCutoff(), section.scrapOnAllScoredRulesFail(),
                 section.phase())).toList();
     }
@@ -231,8 +232,32 @@ public final class WorkflowRehydration {
                     throw new IllegalArgumentException("Inconsistent escalation");
                 }
                 var active = state.outcomes().get(state.cursor().section());
-                var expected = decision.decision() == WorkflowExecution.Decision.RESUME
-                        && active.size() > state.cursor().rule() ? List.of(event.cursor()) : List.<WorkflowCursor>of();
+                List<WorkflowCursor> expected;
+                if (decision.decision() == WorkflowExecution.Decision.RESUME) {
+                    if (state.escalationCause() == WorkflowExecution.EscalationCause.SECTION_SCORE) {
+                        expected = new ArrayList<>();
+                        int firstScoredRule = -1;
+                        var rules = snapshot.sections().get(state.cursor().section()).rules();
+                        for (int i = 0; i < rules.size(); i++) {
+                            if (rules.get(i).type() != nl.saxion.e6.recondition.domain.RuleType.SAFETY_GATE
+                                    && rules.get(i).weight() != null && rules.get(i).weight().signum() > 0) {
+                                firstScoredRule = i;
+                                break;
+                            }
+                        }
+                        if (firstScoredRule >= 0) {
+                            for (int r = firstScoredRule; r < active.size(); r++) {
+                                expected.add(identity(new WorkflowExecution.Cursor(state.cursor().section(), r)));
+                            }
+                        }
+                    } else if (active.size() > state.cursor().rule()) {
+                        expected = List.of(event.cursor());
+                    } else {
+                        expected = List.of();
+                    }
+                } else {
+                    expected = List.of();
+                }
                 if (!decision.invalidation().rules().equals(expected)) {
                     throw new IllegalArgumentException("Inconsistent decision invalidation");
                 }
@@ -246,13 +271,13 @@ public final class WorkflowRehydration {
                     throw new IllegalArgumentException("Inconsistent repair history");
                 }
                 List<WorkflowCursor> expected = new ArrayList<>();
-                if (repair.decision() == WorkflowExecution.RepairDecision.COMPLETE) {
+                if (repair.decision() == WorkflowExecution.RepairDecision.REPAIR_DONE) {
                     for (int s = 0; s < state.outcomes().size(); s++) {
                         for (int r = 0; r < state.outcomes().get(s).size(); r++) {
                             expected.add(identity(new WorkflowExecution.Cursor(s, r)));
                         }
                     }
-                } else if (repair.decision() == WorkflowExecution.RepairDecision.CANCEL
+                } else if (repair.decision() == WorkflowExecution.RepairDecision.HOLD
                         && state.outcomes().get(state.cursor().section()).size() > state.cursor().rule()) {
                     expected.add(event.cursor());
                 }

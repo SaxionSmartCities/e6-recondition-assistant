@@ -47,7 +47,7 @@ See [device and risk assignment](Functional_Requirements.md#52-device-and-risk-a
 
 ### A3. Safety Gate Configuration
 
-For each applicable risk, specify observation-only questions and their primary risk, escalation priority, physical handling instructions and, where useful, reference images. Consider visible cable damage, overheating, damaged batteries and liquid ingress where relevant to the device.
+For each applicable risk, specify observation-only questions and their primary risk and, where useful, reference images. Physical handling instructions are optional for each safety rule; when configured, they are displayed immediately if the rule fails, remain accessible while its failed outcome is active, and remain visible only in history once that outcome is cleared as specified in the [workflow model](../design/workflow-model.md#operator-input-at-each-step). Consider visible cable damage, overheating, damaged batteries and liquid ingress where relevant to the device.
 
 See the [safety gate requirements](Functional_Requirements.md#6-safety-gate-module) and [workflow configuration](../design/workflow-model.md#workflow-configuration).
 
@@ -55,7 +55,7 @@ See the [safety gate requirements](Functional_Requirements.md#6-safety-gate-modu
 
 Define device-specific external inspection points, such as housing, controls, connectors and removable or moving parts. Provide observable descriptions and, where useful, reference images showing acceptable and defective conditions.
 
-For each inspection rule, specify whether defect photo evidence is required. See [evidence capture](Functional_Requirements.md#72-evidence-capture) for defaults and enforcement.
+For each inspection rule, specify `requirePhotoOnPass` and `requirePhotoOnFail` as needed. See [evidence capture](Functional_Requirements.md#72-evidence-capture) for defaults and enforcement.
 
 ### A5. Basic Functional Test Definition
 
@@ -71,7 +71,7 @@ List only pre-approved actions for the device family, such as cleaning specific 
 
 ### A8. Escalation and Section Evaluation
 
-For each configured section, specify its position, rules in order, applicable section override mode (`inherit`, `replace` or `merge/append`), rule weights, scrap and escalation cutoffs, and `scrapOnAllScoredRulesFail` (default `true`). Specify any device exclusions and their approved handling. Configure safety questions and handling instructions for relevant hazards such as smoke or sparks.
+For each configured section, specify its `sortOrder`, rules and their `sortOrder`, rule weights, scrap and escalation cutoffs, and `scrapOnAllScoredRulesFail` (default `true`). When a type uses its family configuration, specify `MERGE` or `REPLACE` for type sections as applicable; omitted family sections are inherited. Specify any device exclusions and their approved handling. Configure safety questions and, optionally, handling instructions for relevant hazards such as smoke or sparks.
 
 Use the [workflow model's section evaluation](../design/workflow-model.md#section-evaluation) and [configuration resolution](Functional_Requirements.md#174-layered-configuration--inheritance) when making these choices.
 
@@ -79,7 +79,7 @@ Use the [workflow model's section evaluation](../design/workflow-model.md#sectio
 
 For the deferred dedicated finishing checklist, identify applicable items per device type, such as parts to reinstall, consumables to replace, surfaces to clean, accessories to prepare and a fully closed housing. In the MVP, configured rules follow ordinary section scoring rather than a separate mandatory-check gate. See [reassembly and finishing](Functional_Requirements.md#12-reassembly--finishing).
 
-Specify the initial as-received and final photo settings. Defect photo requirements are specified per inspection rule in A4. See [workflow sections and evidence](Functional_Requirements.md#175-workflow-sections--evidence) for their independent defaults.
+Specify the initial as-received and final photo settings. For each safety, inspection or action rule, independently configure `requirePhotoOnPass` and `requirePhotoOnFail` as needed. Defaults for pass and fail respectively are `false` / `true` for safety and inspection rules, and `true` / `false` for action rules. See [workflow sections and evidence](Functional_Requirements.md#175-workflow-sections--evidence) for the independent settings.
 
 ### A10. Final Quality and Traceability
 

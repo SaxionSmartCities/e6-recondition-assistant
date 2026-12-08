@@ -194,8 +194,7 @@ public class ConfigurationService {
       for (ConfigurationSection section : cvOrg.get().getConfigurationSections()) {
         var mode = section.getOverrideMode();
         String key = section.getSectionDefinition().getSectionKey();
-        if ((mode == OverrideModeType.INHERIT || mode == OverrideModeType.MERGE
-            || mode == OverrideModeType.APPEND || mode == OverrideModeType.LOCKED)
+        if (mode == OverrideModeType.MERGE
             && globalSections.stream().noneMatch(
                 global -> key.equals(global.getSectionDefinition().getSectionKey()))) {
           throw new IllegalArgumentException(
@@ -286,17 +285,9 @@ public class ConfigurationService {
 
     OverrideModeType mode = override.getOverrideMode();
 
-    // LOCKED: ignore override, keep base
-    if (base.getOverrideMode() == OverrideModeType.LOCKED) {
-      return cloneSection(base, parent);
-    }
-
     return switch (mode) {
-      case INHERIT -> cloneSection(base, parent);
       case REPLACE -> cloneSection(override, parent);
       case MERGE -> mergeSectionRules(base, override, parent);
-      case APPEND -> appendSectionRules(base, override, parent);
-      case LOCKED -> cloneSection(base, parent); // Should not happen on override side typically
     };
   }
 
@@ -345,38 +336,11 @@ public class ConfigurationService {
       }
     }
 
-    return target;
-  }
-
-  private ConfigurationSection appendSectionRules(
-      ConfigurationSection base, ConfigurationSection override, ConfigurationVersion parent) {
-    ConfigurationSection target = cloneSection(base, parent);
-
-    Map<String, ConfigSectionRule> baseRules = new HashMap<>();
-    for (ConfigSectionRule rule : target.getRules()) {
-      baseRules.put(rule.getRule().getRuleKey(), rule);
-    }
-
-    for (ConfigSectionRule overrideRule : override.getRules()) {
-      String key = overrideRule.getRule().getRuleKey();
-      if (baseRules.containsKey(key)) {
-        // Update existing rule (e.g. sort order or other link properties)
-        ConfigSectionRule baseRule = baseRules.get(key);
-        baseRule.setSortOrder(overrideRule.getSortOrder());
-        // For now follow APPEND logic: concatenate and deduplicate.
-      } else {
-        // Add new rule
-        target.getRules().add(cloneRule(overrideRule, target));
-      }
-    }
-
-    // Re-sort rules
     target.getRules().sort(Comparator.comparing(ConfigSectionRule::getSortOrder,
         Comparator.nullsLast(Comparator.naturalOrder())));
 
     return target;
   }
-
 
   private Map<String, Object> deepMergeMetadata(
       Map<String, Object> base, Map<String, Object> override) {

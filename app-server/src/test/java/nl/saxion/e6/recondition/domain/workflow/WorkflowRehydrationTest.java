@@ -21,7 +21,7 @@ class WorkflowRehydrationTest {
         var failure = new WorkflowRehydration.AnswerEvent(new WorkflowOutcome(current, WorkflowOutcome.Answer.FAIL));
         var review = new WorkflowRehydration.DecisionEvent(current, WorkflowExecution.Decision.REPAIR,
                 WorkflowExecution.Priority.NORMAL, "reviewer", "repair needed", new WorkflowInvalidation(List.of()));
-        var complete = new WorkflowRehydration.RepairDecisionEvent(current, WorkflowExecution.RepairDecision.COMPLETE,
+        var complete = new WorkflowRehydration.RepairDecisionEvent(current, WorkflowExecution.RepairDecision.REPAIR_DONE,
                 "technician", "fixed", new WorkflowInvalidation(List.of(first, cursor("second", "same"), current)), false);
         var termination = new WorkflowRehydration.TerminationEvent(first, "customer request");
         var history = List.of(firstAnswer, secondAnswer, failure, review, complete, termination);
@@ -61,10 +61,10 @@ class WorkflowRehydrationTest {
         var first = cursor("first", "same");
         var current = cursor("second", "same");
         var answer = new WorkflowRehydration.AnswerEvent(outcome("first", "same", WorkflowOutcome.Answer.PASS));
-        var help = new WorkflowRehydration.CommandEvent(current, WorkflowExecution.Command.HELP);
+        var help = new WorkflowRehydration.CommandEvent(current, WorkflowExecution.Command.TECH_REVIEW);
         var review = new WorkflowRehydration.DecisionEvent(current, WorkflowExecution.Decision.REPAIR,
-                WorkflowExecution.Priority.URGENT, "reviewer", "reason", new WorkflowInvalidation(List.of()));
-        var complete = new WorkflowRehydration.RepairDecisionEvent(current, WorkflowExecution.RepairDecision.COMPLETE,
+                WorkflowExecution.Priority.NORMAL, "reviewer", "reason", new WorkflowInvalidation(List.of()));
+        var complete = new WorkflowRehydration.RepairDecisionEvent(current, WorkflowExecution.RepairDecision.REPAIR_DONE,
                 "technician", "fixed", new WorkflowInvalidation(List.of(first)), false);
         var base = List.<WorkflowRehydration.Event>of(answer, help, review, complete);
         var repaired = adapter.rehydrateEvents(base, List.of(), WorkflowLifecycle.REPAIRED, first);
@@ -77,7 +77,7 @@ class WorkflowRehydrationTest {
         terminate.add(new WorkflowRehydration.TerminationEvent(first, "reason"));
         assertEquals(WorkflowExecution.Status.TERMINATED,
                 adapter.rehydrateEvents(terminate, List.of(), WorkflowLifecycle.TERMINATED, first).status());
-        var cancel = new WorkflowRehydration.RepairDecisionEvent(current, WorkflowExecution.RepairDecision.CANCEL,
+        var cancel = new WorkflowRehydration.RepairDecisionEvent(current, WorkflowExecution.RepairDecision.HOLD,
                 "technician", "cancelled", new WorkflowInvalidation(List.of()), false);
         assertEquals(WorkflowExecution.Status.ON_HOLD, adapter.rehydrateEvents(List.of(answer, help, review, cancel),
                 List.of(), WorkflowLifecycle.ON_HOLD, current).status());
@@ -86,7 +86,7 @@ class WorkflowRehydrationTest {
         assertEquals(WorkflowExecution.Status.PENDING_EVIDENCE,
                 adapter.rehydrateEvents(List.of(answer, help, review, scrap), List.of(),
                         WorkflowLifecycle.PENDING_EVIDENCE, current).status());
-        var bad = new WorkflowRehydration.RepairDecisionEvent(current, WorkflowExecution.RepairDecision.COMPLETE,
+        var bad = new WorkflowRehydration.RepairDecisionEvent(current, WorkflowExecution.RepairDecision.REPAIR_DONE,
                 "technician", "fixed", new WorkflowInvalidation(List.of()), false);
         assertThrows(IllegalArgumentException.class, () -> adapter.rehydrateEvents(List.of(answer, help, review, bad),
                 List.of(), WorkflowLifecycle.REPAIRED, first));
@@ -101,10 +101,10 @@ class WorkflowRehydrationTest {
         var last = cursor("second", "next");
         var a = new WorkflowRehydration.AnswerEvent(outcome("first", "same", WorkflowOutcome.Answer.PASS));
         var b = new WorkflowRehydration.AnswerEvent(outcome("second", "same", WorkflowOutcome.Answer.PASS));
-        var help = new WorkflowRehydration.CommandEvent(second, WorkflowExecution.Command.HELP);
+        var help = new WorkflowRehydration.CommandEvent(second, WorkflowExecution.Command.TECH_REVIEW);
         var hold = new WorkflowRehydration.CommandEvent(second, WorkflowExecution.Command.HOLD);
         var repair = new WorkflowRehydration.DecisionEvent(second, WorkflowExecution.Decision.REPAIR,
-                WorkflowExecution.Priority.URGENT, "reviewer", "reason", new WorkflowInvalidation(List.of()));
+                WorkflowExecution.Priority.NORMAL, "reviewer", "reason", new WorkflowInvalidation(List.of()));
         var pending = new WorkflowRehydration.AnswerEvent(outcome("second", "next", WorkflowOutcome.Answer.PASS), true);
         var fail = new WorkflowRehydration.AnswerEvent(outcome("second", "same", WorkflowOutcome.Answer.FAIL));
         var pendingScrap = new WorkflowRehydration.AnswerEvent(outcome("second", "next", WorkflowOutcome.Answer.FAIL), true);
@@ -152,9 +152,9 @@ class WorkflowRehydrationTest {
         var one = cursor("safety", "one");
         var two = cursor("safety", "two");
         var first = new WorkflowRehydration.AnswerEvent(new WorkflowOutcome(one, WorkflowOutcome.Answer.PASS));
-        var help = new WorkflowRehydration.CommandEvent(two, WorkflowExecution.Command.HELP);
+        var help = new WorkflowRehydration.CommandEvent(two, WorkflowExecution.Command.TECH_REVIEW);
         var scrap = new WorkflowRehydration.DecisionEvent(two, WorkflowExecution.Decision.SCRAP_DEVICE,
-                WorkflowExecution.Priority.URGENT, "reviewer", "reason", new WorkflowInvalidation(List.of()));
+                WorkflowExecution.Priority.NORMAL, "reviewer", "reason", new WorkflowInvalidation(List.of()));
         var undo = new WorkflowRehydration.CommandEvent(two, WorkflowExecution.Command.UNDO);
         var held = adapter.rehydrateEvents(List.of(first, help, scrap, undo), List.of(), WorkflowLifecycle.ON_HOLD, two);
         assertEquals(List.of(WorkflowExecution.Outcome.PASS), held.outcomes().get(0));
@@ -413,7 +413,7 @@ class WorkflowRehydrationTest {
         var current = cursor("second", "next");
         for (var decision : WorkflowExecution.Decision.values()) {
             var invalidation = new WorkflowInvalidation(decision == WorkflowExecution.Decision.RESUME
-                    ? List.of(current) : List.of());
+                    ? List.of(cursor("second", "same"), current) : List.of());
             var review = new WorkflowRehydration.DecisionEvent(current, decision, WorkflowExecution.Priority.NORMAL,
                     "reviewer", "reason", invalidation);
             var status = switch (decision) {
@@ -422,16 +422,17 @@ class WorkflowRehydrationTest {
                 case SCRAP_DEVICE -> WorkflowLifecycle.SCRAPPED;
                 case TERMINATE -> WorkflowLifecycle.TERMINATED;
             };
-            var state = adapter.rehydrateEvents(List.of(first, second, last, review), List.of(), status, current);
+            var expectedCursor = decision == WorkflowExecution.Decision.RESUME ? cursor("second", "same") : current;
+            var state = adapter.rehydrateEvents(List.of(first, second, last, review), List.of(), status, expectedCursor);
             assertNull(state.priority());
             assertEquals(List.of(WorkflowExecution.Outcome.PASS), state.outcomes().get(1));
-            assertEquals(decision == WorkflowExecution.Decision.RESUME ? List.of(WorkflowExecution.Outcome.PASS)
+            assertEquals(decision == WorkflowExecution.Decision.RESUME ? List.of()
                     : List.of(WorkflowExecution.Outcome.PASS, WorkflowExecution.Outcome.FAIL), state.outcomes().get(3));
             if (decision == WorkflowExecution.Decision.RESUME) {
                 assertNull(state.scores().get(3));
             }
             assertThrows(IllegalArgumentException.class,
-                    () -> adapter.rehydrateEvents(List.of(first, second, last, review, review), List.of(), status, current));
+                    () -> adapter.rehydrateEvents(List.of(first, second, last, review, review), List.of(), status, expectedCursor));
         }
         var invalid = new WorkflowRehydration.DecisionEvent(current, WorkflowExecution.Decision.RESUME,
                 WorkflowExecution.Priority.NORMAL, "reviewer", "reason", new WorkflowInvalidation(List.of(cursor("first", "same"))));
@@ -460,19 +461,19 @@ class WorkflowRehydrationTest {
                 WorkflowExecution.Priority.URGENT, "reviewer", "reason", new WorkflowInvalidation(List.of(current)));
         var state = adapter.rehydrateEvents(List.of(safety, review), List.of(), WorkflowLifecycle.ON_HOLD, current);
         assertEquals(List.of(), state.outcomes().get(1));
-        var command = new WorkflowRehydration.CommandEvent(current, WorkflowExecution.Command.HELP);
+        var command = new WorkflowRehydration.CommandEvent(current, WorkflowExecution.Command.TECH_REVIEW);
         var unanswered = new WorkflowRehydration.DecisionEvent(current, WorkflowExecution.Decision.RESUME,
-                WorkflowExecution.Priority.URGENT, "reviewer", "reason", new WorkflowInvalidation(List.of()));
+                WorkflowExecution.Priority.NORMAL, "reviewer", "reason", new WorkflowInvalidation(List.of()));
         assertEquals(state.outcomes(), adapter.rehydrateEvents(List.of(command, unanswered), List.of(),
                 WorkflowLifecycle.ON_HOLD, current).outcomes());
         assertThrows(IllegalArgumentException.class, () -> adapter.rehydrateEvents(List.of(command, review), List.of(),
                 WorkflowLifecycle.ON_HOLD, current));
         var wrongPriority = new WorkflowRehydration.DecisionEvent(current, WorkflowExecution.Decision.RESUME,
-                WorkflowExecution.Priority.NORMAL, "reviewer", "reason", new WorkflowInvalidation(List.of()));
+                WorkflowExecution.Priority.URGENT, "reviewer", "reason", new WorkflowInvalidation(List.of()));
         assertThrows(IllegalArgumentException.class, () -> adapter.rehydrateEvents(List.of(command, wrongPriority),
                 List.of(), WorkflowLifecycle.ON_HOLD, current));
         assertThrows(IllegalArgumentException.class, () -> new WorkflowRehydration.DecisionEvent(current,
-                WorkflowExecution.Decision.RESUME, WorkflowExecution.Priority.URGENT, "reviewer", " ",
+                WorkflowExecution.Decision.RESUME, WorkflowExecution.Priority.NORMAL, "reviewer", " ",
                 new WorkflowInvalidation(List.of())));
     }
 
@@ -481,33 +482,31 @@ class WorkflowRehydrationTest {
         var adapter = adapter();
         var first = new WorkflowRehydration.AnswerEvent(outcome("first", "same", WorkflowOutcome.Answer.PASS));
         var current = cursor("second", "same");
-        for (var command : List.of(WorkflowExecution.Command.HELP, WorkflowExecution.Command.TECH_REVIEW)) {
-            var request = new WorkflowRehydration.CommandEvent(current, command);
-            var initialCursor = cursor("first", "same");
-            var initial = adapter.rehydrateEvents(List.of(new WorkflowRehydration.CommandEvent(initialCursor, command)),
-                    List.of(), WorkflowLifecycle.ESCALATED, initialCursor);
-            assertEquals(List.of(), initial.outcomes().get(1));
-            assertEquals(initialCursor, adapter.identity(initial.cursor()));
-            var state = adapter.rehydrateEvents(List.of(first, request), List.of(),
-                    WorkflowLifecycle.ESCALATED, current);
-            assertEquals(command == WorkflowExecution.Command.HELP ? WorkflowExecution.Priority.URGENT
-                    : WorkflowExecution.Priority.NORMAL, state.priority());
-            assertEquals(List.of(WorkflowExecution.Outcome.PASS), state.outcomes().get(1));
-            assertEquals(List.of(), state.outcomes().get(3));
-            assertEquals(current, adapter.identity(state.cursor()));
-            assertThrows(IllegalArgumentException.class, () -> adapter.rehydrateEvents(List.of(first, request, request),
-                    List.of(), WorkflowLifecycle.ESCALATED, current));
-            assertThrows(IllegalArgumentException.class, () -> adapter.rehydrateEvents(List.of(first, request,
-                    new WorkflowRehydration.AnswerEvent(outcome("second", "same", WorkflowOutcome.Answer.PASS))),
-                    List.of(), WorkflowLifecycle.ESCALATED, current));
-            assertThrows(IllegalArgumentException.class, () -> adapter.rehydrateEvents(List.of(first, request),
-                    List.of(), WorkflowLifecycle.IN_PROGRESS, current));
-            assertThrows(IllegalArgumentException.class, () -> adapter.rehydrateEvents(List.of(request),
-                    List.of(), WorkflowLifecycle.ESCALATED, current));
-        }
+        var command = WorkflowExecution.Command.TECH_REVIEW;
+        var request = new WorkflowRehydration.CommandEvent(current, command);
+        var initialCursor = cursor("first", "same");
+        var initial = adapter.rehydrateEvents(List.of(new WorkflowRehydration.CommandEvent(initialCursor, command)),
+                List.of(), WorkflowLifecycle.ESCALATED, initialCursor);
+        assertEquals(List.of(), initial.outcomes().get(1));
+        assertEquals(initialCursor, adapter.identity(initial.cursor()));
+        var state = adapter.rehydrateEvents(List.of(first, request), List.of(),
+                WorkflowLifecycle.ESCALATED, current);
+        assertEquals(WorkflowExecution.Priority.NORMAL, state.priority());
+        assertEquals(List.of(WorkflowExecution.Outcome.PASS), state.outcomes().get(1));
+        assertEquals(List.of(), state.outcomes().get(3));
+        assertEquals(current, adapter.identity(state.cursor()));
+        assertThrows(IllegalArgumentException.class, () -> adapter.rehydrateEvents(List.of(first, request, request),
+                List.of(), WorkflowLifecycle.ESCALATED, current));
+        assertThrows(IllegalArgumentException.class, () -> adapter.rehydrateEvents(List.of(first, request,
+                new WorkflowRehydration.AnswerEvent(outcome("second", "same", WorkflowOutcome.Answer.PASS))),
+                List.of(), WorkflowLifecycle.ESCALATED, current));
+        assertThrows(IllegalArgumentException.class, () -> adapter.rehydrateEvents(List.of(first, request),
+                List.of(), WorkflowLifecycle.IN_PROGRESS, current));
+        assertThrows(IllegalArgumentException.class, () -> adapter.rehydrateEvents(List.of(request),
+                List.of(), WorkflowLifecycle.ESCALATED, current));
         assertThrows(NullPointerException.class, () -> new WorkflowRehydration.CommandEvent(current, null));
         assertThrows(NullPointerException.class, () -> new WorkflowRehydration.CommandEvent(null,
-                WorkflowExecution.Command.HELP));
+                WorkflowExecution.Command.TECH_REVIEW));
         assertThrows(NullPointerException.class, () -> new WorkflowRehydration.AnswerEvent(null));
     }
 

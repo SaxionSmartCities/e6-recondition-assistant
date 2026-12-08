@@ -155,6 +155,9 @@ public class WorkflowSnapshotResolver {
     if (type != null) {
       var overridden = new HashSet<String>();
       for (ConfigurationSection override : ordered(type)) {
+        if (override.getOverrideMode() != OverrideModeType.MERGE && override.getOverrideMode() != OverrideModeType.REPLACE) {
+          throw new IllegalArgumentException("Unsupported section override mode: " + override.getOverrideMode());
+        }
         String key = key(override);
         List<ConfigurationSection> matches = (family == null ? List.<ConfigurationSection>of() : family.getConfigurationSections()).stream()
             .filter(section -> key(section).equals(key)).toList();
@@ -166,21 +169,39 @@ public class WorkflowSnapshotResolver {
           if (override.getOverrideMode() != OverrideModeType.REPLACE) {
             throw new IllegalArgumentException("Section without family base requires REPLACE: " + key);
           }
-          result.add(override);
+          if (!override.getRules().isEmpty()) {
+            result.add(override);
+          }
         } else {
           ConfigurationSection base = result.get(index);
-          if (base.getOverrideMode() != OverrideModeType.LOCKED
-              && override.getOverrideMode() == OverrideModeType.REPLACE) {
-            result.set(index, override);
-          } else if (base.getOverrideMode() != OverrideModeType.LOCKED
-              && (override.getOverrideMode() == OverrideModeType.MERGE
-                  || override.getOverrideMode() == OverrideModeType.APPEND)) {
+          if (override.getOverrideMode() == OverrideModeType.REPLACE) {
+            if (override.getRules().isEmpty()) {
+              result.remove(index);
+            } else {
+              result.set(index, override);
+            }
+          } else if (override.getOverrideMode() == OverrideModeType.MERGE) {
             result.set(index, mergeRules(base, override));
-          } else if (base.getOverrideMode() != OverrideModeType.LOCKED
-              && override.getOverrideMode() != OverrideModeType.INHERIT
-              && override.getOverrideMode() != OverrideModeType.LOCKED) {
+          } else {
             throw new IllegalArgumentException("Unsupported section override mode: " + override.getOverrideMode());
           }
+        }
+      }
+    }
+    var sectionOrders = new HashSet<Integer>();
+    for (ConfigurationSection section : result) {
+      if (section.getSortOrder() == null || !sectionOrders.add(section.getSortOrder())) {
+        throw new IllegalArgumentException("Duplicate or missing effective section sortOrder: " + section.getSortOrder());
+      }
+      var ruleKeys = new HashSet<String>();
+      var ruleOrders = new HashSet<Integer>();
+      for (ConfigSectionRule link : section.getRules()) {
+        var rule = Objects.requireNonNull(link.getRule(), "rule");
+        if (rule.getRuleKey() == null || !ruleKeys.add(rule.getRuleKey())) {
+          throw new IllegalArgumentException("Duplicate effective rule key in section " + key(section) + ": " + rule.getRuleKey());
+        }
+        if (link.getSortOrder() == null || !ruleOrders.add(link.getSortOrder())) {
+          throw new IllegalArgumentException("Duplicate or missing effective rule sortOrder in section " + key(section) + ": " + link.getSortOrder());
         }
       }
     }
@@ -224,8 +245,9 @@ public class WorkflowSnapshotResolver {
     ConfigurationSection merged = new ConfigurationSection();
     merged.setId(base.getId());
     merged.setSectionDefinition(base.getSectionDefinition());
-    merged.setSortOrder(base.getSortOrder());
-    merged.setOverrideMode(base.getOverrideMode());
+    merged.setSortOrder(override.getSortOrder() != null ? override.getSortOrder() : base.getSortOrder());
+    merged.setRequired(override.getRequired() != null ? override.getRequired() : base.getRequired());
+    merged.setOverrideMode(OverrideModeType.MERGE);
     merged.setScoreLowerCutoff(override.getScoreLowerCutoff() != null ? override.getScoreLowerCutoff() : base.getScoreLowerCutoff());
     merged.setScoreUpperCutoff(override.getScoreUpperCutoff() != null ? override.getScoreUpperCutoff() : base.getScoreUpperCutoff());
     merged.setScrapOnAllScoredRulesFail(override.getScrapOnAllScoredRulesFail() != null ? override.getScrapOnAllScoredRulesFail() : base.getScrapOnAllScoredRulesFail());
@@ -241,14 +263,8 @@ public class WorkflowSnapshotResolver {
       }
       if (existing < 0) {
         rules.add(incoming);
-      } else if (override.getOverrideMode() == OverrideModeType.MERGE) {
+      } else {
         rules.set(existing, incoming);
-      } else if (override.getOverrideMode() == OverrideModeType.APPEND) {
-        ConfigSectionRule updated = new ConfigSectionRule();
-        updated.setRule(rules.get(existing).getRule());
-        updated.setScoreWeight(rules.get(existing).getScoreWeight());
-        updated.setSortOrder(incoming.getSortOrder());
-        rules.set(existing, updated);
       }
     }
     merged.setRules(rules);
@@ -264,7 +280,7 @@ public class WorkflowSnapshotResolver {
       var rule = Objects.requireNonNull(link.getRule(), "rule");
       return new WorkflowSnapshot.Rule(rule.getRuleKey(), rule.getRuleType(), rule.getDisplayName(),
           rule.getDescription(), link.getScoreWeight(), rule.getHazardousAnswer(), rule.getSafetyPriority(),
-          rule.getPhotoRequired());
+          rule.getPhotoRequired(), rule.isScrapOnFailure(), rule.getHandlingInstructions());
     }).toList();
     return new WorkflowSnapshot.Section("section:" + section.getId(), definition.getSectionKey(),
         definition.getDisplayName(), definition.getPhaseType(), rules, section.getScoreLowerCutoff(),
@@ -290,6 +306,10 @@ public class WorkflowSnapshotResolver {
       if (section.getId() == null || section.getId() <= 0 || !sectionIds.add(section.getId())
           || section.getSortOrder() == null) {
         throw new IllegalArgumentException("Unique persisted section identity and order are required");
+      }
+      if (section.getOverrideMode() == null
+          || (section.getOverrideMode() != OverrideModeType.MERGE && section.getOverrideMode() != OverrideModeType.REPLACE)) {
+        throw new IllegalArgumentException("Unsupported section override mode: " + section.getOverrideMode());
       }
       var ruleIds = new HashSet<Long>();
       var ruleKeys = new HashSet<String>();

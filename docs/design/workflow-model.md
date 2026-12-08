@@ -75,10 +75,34 @@ configuration exists, the published family configuration may be used alone only 
 it; the flag defaults to enabled and does not control inheritance by a type configuration. Reject a start with no usable
 configuration or an invalid effective workflow.
 
-When both layers are used, retain section inheritance and override modes. A type section using `INHERIT`, `MERGE` or
-`APPEND` requires a matching family section; `REPLACE` can supply content without one. A new type configuration defaults
-to using its family configuration; the supervisor may choose to make it work alone. Preview draft selection and publication-impact and warning policy remain open for product-owner
-review; previews remain isolated and must not silently use global examples.
+A new type configuration defaults to using its family configuration; the supervisor may choose to make it work alone.
+Only when both layers are used, match sections by `sectionKey`. A family section omitted from the type configuration
+is inherited unchanged. A type section may use:
+
+- `MERGE`: Requires a matching family section. Retain family rules unless a type rule has the same `ruleKey`; the type
+  rule then replaces the family rule completely. Add unmatched type rules. A specified type section setting overrides
+  the family value; an omitted setting inherits it. Explicit clearing is not supported.
+- `REPLACE`: Use the type section and its rules instead of the matching family section. A replacement with no rules
+  removes the matching family section entirely, including its settings and scoring behavior. `REPLACE` may also provide
+  a section without a matching family section.
+
+Within each section of a configuration layer, `ruleKey` values must be unique; duplicate keys make the configuration
+invalid. The same key may occur in different sections or in matching family and type sections. Effective sections must
+also have unique rule keys.
+
+Order effective sections by section `sortOrder` and effective rules within each section by rule `sortOrder`. Duplicate
+section orders within the effective workflow or duplicate rule orders within an effective section make the workflow
+invalid. Under `MERGE`, section `sortOrder` is inherited or overridden like any other section setting. These ordering
+and validation rules also apply when a single configuration layer is used. `INHERIT`, `APPEND` and `LOCKED` are not used.
+
+For each organization-local family and type configuration set, a preview uses the latest draft if present; otherwise,
+it uses the published version. Apply the selected versions' flags and validate the resulting effective workflow.
+Previews remain isolated and must not automatically use global examples.
+
+Before publication, review changes to the selected family and type configurations and the prospective availability and
+validity of affected device types. Explicitly confirm affected types whose prospective workflows are unavailable or
+invalid, including those already unavailable. Recheck the reviewed impact at publication and reject a stale review. See
+[functional requirements §17.4](../requirements/Functional_Requirements.md#174-layered-configuration--inheritance).
 After device type selection, indicate whether an applicable configuration is available for the organization before
 the user proceeds. This indication is not a reservation; at job start, atomically recheck availability, select and
 validate the effective configuration, and pin the snapshot, rejecting the start if the recheck fails. Preview selection
@@ -154,10 +178,8 @@ in their order in the section. The rule type determines its overall meaning:
 | `APPROVED_ACTION` | Perform an action, e.g. 'clean brush'. |
 
 Safety-gate outcomes are enforced immediately; other rule outcomes are evaluated at the end of the section. A safety
-rule may specify a priority for communication to the technician, defaulting to `NORMAL`. `URGENT` means immediate
-assistance is required because of a safety hazard; `NORMAL` means the technician should be informed, but not urgently.
-In an urgent situation the operator is expected to quickly fetch a technician. The application cannot and does not
-prevent the operator from continuing with a different job.
+rule may specify a flag to scrap the device on failure, default set to false. Otherwise, a failed safety issue will 
+escalate so that a technician can check. The application cannot and does not prevent the operator from continuing with a different job.
 
 
 ## Job statuses
@@ -244,19 +266,43 @@ Any operator in the job's organization may also terminate it in either status wi
 | `FAIL` | The safety check, inspection or action was unsuccessful. |
 
 
-For SAFETY_GATE rules, the operator-facing answers are always Yes and No, although their visual presentation may vary. Every safety rule must configure exactly one hazardous answer: it maps to FAIL, and the other maps to PASS. Reject configurations with a missing or invalid mapping; do not assume a default. The Job API receives the mapped PASS or FAIL outcome.
+For SAFETY_GATE rules, the operator gets a question. A positive answer means FAIL, a negative answer is PASS. It is the 
+responsibility of the Supervisor to formulate the question in the right way. The application will not verify the 
+contents of the question. Existing questions will be rewritten where necessary, this is the responsibility of the 
+supervisor. The UI is responsible for coupling the right buttons to the `PASS` and `FAIL` outcomes.
 
-For MVP visual inspection, present **No defect found** → `PASS` and **Defect found** → `FAIL`. For guided corrective actions, present **Issue corrected** → `PASS` and **Issue not corrected** → `FAIL`. Show one observation or action at a time with clear instructions that do not require technical diagnosis. The Job API receives the mapped `PASS` or `FAIL` outcome. Dedicated functional-test presentation is deferred with US-6.2.
+A safety rule may specify physical handling instructions in the job's pinned effective configuration. When the rule
+fails, display any configured instructions immediately alongside the resulting status: `ESCALATED`, `PENDING_EVIDENCE`
+or `SCRAPPED`. Evidence capture shall not delay their display. If no instructions are configured, show no rule-specific
+instructions.
 
-If the operator cannot determine an answer or cannot safely perform the step, they should not guess; they can request assistance via `HELP` or review via `TECH_REVIEW`, subject to the command rules below. These are commands, not additional answers. The workflow engine evaluates the current state and the operator input.
+Keep the instructions for each active failed safety outcome accessible on the job screen, including when an authorized
+user reopens or views the job, alongside applicable status-specific instructions. Scheduling repair, deciding to scrap
+or terminating the job does not itself clear that outcome: its instructions remain visible in `IN_REPAIR`,
+`PENDING_EVIDENCE`, `SCRAPPED` and `TERMINATED` while it remains active.
 
-An inspection or action rule can be answered FAIL, but that does not necessarily mean the job fails: these 
-outcomes are evaluated together at the end of the section. 
+When `REPAIR_DONE` clears all active outcomes, show their instructions only in history. A `RESUME`, `UNDO` or `GO_BACK` moves
+instructions for an outcome to history when it clears that outcome, including any outcomes cleared by a subsequent
+phase-specific operator resume. Instructions for other active failed safety outcomes remain visible. If a rule fails
+again after its previous outcome was cleared, display its configured instructions again.
+
+For MVP visual inspection, present **No defect found** → `PASS` and **Defect found** → `FAIL`. For guided corrective  
+actions, present **Issue corrected** → `PASS` and **Issue not corrected** → `FAIL`. Show one observation or action at  
+a time with clear instructions that do not require technical diagnosis. The Job API receives the mapped `PASS` or  
+`FAIL` outcome. Dedicated functional-test presentation is deferred with US-6.2.
+
+If the operator cannot determine an answer or cannot safely perform the step, they should not guess; they can request  
+assistance via `TECH_REVIEW`, subject to the command rule below. This is a command, not an  
+additional answer. The workflow engine evaluates the current state and the operator input.
+
+An inspection or action rule can be answered FAIL, but that does not necessarily mean the job fails: these outcomes are 
+evaluated together at the end of the section. 
 
 The evaluation proceeds as follows:
-1. Record the rule’s PASS or FAIL outcome. If a safety rule fails, emit EV_ESCALATE with its configured priority.
+1. Record the rule’s PASS or FAIL outcome. If a safety rule fails, emit EV_REVIEW or EV_SCRAP, dependent on the rule  
+   evaluation.
 2. Otherwise, if more rules remain in the current section, emit EV_PASS to advance to the next rule.
-3. If this was the last rule in the section, evaluate the section. Emit EV_SCRAP or EV_ESCALATE(NORMAL) if its 
+3. If this was the last rule in the section, evaluate the section. Emit EV_SCRAP or EV_REVIEW if its 
    evaluation requires it.
 4. If the section passes, emit EV_PASS to advance to the next rule in the next non-empty section, or EV_COMPLETED if no 
    rules remain.
@@ -265,19 +311,63 @@ The cursor moves only when the selected event is applied by the state transition
 
 ## Photo evidence and final disposition
 
-Intake, defect and final photo requirements are independent and default to `false`; there is no section photo requirement. An intake photo, when required, gates progress from initialization until attached or waived. A required defect photo accompanies its defect report unless safety escalation must happen immediately. A final photo documents the device's condition at the final disposition, not necessarily a device ready for reuse.
+Intake and final photo requirements are independent of rule-photo requirements and each default to `false`; there is no
+section photo requirement. A required intake photo blocks rule answers until attached or waived, but does not prevent
+`HOLD`, `TECH_REVIEW` or authorized `TERMINATE` under their normal rules. If scrapping is decided while it is
+outstanding, enter `PENDING_EVIDENCE` until it is attached or waived. A final photo documents the device's condition at
+the final disposition, not necessarily a device ready for reuse.
 
-Never delay safety escalation or handling instructions for a photo. Record any required defect photo that could not be captured as outstanding. Escalation is not a final disposition; if review resumes the job, final evidence is due at the eventual completion or scrap decision.
+Every rule may independently configure `requirePhotoOnPass` and `requirePhotoOnFail`:
 
-When completion or scrapping is decided, including automatic scoring and reviewer decisions from `ESCALATED` or `IN_REPAIR`, enter `PENDING_EVIDENCE` if a required final photo or an outstanding required defect photo has not been attached or waived. Record the intended disposition and the originating decision, retain the cursor and close any active escalation when leaving `ESCALATED`. If no evidence is outstanding, transition directly to the intended terminal status. Once all outstanding evidence is satisfied, transition automatically to that recorded status. The pending status is not a completed or scrapped job and cannot be undone as one.
+| Rule type | `requirePhotoOnPass` default | `requirePhotoOnFail` default |
+| --- | --- | --- |
+| Safety | `false` | `true` |
+| Inspection | `false` | `true` |
+| Action | `true` | `false` |
 
-An authorized technician or supervisor in the job's organization may waive an outstanding required photo if taking it is unsafe or impossible; record the reason and actor. Administrators have this authority only within their own organization. Never require someone to approach or handle an unsafe device for evidence. Authorized users may attach outstanding photos; access is subject to job organization and assignment permissions. Safety stakeholders must review the handling and waiver rules.
+An outcome may be recorded and the workflow may proceed without its required photo; record the missing photo as
+outstanding. Associate the requirement and its photo or waiver with the specific outcome.
 
-Associate intake photos and waivers with the job and intake event, defect photos and waivers with the job and specific defect report or inspection point, and final photos and waivers with the job and specific completion or scrap disposition. Classification is a planned job variable, not a separate evidence owner; final evidence belongs to the disposition and is retained even without a classification. Retain photos, waivers and their immutable history indefinitely in both the MVP and production.
+Safety escalation and direct scrapping are not delayed for photo capture. Escalation is not a final disposition; if review resumes the job, final evidence is due at the 
+eventual completion or scrap decision.
 
-The assigned operator and technicians and supervisors in the job's organization may attach evidence and add evidence corrections in any non-terminal status, including `ESCALATED` and `PENDING_EVIDENCE`, subject to workflow and safety rules. Administrators have these permissions only in their own organization. A correction may designate a different photo as satisfying a requirement; record the actor and reason and preserve the original photo and its history. Evidence and audit history cannot be overwritten or deleted. A correction cannot waive a required photo; waiver authority remains as stated above. Corrections must not delay escalation or require unsafe handling. Once all outstanding evidence is satisfied, the pending disposition transitions automatically. Closed jobs remain locked; corrections are permitted only after an authorized `UNDO` reopens an eligible job.
+Required rule photos apply only to active outcomes. When `GO_BACK`, `UNDO`, `RESUME` or `REPAIR_DONE` clears
+an outcome, its outstanding photo no longer blocks completion or scrapping. Existing photos, waivers and history remain
+preserved. A new outcome requires its own photo or authorized waiver when configured, including after repair; evidence
+for an earlier outcome does not satisfy it.
 
-Evidence, correction and waiver actions, pending disposition and terminal transition are subject to job-wide stale-request rejection and atomic history/state updates. Preserve earlier evidence on `UNDO`, but a new final disposition requires its own final photo or waiver if configured; old evidence remains historical. Termination and application failure retain their existing non-terminal behavior while evidence is pending.
+When completion or scrapping is decided, including automatic scoring and reviewer decisions from `ESCALATED` or  
+`IN_REPAIR`, enter `PENDING_EVIDENCE` if a required intake, final or active outcome photo has not been  
+attached or waived. Record the intended disposition and the originating decision, retain the cursor and close any  
+active escalation when leaving `ESCALATED`. If no evidence is outstanding, transition directly to the intended terminal 
+status. Once all outstanding evidence is satisfied, transition automatically to that recorded status. The pending  
+status is not a completed or scrapped job and cannot be undone as one.
+
+An authorized technician or supervisor in the job's organization may waive an outstanding required photo if taking it  
+is unsafe or impossible; record the reason and actor. Administrators have this authority only within their own  
+organization. Never require someone to approach or handle an unsafe device for evidence. Authorized users may attach  
+outstanding photos; access is subject to job organization and assignment permissions. Safety stakeholders must review  
+the handling and waiver rules.
+
+Associate intake photos and waivers with the job and intake event, rule photos and waivers with the job and specific
+rule outcome, and final photos and waivers with the job and specific completion or scrap
+disposition. Classification is a planned job variable, not a separate evidence owner; final evidence belongs to the
+disposition and is retained even without a classification. Retain photos, waivers and their immutable history
+indefinitely in both the MVP and production.
+
+The assigned operator and technicians and supervisors in the job's organization may attach evidence and add evidence
+corrections in any non-terminal status, including `ESCALATED` and `PENDING_EVIDENCE`, subject to workflow and safety
+rules. Administrators have these permissions only in their own organization. A correction may designate a different
+photo as satisfying a requirement; record the actor and reason and preserve the original photo and its history. Evidence
+and audit history cannot be overwritten or deleted. A correction cannot waive a required photo; waiver authority remains
+as stated above. Once all outstanding evidence is
+satisfied, the pending disposition transitions automatically. Closed jobs remain locked; corrections are permitted only
+after an authorized `UNDO` reopens an eligible job.
+
+Evidence, correction and waiver actions, pending disposition and terminal transition are subject to job-wide
+stale-request rejection and atomic history/state updates. Preserve earlier evidence on `UNDO`, but a new final
+disposition requires its own final photo or waiver if configured; old evidence remains historical. Termination and
+application failure retain their existing non-terminal behavior while evidence is pending.
 
 ## Section evaluation
 
@@ -304,17 +394,19 @@ Each section also has a boolean `scrapOnAllScoredRulesFail`, defaulting to `true
 effective configuration captured in the job snapshot and has no effect in a section without scored rules.
 Evaluate a section with scored rules in this order:
 
-1. If all scored rules failed, emit `EV_SCRAP` when `scrapOnAllScoredRulesFail` is `true`; otherwise emit `EV_ESCALATE(NORMAL)`.
+1. If all scored rules failed, emit `EV_SCRAP` when `scrapOnAllScoredRulesFail` is `true`; otherwise emit 
+   `EV_REVIEW`.
 2. Otherwise, if the score is below the scrap cutoff, emit `EV_SCRAP`.
-3. Otherwise, if the score is below the escalation cutoff, emit `EV_ESCALATE(NORMAL)`.
+3. Otherwise, if the score is below the escalation cutoff, emit `EV_REVIEW`.
 4. Otherwise, the section passes, including when its score equals the escalation cutoff.
 
-All scored rules failing follows the configured outcome regardless of the cutoff values, including when the scrap cutoff is zero.
-Zero-weight rules and safety rules do not affect whether all scored rules failed. A cutoff of 10 requires all scored
-rules to pass to reach that cutoff.
+All scored rules failing follows the configured outcome regardless of the cutoff values, including when the scrap  
+cutoff is zero. Zero-weight rules and safety rules do not affect whether all scored rules failed. A cutoff of 10
+requires all scored rules to pass to reach that cutoff.
 
-Equal cutoffs disable score-based escalation, but all scored rules failing still follows the configured outcome. With both cutoffs
-set to zero, all scored rules failing causes scrapping or normal escalation according to the setting; otherwise, the section passes.
+Equal cutoffs disable score-based escalation, but all scored rules failing still follows the configured outcome. With
+both cutoffs set to zero, all scored rules failing causes scrapping or escalation according to the setting;
+otherwise, the section passes.
 
 A section without scored rules passes without calculating a score, once its safety gates have passed. An empty section
 is skipped when looking for the next rule. After a section passes, emit `EV_PASS` if more rules remain, or
@@ -336,10 +428,9 @@ below.
 | Command | Current JobStatus | Section Phase | Description |
 | --- | --- | --- | --- |
 | `GO_BACK` | `IN_PROGRESS` | any phase | Go to the previous rule, if one exists. |
-| `HELP` | `IN_PROGRESS` | any phase | Request assistance with `URGENT` priority. |
 | `HOLD` | `IN_PROGRESS` | any phase | Safely pause the job, e.g. because of waiting for a part. |
 | `RESUME` | `ON_HOLD`, `REPAIRED` | any phase | Resume the job according to the rules under `HOLD` and `REPAIR_DONE`. |
-| `TECH_REVIEW` | `IN_PROGRESS` | any phase | Request a review with `NORMAL` priority. |
+| `TECH_REVIEW` | `IN_PROGRESS` | any phase | Request a review. |
 | `TERMINATE` | `IN_PROGRESS`, `ON_HOLD`, `REPAIRED` | any phase | Abort the job. |
 
 The commands are buttons in some form in the Operator GUI. A button is disabled when the command is not allowed.
@@ -362,9 +453,6 @@ escalation and completion rules.
 There is no limit to the number of `GO_BACK` commands. Each command moves one executable rule backward and invalidates
 outcomes from the new target onward.
 
-### HELP
-The Help command requests assistance from a technician.
-
 ### HOLD
 Hold is used to pause the job, e.g. because of waiting for a part. The assigned operator or a technician may hold an
 `IN_PROGRESS` job in any phase, including `SAFETY_CHECK`.
@@ -381,7 +469,7 @@ In other phases, resuming from `ON_HOLD` leaves the cursor and existing active o
 contains `SAFETY_GATE` rules. Restarting depends on the section phase, not on the types of its rules.
 
 ### TECH_REVIEW
-The Tech Review command is used to escalate a job to a technician or supervisor for review. It has low urgency. The job 
+The Tech Review command is used to escalate a job to a technician or supervisor for review. The job 
 is blocked until the review is completed. The operator can continue with a different job.
 
 ### TERMINATE
@@ -389,17 +477,12 @@ Terminate is used to abort the job.
 
 ## Technician (or supervisor) decisions on escalations
 
-An `ESCALATED` job has an escalation priority of `NORMAL` or `URGENT`. Whenever a job leaves `ESCALATED`, close the
-active escalation and clear its current priority, including when the job transitions to `FAILED` after an application
-failure. Retain the original priority and the relevant decision or failure in the immutable job history. Closing
+Whenever a job leaves `ESCALATED`, close the active escalation, including when the job transitions to `FAILED` after  
+an application failure. Retain the relevant decision or failure in the immutable job history. Closing
 an escalation due to an application failure does not imply that the underlying issue was resolved.
 
-Both priorities block the affected job pending review by a technician or supervisor; the operator can start a different
-job. The same commands, permissions and resolution decisions apply to both priorities.
-
-For `URGENT` priority, the operator receives a list of technicians in their organization and reaches out to one of
-them for assistance. The method of reaching out is outside the application for now. For `NORMAL` priority, this list
-is not displayed. This list is the only current difference in behavior between the priorities.
+Escalation blocks the affected job pending review by a technician or supervisor; the operator can 
+start a different job.
 
 A technician or supervisor may resolve an escalated job within their authorized organization using 
 `TERMINATE`, `RESUME`, `SCRAP_DEVICE` or `REPAIR`, with a written justification. A reviewer 
@@ -416,17 +499,22 @@ the hazard is resolved.
 Each command or decision is discussed in the next subsections.
 
 ### Resuming an escalated job
-A `RESUME` decision resolves the escalation and puts the job `ON_HOLD`. It clears the current
-rule's active outcome, if present, and leaves the cursor on that rule. If the rule is unanswered, clearing its outcome
-has no effect. The original answer and the reviewer's justification remain in the immutable job history. Do not
-automatically clear uploaded evidence. An operator must then resume the job, becoming its assigned operator.
-That operator resume follows the phase-specific rules under `HOLD`, including restarting a `SAFETY_CHECK` section.
+A `RESUME` decision resolves the escalation and puts the job `ON_HOLD`:
+- For an escalation caused by a single rule failure (such as a safety rule) or an operator `TECH_REVIEW` request, clear
+  the current rule's active outcome, if present, and leave the cursor on that rule. If the rule is unanswered, clearing
+  its outcome has no effect.
+- For an escalation caused by a section score, reset the section cursor to the first scored rule of that section. Clear
+  active outcomes of the first scored rule and all subsequent rules in that section, and discard the section score. Active
+  outcomes for any rules preceding the first scored rule in that section (such as passed safety gates) remain active.
 
-Discard any score for the current section, retaining scores for earlier sections. Reevaluate the current section
-when its last rule is answered again.
-For a section-score escalation, earlier outcomes in the section remain active unless the subsequent operator resume
-restarts a `SAFETY_CHECK` section. Earlier failed outcomes can therefore cause another escalation when the section is
-reevaluated.
+The original answers, scores, and the reviewer's justification remain in the immutable job history. Uploaded evidence
+is not automatically deleted; outstanding photo requirements apply only to active outcomes as defined in the evidence
+lifecycle.
+
+Discard any score for the current section, retaining scores for earlier sections. An operator must then resume the job
+from `ON_HOLD`, becoming its assigned operator. That operator resume follows the phase-specific rules under `HOLD`,
+including restarting a `SAFETY_CHECK` section if applicable. In other phases, the operator resumes at the cursor, answers
+each revisited rule again, and the section is reevaluated when its last rule is answered again.
 
 ### SCRAP_DEVICE
 The Technician decides to scrap the device.  
@@ -457,8 +545,8 @@ Show `UNDO` only to authorized users for eligible statuses. Display the applicab
 transition. A stale request is rejected under the concurrency rules below.
 
 ## Device under repair
-In case of a job status `IN_REPAIR`, a Technician can decide the following. Each decision requires a written
-justification, recorded in the immutable job history.
+In case of a job status `IN_REPAIR`, a Technician can decide on the next step. Each decision requires a written
+justification, recorded in the immutable job history. A `TERMINATE` is also an option.
 
 | Decision | Description |
 |---|---|
@@ -502,10 +590,9 @@ state atomically.
 The backend maintains a Job table representing the current state of each job. It contains the job’s status, cursor,
 assigned operator, timestamps and owning organization. The Job table is updated atomically.
 
-The JobOutcome and JobAudit tables together form the job's immutable history. JobOutcome is append-only and records
+A history of the job should be maintained. A history record is append-only and records
 rule answers, commands and decisions, including the actor, timestamps and justifications. It also records, in order,
-which outcomes are invalidated by a reset. JobAudit records state transitions, including the actor, timestamps, event,
-current and next state, and escalation priority when applicable. Historical rows are not updated or deleted.
+which outcomes are invalidated by a reset. Historical rows are not updated or deleted.
 
 Active outcomes are derived by processing answers and invalidations in order, identified by section occurrence and
 rule. An invalidated outcome is not reused; a new answer becomes active only when it is submitted. Each operation's
@@ -523,17 +610,16 @@ Evaluation of JobStatus and condition will create an event. The event steers the
 | IN_PROGRESS | Non-safety rule fail and more rules to execute in same section| EV_PASS |
 | IN_PROGRESS | Non-safety rule pass and more rules to execute in same section| EV_PASS |
 | IN_PROGRESS | Safety rule pass and more rules to execute in same section| EV_PASS |
-| IN_PROGRESS | Urgent safety issue | EV_ESCALATE(URGENT) |
-| IN_PROGRESS | Normal safety issue | EV_ESCALATE(NORMAL) |
+| IN_PROGRESS | Safety rule fails and `scrapOnFailure` is `true` | EV_SCRAP |
+| IN_PROGRESS | Safety rule fails and `scrapOnFailure` is `false` | EV_REVIEW |
 | IN_PROGRESS | All scored rules failed and `scrapOnAllScoredRulesFail` is `true` | EV_SCRAP |
-| IN_PROGRESS | All scored rules failed and `scrapOnAllScoredRulesFail` is `false` | EV_ESCALATE(NORMAL) |
+| IN_PROGRESS | All scored rules failed and `scrapOnAllScoredRulesFail` is `false` | EV_REVIEW |
 | IN_PROGRESS | Not all scored rules failed and section score below scrap cutoff | EV_SCRAP |
-| IN_PROGRESS | Not all scored rules failed and section score is at or above scrap cutoff but below escalation cutoff | EV_ESCALATE(NORMAL) |
+| IN_PROGRESS | Not all scored rules failed and section score is at or above scrap cutoff but below escalation cutoff | EV_REVIEW |
 | IN_PROGRESS | Section pass and more rules to execute| EV_PASS |
 | IN_PROGRESS | Section pass and no more rules to execute   | EV_COMPLETED |
 | IN_PROGRESS | GO_BACK command issued | EV_GO_BACK |
-| IN_PROGRESS | HELP command issued | EV_ESCALATE(URGENT) |
-| IN_PROGRESS | TECH_REVIEW command issued | EV_ESCALATE(NORMAL) |
+| IN_PROGRESS | TECH_REVIEW command issued | EV_REVIEW |
 | IN_PROGRESS | HOLD command issued in any phase | EV_HOLD |
 | ESCALATED | REPAIR command issued  | EV_REPAIR |
 | ESCALATED | RESUME command issued  | EV_RESUME |
@@ -547,7 +633,7 @@ Evaluation of JobStatus and condition will create an event. The event steers the
 | COMPLETED | UNDO command issued | EV_UNDO |
 | SCRAPPED | UNDO command issued | EV_UNDO |
 | non-terminal | Application failure | EV_FAILURE |
-| non-terminal | TERMINATE command issued  | EV_ABORT |
+| non-terminal | TERMINATE command issued  | EV_TERMINATE |
 
 ### State transition table
 The state transition table defines the navigation flow from one state to the next and the events that trigger the 
@@ -555,38 +641,40 @@ transition. The job maintains a cursor to the active rule being processed. Some 
 `GO_BACK` moves it backward (if possible), and some events do not move it. When the Rule Cursor cell is empty in the
 table below, the event does not affect the cursor.
 
-For `EV_COMPLETED` and `EV_SCRAP`, the listed terminal transition is conditional: if required evidence is outstanding, enter `PENDING_EVIDENCE` instead and retain the intended terminal status. Evidence satisfaction then applies the recorded disposition.
+For `EV_COMPLETED` and `EV_SCRAP`, the listed terminal transition is conditional: if required evidence is outstanding, 
+enter `PENDING_EVIDENCE` instead and retain the intended terminal status. Evidence satisfaction then applies the  
+recorded disposition.
 
 | Event | Current JobStatus | Next JobStatus| Rule Cursor | Description |
 |---|---|---|---|---| 
-| EV_ABORT | non-terminal state | TERMINATED | | Abort job |
 | EV_COMPLETED | IN_PROGRESS | COMPLETED | | Successful job completion |
-| EV_ESCALATE(priority) | IN_PROGRESS | ESCALATED | | Review required; set the active escalation priority to `NORMAL` or `URGENT` |
+| EV_EVIDENCE_SATISFIED | PENDING_EVIDENCE | COMPLETED or SCRAPPED | | Apply the recorded disposition |
 | EV_FAILURE | non-terminal state | FAILED | | Application failure |
 | EV_GO_BACK | IN_PROGRESS | IN_PROGRESS | Reverse| Go back to previous rule |
 | EV_HOLD | IN_PROGRESS | ON_HOLD | | Job is put on pause |
 | EV_PASS | IN_PROGRESS | IN_PROGRESS | Advance| Successful processing, go to next rule|
-| EV_RESUME | ESCALATED | ON_HOLD | | Resolve escalation and pause for operator resumption |
+| EV_RESUME | ESCALATED | ON_HOLD | Conditional reset | Resolve escalation and pause for operator resumption; for section-score escalations, reset cursor to the first scored rule |
 | EV_RESUME | ON_HOLD | IN_PROGRESS | Conditional reset | Resume the workflow; restart the current `SAFETY_CHECK` section as described under `HOLD` |
 | EV_REPAIR | ESCALATED | IN_REPAIR | | Device will be repaired |
 | EV_REPAIRED | IN_REPAIR | REPAIRED | Reset| Mark device as repaired; reset the job cursor to the first executable rule.|
 | EV_RESUME| IN_REPAIR | ON_HOLD | | Cancel repair and pause for operator resumption | 
 | EV_RESUME| REPAIRED | IN_PROGRESS | | Resume the workflow | 
+| EV_REVIEW | IN_PROGRESS | ESCALATED | | Review required |
 | EV_SCRAP | ESCALATED | SCRAPPED | | Device will be scrapped |
 | EV_SCRAP | IN_REPAIR | SCRAPPED | | Device will be scrapped |
-| EV_SCRAP | IN_PROGRESS | SCRAPPED | | Bad score, scrap device   |
-| EV_EVIDENCE_SATISFIED | PENDING_EVIDENCE | COMPLETED or SCRAPPED | | Apply the recorded disposition |
+| EV_SCRAP | IN_PROGRESS | SCRAPPED | | Severe safety issue or bad score, scrap device   |
+| EV_TERMINATE | non-terminal state | TERMINATED | | Terminate job |
 | EV_UNDO | COMPLETED | ON_HOLD | | Reopen the job; invalidate the current outcome and section score |
 | EV_UNDO | SCRAPPED | ON_HOLD | | Reopen the job; invalidate the current outcome and section score |
 
-The diagram visualizes the table above; the table and its evidence condition remain authoritative. `EV_ABORT` and
+The diagram visualizes the table above; the table and its evidence condition remain authoritative. `EV_TERMINATE` and
 `EV_FAILURE` apply to every non-terminal status shown in the group.
 
 ```mermaid
 stateDiagram-v2
     state "Non-terminal statuses" as open {
         IN_PROGRESS --> IN_PROGRESS: EV_PASS / EV_GO_BACK
-        IN_PROGRESS --> ESCALATED: EV_ESCALATE(priority)
+        IN_PROGRESS --> ESCALATED: EV_REVIEW
         IN_PROGRESS --> ON_HOLD: EV_HOLD
         ESCALATED --> ON_HOLD: EV_RESUME
         ESCALATED --> IN_REPAIR: EV_REPAIR
@@ -606,7 +694,7 @@ stateDiagram-v2
     PENDING_EVIDENCE --> SCRAPPED: EV_EVIDENCE_SATISFIED / scrap disposition
     COMPLETED --> ON_HOLD: EV_UNDO
     SCRAPPED --> ON_HOLD: EV_UNDO
-    open --> TERMINATED: EV_ABORT
+    open --> TERMINATED: EV_TERMINATE
     open --> FAILED: EV_FAILURE
 ```
 

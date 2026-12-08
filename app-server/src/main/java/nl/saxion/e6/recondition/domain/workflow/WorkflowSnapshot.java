@@ -84,10 +84,15 @@ public record WorkflowSnapshot(
 
     public record Rule(
             String ruleId, RuleType type, String displayName, String instructions, BigDecimal weight,
-            HazardousAnswer hazardousAnswer, EscalationPriority safetyPriority, boolean photoRequired) {
+            HazardousAnswer hazardousAnswer, EscalationPriority safetyPriority, boolean photoRequired,
+            boolean scrapOnFailure, String handlingInstructions) {
+        public Rule(String ruleId, RuleType type, String displayName, String instructions, BigDecimal weight,
+                    HazardousAnswer hazardousAnswer, EscalationPriority safetyPriority, boolean photoRequired) {
+            this(ruleId, type, displayName, instructions, weight, hazardousAnswer, safetyPriority, photoRequired, false, null);
+        }
         public Rule(String ruleId, RuleType type, String displayName, String instructions, BigDecimal weight,
                     HazardousAnswer hazardousAnswer, EscalationPriority safetyPriority) {
-            this(ruleId, type, displayName, instructions, weight, hazardousAnswer, safetyPriority, false);
+            this(ruleId, type, displayName, instructions, weight, hazardousAnswer, safetyPriority, false, false, null);
         }
         public Rule {
             requireText(ruleId, "ruleId");

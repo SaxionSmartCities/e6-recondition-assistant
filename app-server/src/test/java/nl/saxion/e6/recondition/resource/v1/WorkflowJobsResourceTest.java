@@ -93,11 +93,11 @@ class WorkflowJobsResourceTest {
   void repairDecisionValidatesAndReportsConflicts() {
     var id = 42L;
     var request = new WorkflowRepairRequest().revision(2L)
-        .decision(WorkflowRepairRequest.DecisionEnum.COMPLETE).justification("fixed");
+        .decision(WorkflowRepairRequest.DecisionEnum.REPAIR_DONE).justification("fixed");
     assertThrows(BadRequestException.class, () -> resource.decideWorkflowRepair(id, null));
     assertThrows(BadRequestException.class, () -> resource.decideWorkflowRepair(id,
-        new WorkflowRepairRequest().revision(2L).decision(WorkflowRepairRequest.DecisionEnum.COMPLETE).justification(" ")));
-    when(answers.repairDecision(eq(id), eq(2L), eq(WorkflowExecution.RepairDecision.COMPLETE), eq("fixed"), any()))
+        new WorkflowRepairRequest().revision(2L).decision(WorkflowRepairRequest.DecisionEnum.REPAIR_DONE).justification(" ")));
+    when(answers.repairDecision(eq(id), eq(2L), eq(WorkflowExecution.RepairDecision.REPAIR_DONE), eq("fixed"), any()))
         .thenThrow(new OptimisticLockException());
     assertEquals(409, resource.decideWorkflowRepair(id, request).getStatus());
   }
@@ -309,8 +309,7 @@ class WorkflowJobsResourceTest {
     var cursor = new WorkflowCursor("section", "rule");
     for (var command : WorkflowCommandRequest.CommandEnum.values()) {
       if (command == WorkflowCommandRequest.CommandEnum.TERMINATE) continue;
-      var priority = command == WorkflowCommandRequest.CommandEnum.HELP
-          ? WorkflowExecution.Priority.URGENT : WorkflowExecution.Priority.NORMAL;
+      var priority = WorkflowExecution.Priority.NORMAL;
       var result = new JobWorkflowApplicationService.Result(id, 42L,
           new JobWorkflowPersistence.State("snapshot", WorkflowLifecycle.ESCALATED, cursor, 5),
           List.of(), null, priority);
@@ -360,16 +359,16 @@ class WorkflowJobsResourceTest {
     var cursor = new WorkflowCursor("section", "rule");
     var validCursor = new WorkflowRuleCursor().occurrenceId("section").ruleId("rule");
     var valid = new WorkflowCommandRequest().revision(4L).cursor(validCursor)
-        .command(WorkflowCommandRequest.CommandEnum.HELP);
+        .command(WorkflowCommandRequest.CommandEnum.TECH_REVIEW);
     assertThrows(BadRequestException.class, () -> resource.commandWorkflowJob(id, null));
     assertThrows(BadRequestException.class, () -> resource.commandWorkflowJob(id, new WorkflowCommandRequest()));
     assertThrows(BadRequestException.class, () -> resource.commandWorkflowJob(id,
-        new WorkflowCommandRequest().revision(-1L).cursor(validCursor).command(WorkflowCommandRequest.CommandEnum.HELP)));
+        new WorkflowCommandRequest().revision(-1L).cursor(validCursor).command(WorkflowCommandRequest.CommandEnum.TECH_REVIEW)));
     assertThrows(BadRequestException.class, () -> resource.commandWorkflowJob(id,
         new WorkflowCommandRequest().revision(4L).cursor(new WorkflowRuleCursor().occurrenceId(" ").ruleId("rule"))
-            .command(WorkflowCommandRequest.CommandEnum.HELP)));
+            .command(WorkflowCommandRequest.CommandEnum.TECH_REVIEW)));
     verifyNoInteractions(answers);
-    when(answers.command(id, 4, cursor, WorkflowExecution.Command.HELP))
+    when(answers.command(id, 4, cursor, WorkflowExecution.Command.TECH_REVIEW))
         .thenThrow(new OptimisticLockException()).thenThrow(new JobWorkflowAnswerOrchestrator.Rejected("invalid state"))
         .thenThrow(new ForbiddenException());
     assertEquals(409, resource.commandWorkflowJob(id, valid).getStatus());

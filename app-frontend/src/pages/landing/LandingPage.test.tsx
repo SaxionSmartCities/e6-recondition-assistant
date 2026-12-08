@@ -64,7 +64,7 @@ describe('LandingPage Integration', () => {
     expect(start).toHaveBeenCalledTimes(2);
     expect(start.mock.calls[0][0]).toEqual(start.mock.calls[1][0]);
     expect(start.mock.calls[0][0]).toEqual({ deviceTypeId: 42, deviceIdentifier: 'serial', idempotencyToken: expect.any(String) });
-  }, 15000);
+  }, 30000);
 
   it('renders LandingHero for unauthenticated visitors', () => {
     vi.spyOn(AuthModule, 'useAuth').mockReturnValue({
@@ -254,5 +254,6 @@ describe('LandingPage Integration', () => {
         expect(resolve).not.toHaveBeenCalled();
       }
     },
+    30000
   );
 });

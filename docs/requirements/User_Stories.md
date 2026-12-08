@@ -41,7 +41,7 @@ Notation:
 - Every user, including an Administrator, belongs to exactly one organization. Deny access if that membership cannot be verified; do not infer it from a requested job.
 - Membership assignment is outside the MVP. Access follows the membership and roles in each accepted verified token; changed claims take effect when an updated token is used. Older tokens may retain access until expiry plus allowed clock skew, unless rejected by the per-user issue-time rule in functional requirements §2. An assigned job remains in its creation-time organization and is handed over manually using the applicable workflow. With a token reflecting the change, the former operator loses access except for an Administrator's system-wide read-only access.
 - Operator: Can execute workflows
-- Technician: Inherits Operator capabilities and can review, unlock, or redirect escalated jobs in their own organization with justification
+- Technician: Inherits Operator capabilities and can review and resolve escalated jobs in their own organization with justification using the authoritative decisions: `RESUME` (to `ON_HOLD`), `SCRAP_DEVICE`, `REPAIR`, or `TERMINATE`
 - Supervisor: Inherits Technician capabilities and manages configurations, reference media, users, and permissions in their own organization
 - All roles can read all job data, including evidence and history, in their own organization, independently of assignment.
 - Administrator: System-wide superuser who can manage users, system settings, and global configurations. Has Supervisor job capabilities in their own organization and read-only job access in other organizations.
@@ -50,13 +50,15 @@ Notation:
 
 ### EPIC 2 – Device Intake & Eligibility
 
-#### US‑2.1 Device intake [M]
-**As an operator**, I want to scan or enter a device ID when it arrives, **so that** the system creates a traceable job record.
+#### US‑2.1 Device intake and atomic job start [M]
+**As an operator**, I want to scan or enter a device ID and select the device type upfront in an intake wizard, **so that** the system atomically creates and starts a traceable job with its pinned workflow.
 
 **Acceptance criteria**
-- Device ID is mandatory
-- Job ID is generated automatically
-- Job cannot proceed without ID
+- Device ID and device type selection are both mandatory upfront during intake.
+- Job creation and start are executed as a single atomic operation: the job is created directly in `IN_PROGRESS` with its cursor at the first executable rule and its effective configuration snapshot pinned.
+- If configuration resolution fails, has no rules, or is invalid, no job is created and an error is reported.
+- Job ID is generated automatically; operator cannot modify job identifiers.
+- No unpinned or unstarted job record is persisted.
 
 #### US‑2.2 Capture "as received" condition [S]
 **As an operator**, I want to take an initial photo of the device, **so that** its incoming condition is documented.
@@ -64,6 +66,7 @@ Notation:
 **Acceptance criteria**
 - Photo is mandatory if configured so in workflow configuration, subject to the safety waiver in functional requirements §12.2.
 - Photo or waiver is associated with the job and intake event and retained indefinitely.
+- A required photo blocks rule answers until attached or waived, but not `HOLD`, `TECH_REVIEW` or authorized `TERMINATE` under their normal rules. A scrap decision waits in `PENDING_EVIDENCE` while the photo is outstanding.
 
 #### US‑2.3 Enforce eligibility decision tree [C]
 **Scope:** Deferred beyond the MVP; the proposed decision tree is not an approved operational policy.
@@ -107,27 +110,28 @@ Notation:
 
 ### EPIC 4 – Safety Enforcement
 
-#### US‑4.1 Mandatory safety screening [M]
+#### US‑4.1 Safety screening [M]
 **As the system**, I want operators to answer observation‑only safety questions, **so that** hazards are detected early.
 
 **Acceptance criteria**
-- Each safety question offers Yes and No. Its configuration explicitly identifies which answer indicates a hazard. That answer maps to FAIL; the other maps to PASS. A FAIL immediately escalates and blocks the job according to the workflow model.
+- A positive answer maps to `FAIL` and a negative answer to `PASS`; the supervisor formulates the question accordingly. The UI maps the answer buttons to these outcomes.
+- A safety rule failure is enforced immediately according to US‑4.2.
 - Covers identified risks as configured in the workflow.
 
 #### US‑4.2 Enforce hard safety stops [M]
-**As the system**, I want to escalate the job immediately when a safety risk is detected, **so that** unsafe devices 
-cannot be processed further.
+**As the system**, I want to enforce a failed safety rule immediately, **so that** the affected job cannot continue without the configured response.
 
 **Acceptance criteria**
-- Job is escalted automatically
-- Operator can notify Technician
-- Job cannot continue
+- Each safety rule can specify `scrapOnFailure`, which defaults to `false`.
+- A failed rule escalates the job for technician or supervisor review when `scrapOnFailure` is `false`; otherwise it decides to scrap the device, subject to the final evidence gate.
+- An escalated job is blocked pending review; the operator can work on a different job. A scrap decision enters `PENDING_EVIDENCE` if required evidence is outstanding, or `SCRAPPED` otherwise.
 
-#### US‑4.3 Physical handling instructions [C]
+#### US‑4.3 Physical handling instructions [S]
 **As an operator**, I want to see specific handling instructions for hazardous devices, **so that** I can safely move or store them.
 
 **Acceptance criteria**
-- Safety protocols displayed when risks are detected
+- Physical handling instructions are optional for each safety rule. When configured, they are displayed immediately if the rule fails and remain accessible for each active failed outcome, including when the job is viewed again in `IN_REPAIR`, `PENDING_EVIDENCE`, `SCRAPPED` or `TERMINATED`.
+- When `REPAIR_DONE`, `RESUME`, `UNDO` or `GO_BACK` clears an outcome under the [workflow model](../design/workflow-model.md#operator-input-at-each-step), its instructions remain visible only in history; instructions for other active failures remain visible. A new failure displays its instructions again.
 - Visual cues for hazard types
 
 ---
@@ -143,14 +147,18 @@ cannot be processed further.
 - Offer **No defect found** → `PASS` and **Defect found** → `FAIL`; a non-safety failure follows section evaluation.
 - If an answer cannot be determined or the step cannot be performed safely, request assistance or review rather than guess; this is a command, not a third answer.
 
-#### US‑5.2 Mandatory defect evidence [S]
-**As the system**, I want to require a photo whenever a defect is reported and the configuration dictates evidence,
+#### US‑5.2 Rule outcome evidence [S]
+**As the system**, I want to require a photo when a rule outcome is configured to require evidence,
 **so that** visual proof is available for audit and classification.
 
 **Acceptance criteria**
-- Camera interface triggered automatically upon defect selection
-- Photo or waiver linked to the job and specific defect report or inspection point and retained indefinitely
-- Immediate safety escalation takes precedence; an outstanding photo may be waived as described in functional requirements §12.2.
+- Any rule can independently require a photo for `PASS` and `FAIL`, with defaults by rule type as specified in §7.2.
+- Camera interface triggered automatically when the selected outcome requires a photo.
+- The requirement and photo or waiver are linked to the job and specific rule outcome; photos, waivers and history are retained indefinitely.
+- An outcome may be recorded and the workflow may proceed without its required photo; the missing photo is recorded as outstanding. Safety escalation and direct safety scrapping are not delayed for photo capture.
+- Before the job becomes `COMPLETED` or `SCRAPPED`, outstanding photos for active outcomes must be attached or waived under §12.2. A scrap decision waits in `PENDING_EVIDENCE` while required evidence remains outstanding.
+- When `GO_BACK`, `UNDO`, `RESUME` or `REPAIR_DONE` clears an outcome, its outstanding photo no longer blocks completion or scrapping.
+- A new outcome requires its own photo or authorized waiver when configured, including after repair; evidence for an earlier outcome does not satisfy it.
 
 ---
 
@@ -181,13 +189,13 @@ cannot be processed further.
 - Prompts for "Feel for heat", "Listen for grinding", etc.
 - Standardized response options
 
-#### US‑6.4 Repeat functional test [S]
+#### US‑6.4 Repeat functional test [C]
 **Scope:** Deferred beyond the MVP as a dedicated feature, including comparison with initial results. Configured MVP rules still follow the workflow model's scoring and safety behavior.
 
 **As an operator**, I want to repeat key functional tests after reassembly, **so that** I can verify that the device still works as expected.
 
 **Acceptance criteria**
-- Required final tests are configurable per device type; any required test failure prevents normal completion and routes to `NORMAL` review.
+- Required final tests are configurable per device type.
 - Initial and final results can be compared; detailed comparison behavior will be specified when the feature is prioritized.
 - Neither the tests nor a successful result is required before scrapping; safety escalation is never delayed for testing.
 
@@ -237,14 +245,17 @@ specialist repair or disposal.
 
 **Acceptance criteria**
 - Escalated jobs listed separately for the technician's (or supervisor's) organization
-- Technicians and supervisors can review, unlock, or redirect escalated jobs in their own organization; unlocking or redirecting requires justification and an audit record
+- Technicians and supervisors can review and resolve escalated jobs in their own organization using the authoritative decision set: `RESUME` (to `ON_HOLD`), `SCRAP_DEVICE`, `REPAIR`, and `TERMINATE`; resolving an escalation requires justification and an audit record
+- When resolving an escalation via `RESUME`:
+  - For a single rule failure or operator review request, the cursor remains on that rule and its active outcome is cleared.
+  - For a section-score escalation, the cursor resets to the first scored rule of that section, clearing active outcomes from that rule onward in the section and discarding the section score, preventing an immediate re-escalation loop.
 
 #### US‑8.3 Justification logging [S]
-**As a technician**, I want to record a mandatory reason when overriding or unlocking an escalated job in my 
+**As a technician**, I want to record a mandatory reason when deciding on an escalated job in my
 organization, **so that** there is accountability for exceptions and for auditability and data analysis.
 
 **Acceptance criteria**
-- Text input required for overrides
+- Text input required for escalation decisions (`RESUME`, `SCRAP_DEVICE`, `REPAIR`, `TERMINATE`)
 - Reason stored in the audit trail
 
 ---
@@ -275,6 +286,8 @@ organization, **so that** there is accountability for exceptions and for auditab
 ### EPIC 10 – Quality Classification & Job Closure
 
 #### US‑10.1 Automatic outcome classification [S]
+**Scope:** Grading and technician grade overrides are deferred beyond the MVP.
+
 **As the system**, I want to assign the final device classification (Reconditioned / Limited / Reject) automatically, **so that** grading is consistent.
 
 **Acceptance criteria**
@@ -287,17 +300,18 @@ organization, **so that** there is accountability for exceptions and for auditab
 trail.
 
 **Acceptance criteria**
-- The job automatically becomes `COMPLETED` and is locked when the final section passes, no rules remain and required final and outstanding defect evidence has been attached or waived.
+- The job automatically becomes `COMPLETED` and is locked when the final section passes, no rules remain and required intake, final and active rule-outcome evidence has been attached or waived.
 - No further edits possible by operator until an authorized UNDO; audit history is immutable.
 
 #### US‑10.3 Job Reopening [M]
-**As an technician**, I want to reopen a COMPLETED or SCRAPPED job, **so that** i or the operator can correct 
+**As a technician**, I want to reopen a `COMPLETED` or `SCRAPPED` job, **so that** I or the operator can correct
 the final decision.
 
 **Acceptance criteria**
-- Finalized job can be unlocked (if finals state is COMPLETED or SCRAPPED)
-- Operator can work on the job
-- Previous final state remains as is, new final state is added to the job history.
+- Reopening follows a two-stage protocol: an authorized technician issues `UNDO` to transition a `COMPLETED` or `SCRAPPED` job to `ON_HOLD`, followed by an operator issuing `RESUME` to transition it to `IN_PROGRESS`.
+- `UNDO` retains the current section occurrence and rule cursor, clears the current rule's active outcome (if present), and discards the current section score; earlier outcomes, scores, immutable history, and uploaded evidence are preserved.
+- On `RESUME`, the operator becomes the assigned operator and phase-specific reset rules apply (such as restarting a `SAFETY_CHECK` section); the current rule is answered again and the section is reevaluated normally.
+- The previous final state and the `UNDO` action remain preserved in the immutable audit history; a new final state is recorded when the job subsequently closes.
 
 ---
 
@@ -325,6 +339,9 @@ workflow version, **so that** I have a complete and immutable audit trail.
 
 **Acceptance criteria**
 - A type configuration may use its organization's family configuration or work alone; section inheritance and override modes apply when both are used.
+- When both layers are used, omitted family sections are inherited unchanged. A type may merge or replace a section; an empty replacement removes the matching family section.
+- Duplicate `ruleKey` values within a section of a configuration layer or an effective section are invalid. The same key may occur in different sections or matching family and type sections.
+- Effective sections and their rules are ordered by `sortOrder`. Duplicate section orders in the workflow or rule orders within a section are rejected, including for a single layer. See [§17.4](Functional_Requirements.md#174-layered-configuration--inheritance) for merge and replacement semantics.
 - Global configurations are a library of examples, not automatic bases or fallbacks. Whether copying from that library is supported remains open.
 
 #### US‑11.4 Effective Configuration Resolution [M]

@@ -108,6 +108,8 @@ public class ConfigurationReadService {
         .safetyPriority(rule.getSafetyPriority() == null ? null : nl.saxion.e6.recondition.api.v1.model.SafetyPriority.valueOf(rule.getSafetyPriority().name()))
         .lockedOutcomeMessage(rule.getLockedOutcomeMessage())
         .photoRequired(rule.getPhotoRequired())
+        .scrapOnFailure(rule.isScrapOnFailure())
+        .handlingInstructions(rule.getHandlingInstructions())
         .organizationId(rule.getOrganization() == null ? null : rule.getOrganization().getId())
         .deviceFamilyId(rule.getDeviceFamily() == null ? null : rule.getDeviceFamily().getId());
   }

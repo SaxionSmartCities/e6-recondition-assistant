@@ -9,7 +9,7 @@ This overview summarizes the documented requirements, not necessarily implemente
 | Device family metadata | Defines included and excluded devices. | Select a device category from a predefined list; metadata itself is configured, not answered. |
 | Risk profile | Defines characteristics and the assigned risk level. | Observable attributes may be **Yes/No**, such as battery present. The system assigns the risk level. |
 | Safety gate | Screens for hazards before processing. | **Yes/No** for each observation. A confirmed risk immediately locks the job; the operator cannot override it. |
-| Visual inspection points | Checks housing, controls, connectors and other external parts. | **No defect found / Defect found** maps to `PASS` / `FAIL`. A defect photo is required only when configured, subject to safety and waiver rules. |
+| Visual inspection points | Checks housing, controls, connectors and other external parts. | **No defect found / Defect found** maps to `PASS` / `FAIL`. Each outcome can require a photo, subject to the workflow model's evidence and waiver rules. |
 | Basic functional test | Guides a safe, scripted test. | Dedicated presentation is deferred beyond the MVP; §8.2 specifies **Functions normally / Does not function normally**. |
 | Performance checks | Checks qualitative output without measurements or diagnostics. | Configuration-specific qualitative outcomes; for example, **full / weak / no suction** for a vacuum. No universal answer set is specified. |
 | Approved corrective actions | Lists permitted actions such as cleaning or replacing consumables. | **Issue corrected / Issue not corrected** maps to `PASS` / `FAIL`. Replacement logging is a separate Could-have. |

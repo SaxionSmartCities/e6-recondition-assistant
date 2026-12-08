@@ -29,20 +29,20 @@ The following are illustrative risk characteristics, not verified catalog entrie
 
 ## B3. Safety Gate Configuration
 
-Example observation-only questions and their primary risks are shown below. The priorities are fictional configuration choices. Physical handling instructions are deliberately **not specified**: qualified reviewers must provide them before any real use, including safe handling, isolation and notification appropriate to the facility and hazard. These questions are not a complete safety assessment.
+Example observation-only questions and their primary risks are shown below. Physical handling instructions are deliberately **not specified**: qualified reviewers must provide them before any real use, including safe handling, isolation and notification appropriate to the facility and hazard. These questions are not a complete safety assessment.
 
-| Question | Primary risk | Example priority | Physical handling instructions |
-|---|---|---|---|
-| Is the cable or plug visibly damaged? | `MAINS_CABLE` | `NORMAL` | Pending qualified review |
-| Is the battery swollen, leaking or cracked? | `BATTERY` | `URGENT` | Pending qualified review |
-| Are there visible signs of burning, melting, smoke, sparks or liquid ingress? | `ELECTRICAL` | `URGENT` | Pending qualified review |
-| Is the brush roll or its guard visibly broken or exposed? | `MOVING_PARTS` | `NORMAL` | Pending qualified review |
+| Question | Primary risk | Physical handling instructions |
+|---|---|---|
+| Is the cable or plug visibly damaged? | `MAINS_CABLE` | Pending qualified review |
+| Is the battery swollen, leaking or cracked? | `BATTERY` | Pending qualified review |
+| Are there visible signs of burning, melting, smoke, sparks or liquid ingress? | `ELECTRICAL` | Pending qualified review |
+| Is the brush roll or its guard visibly broken or exposed? | `MOVING_PARTS` | Pending qualified review |
 
 Apply the type associations in B2 when selecting applicable questions. Reference images may be added after review. See the [safety gate requirements](Functional_Requirements.md#6-safety-gate-module) and [workflow configuration](../design/workflow-model.md#workflow-configuration) for behavior, not the example's values.
 
 ## B4. Visual Inspection Points
 
-The following example inspection rules require a defect photo; acceptable and defective reference images are not yet supplied.
+The following example inspection rules require a photo on `FAIL` but not on `PASS`; acceptable and defective reference images are not yet supplied.
 
 | Point | Example OK observation | Example NOT OK observation | Defect photo required |
 |---|---|---|---|
@@ -74,14 +74,14 @@ Motor housing work, electrical repairs and battery cell replacement are outside 
 
 ## B8. Escalation and Section Evaluation
 
-The table illustrates one hypothetical organization family configuration. Its choices are not recommended thresholds or mandatory sections. Rules appear in the order listed; `inherit` illustrates how a type configuration could retain a family section. Safety question applicability follows B2 and B3.
+The table illustrates one hypothetical organization family configuration. Its choices are not recommended thresholds or mandatory sections. Positions illustrate section `sortOrder`; rules appear in rule `sortOrder`. A type using this family retains an unchanged family section by omitting it from the type configuration. Override modes apply only when both layers are used. Safety question applicability follows B2 and B3.
 
-| Position | Example section and ordered rules | Override mode | Weights | Scrap / escalation cutoffs |
-|---|---|---|---|---|
-| 1 | Safety: applicable questions in B3 order | `inherit` | Safety rules unscored | Not specified |
-| 2 | Visual inspection: housing, wheels, controls, hose and nozzle | `inherit` | 1 each | 2 / 6 |
-| 3 | Corrective actions: applicable candidates in B7 order, if approved | `inherit` | 0 each | Not specified |
-| 4 | Finishing: checks in B9 order | `inherit` | Unscored confirmations | Not specified |
+| Position | Example section and ordered rules | Weights | Scrap / escalation cutoffs |
+|---|---|---|---|
+| 1 | Safety: applicable questions in B3 order | Safety rules unscored | Not specified |
+| 2 | Visual inspection: housing, wheels, controls, hose and nozzle | 1 each | 2 / 6 |
+| 3 | Corrective actions: applicable candidates in B7 order, if approved | 0 each | Not specified |
+| 4 | Finishing: checks in B9 order | Unscored confirmations | Not specified |
 
 For example, three of four equal-weight inspection rules passing gives a score of 7.5. This demonstrates the calculation only, not a judgment that a particular defect is safe or acceptable. Safety failures and scored section outcomes follow the [workflow model](../design/workflow-model.md#section-evaluation); individual non-safety failures are not automatically immediate escalations. The unscored finishing rules here do not enforce the dedicated mandatory checklist deferred beyond the MVP. Burning, smoke or sparks belong in reviewed safety questions and handling instructions rather than an assumed routing rule. Handling of devices outside this example's scope requires separate approved configuration.
 
@@ -89,7 +89,7 @@ For example, three of four equal-weight inspection rules passing gives a score o
 
 Illustrative finishing checks, in order: reinstall the dust container and any removed filter; secure the hose and applicable attachments; clean the exterior; prepare accessories; and check that the housing is closed. Any replacement consumable and its compatibility require review.
 
-For this example, the initial as-received photo setting is `false` and the final ready-for-next-stage photo setting is `true`. These are configuration choices, not general mandates; rule-specific defect photos in B4 are independent. See [workflow sections and evidence](Functional_Requirements.md#175-workflow-sections--evidence).
+For this example, the initial as-received photo setting is `false` and the final ready-for-next-stage photo setting is `true`. These are configuration choices, not general mandates. Rule-photo settings are independent: the safety questions in B3 and inspection rules in B4 use `requirePhotoOnPass: false` and `requirePhotoOnFail: true`; the corrective actions in B7, if approved, use `requirePhotoOnPass: true` and `requirePhotoOnFail: false`. The finishing checks in B9, when configured as actions, use the same action settings. See [workflow sections and evidence](Functional_Requirements.md#175-workflow-sections--evidence).
 
 ## B10. Final Quality and Traceability
 

@@ -37,7 +37,7 @@ The system has the following components:
 *   **Token Validation:** The backend validates incoming JWTs against the OIDC provider's public keys.
 *   **Identity Propagation:** User identity and roles are extracted from JWT claims and used for RBAC.
 
-The target role model has four roles: Operators execute the basic workflow; Technicians inherit Operator capabilities and review, unlock or redirect escalations within their own organization; Supervisors inherit Technician capabilities within their own organization and manage its configuration, reference media, users and permissions; Administrators are system-wide superusers managing global and organization configuration. Unlocks and redirects require justification and an audit record, and safety restrictions still apply. Exact job ownership and approval permissions still need to be specified; configuration privileges must not be used to infer them.
+The target role model has four roles: Operators execute the basic workflow; Technicians inherit Operator capabilities and review escalations within their own organization, resolving them using `RESUME` (to `ON_HOLD`), `SCRAP_DEVICE`, `REPAIR`, or `TERMINATE`; Supervisors inherit Technician capabilities within their own organization and manage its configuration, reference media, users and permissions; Administrators are system-wide superusers managing global and organization configuration. Review decisions require justification and an audit record, and safety restrictions still apply. Exact job ownership and approval permissions still need to be specified; configuration privileges must not be used to infer them.
 
 This is a target, not a complete description of enforced access. The [JobService authorization analysis](JobService-authorization.md) is historical and should be checked against the current `JobAuthorization` implementation.
 
@@ -62,7 +62,7 @@ The interaction between the UI and the backend uses REST requests and persisted 
 2.  **Current Action:** The backend returns the persisted action to the operator.
 3.  **Submission:** The UI submits the outcome and evidence references with an idempotency key.
 4.  **Decisioning:** The service validates the input and persists the next action (Proceed, Retest, or Escalate).
-5.  **Escalation Review:** A Technician reviews escalated jobs within their own organization; a Supervisor also has Technician capabilities within that organization. An authorized intervention such as "Unlock" or "Redirect" requires a justification stored in the audit log. Exact job ownership and approval permissions remain to be decided.
+5.  **Escalation Review:** A Technician reviews escalated jobs within their own organization; a Supervisor also has Technician capabilities within that organization. An authorized decision (`RESUME` to `ON_HOLD`, `SCRAP_DEVICE`, `REPAIR`, or `TERMINATE`) requires a justification stored in the audit log. Exact job ownership and approval permissions remain to be decided.
 
 ---
 

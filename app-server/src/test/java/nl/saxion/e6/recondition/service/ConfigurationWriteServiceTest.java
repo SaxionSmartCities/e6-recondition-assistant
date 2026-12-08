@@ -818,9 +818,9 @@ class ConfigurationWriteServiceTest {
 
     @Test
     void rejectsInvalidScoringBeforeLocking() {
-        var badWeight = new SectionWriteRequest("a", OverrideModeType.APPEND, false, 0, null, null,
+        var badWeight = new SectionWriteRequest("a", OverrideModeType.MERGE, false, 0, null, null,
                 BigDecimal.ZERO, BigDecimal.TEN, false, List.of(new SectionRuleWrite(1L, BigDecimal.valueOf(11))));
-        var badCutoffs = new SectionWriteRequest("a", OverrideModeType.APPEND, false, 0, List.of(), null,
+        var badCutoffs = new SectionWriteRequest("a", OverrideModeType.MERGE, false, 0, List.of(), null,
                 BigDecimal.TEN, BigDecimal.ZERO, false, null);
         assertThrows(BadRequestException.class, () -> service.createSection(7L, badWeight));
         assertThrows(BadRequestException.class, () -> service.createSection(7L, badCutoffs));

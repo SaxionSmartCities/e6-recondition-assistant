@@ -29,7 +29,7 @@ graph TD
     FinalQualityGate -.->|Failure| Escalation
 
     Escalation --> TechnicianReview[Technician or Supervisor Review<br/>Own Organization]
-    TechnicianReview -->|Authorized unlock with justification| Reassembly
+    TechnicianReview -->|Authorized decision with justification: RESUME (to ON_HOLD) / REPAIR / SCRAP_DEVICE / TERMINATE| Reassembly
     TechnicianReview -->|Technician reject/scrap| End
 
     subgraph "Intake & Preparation"
@@ -87,7 +87,7 @@ application allows flexibility in the subdivision in sections and naming them.
 | **reassembly** | Finishing checklist and reinstallation confirmation. |
 | **final-quality-gate** | Repeated functional tests and outcome classification. |
 | **escalation-handling** | Automatic or manual "Hard Stop" locking of a job. |
-| **technician-review** | Review by a technician or supervisor in their own organization; unlocking or redirecting requires justification and an audit record. |
+| **technician-review** | Review by a technician or supervisor in their own organization; resolving an escalation using `RESUME` (to `ON_HOLD`), `SCRAP_DEVICE`, `REPAIR`, or `TERMINATE` requires justification and an audit record. |
 
 ---
 *Derived from `docs/analysis/sectionType_vs_ruleType_Analysis.md`*

@@ -30,11 +30,15 @@ A predefined type is required. A published type configuration works alone or req
 
 When a type configuration uses a family configuration, the type can adapt its sections using override modes. Consider a family inspection section with two checks and a type that needs an additional check:
 
-| Mode | How to think about it |
+| Choice | How to think about it |
 | :--- | :--- |
-| **Inherit** | Keep the base value. |
-| **Replace** | Use the type section instead of the family section. |
-| **Merge/Append** | Combine family rules with type rules, such as the additional check. |
+| Omit the type section | Inherit the family section unchanged. |
+| `REPLACE` | Use the type section instead; an empty replacement removes the matching family section. |
+| `MERGE` | Add type rules and completely replace matching family rules. |
+
+Effective sections and their rules are sorted by their respective `sortOrder` values; duplicate section orders or rule orders within a section make the workflow invalid, including when a single layer is used.
+
+Rule keys must be unique within each section of a configuration layer and within each effective section. The same key may occur in different sections or in matching family and type sections.
 
 These are illustrative choices, not recommendations for a particular device. See the [workflow model](../design/workflow-model.md#workflow-configuration) for resolution details; configuration choices remain subject to its safeguards.
 

@@ -60,8 +60,8 @@ class WorkflowPreviewReplayTest {
 
   @Test
   void escalationReviewAndScrap() {
-    var help = new WorkflowPreviewReplay.Command(FIRST, WorkflowExecution.Command.HELP);
-    assertEquals(WorkflowExecution.Priority.URGENT, run(true, help).priority());
+    var help = new WorkflowPreviewReplay.Command(FIRST, WorkflowExecution.Command.TECH_REVIEW);
+    assertEquals(WorkflowExecution.Priority.NORMAL, run(true, help).priority());
     assertEquals(WorkflowExecution.Status.SCRAPPED, run(true, help,
         new WorkflowPreviewReplay.Review(FIRST, WorkflowExecution.Decision.SCRAP_DEVICE, "reviewed")).status());
     assertEquals(WorkflowExecution.Status.SCRAPPED, run(true,
@@ -90,7 +90,7 @@ class WorkflowPreviewReplayTest {
     assertThrows(IllegalArgumentException.class, () -> run(true, new WorkflowPreviewReplay.Evidence(FIRST)));
     assertThrows(IllegalArgumentException.class, () -> run(true, new WorkflowPreviewReplay.Lifecycle(FIRST, "repair")));
     assertThrows(IllegalArgumentException.class, () -> run(true,
-        new WorkflowPreviewReplay.Command(FIRST, WorkflowExecution.Command.HELP),
+        new WorkflowPreviewReplay.Command(FIRST, WorkflowExecution.Command.TECH_REVIEW),
         new WorkflowPreviewReplay.Review(FIRST, WorkflowExecution.Decision.REPAIR, "repair")));
   }
 }

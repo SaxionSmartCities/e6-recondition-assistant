@@ -657,6 +657,8 @@ CREATE TABLE public.rule (
                              locked_outcome_message text,
                              hazardous_answer varchar,
                              safety_priority varchar,
+                             scrap_on_failure boolean DEFAULT false NOT NULL,
+                             handling_instructions text,
                              CONSTRAINT rule_rule_type_check CHECK (((rule_type)::text = ANY ((ARRAY['SAFETY_GATE'::character varying, 'INSPECTION_POINT'::character varying, 'APPROVED_ACTION'::character varying])::text[])))
 );
 
@@ -1572,7 +1574,7 @@ CREATE TABLE public.job_workflow_event (
         AND priority IS NOT NULL AND priority IN ('NORMAL', 'URGENT') AND cursor_occurrence_id IS NOT NULL AND cursor_rule_id IS NOT NULL
         AND actor_issuer IS NOT NULL AND actor_subject IS NOT NULL AND justification IS NOT NULL
         AND length(trim(justification)) > 0)
-        OR (event_type = 'REPAIR_DECISION' AND decision IN ('COMPLETE', 'CANCEL', 'SCRAP_DEVICE')
+        OR (event_type = 'REPAIR_DECISION' AND decision IN ('REPAIR_DONE', 'HOLD', 'SCRAP_DEVICE')
         AND decision IS NOT NULL AND priority IS NULL AND cursor_occurrence_id IS NOT NULL AND cursor_rule_id IS NOT NULL
         AND actor_issuer IS NOT NULL AND actor_subject IS NOT NULL AND justification IS NOT NULL
         AND length(trim(justification)) > 0)

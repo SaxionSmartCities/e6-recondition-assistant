@@ -66,8 +66,8 @@ describe('workflow preview', () => {
     expect(appServerApi.workflowPreviews.createWorkflowPreview).not.toHaveBeenCalled();
   });
   it('supports review but not repair after escalation', async () => {
-    vi.mocked(appServerApi.workflowPreviews.replayWorkflowPreview).mockResolvedValue({ data: { ...initial, status: 'ESCALATED', priority: 'URGENT' } } as never);
-    show(); await start(); fireEvent.click(screen.getByRole('button', { name: 'HELP' }));
+    vi.mocked(appServerApi.workflowPreviews.replayWorkflowPreview).mockResolvedValue({ data: { ...initial, status: 'ESCALATED', priority: 'NORMAL' } } as never);
+    show(); await start(); fireEvent.click(screen.getByRole('button', { name: 'TECH REVIEW' }));
     expect(await screen.findByText('Repair decisions are not supported.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'REPAIR' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'TERMINATE' })).toBeDisabled();

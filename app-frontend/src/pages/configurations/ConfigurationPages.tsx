@@ -310,7 +310,7 @@ export function DraftEditor() {
   const [editing, setEditing] = useState<number | null>(null);
   const [order, setOrder] = useState('0');
   const [required, setRequired] = useState(false);
-  const [mode, setMode] = useState<OverrideMode>('INHERIT');
+  const [mode, setMode] = useState<OverrideMode>('REPLACE');
   const [ruleIds, setRuleIds] = useState<number[]>([]);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -335,7 +335,7 @@ export function DraftEditor() {
   async function createSection() {
     if (!definition || dirty) return;
     setSaving(true);
-    try { await configurationSections.createSection(Number(versionId), { sectionDefinitionKey: definition, overrideMode: 'INHERIT', required: false, sortOrder: result.data?.version.sections.length ?? 0, ruleIds: [] }); setDefinition(null); await result.reload(); }
+    try { await configurationSections.createSection(Number(versionId), { sectionDefinitionKey: definition, overrideMode: 'REPLACE', required: false, sortOrder: result.data?.version.sections.length ?? 0, ruleIds: [] }); setDefinition(null); await result.reload(); }
     catch (e) { result.setError(e); } finally { setSaving(false); }
   }
   function chooseRule(selected: ConfigurationRuleRead | 'new') {
@@ -393,7 +393,7 @@ export function DraftEditor() {
       {editing == null && <Text>{t('configuration.selectSection')}</Text>}
       {writable && result.data.version.sections.filter((section) => editing === section.id).map((section) => <Stack key={section.id} gap="xs"><Group><Text fw={600}>{section.sortOrder}. {section.sectionDefinitionKey}</Text></Group>
         {section.rules.map(({ rule: item }) => <Group key={item.id}><Text>• {item.displayName} ({item.ruleKey}, {item.ruleType})</Text>{writable && capabilities.canWriteRule(item.organizationId) && <Button size="xs" onClick={() => chooseRule(item)}>{t('configuration.editRule')}</Button>}</Group>)}
-        {editing === section.id && !rule && <Stack><TextInput type="number" label={t('configuration.order')} value={order} onChange={(e) => { setOrder(e.currentTarget.value); setDirty(true); }} /><Checkbox label={t('configuration.required')} checked={required} onChange={(e) => { setRequired(e.currentTarget.checked); setDirty(true); }} /><Select label={t('configuration.mode')} value={mode} data={['INHERIT', 'REPLACE', 'MERGE', 'APPEND', 'LOCKED']} onChange={(v) => { if (v) { setMode(v as OverrideMode); setDirty(true); } }} />
+        {editing === section.id && !rule && <Stack><TextInput type="number" label={t('configuration.order')} value={order} onChange={(e) => { setOrder(e.currentTarget.value); setDirty(true); }} /><Checkbox label={t('configuration.required')} checked={required} onChange={(e) => { setRequired(e.currentTarget.checked); setDirty(true); }} /><Select label={t('configuration.mode')} value={mode} data={['REPLACE', 'MERGE']} onChange={(v) => { if (v) { setMode(v as OverrideMode); setDirty(true); } }} />
           {ruleIds.map((id, index) => <Group key={id}><Text>{section.rules.find((r) => r.rule.id === id)?.rule.displayName ?? catalog.data?.find((r) => r.id === id)?.displayName ?? id}</Text><Button size="xs" disabled={index === 0} onClick={() => move(index, -1)}>{t('configuration.up')}</Button><Button size="xs" disabled={index === ruleIds.length - 1} onClick={() => move(index, 1)}>{t('configuration.down')}</Button><Button size="xs" onClick={() => { setRuleIds(ruleIds.filter((item) => item !== id)); setDirty(true); }}>{t('configuration.removeRule')}</Button></Group>)}
           <Group align="end"><Select label={t('configuration.existingRule')} value={selectedRule} onChange={setSelectedRule} data={(catalog.data ?? []).filter((item) => (item.global || (device.data?.deviceFamily?.id != null && item.deviceFamilyId === device.data.deviceFamily.id)) && (item.organizationId == null || (result.data!.set?.scopeType === 'ORGANIZATION' && item.organizationId === result.data!.set.organizationId)) && item.ruleType === ruleTypeForPhase(definitions.data?.find((d) => d.key === section.sectionDefinitionKey)?.phaseType) && !ruleIds.includes(item.id)).map((item) => ({ value: String(item.id), label: `${item.displayName} (${item.ruleKey})` }))} /><Button disabled={!selectedRule} onClick={() => { if (selectedRule && !ruleIds.includes(Number(selectedRule))) { setRuleIds([...ruleIds, Number(selectedRule)]); setDirty(true); } setSelectedRule(null); }}>{t('configuration.linkRule')}</Button></Group><Message error={catalog.error} retry={() => void catalog.reload()} /><Message error={device.error} retry={() => void device.reload()} />
           <Button disabled={conflicted || !dirty || !order.trim() || !Number.isInteger(Number(order))} loading={saving} onClick={() => void save()}>{t('configuration.save')}</Button></Stack>}

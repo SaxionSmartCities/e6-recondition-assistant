@@ -188,7 +188,7 @@ export default function WorkflowPage() {
   const [preview, setPreview] = useState<{ key: string; status: 'ready' | 'error'; final: boolean } | null>(null);
   const [previewRetry, setPreviewRetry] = useState(0);
   const [decision, setDecision] = useState<WorkflowReviewRequest['decision']>('RESUME');
-  const [repairDecision, setRepairDecision] = useState<WorkflowRepairRequest['decision']>('COMPLETE');
+  const [repairDecision, setRepairDecision] = useState<WorkflowRepairRequest['decision']>('REPAIR_DONE');
   const [justification, setJustification] = useState('');
   const [terminationJustification, setTerminationJustification] = useState('');
   const [defectPhotos, setDefectPhotos] = useState<Photo[]>([]);
@@ -548,6 +548,7 @@ export default function WorkflowPage() {
         <fieldset disabled={!!pendingJob || pendingResolution || pendingCorrection}><p>Status: {state.lifecycle}</p>
         {state.lifecycle !== 'IN_PROGRESS' && state.lifecycle !== 'ON_HOLD' && <p role="status">Workflow stopped: {state.lifecycle}.</p>}
         {hasInstruction(state.lifecycle) && <p>{!['REPAIRED', 'FAILED', 'TERMINATED'].includes(state.lifecycle) && state.statusInstruction?.trim() ? state.statusInstruction : t(`workflowPresentation.statusInstruction.${state.lifecycle}`)}</p>}
+        {state.handlingInstructions && <div role="alert"><p><strong>{t('workflow.handlingInstructions', 'Handling Instructions')}:</strong> {state.handlingInstructions}</p></div>}
         {state.lifecycle === 'ESCALATED' && state.safetyEscalationPriority && <p>{t('workflow.safetyPriority')}: {t(`workflow.priority.${state.safetyEscalationPriority}`)}</p>}
         {state.lifecycle === 'ESCALATED' && state.escalationPriority && <><p>{t('workflow.escalationPriority')}: {t(`workflow.priority.${state.escalationPriority}`)}</p>
           <p>{t(state.escalationPriority === 'URGENT' ? 'workflow.urgentGuidance' : 'workflow.reviewGuidance')}</p></>}
@@ -561,7 +562,7 @@ export default function WorkflowPage() {
         </div>}
         {state.lifecycle === 'IN_REPAIR' && canReview && <div>
           <label>{t('repair.decision')} <select value={repairDecision} onChange={(e) => { setRepairDecision(e.target.value as WorkflowRepairRequest['decision']); setFinalPhotos([]); }}>
-            <option value="COMPLETE">{t('repair.complete')}</option><option value="CANCEL">{t('repair.cancel')}</option><option value="SCRAP_DEVICE">{t('repair.scrap')}</option>
+            <option value="REPAIR_DONE">{t('repair.complete')}</option><option value="HOLD">{t('repair.cancel')}</option><option value="SCRAP_DEVICE">{t('repair.scrap')}</option>
           </select></label>{' '}
           <label>{t('repair.justification')} <textarea value={justification} onChange={(e) => setJustification(e.target.value)} /></label>{' '}
           {repairDecision === 'SCRAP_DEVICE' && <PhotoCapture label={t('photo.final')} photos={finalPhotos} onChange={setFinalPhotos} disabled={busy || blocked} />}
@@ -586,7 +587,6 @@ export default function WorkflowPage() {
         </>}
         {state.lifecycle === 'IN_PROGRESS' && <div>
           <button type="button" disabled={busy || blocked || !canGoBack(state, payload)} onClick={() => void command('GO_BACK')}>{t('goBack')}</button>{' '}
-          <button type="button" disabled={busy || blocked || !state.cursor?.occurrenceId || !state.cursor.ruleId} onClick={() => void command('HELP')}>{t('workflow.requestHelp')}</button>{' '}
           <button type="button" disabled={busy || blocked || !state.cursor?.occurrenceId || !state.cursor.ruleId} onClick={() => void command('TECH_REVIEW')}>{t('workflow.requestReview')}</button>
         </div>}
         {canHandover && ['IN_PROGRESS', 'ON_HOLD', 'REPAIRED'].includes(state.lifecycle) && <button type="button" disabled={busy || blocked || !state.cursor?.occurrenceId || !state.cursor.ruleId} onClick={() => void command(state.lifecycle === 'IN_PROGRESS' ? 'HOLD' : 'RESUME')}>{t(state.lifecycle === 'IN_PROGRESS' ? 'workflow.hold' : 'workflow.resume')}</button>}

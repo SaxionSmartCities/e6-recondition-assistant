@@ -59,7 +59,7 @@ A job remains owned by its creation-time organization if its assigned operator c
 ### 2.2 Technician
 - Inherits capabilities of Operator
 - Reviews and handles escalated jobs (within their own organization)
-- Can unlock or redirect jobs with justification
+- Can resolve escalated jobs with written justification using the authoritative decisions: `RESUME` (to `ON_HOLD`), `SCRAP_DEVICE`, `REPAIR`, or `TERMINATE`
 
 ### 2.3 Supervisor
 - Inherits capabilities of Technician within their own organization
@@ -97,15 +97,15 @@ The application shall:
 ## 4. Job Lifecycle Management
 
 ### 4.1 Job Initialization
-The system shall:
-- Create a new job when a device ID is scanned or entered
-- allow the effective configuration to specify whether an initial “as received” photo is required. When required, the
-  job shall not proceed until the photo is attached or waived under section 12.2. When not required, the absence of a photo shall not prevent the
-  job from proceeding. Default: false.
-- Assign a unique job identifier
+The intake wizard shall collect both the device ID and the device type upfront. Creating and starting a job is a single atomic operation:
+- The system validates that the device ID is provided and the predefined device type is selected (see §5.1).
+- The system resolves and pins the effective workflow configuration snapshot (see §17.4). If no usable configuration exists, the configuration has no rules, or the effective workflow is invalid, the start is rejected and no job is created.
+- Upon successful creation, the system assigns a unique job identifier, and the job immediately enters `IN_PROGRESS` with its cursor at the first executable rule (the first rule in configuration order, skipping empty sections).
+- The effective configuration may specify whether an initial “as received” intake photo is required (default: `false`). When required, rule answers are blocked until the photo is attached or waived under §12.2; `HOLD`, `TECH_REVIEW` and authorized `TERMINATE` remain available under their normal rules. A scrap decision with the photo outstanding waits in `PENDING_EVIDENCE`.
 
 Constraints:
-- Operator cannot modify job identifiers
+- Operator cannot modify job identifiers.
+- A job cannot exist in an unstarted, draft, or unpinned state.
 
 ---
 
@@ -129,9 +129,12 @@ Examples:
 
 ### 5.2 Device and Risk Assignment
 
-**Deferred beyond the MVP:** Automatic eligibility checks, adaptive risk profiling and the risk catalog and association capabilities below may be reconsidered later. The proposed eligibility tree is not an approved operational policy. Safety experts must review any future exclusions, hazard data and handling guidance before use.
+**Deferred beyond the MVP:** Automatic eligibility checks, adaptive risk profiling and the risk catalog and association 
+capabilities below may be reconsidered later. The proposed eligibility tree is not an approved operational policy. 
+The Supervisor must review any future exclusions, hazard data and handling guidance before use.
 
-For the MVP, agree with safety stakeholders which devices and manually configured workflows are safe to admit. Deferring automated eligibility does not establish that every device is safe to process. Mandatory safety screening and immediate escalation remain required.
+For the MVP, the Supervisor determines devices and manually configured workflows are safe to 
+admit. Deferring automated eligibility does not establish that every device is safe to process. A Safety Gate is optional in the configuration; when safety rules are included, failed rules shall be enforced immediately as specified in §6.2.
 
 If the risk catalog is pursued, the system shall maintain an extensible catalog of risk characteristics describing potential device risks. Each characteristic shall have a unique code and a description, and may include a potential hazard and an example. An initial list of risk characteristics shall be provided to the system administrator.
 
@@ -147,8 +150,9 @@ Examples of risk-related questions are:
 ---
 
 ## 6. Safety Gate Module
-When included in the effective configuration, the Safety Gate is the first step that operators must complete.
-If the Safety Gate is not passed, the job is immediately escalated and blocked pending review.
+When included in the effective configuration, the placement of a Safety Gate in the configuration is the responsibility 
+of the supervisor. If the Safety Gate is not passed, the job is escalated and blocked pending review or the device is 
+designated for scrapping.
 
 ### 6.1 Universal Safety Screening
 The application shall present observation-only safety questions, such as:
@@ -156,19 +160,19 @@ The application shall present observation-only safety questions, such as:
 - Signs of burning, melting, or overheating?
 - Swollen, leaking, or damaged batteries?
 - Evidence of liquid ingress?
-Safety stakeholders should verify that configured questions address the relevant risks for admitted devices. Linking questions to catalog-assigned risks is deferred with the risk catalog in §5.2.
+The supervisor should verify that configured questions address the relevant risks for admitted devices. Linking 
+  questions to catalog-assigned risks is deferred with the risk catalog in §5.2.
   
 
 🔧 **[DEVICE-SPECIFIC CONFIGURATION REQUIRED]**
 Additional safety checks (e.g. pressure, heat, sharp parts).
 
 ### 6.2 Safety Enforcement
-If any safety risk is confirmed:
-- Job is immediately escalated with configured priority. Normal progress is blocked pending review
-- Operator receives clear physical handling instructions
-- Escalation is available for Technician or Supervisor review in the job's organization
+When a safety rule fails, the system shall immediately apply its configured response:
+- If `scrapOnFailure` is `false`, escalate the job for Technician or Supervisor review in the job's organization and block normal progress pending review.
+- If `scrapOnFailure` is `true`, decide to scrap without escalation. Apply the evidence gate in §12.2 before the job becomes `SCRAPPED`; physical disposal follows the normal procedure outside the application.
 
-Operators shall not override the safety restriction. 
+A safety rule may specify physical handling instructions. When it fails, immediately display any instructions configured for that rule, whether the job is escalated or designated for scrapping, including while evidence is pending. Keep instructions accessible for each active failed safety outcome, including in `IN_REPAIR`, `PENDING_EVIDENCE`, `SCRAPPED` and `TERMINATED`, and when the job is viewed again. When an outcome is cleared by `REPAIR_DONE`, `RESUME`, `UNDO` or `GO_BACK` under the [workflow model](../design/workflow-model.md#operator-input-at-each-step), its instructions remain visible only in history; instructions for other active failures remain visible. Operators cannot override the safety restriction.
 
 ---
 
@@ -181,15 +185,15 @@ The application shall guide inspection of:
 - Connectors and ports
 - Removable or moving parts
 
-Show one inspection item at a time with clear, observation-only instructions. Offer **No defect found** mapped to `PASS` and **Defect found** mapped to `FAIL`. A non-safety failure follows section evaluation; required defect evidence follows §7.2.
+Show one inspection item at a time with clear, observation-only instructions. Offer **No defect found** mapped to `PASS` and **Defect found** mapped to `FAIL`. A non-safety failure follows section evaluation; rule evidence follows §7.2.
 
 🔧 **[DEVICE-SPECIFIC CONFIGURATION REQUIRED]**
 Inspection points per device category.
 
 ### 7.2 Evidence Capture
-- The system shall allow each inspection rule to specify whether photo evidence is required when a defect is reported. The default shall be `false`.
-- When photo evidence is required for the rule, the operator shall attach a photo when reporting a defect, subject to the safety and waiver rules in sections 11.2 and 12.2.
-- All photos are attached to the job record
+- Every safety, inspection and action rule may independently specify `requirePhotoOnPass` and `requirePhotoOnFail`. Their respective defaults are `false` and `true` for safety and inspection rules, and `true` and `false` for action rules.
+- An outcome may be recorded and the workflow may proceed without its required photo. Record the missing photo as outstanding, subject to the evidence and waiver rules in §12.2.
+- Associate each requirement and its photo or waiver with the job and the specific rule outcome.
 
 ---
 
@@ -251,19 +255,24 @@ All replacements must be system-recorded.
 ## 11. Escalation & Non-Repairable Handling
 
 ### 11.1 Escalation Triggers
-The system shall immediately escalate a failed safety rule with its configured priority. Operators shall also be able to request assistance or a technical review. If an operator cannot determine an answer or safely perform a step, they should request assistance or review rather than guess; these are commands, not additional answers.
+The system shall immediately enforce a failed safety rule. Each safety rule has a `scrapOnFailure` flag, defaulting to `false`: `false` escalates the job for review; `true` decides to scrap without escalation, subject to the evidence gate in §12.2.
 
 The system shall evaluate section results using configurable rule weights and thresholds to determine whether the job proceeds, is escalated for review, or is scrapped. Safety failures shall take precedence over section scoring.
 
-Each section shall configure `scrapOnAllScoredRulesFail`, defaulting to `true`. If at least one scored rule exists and all scored rules fail, `true` selects scrapping and `false` selects escalation with `NORMAL` priority, before applying score cutoffs. Scrapping remains subject to the evidence requirements in §12.2. See the [workflow model](../design/workflow-model.md#section-evaluation) for scoring and precedence.
+Each section shall configure `scrapOnAllScoredRulesFail`, defaulting to `true`. If at least one scored rule exists and 
+all scored rules fail, `true` selects scrapping and `false` selects escalation before applying score cutoffs. Scrapping remains subject to the evidence requirements in §12.2. See the [workflow model](../design/workflow-model.md#section-evaluation) for scoring and precedence.
 
 🔧 **[DEVICE-SPECIFIC CONFIGURATION REQUIRED]**
 Escalation rules per category.
 
 ### 11.2 Escalation Handling
 - The job is blocked pending review
-- Safety escalation and handling instructions shall never be delayed for a photo. If a required defect photo cannot be captured before escalation, record it as outstanding. Escalation is not a final disposition, so a final photo is not yet due.
-- Review by a Technician or Supervisor in the job's organization is initiated
+- Safety escalation and handling instructions shall never be delayed for a photo. If a required rule photo is not captured, record it as outstanding. Escalation is not a final disposition, so a final photo is not yet due.
+- Review by a Technician or Supervisor in the job's organization is initiated. The reviewer resolves the escalation using the authoritative decision set: `RESUME` (transitions to `ON_HOLD`), `SCRAP_DEVICE`, `REPAIR`, or `TERMINATE`. Arbitrary redirection or skipping sections is not permitted.
+- When resolving an escalation via `RESUME` (transitioning to `ON_HOLD`):
+  - For a single rule failure or operator review request, clear the current rule's active outcome (if present) and leave the cursor on that rule.
+  - For a section-score escalation, reset the section cursor to the first scored rule of that section, clear active outcomes from that rule onward in the section, and discard the section score. Rules preceding the first scored rule retain their active outcomes.
+  - On operator resume, work continues from the cursor under the phase-specific rules in the workflow model.
 - A review decision requires justification and an audit record; safety restrictions still apply
 
 ---
@@ -273,7 +282,7 @@ Escalation rules per category.
 ### 12.1 Finishing Checklist
 The dedicated finishing checklist is deferred beyond the MVP. When implemented, it shall be configurable per device type. If included, all applicable items shall be confirmed before normal completion, and unsuccessful confirmations shall route to review. Examples include reinstalling parts, replacing required consumables, cleaning the device and preparing accessories.
 
-Finishing is not required before scrapping and shall never delay safety escalation. Safety stakeholders shall agree the checks appropriate for each device type before a workflow is used. The existing final and outstanding defect evidence requirements still apply to completion and scrapping (§12.2).
+Finishing is not required before scrapping and shall never delay safety escalation. Safety stakeholders shall agree the checks appropriate for each device type before a workflow is used. The intake, final and active rule-outcome evidence requirements still apply to completion and scrapping (§12.2).
 
 In the MVP, configured rules follow the workflow model's ordinary section evaluation; a section named finishing does not introduce a separate mandatory-check mechanism.
 
@@ -284,9 +293,11 @@ The effective configuration shall specify whether a final photo is required. The
 
 When required, the job shall wait before becoming `COMPLETED` or `SCRAPPED` until the final photo is attached or waived. This applies to automatic outcomes and reviewer-directed scrapping. Once all required evidence is satisfied, the pending disposition takes effect automatically; if none is outstanding, it takes effect immediately. An escalation is not a final disposition; if review resumes the job, the final photo is due only at its eventual disposition.
 
-An authorized Technician or Supervisor in the job's organization may waive an outstanding required photo when taking it is unsafe or impossible, recording a reason. No one shall be required to approach or handle an unsafe device for evidence. Outstanding required defect photos must also be attached or waived before `COMPLETED` or `SCRAPPED`. Safety stakeholders shall review these evidence and waiver rules.
+An authorized Technician or Supervisor in the job's organization may waive an outstanding required photo when taking it is unsafe or impossible, recording a reason. No one shall be required to approach or handle an unsafe device for evidence. Any required rule photo not captured when the outcome is recorded shall be recorded as outstanding. Outstanding required intake and active rule-outcome photos must also be attached or waived before `COMPLETED` or `SCRAPPED`; a scrap decision waits in `PENDING_EVIDENCE` while evidence is outstanding. Safety stakeholders shall review these evidence and waiver rules.
 
-Intake photos and waivers shall be associated with the job and its intake event. Defect photos and waivers shall be associated with the job and the specific defect report or inspection point. Final photos and waivers shall be associated with the job and the specific completion or scrap disposition they document. They remain available even if no classification exists.
+Required rule photos apply only to active outcomes. When `GO_BACK`, `UNDO`, `RESUME` or `REPAIR_DONE` clears an outcome, its outstanding photo no longer blocks completion or scrapping. Existing photos, waivers and history remain preserved. A new outcome requires its own photo or authorized waiver when configured, including after repair; evidence for an earlier outcome does not satisfy it.
+
+Intake photos and waivers shall be associated with the job and its intake event. Rule photos and waivers shall be associated with the job and the specific rule outcome. Final photos and waivers shall be associated with the job and the specific completion or scrap disposition they document. They remain available even if no classification exists.
 
 Photos, waivers and their history shall be retained indefinitely in both the MVP and production. After `UNDO`, evidence for the earlier disposition remains historical; a new disposition requires its own final photo or waiver if configured.
 
@@ -299,7 +310,7 @@ A correction may designate another photo as satisfying a requirement, recording 
 ## 13. Final Quality Gate & Classification
 
 ### 13.1 Repeat Functional Test
-The dedicated repeat-test feature, including comparison with initial results, is deferred beyond the MVP. When implemented, required final tests shall be configurable per device type; any required test failure shall prevent normal completion and route to `NORMAL` review. Detailed comparison behavior shall be specified when the feature is prioritized.
+The dedicated repeat-test feature, including comparison with initial results, is deferred beyond the MVP. When implemented, required final tests shall be configurable per device type; Detailed comparison behavior shall be specified when the feature is prioritized.
 
 Neither these tests nor a successful result is required before scrapping, and testing shall never delay safety escalation. Safety stakeholders shall agree the checks appropriate for each device type before a workflow is used. The evidence requirements in §12.2 still apply to completion and scrapping. MVP rules remain subject to ordinary workflow-model scoring rather than a separate mandatory-test gate.
 
@@ -334,9 +345,11 @@ Data shall be immutable after job closure and linked to:
 - Workflow configuration version
 
 Exception on immutability after job closure:
-Technicians shall be able to reverse a final decision to recycle a device or not by clearing the outcome of the last 
-rule or condition that lead to the job closure. The intention is to allow correction of mistakes by operator or
-technician. 
+An authorized Technician may use `UNDO` on a `COMPLETED` or `SCRAPPED` job to correct a human decision error. The job
+returns to `ON_HOLD` with its current cursor retained. Clear the current rule's active outcome if present and discard
+the current section's score; retain earlier outcomes and scores, immutable history and uploaded evidence. On resume,
+the operator answers the current rule again, subject to the phase-specific reset rules in the
+[workflow model](../design/workflow-model.md#undoing-a-closed-job).
 
 ---
 
@@ -372,8 +385,7 @@ This is a planned feature.
 The system shall ensure that all changes to device configurations and workflows follow a controlled process.
 
 ### 17.1 Versioning & Immutability
-- Every configuration change shall create a new version.
-- Published versions shall be immutable.
+- Supervisors may edit an existing draft without creating a new version for each edit. Published versions are immutable; changes to a published configuration require a draft.
 - Draft edits shall not change published configurations or existing snapshots.
 
 ### 17.2 Approval Lifecycle
@@ -396,13 +408,10 @@ review takes place outside the application before publication.
 
 1. **Example library**: Global configurations are examples, not automatic bases or fallbacks for an organization. Changes to them do not affect organization configurations. Whether copying examples is supported remains open.
 2. **Organization configurations**: Supervisors manage configurations for their own organization; administrators may manage them for any organization. A set targets a device type or family. Each organization has at most one set for a given family. Family applicability modes and inclusion/exclusion lists are removed.
-3. **Inheritance Logic**: A type configuration may optionally use its organization's latest published family configuration. The system shall retain section override modes:
-    - **Locked**: The rule cannot be overridden.
-    - **Inherit**: Use the base configuration value.
-    - **Replace**: Completely replace the family section with type-specific content.
-    - **Merge/Append**: Combine family rules with type-specific rules.
-   A type section using `INHERIT`, `MERGE` or `APPEND` is invalid without a matching selected family section; `REPLACE`
-   may provide its own content. A new type configuration defaults to using its family configuration; the supervisor may choose to make it work alone.
+3. **Inheritance Logic**: A new type configuration defaults to using its organization's family configuration; the supervisor may choose to make it work alone. Only when both layers are used, match sections by `sectionKey`; a family section omitted from the type configuration is inherited unchanged.
+    - **`MERGE`** requires a matching family section. A type rule replaces a family rule with the same `ruleKey` completely; unmatched family rules are retained and unmatched type rules are added. A specified type section setting overrides the family value; an omitted setting inherits it. Explicit clearing is not supported.
+    - **`REPLACE`** uses the type section and its rules instead of the matching family section. A replacement with no rules removes the matching family section entirely, including its settings and scoring behavior. `REPLACE` may also provide a section without a matching family section.
+   `INHERIT`, `APPEND` and `LOCKED` are not used. Within each section of a configuration layer, `ruleKey` values must be unique; duplicate keys make the configuration invalid. The same key may occur in different sections or in matching family and type sections. Effective sections must also have unique rule keys. Order effective sections by section `sortOrder` and rules within each section by rule `sortOrder`. Duplicate section orders within the effective workflow or duplicate rule orders within an effective section make the workflow invalid, including when a single layer is used. Under `MERGE`, section `sortOrder` is inherited or overridden like any other section setting.
 4. **Effective Configuration Resolution**: A job requires a predefined type. If a published type configuration exists, use it alone or with the requested latest published family configuration of the same organization. If it requests a family configuration and none is published, reject the start. If no published type configuration exists, use the organization's published family configuration only if its family-only-start flag permits it; the flag defaults to enabled and does not control type inheritance. Reject a start with no usable configuration or an invalid effective workflow.
 
 For example, `F1 + T1` is used when `T1` requests `F1`; after publication of `F2`, new jobs use `F2 + T1`, while existing snapshots remain unchanged. A type configuration not requesting a family is validated alone; a global example is never a fallback.
@@ -437,8 +446,8 @@ present in the effective configuration.
 In the MVP, an operator cannot skip an included section. Empty sections are passed over automatically; an unsafe or
 uncertain step calls for assistance or review instead. Safety stakeholders should validate configured workflows.
 
-Intake, defect and final photo requirements are configured independently as described in sections 4.1, 7.2 and 12.2;
-each defaults to `false`. There is no separate section-level photo requirement. Operators may still upload photos when
+Intake, rule-outcome and final photo requirements are configured independently as described in sections 4.1, 7.2 and 12.2;
+intake and final photos default to `false`, while rule-photo defaults depend on the rule type and outcome. There is no separate section-level photo requirement. Operators may still upload photos when
 they are not required.
 
 ---

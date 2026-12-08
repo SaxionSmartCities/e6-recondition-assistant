@@ -37,14 +37,14 @@ class JobWorkflowPersistenceReplayTest {
         event(3, "TECH_REVIEW", List.of(), NONE, null, TWO), event(4, "REVIEW", List.of(), NONE, review, null));
     for (var decision : WorkflowExecution.RepairDecision.values()) {
       boolean pending = decision == WorkflowExecution.RepairDecision.SCRAP_DEVICE;
-      var invalidation = decision == WorkflowExecution.RepairDecision.COMPLETE ? new WorkflowInvalidation(List.of(ONE)) : NONE;
+      var invalidation = decision == WorkflowExecution.RepairDecision.REPAIR_DONE ? new WorkflowInvalidation(List.of(ONE)) : NONE;
       var repair = new JobWorkflowPersistence.RepairDecision(TWO, decision, "issuer", "subject", "reason");
       var history = new ArrayList<>(prefix);
       history.add(new JobWorkflowPersistence.Event(5, "REPAIR_DECISION", List.of(), invalidation, null, null,
           pending, null, null, repair));
-      var lifecycle = decision == WorkflowExecution.RepairDecision.COMPLETE ? WorkflowLifecycle.REPAIRED
+      var lifecycle = decision == WorkflowExecution.RepairDecision.REPAIR_DONE ? WorkflowLifecycle.REPAIRED
           : pending ? WorkflowLifecycle.PENDING_EVIDENCE : WorkflowLifecycle.ON_HOLD;
-      var cursor = decision == WorkflowExecution.RepairDecision.COMPLETE ? ONE : TWO;
+      var cursor = decision == WorkflowExecution.RepairDecision.REPAIR_DONE ? ONE : TWO;
       var state = new JobWorkflowPersistence.State("snapshot", lifecycle, cursor, 5);
       assertEquals(lifecycle.name(), JobWorkflowPersistence.replay(adapter(), history, state).status().name());
       if (pending) {
@@ -55,7 +55,7 @@ class JobWorkflowPersistenceReplayTest {
     }
     var corrupt = new ArrayList<>(prefix);
     corrupt.add(new JobWorkflowPersistence.Event(5, "REPAIR_DECISION", List.of(), NONE, null, null, false, null, null,
-        new JobWorkflowPersistence.RepairDecision(TWO, WorkflowExecution.RepairDecision.COMPLETE, "issuer", "subject", "reason")));
+        new JobWorkflowPersistence.RepairDecision(TWO, WorkflowExecution.RepairDecision.REPAIR_DONE, "issuer", "subject", "reason")));
     assertThrows(IllegalStateException.class, () -> JobWorkflowPersistence.replay(adapter(), corrupt,
         new JobWorkflowPersistence.State("snapshot", WorkflowLifecycle.REPAIRED, ONE, 5)));
   }
@@ -141,40 +141,39 @@ class JobWorkflowPersistenceReplayTest {
   @Test
   void replaysEventTimeCursorsAndRejectsIncorrectInvalidations() {
     var adapter = adapter();
-    for (String assistance : List.of("HELP", "TECH_REVIEW")) {
-      var priority = assistance.equals("HELP") ? WorkflowExecution.Priority.URGENT : WorkflowExecution.Priority.NORMAL;
-      var review = new JobWorkflowPersistence.Review(TWO, WorkflowExecution.Decision.RESUME, priority,
-          "issuer", "subject", "reason");
-      var history = List.of(
-          event(1, "START", List.of(), NONE, null, null),
-          answer(2, ONE),
-          event(3, assistance, List.of(), NONE, null, TWO),
-          event(4, "REVIEW", List.of(), NONE, review, null),
-          event(5, "RESUME", List.of(), new WorkflowInvalidation(List.of(ONE)), null, TWO),
-          answer(6, ONE),
-          answer(7, TWO));
-      var state = new JobWorkflowPersistence.State("snapshot", WorkflowLifecycle.IN_PROGRESS, THREE, 7);
+    var assistance = "TECH_REVIEW";
+    var priority = WorkflowExecution.Priority.NORMAL;
+    var review = new JobWorkflowPersistence.Review(TWO, WorkflowExecution.Decision.RESUME, priority,
+        "issuer", "subject", "reason");
+    var history = List.of(
+        event(1, "START", List.of(), NONE, null, null),
+        answer(2, ONE),
+        event(3, assistance, List.of(), NONE, null, TWO),
+        event(4, "REVIEW", List.of(), NONE, review, null),
+        event(5, "RESUME", List.of(), new WorkflowInvalidation(List.of(ONE)), null, TWO),
+        answer(6, ONE),
+        answer(7, TWO));
+    var state = new JobWorkflowPersistence.State("snapshot", WorkflowLifecycle.IN_PROGRESS, THREE, 7);
 
-      var result = JobWorkflowPersistence.replay(adapter, history, state);
-      assertEquals(new WorkflowExecution.Cursor(0, 2), result.cursor());
-      assertEquals(WorkflowExecution.Status.IN_PROGRESS, result.status());
-      assertEquals(List.of(WorkflowExecution.Outcome.PASS, WorkflowExecution.Outcome.PASS), result.outcomes().getFirst());
+    var result = JobWorkflowPersistence.replay(adapter, history, state);
+    assertEquals(new WorkflowExecution.Cursor(0, 2), result.cursor());
+    assertEquals(WorkflowExecution.Status.IN_PROGRESS, result.status());
+    assertEquals(List.of(WorkflowExecution.Outcome.PASS, WorkflowExecution.Outcome.PASS), result.outcomes().getFirst());
 
-      var wrongCursor = new ArrayList<>(history);
-      wrongCursor.set(2, event(3, assistance, List.of(), NONE, null, THREE));
-      assertThrows(IllegalStateException.class, () -> JobWorkflowPersistence.replay(adapter, wrongCursor, state));
-      var wrongResumeCursor = new ArrayList<>(history);
-      wrongResumeCursor.set(4, event(5, "RESUME", List.of(), new WorkflowInvalidation(List.of(ONE)), null, THREE));
-      assertThrows(IllegalStateException.class, () -> JobWorkflowPersistence.replay(adapter, wrongResumeCursor, state));
-      for (var invalidation : List.of(NONE, new WorkflowInvalidation(List.of(ONE, TWO)))) {
-        var wrongInvalidation = new ArrayList<>(history);
-        wrongInvalidation.set(4, event(5, "RESUME", List.of(), invalidation, null, TWO));
-        assertThrows(IllegalStateException.class, () -> JobWorkflowPersistence.replay(adapter, wrongInvalidation, state));
-      }
-      var wrongReview = new ArrayList<>(history);
-      wrongReview.set(3, event(4, "REVIEW", List.of(), new WorkflowInvalidation(List.of(ONE)), review, null));
-      assertThrows(IllegalStateException.class, () -> JobWorkflowPersistence.replay(adapter, wrongReview, state));
+    var wrongCursor = new ArrayList<>(history);
+    wrongCursor.set(2, event(3, assistance, List.of(), NONE, null, THREE));
+    assertThrows(IllegalStateException.class, () -> JobWorkflowPersistence.replay(adapter, wrongCursor, state));
+    var wrongResumeCursor = new ArrayList<>(history);
+    wrongResumeCursor.set(4, event(5, "RESUME", List.of(), new WorkflowInvalidation(List.of(ONE)), null, THREE));
+    assertThrows(IllegalStateException.class, () -> JobWorkflowPersistence.replay(adapter, wrongResumeCursor, state));
+    for (var invalidation : List.of(NONE, new WorkflowInvalidation(List.of(ONE, TWO)))) {
+      var wrongInvalidation = new ArrayList<>(history);
+      wrongInvalidation.set(4, event(5, "RESUME", List.of(), invalidation, null, TWO));
+      assertThrows(IllegalStateException.class, () -> JobWorkflowPersistence.replay(adapter, wrongInvalidation, state));
     }
+    var wrongReview = new ArrayList<>(history);
+    wrongReview.set(3, event(4, "REVIEW", List.of(), new WorkflowInvalidation(List.of(ONE)), review, null));
+    assertThrows(IllegalStateException.class, () -> JobWorkflowPersistence.replay(adapter, wrongReview, state));
   }
 
   private static JobWorkflowPersistence.Event answer(long id, WorkflowCursor cursor) {

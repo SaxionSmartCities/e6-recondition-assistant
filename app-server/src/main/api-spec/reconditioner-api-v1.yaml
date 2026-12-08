@@ -1694,7 +1694,7 @@ components:
       properties:
         revision: {type: integer, format: int64, minimum: 0}
         cursor: {$ref: '#/components/schemas/WorkflowRuleCursor'}
-        command: {type: string, enum: [HELP, TECH_REVIEW, HOLD, RESUME, GO_BACK, TERMINATE, UNDO]}
+        command: {type: string, enum: [TECH_REVIEW, HOLD, RESUME, GO_BACK, TERMINATE, UNDO]}
         justification: {type: string, description: Nonblank justification required for TERMINATE.}
     WorkflowReviewRequest:
       type: object
@@ -1713,7 +1713,7 @@ components:
       required: [revision, decision, justification]
       properties:
         revision: {type: integer, format: int64, minimum: 0}
-        decision: {type: string, enum: [COMPLETE, CANCEL, SCRAP_DEVICE]}
+        decision: {type: string, enum: [REPAIR_DONE, HOLD, SCRAP_DEVICE]}
         justification: {type: string, minLength: 1, pattern: '\S'}
         finalEvidenceIds:
           type: array
@@ -1725,7 +1725,7 @@ components:
       required: [cursor, decision, issuer, subject, justification]
       properties:
         cursor: {$ref: '#/components/schemas/WorkflowRuleCursor'}
-        decision: {type: string, enum: [COMPLETE, CANCEL, SCRAP_DEVICE]}
+        decision: {type: string, enum: [REPAIR_DONE, HOLD, SCRAP_DEVICE]}
         issuer: {type: string}
         subject: {type: string}
         justification: {type: string}
@@ -1796,6 +1796,10 @@ components:
           enum: [NORMAL, URGENT]
           nullable: true
           description: Priority of an active immediate safety escalation; null or absent otherwise.
+        handlingInstructions:
+          type: string
+          nullable: true
+          description: Physical handling instructions for active safety rule failure; null or absent otherwise.
         configurationPayloadId: {type: integer, format: int64, description: ID of the pinned configuration payload.}
         history:
           type: array
@@ -1819,6 +1823,7 @@ components:
       properties:
         cursor: {$ref: '#/components/schemas/WorkflowRuleCursor'}
         answer: {type: string, enum: [PASS, FAIL]}
+        handlingInstructions: {type: string, nullable: true}
     RiskCharacteristicInput:
       type: object
       required: [code, characteristic]
@@ -2000,11 +2005,8 @@ components:
       title: Mode used to resolve overrides for configuration sections
       type: string
       enum:
-        - INHERIT
         - REPLACE
         - MERGE
-        - APPEND
-        - LOCKED
     WorkflowPhaseType:
       type: string
       enum: [SAFETY_CHECK, INSPECTION, ACTION]
@@ -2101,6 +2103,14 @@ components:
           $ref: '#/components/schemas/DeviceFamily'
         sortOrder:
           type: integer
+        scrapOnFailure:
+          type: boolean
+          default: false
+          description: Whether failing this safety rule directly scraps the device.
+        handlingInstructions:
+          type: string
+          nullable: true
+          description: Physical handling instructions displayed upon rule failure.
     CreateConfigurationSetRequest:
       type: object
       additionalProperties: false
@@ -2199,6 +2209,8 @@ components:
         correctiveAction: {type: string}
         lockedOutcomeMessage: {type: string, nullable: true, description: Optional message for a locked unacceptable outcome.}
         photoRequired: {type: boolean, default: false, description: Whether a defect requires a photo.}
+        scrapOnFailure: {type: boolean, description: Directly scrap on failure instead of escalating.}
+        handlingInstructions: {type: string, nullable: true, description: Physical handling instructions displayed upon failure.}
     UpdateRuleRequest:
       type: object
       description: Omitted execution settings retain their existing values.
@@ -2221,6 +2233,8 @@ components:
         lockedOutcomeMessage: {type: string, nullable: true, description: Omit or send null to retain the current message.}
         resetLockedOutcomeMessage: {type: boolean, description: Clear the message; cannot be combined with a message.}
         photoRequired: {type: boolean, description: Whether a defect requires a photo; omit to retain the current value.}
+        scrapOnFailure: {type: boolean}
+        handlingInstructions: {type: string, nullable: true}
     HazardousAnswer:
       type: string
       enum: ['YES', 'NO']
@@ -2361,6 +2375,8 @@ components:
         correctiveAction: {type: string}
         lockedOutcomeMessage: {type: string, nullable: true}
         photoRequired: {type: boolean, default: false, description: Whether a defect requires a photo.}
+        scrapOnFailure: {type: boolean, default: false}
+        handlingInstructions: {type: string, nullable: true}
     ConfigurationSectionRuleRead:
       type: object
       required: [sortOrder, rule]
@@ -2641,6 +2657,8 @@ components:
         weight: {type: number, nullable: true, minimum: 0, maximum: 10}
         hazardousAnswer: {type: string, nullable: true, enum: ['YES', 'NO']}
         safetyPriority: {type: string, nullable: true, enum: [NORMAL, URGENT]}
+        scrapOnFailure: {type: boolean, default: false}
+        handlingInstructions: {type: string, nullable: true}
     EffectiveConfiguration:
       type: object
       required: [workflowConfig, sourceConfigurations]
@@ -2693,6 +2711,8 @@ components:
         correctiveAction: {type: string, nullable: true}
         lockedOutcomeMessage: {type: string, nullable: true}
         photoRequired: {type: boolean, default: false, description: Whether a defect requires a photo.}
+        scrapOnFailure: {type: boolean, default: false}
+        handlingInstructions: {type: string, nullable: true}
     RiskLevel:
       title: Risk severity level
       type: string

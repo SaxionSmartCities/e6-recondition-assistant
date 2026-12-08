@@ -7,6 +7,7 @@ import static org.mockito.Mockito.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.OptimisticLockException;
 import jakarta.ws.rs.ForbiddenException;
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -19,16 +20,17 @@ import nl.saxion.e6.recondition.domain.entity.ConfigurationPayload;
 import nl.saxion.e6.recondition.domain.entity.Job;
 import nl.saxion.e6.recondition.domain.entity.Organization;
 import nl.saxion.e6.recondition.domain.entity.User;
-import nl.saxion.e6.recondition.domain.projection.JobStartRequestDetails;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowCursor;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowExecution;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowInvalidation;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowLifecycle;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowOutcome;
+import nl.saxion.e6.recondition.domain.workflow.WorkflowSnapshot;
 import nl.saxion.e6.recondition.repository.ConfigurationPayloadDao;
 import nl.saxion.e6.recondition.repository.JobDao;
 import nl.saxion.e6.recondition.repository.UserDao;
 import nl.saxion.e6.recondition.repository.JobStartRequestDao;
+import nl.saxion.e6.recondition.domain.projection.JobStartRequestDetails;
 import nl.saxion.e6.recondition.security.KeycloakJwtUserMapper;
 import nl.saxion.e6.recondition.security.SecurityIdentity;
 import org.eclipse.microprofile.jwt.JsonWebToken;
@@ -102,13 +104,13 @@ class JobWorkflowApplicationServiceTest {
     orchestrator.service = service;
     orchestrator.recorder = mock(JobWorkflowFailureRecorder.class);
     assertThrows(JobWorkflowAnswerOrchestrator.Rejected.class, () -> orchestrator.repairDecision(id, 0,
-        WorkflowExecution.RepairDecision.COMPLETE, "reason", Set.of(UUID.randomUUID())));
+        WorkflowExecution.RepairDecision.REPAIR_DONE, "reason", Set.of(UUID.randomUUID())));
     for (var decision : WorkflowExecution.RepairDecision.values()) {
       job.setStatus(JobStatus.IN_REPAIR);
       orchestrator.repairDecision(id, 0, decision, "reason", Set.of());
       var expected = switch (decision) {
-        case COMPLETE -> WorkflowLifecycle.REPAIRED;
-        case CANCEL -> WorkflowLifecycle.ON_HOLD;
+        case REPAIR_DONE -> WorkflowLifecycle.REPAIRED;
+        case HOLD -> WorkflowLifecycle.ON_HOLD;
         case SCRAP_DEVICE -> WorkflowLifecycle.SCRAPPED;
       };
       verify(service.runtime).writeRepairDecision(eq(id), eq(1L), eq(0L), eq(snapshot), eq(expected), eq(cursor),
@@ -124,14 +126,14 @@ class JobWorkflowApplicationServiceTest {
     orchestrator.service = service;
     orchestrator.recorder = mock(JobWorkflowFailureRecorder.class);
     assertThrows(ForbiddenException.class, () -> orchestrator.repairDecision(id, 0,
-        WorkflowExecution.RepairDecision.COMPLETE, "reason", Set.of()));
+        WorkflowExecution.RepairDecision.REPAIR_DONE, "reason", Set.of()));
     user.setRoles(Set.of("technician"));
     assertThrows(OptimisticLockException.class, () -> orchestrator.repairDecision(id, 5,
-        WorkflowExecution.RepairDecision.COMPLETE, "reason", Set.of()));
+        WorkflowExecution.RepairDecision.REPAIR_DONE, "reason", Set.of()));
     assertThrows(JobWorkflowAnswerOrchestrator.Rejected.class, () -> orchestrator.repairDecision(id, 0,
-        WorkflowExecution.RepairDecision.COMPLETE, "reason", Set.of()));
+        WorkflowExecution.RepairDecision.REPAIR_DONE, "reason", Set.of()));
     assertThrows(JobWorkflowAnswerOrchestrator.Rejected.class, () -> orchestrator.repairDecision(id, 0,
-        WorkflowExecution.RepairDecision.COMPLETE, " ", Set.of()));
+        WorkflowExecution.RepairDecision.REPAIR_DONE, " ", Set.of()));
     verify(service.runtime, never()).writeRepairDecision(any(), anyLong(), anyLong(), any(), any(), any(), any(), any());
     verifyNoInteractions(orchestrator.recorder);
   }
@@ -317,8 +319,14 @@ class JobWorkflowApplicationServiceTest {
     assertTrue(service.technicians(id).isEmpty());
     verifyNoInteractions(service.users);
 
+    var urgentSnapshot = snapshot.replace("INSPECTION_POINT", "SAFETY_GATE")
+        .replace("\"weight\":0", "\"weight\":0,\"hazardousAnswer\":\"YES\",\"safetyPriority\":\"URGENT\"");
+    var urgentPayload = new ConfigurationPayload(); urgentPayload.setPayload(urgentSnapshot); urgentPayload.setSchemaVersion("workflow-snapshot/3");
+    when(service.payloads.find(4L)).thenReturn(Optional.of(urgentPayload));
+    when(service.runtime.readState(id, 1)).thenReturn(Optional.of(
+        new JobWorkflowPersistence.State(urgentSnapshot, WorkflowLifecycle.ESCALATED, cursor, 1)));
     when(service.runtime.readEvents(id, 1)).thenReturn(List.of(start,
-        new JobWorkflowPersistence.Event(2, "HELP", List.of(), new WorkflowInvalidation(List.of()), null, cursor)));
+        new JobWorkflowPersistence.Event(2, "ANSWER", List.of(new WorkflowOutcome(cursor, WorkflowOutcome.Answer.FAIL)), new WorkflowInvalidation(List.of()))));
     var technician = new User(); technician.setDisplayName("Technician");
     when(service.users.findActiveTechnicians(1L)).thenReturn(List.of(technician));
     assertEquals(List.of(technician), service.technicians(id));
@@ -432,9 +440,9 @@ class JobWorkflowApplicationServiceTest {
   void reviewPersistsDecisionAndReplaysInvalidation() {
     user.setRoles(Set.of("technician"));
     job.setStatus(JobStatus.ESCALATED);
-    job.setEscalationContext("URGENT");
+    job.setEscalationContext("NORMAL");
     var state = new JobWorkflowPersistence.State(snapshot, WorkflowLifecycle.ESCALATED, cursor, 0);
-    var command = new JobWorkflowPersistence.Event(2, "HELP", List.of(), new WorkflowInvalidation(List.of()), null, cursor);
+    var command = new JobWorkflowPersistence.Event(2, "TECH_REVIEW", List.of(), new WorkflowInvalidation(List.of()), null, cursor);
     when(service.runtime.readState(id, 1)).thenReturn(Optional.of(state));
     when(service.runtime.readEvents(id, 1)).thenReturn(List.of(start, command));
     var orchestrator = new JobWorkflowAnswerOrchestrator();
@@ -442,7 +450,7 @@ class JobWorkflowApplicationServiceTest {
     orchestrator.recorder = mock(JobWorkflowFailureRecorder.class);
     orchestrator.review(id, 0, WorkflowExecution.Decision.RESUME, "checked");
     var review = new JobWorkflowPersistence.Review(cursor, WorkflowExecution.Decision.RESUME,
-        WorkflowExecution.Priority.URGENT, "issuer", "subject", "checked");
+        WorkflowExecution.Priority.NORMAL, "issuer", "subject", "checked");
     verify(service.runtime).write(id, 1, 0, snapshot, WorkflowLifecycle.ON_HOLD, cursor, "REVIEW",
         List.of(), new WorkflowInvalidation(List.of()), review);
     verify(service.audit).appendHuman(eq(job), eq(user), eq("WORKFLOW_REVIEWED"), contains("checked"));
@@ -460,9 +468,9 @@ class JobWorkflowApplicationServiceTest {
   void reviewerScrapAssociatesFinalEvidenceWithReviewEvent() {
     user.setRoles(Set.of("technician"));
     job.setStatus(JobStatus.ESCALATED);
-    job.setEscalationContext("URGENT");
+    job.setEscalationContext("NORMAL");
     var state = new JobWorkflowPersistence.State(snapshot, WorkflowLifecycle.ESCALATED, cursor, 0);
-    var command = new JobWorkflowPersistence.Event(2, "HELP", List.of(), new WorkflowInvalidation(List.of()), null, cursor);
+    var command = new JobWorkflowPersistence.Event(2, "TECH_REVIEW", List.of(), new WorkflowInvalidation(List.of()), null, cursor);
     var event = new JobWorkflowPersistence.Event(3, "REVIEW", List.of(), new WorkflowInvalidation(List.of()));
     when(service.runtime.readState(id, 1)).thenReturn(Optional.of(state));
     when(service.runtime.readEvents(id, 1)).thenReturn(List.of(start, command), List.of(start, command, event), List.of(start, command));
@@ -624,7 +632,7 @@ class JobWorkflowApplicationServiceTest {
 
     job.setOperator(nl.saxion.e6.recondition.JobFixtures.user(99));
     assertThrows(ForbiddenException.class, () -> orchestrator.answer(id, 0, cursor, WorkflowOutcome.Answer.PASS));
-    assertThrows(ForbiddenException.class, () -> orchestrator.command(id, 0, cursor, WorkflowExecution.Command.HELP));
+    assertThrows(ForbiddenException.class, () -> orchestrator.command(id, 0, cursor, WorkflowExecution.Command.TECH_REVIEW));
     assertThrows(ForbiddenException.class, () -> orchestrator.review(id, 0, WorkflowExecution.Decision.RESUME, "reason"));
 
     user.setRoles(Set.of("administrator"));
@@ -632,7 +640,7 @@ class JobWorkflowApplicationServiceTest {
     // Even if a scoped lock returns the wrong job, the mutation guard must reject it.
     when(service.jobs.lock(id, 2)).thenReturn(Optional.of(job));
     assertThrows(ForbiddenException.class, () -> orchestrator.answer(id, 0, cursor, WorkflowOutcome.Answer.PASS));
-    assertThrows(ForbiddenException.class, () -> orchestrator.command(id, 0, cursor, WorkflowExecution.Command.HELP));
+    assertThrows(ForbiddenException.class, () -> orchestrator.command(id, 0, cursor, WorkflowExecution.Command.TECH_REVIEW));
     assertThrows(ForbiddenException.class, () -> orchestrator.review(id, 0, WorkflowExecution.Decision.RESUME, "reason"));
 
     assertEquals(JobStatus.IN_PROGRESS, job.getStatus());
@@ -658,19 +666,19 @@ class JobWorkflowApplicationServiceTest {
     var orchestrator = new JobWorkflowAnswerOrchestrator();
     orchestrator.service = service;
     orchestrator.recorder = mock(JobWorkflowFailureRecorder.class);
-    orchestrator.command(id, 0, cursor, WorkflowExecution.Command.HELP);
+    orchestrator.command(id, 0, cursor, WorkflowExecution.Command.TECH_REVIEW);
     assertEquals(JobStatus.ESCALATED, job.getStatus());
-    assertEquals("URGENT", job.getEscalationContext());
+    assertEquals("NORMAL", job.getEscalationContext());
     verify(service.runtime).write(eq(id), eq(1L), eq(0L), eq(snapshot), eq(WorkflowLifecycle.ESCALATED),
-        eq(cursor), eq("HELP"), eq(List.of()), any());
-    verify(service.audit).appendHuman(eq(job), eq(user), eq("WORKFLOW_HELP"), contains("URGENT"));
+        eq(cursor), eq("TECH_REVIEW"), eq(List.of()), any());
+    verify(service.audit).appendHuman(eq(job), eq(user), eq("WORKFLOW_TECH_REVIEW"), contains("NORMAL"));
     when(service.jobs.find(id)).thenReturn(Optional.of(job));
     var pinned = snapshot.replace("\"sections\":", "\"statusInstructions\":{\"ESCALATED\":\"escalation instructions\"},\"sections\":");
     when(service.runtime.readState(id, 1)).thenReturn(Optional.of(new JobWorkflowPersistence.State(pinned, WorkflowLifecycle.ESCALATED, cursor, 1)));
     when(service.runtime.readEvents(id, 1)).thenReturn(List.of(start,
-        new JobWorkflowPersistence.Event(2, "HELP", List.of(), new WorkflowInvalidation(List.of()), null, cursor)));
+        new JobWorkflowPersistence.Event(2, "TECH_REVIEW", List.of(), new WorkflowInvalidation(List.of()), null, cursor)));
     var reloaded = service.read(id);
-    assertEquals(WorkflowExecution.Priority.URGENT, reloaded.escalationPriority());
+    assertEquals(WorkflowExecution.Priority.NORMAL, reloaded.escalationPriority());
     assertEquals("escalation instructions", reloaded.statusInstruction());
     assertNull(reloaded.safetyEscalationPriority());
     assertThrows(JobWorkflowAnswerOrchestrator.Rejected.class,
@@ -683,11 +691,11 @@ class JobWorkflowApplicationServiceTest {
     var orchestrator = new JobWorkflowAnswerOrchestrator();
     orchestrator.service = service;
     orchestrator.recorder = mock(JobWorkflowFailureRecorder.class);
-    assertThrows(OptimisticLockException.class, () -> orchestrator.command(id, 1, cursor, WorkflowExecution.Command.HELP));
+    assertThrows(OptimisticLockException.class, () -> orchestrator.command(id, 1, cursor, WorkflowExecution.Command.TECH_REVIEW));
     assertThrows(JobWorkflowAnswerOrchestrator.Rejected.class,
-        () -> orchestrator.command(id, 0, new WorkflowCursor("s", "other"), WorkflowExecution.Command.HELP));
+        () -> orchestrator.command(id, 0, new WorkflowCursor("s", "other"), WorkflowExecution.Command.TECH_REVIEW));
     job.setOperator(nl.saxion.e6.recondition.JobFixtures.user(99));
-    assertThrows(ForbiddenException.class, () -> orchestrator.command(id, 0, cursor, WorkflowExecution.Command.HELP));
+    assertThrows(ForbiddenException.class, () -> orchestrator.command(id, 0, cursor, WorkflowExecution.Command.TECH_REVIEW));
     verify(service.runtime, never()).write(any(), anyLong(), anyLong(), any(), any(), any(), any(), anyList(), any());
     verifyNoInteractions(orchestrator.recorder, service.audit);
   }
@@ -739,11 +747,11 @@ class JobWorkflowApplicationServiceTest {
     orchestrator.terminate(id, 0, cursor, "held reason");
     assertEquals(JobStatus.TERMINATED, job.getStatus());
 
-    job.setStatus(JobStatus.ESCALATED); job.setEscalationContext("URGENT");
+    job.setStatus(JobStatus.ESCALATED); job.setEscalationContext("NORMAL");
     when(service.runtime.readState(id, 1)).thenReturn(Optional.of(
         new JobWorkflowPersistence.State(snapshot, WorkflowLifecycle.ESCALATED, cursor, 0)));
     when(service.runtime.readEvents(id, 1)).thenReturn(List.of(start,
-        new JobWorkflowPersistence.Event(2, "HELP", List.of(), none, null, cursor)));
+        new JobWorkflowPersistence.Event(2, "TECH_REVIEW", List.of(), none, null, cursor)));
     assertThrows(ForbiddenException.class, () -> orchestrator.terminate(id, 0, cursor, "escalated reason"));
     user.setRoles(Set.of("technician"));
     orchestrator.terminate(id, 0, cursor, "escalated reason");
@@ -774,7 +782,7 @@ class JobWorkflowApplicationServiceTest {
     var none = new WorkflowInvalidation(List.of());
     var review = new JobWorkflowPersistence.Review(cursor, WorkflowExecution.Decision.REPAIR,
         WorkflowExecution.Priority.NORMAL, "issuer", "subject", "repair");
-    var repair = new JobWorkflowPersistence.RepairDecision(cursor, WorkflowExecution.RepairDecision.COMPLETE,
+    var repair = new JobWorkflowPersistence.RepairDecision(cursor, WorkflowExecution.RepairDecision.REPAIR_DONE,
         "issuer", "subject", "fixed");
     when(service.runtime.readState(id, 1)).thenReturn(Optional.of(
         new JobWorkflowPersistence.State(snapshot, WorkflowLifecycle.REPAIRED, cursor, 0)));
@@ -869,11 +877,11 @@ class JobWorkflowApplicationServiceTest {
     job.setStatus(JobStatus.SCRAPPED);
     var none = new WorkflowInvalidation(List.of());
     var review = new JobWorkflowPersistence.Review(cursor, WorkflowExecution.Decision.SCRAP_DEVICE,
-        WorkflowExecution.Priority.URGENT, "issuer", "subject", "checked");
+        WorkflowExecution.Priority.NORMAL, "issuer", "subject", "checked");
     when(service.runtime.readState(id, 1)).thenReturn(Optional.of(
         new JobWorkflowPersistence.State(snapshot, WorkflowLifecycle.SCRAPPED, cursor, 0)));
     when(service.runtime.readEvents(id, 1)).thenReturn(List.of(start,
-        new JobWorkflowPersistence.Event(2, "HELP", List.of(), none, null, cursor),
+        new JobWorkflowPersistence.Event(2, "TECH_REVIEW", List.of(), none, null, cursor),
         new JobWorkflowPersistence.Event(3, "REVIEW", List.of(), none, review)));
     var orchestrator = new JobWorkflowAnswerOrchestrator(); orchestrator.service = service;
     orchestrator.recorder = mock(JobWorkflowFailureRecorder.class);
@@ -960,5 +968,68 @@ class JobWorkflowApplicationServiceTest {
     assertThrows(ForbiddenException.class, () -> orchestrator.command(id, 0, cursor, WorkflowExecution.Command.HOLD));
     verify(service.runtime, never()).write(any(), anyLong(), anyLong(), any(), any(), any(), any(), anyList(), any());
     verifyNoInteractions(orchestrator.recorder, service.audit);
+  }
+
+  @Test
+  void safetyGateFailureWithScrapOnFailureDirectlyScrapsAndSurfacesHandlingInstructions() {
+    var safetySnapshot = snapshot.replace("INSPECTION_POINT", "SAFETY_GATE")
+        .replace("\"weight\":0", "\"weight\":0,\"hazardousAnswer\":\"YES\",\"scrapOnFailure\":true,\"handlingInstructions\":\"Use safety box\"");
+    var payload = new ConfigurationPayload(); payload.setPayload(safetySnapshot); payload.setSchemaVersion("workflow-snapshot/3");
+    when(service.payloads.find(4L)).thenReturn(Optional.of(payload));
+    when(service.runtime.readState(id, 1)).thenReturn(
+        Optional.of(new JobWorkflowPersistence.State(safetySnapshot, WorkflowLifecycle.IN_PROGRESS, cursor, 0)),
+        Optional.of(new JobWorkflowPersistence.State(safetySnapshot, WorkflowLifecycle.SCRAPPED, cursor, 1)));
+    var none = new WorkflowInvalidation(List.of());
+    var answerEvent = new JobWorkflowPersistence.Event(2, "ANSWER",
+        List.of(new WorkflowOutcome(cursor, WorkflowOutcome.Answer.FAIL)), none);
+    when(service.runtime.readEvents(id, 1)).thenReturn(List.of(start), List.of(start, answerEvent));
+
+    var orchestrator = new JobWorkflowAnswerOrchestrator();
+    orchestrator.service = service;
+    orchestrator.recorder = mock(JobWorkflowFailureRecorder.class);
+    var result = orchestrator.answer(id, 0, cursor, WorkflowOutcome.Answer.FAIL);
+
+    assertEquals(JobStatus.SCRAPPED, job.getStatus());
+    assertEquals("Use safety box", result.handlingInstructions());
+  }
+
+  @Test
+  void reviewResumeAfterSectionScoreFailureResetsCursorToFirstScoredRuleAndInvalidatesOutcomes() throws Exception {
+    var rules = List.of(
+        new WorkflowSnapshot.Rule("gate", nl.saxion.e6.recondition.domain.RuleType.SAFETY_GATE, "Gate", "", BigDecimal.ZERO, WorkflowSnapshot.HazardousAnswer.YES, WorkflowSnapshot.EscalationPriority.NORMAL),
+        new WorkflowSnapshot.Rule("scored-1", nl.saxion.e6.recondition.domain.RuleType.INSPECTION_POINT, "Rule 1", "", BigDecimal.valueOf(5), null, null),
+        new WorkflowSnapshot.Rule("scored-2", nl.saxion.e6.recondition.domain.RuleType.INSPECTION_POINT, "Rule 2", "", BigDecimal.valueOf(5), null, null));
+    var section = new WorkflowSnapshot.Section("section-1", "section-1", "Section 1", nl.saxion.e6.recondition.domain.WorkflowPhaseType.INSPECTION, rules, BigDecimal.valueOf(5), BigDecimal.valueOf(8), false);
+    var snapshotObj = new WorkflowSnapshot(3, List.of(new WorkflowSnapshot.SourceConfiguration(1L, 1, nl.saxion.e6.recondition.domain.ConfigVersionStateType.PUBLISHED, new WorkflowSnapshot.SourceConfigurationSet(1L, "Source", nl.saxion.e6.recondition.domain.ConfigSetScopeType.ORGANIZATION))), List.of(section), java.util.Map.of(), false, false);
+    var scoredSnapshot = service.json.writeValueAsString(snapshotObj);
+    var payload = new ConfigurationPayload(); payload.setPayload(scoredSnapshot); payload.setSchemaVersion("workflow-snapshot/3");
+    when(service.payloads.find(4L)).thenReturn(Optional.of(payload));
+
+    var gateCursor = new WorkflowCursor("section-1", "gate");
+    var rule1Cursor = new WorkflowCursor("section-1", "scored-1");
+    var rule2Cursor = new WorkflowCursor("section-1", "scored-2");
+    var startEvent = new JobWorkflowPersistence.Event(1, "START", List.of(), new WorkflowInvalidation(List.of()));
+    var ans1 = new JobWorkflowPersistence.Event(2, "ANSWER", List.of(new WorkflowOutcome(gateCursor, WorkflowOutcome.Answer.PASS)), new WorkflowInvalidation(List.of()));
+    var ans2 = new JobWorkflowPersistence.Event(3, "ANSWER", List.of(new WorkflowOutcome(rule1Cursor, WorkflowOutcome.Answer.PASS)), new WorkflowInvalidation(List.of()));
+    var ans3 = new JobWorkflowPersistence.Event(4, "ANSWER", List.of(new WorkflowOutcome(rule2Cursor, WorkflowOutcome.Answer.FAIL)), new WorkflowInvalidation(List.of()));
+
+    when(service.runtime.readEvents(id, 1)).thenReturn(List.of(startEvent, ans1, ans2, ans3));
+    when(service.runtime.readState(id, 1)).thenReturn(Optional.of(
+        new JobWorkflowPersistence.State(scoredSnapshot, WorkflowLifecycle.ESCALATED, rule2Cursor, 0)));
+
+    user.setRoles(Set.of("technician"));
+    job.setStatus(JobStatus.ESCALATED);
+    job.setCursor("{\"occurrenceId\":\"section-1\",\"ruleId\":\"scored-2\"}");
+    job.setEscalationContext("NORMAL");
+
+    var orchestrator = new JobWorkflowAnswerOrchestrator();
+    orchestrator.service = service;
+    orchestrator.recorder = mock(JobWorkflowFailureRecorder.class);
+
+    orchestrator.review(id, 0, WorkflowExecution.Decision.RESUME, "retry section scoring");
+
+    verify(service.runtime).write(eq(id), eq(1L), eq(0L), eq(scoredSnapshot), eq(WorkflowLifecycle.ON_HOLD),
+        eq(rule1Cursor), eq("REVIEW"), eq(List.of()),
+        argThat((WorkflowInvalidation inv) -> inv.rules().equals(List.of(rule1Cursor, rule2Cursor))), any());
   }
 }

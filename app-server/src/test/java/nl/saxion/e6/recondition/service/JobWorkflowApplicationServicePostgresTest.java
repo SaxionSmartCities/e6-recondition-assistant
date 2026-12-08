@@ -169,7 +169,7 @@ class JobWorkflowApplicationServicePostgresTest {
             var operator = new JobWorkflowAnswerOrchestrator();
             operator.service = service(em, 101, false); operator.recorder = mock(JobWorkflowFailureRecorder.class);
             var escalated = operator.command(reviewStart.jobId(), reviewStart.state().revision(), reviewStart.state().cursor(),
-                nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.Command.HELP);
+                nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.Command.TECH_REVIEW);
             em.getTransaction().commit();
             var reviewPhoto = stage(source, decision == nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.Decision.SCRAP_DEVICE ? 5 : 6,
                 102, reviewStart.jobId(), null, "FINAL");
@@ -190,13 +190,13 @@ class JobWorkflowApplicationServicePostgresTest {
           var operator = new JobWorkflowAnswerOrchestrator();
           operator.service = service(em, 101, false); operator.recorder = mock(JobWorkflowFailureRecorder.class);
           var escalated = operator.command(repairStart.jobId(), repairStart.state().revision(), repairStart.state().cursor(),
-              nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.Command.HELP);
+              nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.Command.TECH_REVIEW);
           var technician = new JobWorkflowAnswerOrchestrator();
           technician.service = service(em, 102, false); technician.recorder = mock(JobWorkflowFailureRecorder.class);
           var repair = technician.review(repairStart.jobId(), escalated.state().revision(),
               nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.Decision.REPAIR, "repair");
           var repaired = technician.repairDecision(repairStart.jobId(), repair.state().revision(),
-              nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.RepairDecision.COMPLETE, "fixed", Set.of());
+              nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.RepairDecision.REPAIR_DONE, "fixed", Set.of());
           em.getTransaction().commit();
           int eventsBefore = count(source, "job_workflow_event");
           int auditsBefore = count(source, "job_audit_event");
@@ -220,7 +220,7 @@ class JobWorkflowApplicationServicePostgresTest {
           var loaded = service(em, 101, false).read(repairStart.jobId());
           assertEquals(terminated, loaded);
           assertEquals("TERMINATED", loaded.state().lifecycle().name());
-          assertEquals(List.of("START", "HELP", "REVIEW", "REPAIR_DECISION", "TERMINATE"),
+          assertEquals(List.of("START", "TECH_REVIEW", "REVIEW", "REPAIR_DECISION", "TERMINATE"),
               loaded.history().stream().map(JobWorkflowPersistence.Event::type).toList());
           assertEquals(101L, em.find(nl.saxion.e6.recondition.domain.entity.Job.class, repairStart.jobId()).getOperatorId());
            var audit = inject(new JobAuditDao(), "em", em).list(repairStart.jobId(), 101).stream()
@@ -740,7 +740,7 @@ class JobWorkflowApplicationServicePostgresTest {
     var operator = new JobWorkflowAnswerOrchestrator(); operator.service = service(em, 101, false);
     operator.recorder = mock(JobWorkflowFailureRecorder.class);
     var escalated = operator.command(started.jobId(), answered.state().revision(), answered.state().cursor(),
-        nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.Command.HELP);
+        nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.Command.TECH_REVIEW);
     em.getTransaction().commit();
     int events = count(source, "job_workflow_event");
     int audits = count(source, "job_audit_event");
@@ -784,7 +784,7 @@ class JobWorkflowApplicationServicePostgresTest {
       assertEquals("TERMINATED", loaded.state().lifecycle().name());
       assertTrue(loaded.state().revision() > escalated.state().revision());
       assertNull(loaded.escalationPriority());
-      assertEquals(List.of("START", "ANSWER", "HELP", "TERMINATE"),
+      assertEquals(List.of("START", "ANSWER", "TECH_REVIEW", "TERMINATE"),
           loaded.history().stream().map(JobWorkflowPersistence.Event::type).toList());
       assertEquals(WorkflowOutcome.Answer.PASS, loaded.history().get(1).outcomes().getFirst().answer());
       var audit = inject(new JobAuditDao(), "em", restarted).list(started.jobId(), 101).stream()
@@ -1076,7 +1076,7 @@ class JobWorkflowApplicationServicePostgresTest {
       assertThrows(ForbiddenException.class, () -> denied.answer(started.jobId(), started.state().revision(),
           started.state().cursor(), WorkflowOutcome.Answer.PASS));
       assertThrows(ForbiddenException.class, () -> denied.command(started.jobId(), started.state().revision(),
-          started.state().cursor(), nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.Command.HELP));
+          started.state().cursor(), nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.Command.TECH_REVIEW));
       verifyNoInteractions(denied.recorder);
       em.getTransaction().commit();
     }
@@ -1219,14 +1219,14 @@ class JobWorkflowApplicationServicePostgresTest {
     failedRepair.service = service(em, 102, true);
     failedRepair.recorder = mock(JobWorkflowFailureRecorder.class);
     assertThrows(IllegalStateException.class, () -> failedRepair.repairDecision(repairJob.jobId(), repair.state().revision(),
-        nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.RepairDecision.COMPLETE, "fixed", Set.of()));
+        nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.RepairDecision.REPAIR_DONE, "fixed", Set.of()));
     em.getTransaction().rollback();
     em.clear();
     em.getTransaction().begin();
     technician.service = service(em, 102, false);
     assertEquals(repair.history(), technician.service.read(repairJob.jobId()).history());
     var repaired = technician.repairDecision(repairJob.jobId(), repair.state().revision(),
-        nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.RepairDecision.COMPLETE, "fixed", Set.of());
+        nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.RepairDecision.REPAIR_DONE, "fixed", Set.of());
     int repairBlocker = pid(em);
     var repairWaitingPid = new CompletableFuture<Integer>();
     try (var executor = Executors.newSingleThreadExecutor()) {
@@ -1239,7 +1239,7 @@ class JobWorkflowApplicationServicePostgresTest {
           rival.recorder = mock(JobWorkflowFailureRecorder.class);
           repairWaitingPid.complete(pid(other));
           assertThrows(OptimisticLockException.class, () -> rival.repairDecision(repairJob.jobId(), repair.state().revision(),
-              nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.RepairDecision.CANCEL, "competing", Set.of()));
+              nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.RepairDecision.HOLD, "competing", Set.of()));
           verifyNoInteractions(rival.recorder);
         } finally {
           if (other.getTransaction().isActive()) other.getTransaction().rollback();
@@ -1260,7 +1260,7 @@ class JobWorkflowApplicationServicePostgresTest {
     assertEquals(repaired.state(), persisted.state());
     assertEquals(repaired.history(), persisted.history());
     assertEquals(1, persisted.history().stream().filter(e -> e.type().equals("REPAIR_DECISION")).count());
-    assertEquals(nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.RepairDecision.COMPLETE,
+    assertEquals(nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.RepairDecision.REPAIR_DONE,
         persisted.history().getLast().repairDecision().decision());
     assertEquals("REPAIRED", persisted.state().lifecycle().name());
     assertEquals(repairJob.state().snapshot(), persisted.state().snapshot());
@@ -1289,7 +1289,7 @@ class JobWorkflowApplicationServicePostgresTest {
     failing.service = service(em, 101, true);
     failing.recorder = mock(JobWorkflowFailureRecorder.class);
     assertThrows(IllegalStateException.class, () -> failing.command(started.jobId(), started.state().revision(),
-        started.state().cursor(), nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.Command.HELP));
+        started.state().cursor(), nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.Command.TECH_REVIEW));
     em.getTransaction().rollback();
     em.clear();
     em.getTransaction().begin();
@@ -1324,7 +1324,7 @@ class JobWorkflowApplicationServicePostgresTest {
     writer.service = service(em, 101, false);
     writer.recorder = mock(JobWorkflowFailureRecorder.class);
     writer.command(competing.jobId(), competing.state().revision(), competing.state().cursor(),
-        nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.Command.HELP);
+        nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.Command.TECH_REVIEW);
     int blocker = pid(em);
     var waitingPid = new CompletableFuture<Integer>();
     try (var executor = Executors.newSingleThreadExecutor()) {
@@ -1349,8 +1349,8 @@ class JobWorkflowApplicationServicePostgresTest {
     em.clear();
     em.getTransaction().begin();
     var raced = service(em, 101, false).read(competing.jobId());
-    assertEquals(List.of("START", "HELP"), raced.history().stream().map(JobWorkflowPersistence.Event::type).toList());
-    assertEquals(nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.Priority.URGENT, raced.escalationPriority());
+    assertEquals(List.of("START", "TECH_REVIEW"), raced.history().stream().map(JobWorkflowPersistence.Event::type).toList());
+    assertEquals(nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.Priority.NORMAL, raced.escalationPriority());
     em.getTransaction().commit();
   }
 

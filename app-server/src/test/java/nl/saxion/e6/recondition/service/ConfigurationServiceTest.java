@@ -81,42 +81,6 @@ class ConfigurationServiceTest {
     }
 
     @Test
-    void testMergeConfiguration_Inherit() throws Exception {
-        // Arrange
-        ConfigSectionDefinition def = new ConfigSectionDefinition();
-        def.setSectionKey("test-section");
-
-        ConfigurationSection baseSection = new ConfigurationSection();
-        baseSection.setSectionDefinition(def);
-        baseSection.setOverrideMode(OverrideModeType.INHERIT);
-        baseSection.setSortOrder(1);
-        baseVersion.setConfigurationSections(List.of(baseSection));
-
-        ConfigurationSection overrideSection = new ConfigurationSection();
-        overrideSection.setSectionDefinition(def);
-        overrideSection.setOverrideMode(OverrideModeType.INHERIT);
-        overrideVersion.setSchemaVersion("1.2.3");
-        overrideVersion.setConfigurationSections(List.of(overrideSection));
-
-        // Act
-        Method mergeMethod =
-                ConfigurationService.class.getDeclaredMethod(
-                        "mergeConfiguration", ConfigurationVersion.class, ConfigurationVersion.class);
-        mergeMethod.setAccessible(true);
-        ConfigurationVersion result =
-                (ConfigurationVersion)
-                        mergeMethod.invoke(configurationService, baseVersion, overrideVersion);
-
-        // Assert
-        assertNotNull(result);
-        assertEquals("1.2.3", result.getSchemaVersion());
-        assertEquals(1, result.getConfigurationSections().size());
-        ConfigurationSection resultSection = result.getConfigurationSections().get(0);
-        assertEquals("test-section", resultSection.getSectionDefinition().getSectionKey());
-        assertEquals(1, resultSection.getSortOrder());
-    }
-
-    @Test
     void testMergeConfiguration_Replace() throws Exception {
         // Arrange
         ConfigSectionDefinition def = new ConfigSectionDefinition();
@@ -203,85 +167,6 @@ class ConfigurationServiceTest {
         assertSame(newRuleDef, resultSection.getRules().get(1).getRule());
         assertSame(baseSection, baseVersion.getConfigurationSections().get(0));
         assertSame(ruleDef, baseRule.getRule());
-    }
-
-    @Test
-    void testMergeConfiguration_Append() throws Exception {
-        // Arrange
-        ConfigSectionDefinition def = new ConfigSectionDefinition();
-        def.setSectionKey("test-section");
-
-        Rule rule1 = new Rule();
-        rule1.setRuleKey("rule-1");
-        ConfigSectionRule baseRule1 = new ConfigSectionRule();
-        baseRule1.setRule(rule1);
-        baseRule1.setSortOrder(1);
-
-        ConfigurationSection baseSection = new ConfigurationSection();
-        baseSection.setSectionDefinition(def);
-        baseSection.setRules(List.of(baseRule1));
-        baseVersion.setConfigurationSections(List.of(baseSection));
-
-        Rule rule2 = new Rule();
-        rule2.setRuleKey("rule-2");
-        ConfigSectionRule overrideRule2 = new ConfigSectionRule();
-        overrideRule2.setRule(rule2);
-        overrideRule2.setSortOrder(2);
-
-        ConfigurationSection overrideSection = new ConfigurationSection();
-        overrideSection.setSectionDefinition(def);
-        overrideSection.setOverrideMode(OverrideModeType.APPEND);
-        overrideSection.setRules(List.of(overrideRule2));
-        overrideVersion.setConfigurationSections(List.of(overrideSection));
-
-        // Act
-        Method mergeMethod =
-                ConfigurationService.class.getDeclaredMethod(
-                        "mergeConfiguration", ConfigurationVersion.class, ConfigurationVersion.class);
-        mergeMethod.setAccessible(true);
-        ConfigurationVersion result =
-                (ConfigurationVersion)
-                        mergeMethod.invoke(configurationService, baseVersion, overrideVersion);
-
-        // Assert
-        assertNotNull(result);
-        ConfigurationSection resultSection = result.getConfigurationSections().get(0);
-        assertEquals(2, resultSection.getRules().size());
-        assertEquals("rule-1", resultSection.getRules().get(0).getRule().getRuleKey());
-        assertEquals("rule-2", resultSection.getRules().get(1).getRule().getRuleKey());
-    }
-
-    @Test
-    void testMergeConfiguration_Locked() throws Exception {
-        // Arrange
-        ConfigSectionDefinition def = new ConfigSectionDefinition();
-        def.setSectionKey("test-section");
-
-        ConfigurationSection baseSection = new ConfigurationSection();
-        baseSection.setSectionDefinition(def);
-        baseSection.setOverrideMode(OverrideModeType.LOCKED);
-        baseSection.setSortOrder(1);
-        baseVersion.setConfigurationSections(List.of(baseSection));
-
-        ConfigurationSection overrideSection = new ConfigurationSection();
-        overrideSection.setSectionDefinition(def);
-        overrideSection.setOverrideMode(OverrideModeType.REPLACE);
-        overrideSection.setSortOrder(2);
-        overrideVersion.setConfigurationSections(List.of(overrideSection));
-
-        // Act
-        Method mergeMethod =
-                ConfigurationService.class.getDeclaredMethod(
-                        "mergeConfiguration", ConfigurationVersion.class, ConfigurationVersion.class);
-        mergeMethod.setAccessible(true);
-        ConfigurationVersion result =
-                (ConfigurationVersion)
-                        mergeMethod.invoke(configurationService, baseVersion, overrideVersion);
-
-        // Assert
-        assertNotNull(result);
-        ConfigurationSection resultSection = result.getConfigurationSections().get(0);
-        assertEquals(1, resultSection.getSortOrder()); // Locked, so keeps base
     }
 
     @Test
@@ -480,19 +365,14 @@ class ConfigurationServiceTest {
         when(configurationVersionDao.findEffective(device, org, ConfigSetScopeType.ORGANIZATION))
                 .thenReturn(Optional.of(overrideVersion));
         when(configurationVersionDao.findEffective(device, null, ConfigSetScopeType.GLOBAL))
-                .thenReturn(Optional.empty(), Optional.of(baseVersion), Optional.empty(),
-                        Optional.of(baseVersion), Optional.empty(), Optional.of(baseVersion),
-                        Optional.empty(), Optional.of(baseVersion));
+                .thenReturn(Optional.empty(), Optional.of(baseVersion));
 
-        for (OverrideModeType mode : List.of(OverrideModeType.INHERIT, OverrideModeType.MERGE,
-                OverrideModeType.APPEND, OverrideModeType.LOCKED)) {
-            section.setOverrideMode(mode);
-            for (int i = 0; i < 2; i++) {
-                var error = assertThrows(IllegalArgumentException.class,
-                        () -> configurationService.getEffectiveConfigurationPayload(device, org));
-                assertEquals("Organization section 'organization-only' with mode " + mode
-                        + " requires a matching global section", error.getMessage());
-            }
+        section.setOverrideMode(OverrideModeType.MERGE);
+        for (int i = 0; i < 2; i++) {
+            var error = assertThrows(IllegalArgumentException.class,
+                    () -> configurationService.getEffectiveConfigurationPayload(device, org));
+            assertEquals("Organization section 'organization-only' with mode " + OverrideModeType.MERGE
+                    + " requires a matching global section", error.getMessage());
         }
         verify(configurationPayloadDao, never()).findByChecksum(any());
         verify(configurationPayloadDao, never()).insertIfAbsent(any(), any(), any());
@@ -556,7 +436,7 @@ class ConfigurationServiceTest {
         orderedRule.setSortOrder(1);
         ConfigurationSection override = new ConfigurationSection();
         override.setSectionDefinition(definition);
-        override.setOverrideMode(OverrideModeType.APPEND);
+        override.setOverrideMode(OverrideModeType.MERGE);
         override.setRules(List.of(orderedRule));
         ConfigSectionDefinition otherDefinition = new ConfigSectionDefinition();
         otherDefinition.setSectionKey("other");

@@ -16,17 +16,23 @@ public final class WorkflowExecution {
 
     public enum Outcome {PASS, FAIL}
 
-    public enum Command {HELP, TECH_REVIEW, HOLD, RESUME, GO_BACK, UNDO}
+    public enum Command {TECH_REVIEW, HOLD, RESUME, GO_BACK, UNDO}
 
     public enum Priority {NORMAL, URGENT}
 
     public enum Decision {RESUME, REPAIR, SCRAP_DEVICE, TERMINATE}
 
-    public enum RepairDecision {COMPLETE, CANCEL, SCRAP_DEVICE}
+    public enum RepairDecision {REPAIR_DONE, HOLD, SCRAP_DEVICE}
+
+    public enum EscalationCause {RULE_FAILURE, SECTION_SCORE, TECH_REVIEW}
 
     public enum Status {IN_PROGRESS, ESCALATED, ON_HOLD, IN_REPAIR, REPAIRED, PENDING_EVIDENCE, COMPLETED, SCRAPPED, TERMINATED}
 
-    public record Rule(RuleType type, BigDecimal weight, Priority safetyPriority) {
+    public record Rule(RuleType type, BigDecimal weight, Priority safetyPriority, boolean scrapOnFailure, String handlingInstructions) {
+        public Rule(RuleType type, BigDecimal weight, Priority safetyPriority) {
+            this(type, weight, safetyPriority, false, null);
+        }
+
         public Rule {
             Objects.requireNonNull(type);
             if (weight != null && (weight.signum() < 0 || weight.compareTo(TEN) > 0)) {
@@ -82,9 +88,11 @@ public final class WorkflowExecution {
         private final Status intendedDisposition;
         private final List<List<Outcome>> outcomes;
         private final List<Score> scores;
+        private final EscalationCause escalationCause;
 
         private State(List<Section> sections, Cursor cursor, Status status, Priority priority,
-                      Status intendedDisposition, List<List<Outcome>> outcomes, List<Score> scores) {
+                      Status intendedDisposition, List<List<Outcome>> outcomes, List<Score> scores,
+                      EscalationCause escalationCause) {
             this.sections = sections;
             this.cursor = cursor;
             this.status = status;
@@ -92,6 +100,12 @@ public final class WorkflowExecution {
             this.intendedDisposition = intendedDisposition;
             this.outcomes = outcomes.stream().map(List::copyOf).toList();
             this.scores = java.util.Collections.unmodifiableList(new ArrayList<>(scores));
+            this.escalationCause = escalationCause;
+        }
+
+        private State(List<Section> sections, Cursor cursor, Status status, Priority priority,
+                      Status intendedDisposition, List<List<Outcome>> outcomes, List<Score> scores) {
+            this(sections, cursor, status, priority, intendedDisposition, outcomes, scores, null);
         }
 
         public Cursor cursor() {
@@ -116,6 +130,10 @@ public final class WorkflowExecution {
 
         public List<Score> scores() {
             return scores;
+        }
+
+        public EscalationCause escalationCause() {
+            return escalationCause;
         }
     }
 
@@ -197,13 +215,11 @@ public final class WorkflowExecution {
             return new State(state.sections, new Cursor(state.cursor.section(), 0), Status.IN_PROGRESS,
                     null, null, outcomes, scores);
         }
-        Priority priority = switch (command) {
-            case HELP -> Priority.URGENT;
-            case TECH_REVIEW -> Priority.NORMAL;
-            default -> throw new IllegalStateException("Unsupported command");
-        };
-        return new State(state.sections, state.cursor, Status.ESCALATED, priority, null,
-                state.outcomes, state.scores);
+        if (command == Command.TECH_REVIEW) {
+            return new State(state.sections, state.cursor, Status.ESCALATED, Priority.NORMAL, null,
+                    state.outcomes, state.scores, EscalationCause.TECH_REVIEW);
+        }
+        throw new IllegalStateException("Unsupported command");
     }
 
     public static State terminate(State state, Cursor expectedCursor, String justification) {
@@ -253,21 +269,24 @@ public final class WorkflowExecution {
         if (decision == RepairDecision.SCRAP_DEVICE) {
             return disposition(state, outcomes, scores, Status.SCRAPPED, outstandingDispositionEvidence);
         }
-        if (decision == RepairDecision.COMPLETE) {
+        if (decision == RepairDecision.REPAIR_DONE) {
             for (int i = 0; i < state.sections.size(); i++) {
                 outcomes.set(i, List.of());
                 scores.set(i, null);
             }
-            return new State(state.sections, next(state.sections, -1), Status.REPAIRED, null, null, outcomes, scores);
+            return new State(state.sections, next(state.sections, -1), Status.REPAIRED, null, null, outcomes, scores, null);
         }
-        int section = state.cursor.section();
-        List<Outcome> active = new ArrayList<>(outcomes.get(section));
-        if (active.size() > state.cursor.rule()) {
-            active.remove(state.cursor.rule());
+        if (decision == RepairDecision.HOLD) {
+            int section = state.cursor.section();
+            List<Outcome> active = new ArrayList<>(outcomes.get(section));
+            if (active.size() > state.cursor.rule()) {
+                active.remove(state.cursor.rule());
+            }
+            outcomes.set(section, active);
+            scores.set(section, null);
+            return new State(state.sections, state.cursor, Status.ON_HOLD, null, null, outcomes, scores, null);
         }
-        outcomes.set(section, active);
-        scores.set(section, null);
-        return new State(state.sections, state.cursor, Status.ON_HOLD, null, null, outcomes, scores);
+        throw new IllegalStateException("Unsupported repair decision");
     }
 
     public static State review(State state, Cursor expectedCursor, Decision decision, String justification) {
@@ -294,17 +313,38 @@ public final class WorkflowExecution {
         };
         if (decision == Decision.RESUME) {
             int section = state.cursor.section();
+            if (state.escalationCause == EscalationCause.SECTION_SCORE) {
+                int firstScoredRule = -1;
+                List<Rule> rules = state.sections.get(section).rules();
+                for (int i = 0; i < rules.size(); i++) {
+                    if (rules.get(i).scored()) {
+                        firstScoredRule = i;
+                        break;
+                    }
+                }
+                if (firstScoredRule >= 0) {
+                    Cursor newCursor = new Cursor(section, firstScoredRule);
+                    List<Outcome> active = new ArrayList<>(outcomes.get(section));
+                    if (active.size() > firstScoredRule) {
+                        active = new ArrayList<>(active.subList(0, firstScoredRule));
+                    }
+                    outcomes.set(section, active);
+                    scores.set(section, null);
+                    return new State(state.sections, newCursor, Status.ON_HOLD, null, null, outcomes, scores, null);
+                }
+            }
             List<Outcome> active = new ArrayList<>(outcomes.get(section));
             if (active.size() > state.cursor.rule()) {
                 active.remove(state.cursor.rule());
             }
             outcomes.set(section, active);
             scores.set(section, null);
+            return new State(state.sections, state.cursor, Status.ON_HOLD, null, null, outcomes, scores, null);
         }
         if (decision == Decision.SCRAP_DEVICE) {
             return disposition(state, outcomes, scores, Status.SCRAPPED, outstandingDispositionEvidence);
         }
-        return new State(state.sections, state.cursor, status, null, null, outcomes, scores);
+        return new State(state.sections, state.cursor, status, null, null, outcomes, scores, null);
     }
 
     /**
@@ -327,8 +367,11 @@ public final class WorkflowExecution {
         outcomes.set(s, sectionOutcomes);
         List<Score> scores = new ArrayList<>(state.scores);
         if (rule.type() == RuleType.SAFETY_GATE && outcome == Outcome.FAIL) {
+            if (rule.scrapOnFailure()) {
+                return disposition(state, outcomes, scores, Status.SCRAPPED, outstandingDispositionEvidence);
+            }
             return new State(state.sections, state.cursor, Status.ESCALATED, rule.safetyPriority(),
-                    null, outcomes, scores);
+                    null, outcomes, scores, EscalationCause.RULE_FAILURE);
         }
         if (r + 1 < section.rules().size()) {
             return new State(state.sections, new Cursor(s, r + 1), Status.IN_PROGRESS, null, null,
@@ -353,14 +396,14 @@ public final class WorkflowExecution {
                     return disposition(state, outcomes, scores, Status.SCRAPPED, outstandingDispositionEvidence);
                 }
                 return new State(state.sections, state.cursor, Status.ESCALATED, Priority.NORMAL,
-                        null, outcomes, scores);
+                        null, outcomes, scores, EscalationCause.SECTION_SCORE);
             }
             if (score.numerator().compareTo(section.scrapCutoff().multiply(total)) < 0) {
                 return disposition(state, outcomes, scores, Status.SCRAPPED, outstandingDispositionEvidence);
             }
             if (score.numerator().compareTo(section.escalationCutoff().multiply(total)) < 0) {
                 return new State(state.sections, state.cursor, Status.ESCALATED, Priority.NORMAL,
-                        null, outcomes, scores);
+                        null, outcomes, scores, EscalationCause.SECTION_SCORE);
             }
         }
         Cursor next = next(state.sections, s);

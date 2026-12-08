@@ -63,14 +63,19 @@ public class JobWorkflowApplicationService {
 
   public record Result(Long jobId, long configurationPayloadId, JobWorkflowPersistence.State state,
                         List<JobWorkflowPersistence.Event> history, WorkflowExecution.Priority safetyEscalationPriority,
-                        WorkflowExecution.Priority escalationPriority, String statusInstruction) {
+                        WorkflowExecution.Priority escalationPriority, String statusInstruction,
+                        String handlingInstructions) {
+    public Result(Long jobId, long configurationPayloadId, JobWorkflowPersistence.State state, List<JobWorkflowPersistence.Event> history,
+        WorkflowExecution.Priority safetyEscalationPriority, WorkflowExecution.Priority escalationPriority, String statusInstruction) {
+      this(jobId, configurationPayloadId, state, history, safetyEscalationPriority, escalationPriority, statusInstruction, null);
+    }
     public Result(Long jobId, long configurationPayloadId, JobWorkflowPersistence.State state, List<JobWorkflowPersistence.Event> history,
         WorkflowExecution.Priority safetyEscalationPriority, WorkflowExecution.Priority escalationPriority) {
-      this(jobId, configurationPayloadId, state, history, safetyEscalationPriority, escalationPriority, null);
+      this(jobId, configurationPayloadId, state, history, safetyEscalationPriority, escalationPriority, null, null);
     }
     public Result(Long jobId, long configurationPayloadId, JobWorkflowPersistence.State state, List<JobWorkflowPersistence.Event> history,
         WorkflowExecution.Priority safetyEscalationPriority) {
-      this(jobId, configurationPayloadId, state, history, safetyEscalationPriority, safetyEscalationPriority);
+      this(jobId, configurationPayloadId, state, history, safetyEscalationPriority, safetyEscalationPriority, null, null);
     }
   }
 
@@ -561,8 +566,28 @@ public class JobWorkflowApplicationService {
         || !Objects.equals(job.getEscalationContext(), previous.priority().name()))
       throw new IllegalStateException("Inconsistent job state");
     var active = previous.outcomes().get(previous.cursor().section());
-    var invalidation = new WorkflowInvalidation(decision == WorkflowExecution.Decision.RESUME
-        && active.size() > previous.cursor().rule() ? List.of(state.cursor()) : List.of());
+    var invalidated = new java.util.ArrayList<WorkflowCursor>();
+    if (decision == WorkflowExecution.Decision.RESUME) {
+      if (previous.escalationCause() == WorkflowExecution.EscalationCause.SECTION_SCORE) {
+        int firstScoredRule = -1;
+        var rules = pinned.sections().get(previous.cursor().section()).rules();
+        for (int i = 0; i < rules.size(); i++) {
+          if (rules.get(i).type() != nl.saxion.e6.recondition.domain.RuleType.SAFETY_GATE
+              && rules.get(i).weight() != null && rules.get(i).weight().signum() > 0) {
+            firstScoredRule = i;
+            break;
+          }
+        }
+        if (firstScoredRule >= 0) {
+          for (int r = firstScoredRule; r < active.size(); r++) {
+            invalidated.add(adapter.identity(new WorkflowExecution.Cursor(previous.cursor().section(), r)));
+          }
+        }
+      } else if (active.size() > previous.cursor().rule()) {
+        invalidated.add(state.cursor());
+      }
+    }
+    var invalidation = new WorkflowInvalidation(invalidated);
     var next = WorkflowExecution.review(previous, previous.cursor(), decision, justification);
     boolean scrap = decision == WorkflowExecution.Decision.SCRAP_DEVICE;
     boolean pending = scrap && ((pinned.finalPhotoRequired() && (finals == null || finals.isEmpty()))
@@ -616,11 +641,11 @@ public class JobWorkflowApplicationService {
         || requirements.findOutstandingByJob(jobId).stream().anyMatch(r -> r.getContext() == EvidenceContext.DEFECT));
     var next = WorkflowExecution.repairDecision(previous, previous.cursor(), decision, justification, pending);
     var invalidated = new java.util.ArrayList<WorkflowCursor>();
-    if (decision == WorkflowExecution.RepairDecision.COMPLETE) {
+    if (decision == WorkflowExecution.RepairDecision.REPAIR_DONE) {
       for (int s = 0; s < previous.outcomes().size(); s++)
         for (int r = 0; r < previous.outcomes().get(s).size(); r++)
           invalidated.add(adapter.identity(new WorkflowExecution.Cursor(s, r)));
-    } else if (decision == WorkflowExecution.RepairDecision.CANCEL
+    } else if (decision == WorkflowExecution.RepairDecision.HOLD
         && previous.outcomes().get(previous.cursor().section()).size() > previous.cursor().rule()) {
       invalidated.add(state.cursor());
     }
@@ -660,11 +685,38 @@ public class JobWorkflowApplicationService {
       if (lastWorkflowEvent.type().equals("ANSWER") && pinned.sections().get(position.section()).rules().get(position.rule()).type()
           == nl.saxion.e6.recondition.domain.RuleType.SAFETY_GATE) safetyPriority = priority;
     }
+    String handlingInstructions = null;
+    var failedRules = new java.util.HashSet<WorkflowCursor>();
+    for (var event : events) {
+      for (var outcome : event.outcomes()) {
+        if (outcome.answer() == WorkflowOutcome.Answer.FAIL) {
+          failedRules.add(outcome.cursor());
+        } else {
+          failedRules.remove(outcome.cursor());
+        }
+      }
+      if (event.invalidation() != null) {
+        failedRules.removeAll(event.invalidation().rules());
+      }
+    }
+    for (var cursor : failedRules) {
+      for (var section : pinned.sections()) {
+        if (section.occurrenceId().equals(cursor.occurrenceId())) {
+          for (var rule : section.rules()) {
+            if (rule.ruleId().equals(cursor.ruleId())
+                && rule.type() == nl.saxion.e6.recondition.domain.RuleType.SAFETY_GATE
+                && rule.handlingInstructions() != null && !rule.handlingInstructions().isBlank()) {
+              handlingInstructions = rule.handlingInstructions();
+            }
+          }
+        }
+      }
+    }
     var instruction = state.lifecycle() == WorkflowLifecycle.REPAIRED
         ? "Repair is complete. Select RESUME to restart the workflow from the beginning."
         : pinned.statusInstructions().get(state.lifecycle().name());
     return new Result(job.getId(), job.getConfigurationPayloadId(), state, events, safetyPriority, priority,
-        instruction == null || instruction.isBlank() ? null : instruction);
+        instruction == null || instruction.isBlank() ? null : instruction, handlingInstructions);
   }
 
   private WorkflowSnapshot snapshot(String value) {

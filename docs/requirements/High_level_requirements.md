@@ -25,7 +25,7 @@ Operators should never be required to diagnose, calculate, or reason technically
 ## Roles and scope
 
 - **Operator:** follows guided, observation-based workflows without overriding safety or quality gates.
-- **Technician:** inherits Operator capabilities, reviews escalations in their own organization, and can unlock or redirect jobs with justification.
+- **Technician:** inherits Operator capabilities, reviews escalations in their own organization, and can resolve escalated jobs with justification using the authoritative decision set: RESUME (to ON_HOLD), SCRAP_DEVICE, REPAIR, and TERMINATE.
 - **Supervisor:** works only within their own organization, inherits Technician capabilities, and manages its configurations, reference media, users, and permissions.
 - **Administrator:** system-wide superuser who manages global and organization configurations as well as system 
   settings and users. has supervisor permissions within their own organization and read-only job access elsewhere.

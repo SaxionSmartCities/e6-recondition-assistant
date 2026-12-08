@@ -178,7 +178,7 @@ describe('workflow', () => {
     expect(screen.queryByText('Terminate job')).not.toBeInTheDocument();
     expect(screen.queryByText('Reopen job')).not.toBeInTheDocument();
   });
-  it.each(['COMPLETE', 'CANCEL', 'SCRAP_DEVICE'] as const)('submits justified repair decision %s', async (decision) => {
+  it.each(['REPAIR_DONE', 'HOLD', 'SCRAP_DEVICE'] as const)('submits justified repair decision %s', async (decision) => {
     roles.value = ['technician'];
     vi.spyOn(workflowService, 'get').mockResolvedValue({ ...state, lifecycle: 'IN_REPAIR' });
     const repair = vi.spyOn(workflowService, 'repair').mockResolvedValue({ ...state, revision: 2, lifecycle: 'REPAIRED' });
@@ -217,12 +217,12 @@ describe('workflow', () => {
   });
   it('refreshes a conflicting repair and displays repair history', async () => {
     roles.value = ['administrator'];
-    const history = [{ id: 2, type: 'REPAIR', outcomes: [], repair: { cursor: state.cursor!, decision: 'CANCEL' as const, issuer: 'issuer', subject: 'subject', justification: 'reason' } }];
+    const history = [{ id: 2, type: 'REPAIR', outcomes: [], repair: { cursor: state.cursor!, decision: 'HOLD' as const, issuer: 'issuer', subject: 'subject', justification: 'reason' } }];
     vi.spyOn(workflowService, 'get').mockResolvedValueOnce({ ...state, lifecycle: 'IN_REPAIR' }).mockResolvedValue({ ...state, revision: 2, lifecycle: 'ON_HOLD', history });
     const repair = vi.spyOn(workflowService, 'repair').mockRejectedValue(httpError(409));
     renderPage(); fireEvent.change(await screen.findByLabelText('Repair justification'), { target: { value: 'done' } });
     fireEvent.click(screen.getByText('Apply repair decision'));
-    expect(await screen.findByText(/Repair cancelled — s1 \/ r1 — issuer \/ subject: reason/)).toBeInTheDocument();
+    expect(await screen.findByText(/Repair put on hold — s1 \/ r1 — issuer \/ subject: reason/)).toBeInTheDocument();
     expect(repair).toHaveBeenCalledTimes(1);
   });
   it('lets an operator terminate a repaired job with justification', async () => {
@@ -1032,9 +1032,7 @@ describe('workflow', () => {
     expect(screen.getByLabelText(fail)).toBeInTheDocument();
   });
   it.each([
-    ['en', 'Request urgent assistance', 'HELP', 'URGENT', 'Escalation priority: Urgent', 'Seek a technician urgently.'],
     ['en', 'Request technician review', 'TECH_REVIEW', 'NORMAL', 'Escalation priority: Normal', 'Wait for technician or supervisor review; you may work on another job.'],
-    ['nl', 'Dringende hulp vragen', 'HELP', 'URGENT', 'Escalatieprioriteit: Dringend', 'Zoek dringend een technicus.'],
     ['nl', 'Technische beoordeling vragen', 'TECH_REVIEW', 'NORMAL', 'Escalatieprioriteit: Normaal', 'Wacht op beoordeling door een technicus of leidinggevende; u kunt aan een andere werkorder werken.'],
   ] as const)('sends %s %s without an answer and displays the returned state', async (language, label, command, priority, priorityText, guidance) => {
     await i18n.changeLanguage(language);
@@ -1056,12 +1054,12 @@ describe('workflow', () => {
     snapshot.sections[0].rules[0].type = 'UNKNOWN';
     const updated = { ...state, snapshot: JSON.stringify(snapshot) };
     vi.spyOn(workflowService, 'get').mockResolvedValue(updated);
-    const send = vi.spyOn(workflowService, 'command').mockResolvedValue({ ...state, lifecycle: 'ESCALATED', escalationPriority: 'URGENT' });
+    const send = vi.spyOn(workflowService, 'command').mockResolvedValue({ ...state, lifecycle: 'ESCALATED', escalationPriority: 'NORMAL' });
     renderPage();
     expect(await screen.findByText(/Unsupported or invalid pinned workflow rule/)).toBeInTheDocument();
     expect(screen.queryByText('Submit')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Request urgent assistance' }));
-    await waitFor(() => expect(send).toHaveBeenCalledWith(1, { revision: 1, cursor: state.cursor, command: 'HELP' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Request technician review' }));
+    await waitFor(() => expect(send).toHaveBeenCalledWith(1, { revision: 1, cursor: state.cursor, command: 'TECH_REVIEW' }));
   });
   it.each([
     { ...state, lifecycle: 'ESCALATED' as const },
@@ -1073,10 +1071,8 @@ describe('workflow', () => {
     vi.spyOn(workflowService, 'get').mockResolvedValue(ineligible);
     renderPage();
     await screen.findByText(`Status: ${ineligible.lifecycle}`);
-    for (const name of ['Request urgent assistance', 'Request technician review']) {
-      const button = screen.queryByRole('button', { name });
-      if (button) expect(button).toBeDisabled();
-    }
+    const button = screen.queryByRole('button', { name: 'Request technician review' });
+    if (button) expect(button).toBeDisabled();
   });
   it.each(['answer', 'command'] as const)('blocks both action types while a %s is in flight', async (first) => {
     vi.spyOn(workflowService, 'get').mockResolvedValue(state);
@@ -1086,9 +1082,8 @@ describe('workflow', () => {
     const command = vi.spyOn(workflowService, 'command').mockReturnValue(pending);
     renderPage(); await screen.findByText('Hazard?');
     fireEvent.click(screen.getByLabelText('Yes'));
-    fireEvent.click(screen.getByRole('button', { name: first === 'answer' ? 'Submit' : 'Request urgent assistance' }));
+    fireEvent.click(screen.getByRole('button', { name: first === 'answer' ? 'Submit' : 'Request technician review' }));
     expect(screen.getByText('Submit')).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Request urgent assistance' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Request technician review' })).toBeDisabled();
     fireEvent.click(screen.getByText('Submit'));
     fireEvent.click(screen.getByRole('button', { name: 'Request technician review' }));
@@ -1102,29 +1097,36 @@ describe('workflow', () => {
     renderPage(); await screen.findByText('Hazard?');
     fireEvent.click(screen.getByRole('button', { name: 'Request technician review' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Stale workflow state. Reload before continuing.');
-    expect(screen.getByRole('button', { name: 'Request urgent assistance' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Request technician review' })).toBeDisabled();
     fireEvent.click(screen.getByText('Reload workflow'));
     await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Request urgent assistance' })).toBeEnabled());
-    fireEvent.click(screen.getByRole('button', { name: 'Request urgent assistance' }));
-    await waitFor(() => expect(command).toHaveBeenLastCalledWith(1, { revision: 2, cursor: state.cursor, command: 'HELP' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Request technician review' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: 'Request technician review' }));
+    await waitFor(() => expect(command).toHaveBeenLastCalledWith(1, { revision: 2, cursor: state.cursor, command: 'TECH_REVIEW' }));
   });
   it.each([httpError(500), new AxiosError('network')])('keeps an uncertain command blocked at the same revision and reconciles an escalation', async (error) => {
-    vi.spyOn(workflowService, 'get').mockResolvedValueOnce(state).mockResolvedValueOnce(state).mockResolvedValueOnce({ ...state, revision: 2, lifecycle: 'ESCALATED', escalationPriority: 'URGENT' });
+    vi.spyOn(workflowService, 'get').mockResolvedValueOnce(state).mockResolvedValueOnce(state).mockResolvedValueOnce({ ...state, revision: 2, lifecycle: 'ESCALATED', escalationPriority: 'NORMAL' });
     vi.spyOn(workflowService, 'command').mockRejectedValue(error);
     renderPage(); await screen.findByText('Hazard?');
-    fireEvent.click(screen.getByRole('button', { name: 'Request urgent assistance' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Request technician review' }));
     await screen.findByRole('alert');
     fireEvent.click(screen.getByText('Reload workflow'));
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('still be processing'));
     expect(screen.getByRole('button', { name: 'Request technician review' })).toBeDisabled();
     expect(screen.getByText('Submit')).toBeDisabled();
     fireEvent.click(screen.getByText('Reload workflow'));
-    expect(await screen.findByText('Escalation priority: Urgent')).toBeInTheDocument();
-    expect(screen.getByText('Seek a technician urgently.')).toBeInTheDocument();
+    expect(await screen.findByText('Escalation priority: Normal')).toBeInTheDocument();
+    expect(screen.getByText('Wait for technician or supervisor review; you may work on another job.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Request technician review' })).not.toBeInTheDocument();
     expect(sessionStorage.getItem('restricted-workflow-uncertain:1')).toBeNull();
+  });
+  it('displays physical handling instructions when present in job state', async () => {
+    vi.spyOn(workflowService, 'get').mockResolvedValue({
+      ...state,
+      handlingInstructions: 'Wear safety goggles and use ESD strap.',
+    });
+    renderPage();
+    expect(await screen.findByText('Wear safety goggles and use ESD strap.')).toBeInTheDocument();
   });
   it('blocks stale answers until reload and displays terminal state', async () => {
     const get = vi.spyOn(workflowService, 'get').mockResolvedValueOnce(state).mockResolvedValueOnce({ ...state, revision: 2, lifecycle: 'ESCALATED' });

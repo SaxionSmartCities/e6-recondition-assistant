@@ -111,7 +111,7 @@ class ConfigurationVersionsResourceTest {
 
     @Test
     void createPreservesOrderAndMapsResult() {
-        var expected = new SectionWriteRequest("safety", OverrideModeType.APPEND, false, 4, List.of(9L, 3L), null);
+        var expected = new SectionWriteRequest("safety", OverrideModeType.MERGE, false, 4, List.of(9L, 3L), null);
         when(service.createSection(1L, expected)).thenReturn(new SectionWriteResult(7L, 0));
 
         Response response = resource.createSection(1L, createRequest(List.of(9L, 3L)));
@@ -150,7 +150,7 @@ class ConfigurationVersionsResourceTest {
 
     @Test
     void updatePassesTokenAndEmptyRules() {
-        var expected = new SectionWriteRequest("safety", OverrideModeType.APPEND, false, 4, List.of(), 2);
+        var expected = new SectionWriteRequest("safety", OverrideModeType.MERGE, false, 4, List.of(), 2);
         when(service.updateSection(1L, 7L, expected)).thenReturn(new SectionWriteResult(7L, 3));
 
         Response response = resource.updateSection(1L, 7L, updateRequest(2));
@@ -215,7 +215,7 @@ class ConfigurationVersionsResourceTest {
     @ParameterizedTest
     @ValueSource(ints = {400, 403, 404, 409})
     void propagatesServiceFailures(int status) {
-        var expected = new SectionWriteRequest("safety", OverrideModeType.APPEND, false, 4, List.of(), 2);
+        var expected = new SectionWriteRequest("safety", OverrideModeType.MERGE, false, 4, List.of(), 2);
         when(service.updateSection(1L, 7L, expected)).thenThrow(new ClientErrorException(status));
         var failure = assertThrows(ClientErrorException.class, () -> resource.updateSection(1L, 7L, updateRequest(2)));
         assertEquals(status, failure.getResponse().getStatus());
@@ -224,7 +224,7 @@ class ConfigurationVersionsResourceTest {
     private static CreateSectionRequest createRequest(List<Long> ids) {
         var request = new CreateSectionRequest();
         request.setSectionDefinitionKey("safety");
-        request.setOverrideMode(OverrideMode.APPEND);
+        request.setOverrideMode(OverrideMode.MERGE);
         request.setRequired(false);
         request.setSortOrder(4);
         request.setRuleIds(ids);
@@ -234,7 +234,7 @@ class ConfigurationVersionsResourceTest {
     private static UpdateSectionRequest updateRequest(Integer version) {
         var request = new UpdateSectionRequest();
         request.setSectionDefinitionKey("safety");
-        request.setOverrideMode(OverrideMode.APPEND);
+        request.setOverrideMode(OverrideMode.MERGE);
         request.setRequired(false);
         request.setSortOrder(4);
         request.setRuleIds(List.of());

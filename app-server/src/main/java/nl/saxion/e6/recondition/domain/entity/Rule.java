@@ -95,6 +95,14 @@ public class Rule extends AbstractIdentifiable<Long> implements Auditable {
   @Column(name = "safety_priority")
   private WorkflowSnapshot.EscalationPriority safetyPriority;
 
+  /** Whether failing this safety rule directly scraps the device instead of escalating. */
+  @Column(name = "scrap_on_failure", nullable = false)
+  private boolean scrapOnFailure = false;
+
+  /** Physical handling instructions displayed when the rule fails. */
+  @Column(name = "handling_instructions", columnDefinition = "text")
+  private String handlingInstructions;
+
 
   /** Whether this rule is global and implicitly linked to all device families. */
   @Column(name = "global")
@@ -266,5 +274,21 @@ public class Rule extends AbstractIdentifiable<Long> implements Auditable {
   public void setHazardousAnswer(WorkflowSnapshot.HazardousAnswer value) { hazardousAnswer = value; }
   public WorkflowSnapshot.EscalationPriority getSafetyPriority() { return safetyPriority; }
   public void setSafetyPriority(WorkflowSnapshot.EscalationPriority value) { safetyPriority = value; }
+
+  public boolean isScrapOnFailure() {
+    return scrapOnFailure;
+  }
+
+  public void setScrapOnFailure(boolean scrapOnFailure) {
+    this.scrapOnFailure = scrapOnFailure;
+  }
+
+  public String getHandlingInstructions() {
+    return handlingInstructions;
+  }
+
+  public void setHandlingInstructions(String handlingInstructions) {
+    this.handlingInstructions = handlingInstructions;
+  }
 
 }

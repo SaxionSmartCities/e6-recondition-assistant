@@ -383,6 +383,8 @@ public class ConfigurationWriteService {
         copy.setPhotoRequired(original.getPhotoRequired());
         copy.setHazardousAnswer(original.getHazardousAnswer());
         copy.setSafetyPriority(original.getSafetyPriority());
+        copy.setScrapOnFailure(original.isScrapOnFailure());
+        copy.setHandlingInstructions(original.getHandlingInstructions());
         copy.setRiskCharacteristic(original.getRiskCharacteristic());
         applyRule(copy, version.getConfigurationSet(), request);
         applyExecutionSettings(copy, settings);
@@ -464,6 +466,8 @@ public class ConfigurationWriteService {
         rule.setOrganization(set.getOrganization());
         if (request.hazardousAnswer() != null) rule.setHazardousAnswer(request.hazardousAnswer());
         if (request.safetyPriority() != null) rule.setSafetyPriority(request.safetyPriority());
+        if (request.scrapOnFailure() != null) rule.setScrapOnFailure(request.scrapOnFailure());
+        if (request.handlingInstructions() != null) rule.setHandlingInstructions(request.handlingInstructions());
     }
 
     private void validateSectionRequest(Long versionId, Long sectionId, SectionWriteRequest request, boolean update) {

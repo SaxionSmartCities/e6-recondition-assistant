@@ -247,6 +247,7 @@ public class WorkflowJobsResource implements WorkflowJobsApi {
         .escalationPriority(result.escalationPriority() == null ? null
             : WorkflowJobState.EscalationPriorityEnum.valueOf(result.escalationPriority().name()))
         .safetyEscalationPriority(result.safetyEscalationPriority() == null ? null
-            : WorkflowJobState.SafetyEscalationPriorityEnum.valueOf(result.safetyEscalationPriority().name()));
+            : WorkflowJobState.SafetyEscalationPriorityEnum.valueOf(result.safetyEscalationPriority().name()))
+        .handlingInstructions(result.handlingInstructions());
   }
 }

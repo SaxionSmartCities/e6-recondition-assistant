@@ -71,7 +71,7 @@ class DraftCopyPostgresTest {
         sql("INSERT INTO config_section_definition(section_key, display_name, phase_type, record_version, created_at, created_by) VALUES ('a', 'A', 'SAFETY_CHECK', 0, now(), 1), ('b', 'B', 'SAFETY_CHECK', 0, now(), 1)");
         sql("INSERT INTO rule(id, display_name, rule_key, rule_type, record_version, created_at, created_by) VALUES (10, 'R1', 'r1', 'SAFETY_GATE', 0, now(), 1), (11, 'R2', 'r2', 'SAFETY_GATE', 0, now(), 1)");
         sql("UPDATE rule SET global = false");
-        sql("INSERT INTO configuration_section(id, configuration_version_id, section_definition, override_mode, required, sort_order, record_version, created_at, created_by) VALUES (100, 100, 'a', 'MERGE', true, 8, 0, now(), 1), (101, 100, 'b', 'REPLACE', false, 2, 0, now(), 1), (200, 200, 'a', 'LOCKED', true, 99, 0, now(), 1)");
+        sql("INSERT INTO configuration_section(id, configuration_version_id, section_definition, override_mode, required, sort_order, record_version, created_at, created_by) VALUES (100, 100, 'a', 'MERGE', true, 8, 0, now(), 1), (101, 100, 'b', 'REPLACE', false, 2, 0, now(), 1), (200, 200, 'a', 'REPLACE', true, 99, 0, now(), 1)");
         sql("INSERT INTO config_section_rule(configuration_section_id, rule_id, sort_order) VALUES (100, 10, 7), (100, 11, 3), (200, 10, 99)");
         factory = Persistence.createEntityManagerFactory("migration-metadata", Map.of("jakarta.persistence.nonJtaDataSource", source, "hibernate.hbm2ddl.auto", "validate", "hibernate.resource.beans.container", new TestBeanContainer()));
         em = factory.createEntityManager();

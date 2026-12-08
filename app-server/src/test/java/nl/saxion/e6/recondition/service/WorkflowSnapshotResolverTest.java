@@ -465,12 +465,10 @@ class WorkflowSnapshotResolverTest {
 
   @Test
   void rejectsUnmatchedRelativeOverrideModes() {
-    for (var mode : List.of(OverrideModeType.INHERIT, OverrideModeType.MERGE, OverrideModeType.APPEND)) {
-      var section = executableSection(2, "inspection");
-      section.setOverrideMode(mode);
-      assertThrows(IllegalArgumentException.class, () -> resolver.resolveVersions(null, version(2, section)));
-      assertThrows(IllegalArgumentException.class, () -> resolver.resolveVersions(version(1), version(2, section)));
-    }
+    var section = executableSection(2, "inspection");
+    section.setOverrideMode(OverrideModeType.MERGE);
+    assertThrows(IllegalArgumentException.class, () -> resolver.resolveVersions(null, version(2, section)));
+    assertThrows(IllegalArgumentException.class, () -> resolver.resolveVersions(version(1), version(2, section)));
   }
 
   @Test
@@ -501,9 +499,6 @@ class WorkflowSnapshotResolverTest {
       assertThrows(IllegalArgumentException.class, () -> resolver.resolveVersions(global, org));
       section.getRules().getFirst().getRule().getMediaReferences().clear();
     }
-    base.setOverrideMode(OverrideModeType.LOCKED);
-    override.getRules().getFirst().getRule().getMediaReferences().add(new RuleMediaAsset());
-    assertThrows(IllegalArgumentException.class, () -> resolver.resolveVersions(global, org));
   }
 
   @Test
@@ -762,9 +757,11 @@ class WorkflowSnapshotResolverTest {
   }
 
   @Test
-  void mergeReplacesDuplicateWhileAppendKeepsBaseAndUpdatesOrder() {
+  void mergeReplacesDuplicateAndInheritsOrOverridesSortOrder() {
     var base = section(1, "inspection");
+    base.setSortOrder(10);
     var override = section(2, "inspection");
+    override.setSortOrder(20);
     var original = link("same", "base", 1);
     var replacement = link("same", "override", 4);
     var added = link("new", "new", 2);
@@ -777,20 +774,97 @@ class WorkflowSnapshotResolverTest {
     assertSame(replacement, merged.getRules().getFirst());
     assertEquals(BigDecimal.TEN, merged.getRules().getFirst().getScoreWeight());
     assertSame(added, merged.getRules().getLast());
-    override.setOverrideMode(OverrideModeType.APPEND);
-    var appended = resolver.mergeRules(base, override);
-    assertSame(original.getRule(), appended.getRules().getFirst().getRule());
-    assertEquals(BigDecimal.ONE, appended.getRules().getFirst().getScoreWeight());
-    assertEquals(4, appended.getRules().getFirst().getSortOrder());
-    assertEquals(1, original.getSortOrder());
-    assertSame(added, appended.getRules().getLast());
+    assertEquals(20, merged.getSortOrder());
+
+    override.setSortOrder(null);
+    var inherited = resolver.mergeRules(base, override);
+    assertEquals(10, inherited.getSortOrder());
 
     original.setScoreWeight(null);
     replacement.setScoreWeight(BigDecimal.ZERO);
     override.setOverrideMode(OverrideModeType.MERGE);
     assertEquals(BigDecimal.ZERO, resolver.mergeRules(base, override).getRules().getFirst().getScoreWeight());
-    override.setOverrideMode(OverrideModeType.APPEND);
-    assertNull(resolver.mergeRules(base, override).getRules().getFirst().getScoreWeight());
+  }
+
+  @Test
+  void replaceWithNoRulesDeletesMatchingFamilySectionAndScoring() {
+    var familySection1 = executableSection(1, "inspection");
+    familySection1.setScoreLowerCutoff(BigDecimal.ONE);
+    familySection1.setScoreUpperCutoff(BigDecimal.TEN);
+    var familySection2 = executableSection(2, "action");
+    var family = version(1, familySection1, familySection2);
+
+    var typeSection = section(3, "inspection");
+    typeSection.setOverrideMode(OverrideModeType.REPLACE);
+    typeSection.setRules(List.of());
+    var type = version(2, typeSection);
+
+    var snapshot = resolver.resolveVersions(family, type);
+    assertEquals(1, snapshot.sections().size());
+    assertEquals("action", snapshot.sections().getFirst().sectionKey());
+  }
+
+  @Test
+  void mergeInheritsOrOverridesSectionSortOrder() {
+    var base = executableSection(1, "inspection");
+    base.setSortOrder(15);
+    var override = section(2, "inspection");
+    override.setOverrideMode(OverrideModeType.MERGE);
+    override.setSortOrder(25);
+    var rule = link("safety", "Safety", 0);
+    rule.getRule().setId(2L);
+    rule.getRule().setRuleType(RuleType.SAFETY_GATE);
+    rule.getRule().setHazardousAnswer(WorkflowSnapshot.HazardousAnswer.YES);
+    rule.setId(new ConfigSectionRuleId(2L, 2L));
+    override.setRules(List.of(rule));
+
+    var snapshotOverridden = resolver.resolveVersions(version(1, base), version(2, override));
+    assertEquals("section:1", snapshotOverridden.sections().getFirst().occurrenceId());
+
+    override.setSortOrder(null);
+    var merged = resolver.mergeRules(base, override);
+    assertEquals(15, merged.getSortOrder());
+  }
+
+  @Test
+  void rejectsDuplicateEffectiveSectionSortOrder() {
+    var sec1 = executableSection(1, "sec1");
+    sec1.setSortOrder(5);
+    var sec2 = executableSection(2, "sec2");
+    sec2.setSortOrder(5);
+    assertThrows(IllegalArgumentException.class, () -> resolver.resolveVersions(version(1, sec1, sec2), null));
+
+    sec2.setSortOrder(10);
+    var typeSec = section(3, "sec2");
+    typeSec.setOverrideMode(OverrideModeType.MERGE);
+    typeSec.setSortOrder(5);
+    var rule = link("safety", "Safety", 0);
+    rule.getRule().setId(3L);
+    rule.getRule().setRuleType(RuleType.SAFETY_GATE);
+    rule.getRule().setHazardousAnswer(WorkflowSnapshot.HazardousAnswer.YES);
+    rule.setId(new ConfigSectionRuleId(3L, 3L));
+    typeSec.setRules(List.of(rule));
+    assertThrows(IllegalArgumentException.class, () -> resolver.resolveVersions(version(1, sec1, sec2), version(2, typeSec)));
+  }
+
+  @Test
+  void rejectsDuplicateEffectiveRuleSortOrder() {
+    var sec = section(1, "sec");
+    sec.setSortOrder(1);
+    var r1 = link("r1", "R1", 0);
+    r1.getRule().setId(1L);
+    r1.getRule().setRuleType(RuleType.SAFETY_GATE);
+    r1.getRule().setHazardousAnswer(WorkflowSnapshot.HazardousAnswer.YES);
+    r1.setId(new ConfigSectionRuleId(1L, 1L));
+
+    var r2 = link("r2", "R2", 0);
+    r2.getRule().setId(2L);
+    r2.getRule().setRuleType(RuleType.SAFETY_GATE);
+    r2.getRule().setHazardousAnswer(WorkflowSnapshot.HazardousAnswer.YES);
+    r2.setId(new ConfigSectionRuleId(1L, 2L));
+
+    sec.setRules(List.of(r1, r2));
+    assertThrows(IllegalArgumentException.class, () -> resolver.resolveVersions(version(1, sec), null));
   }
 
   @Test
@@ -1051,6 +1125,7 @@ class WorkflowSnapshotResolverTest {
     definition.setPhaseType(WorkflowPhaseType.INSPECTION);
     var section = new ConfigurationSection();
     section.setId(id);
+    section.setSortOrder((int) id);
     section.setSectionDefinition(definition);
     section.setOverrideMode(OverrideModeType.REPLACE);
     return section;

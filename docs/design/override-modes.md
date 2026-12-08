@@ -1,61 +1,25 @@
 # Configuration Override Modes
 
-> **Status: Needs review.** See the [design index](index.md) before relying on this document.
+> **Status: Needs review.** The target behavior is defined by the [workflow model](workflow-model.md#workflow-configuration) and [functional requirements §17.4](../requirements/Functional_Requirements.md#174-layered-configuration--inheritance). The current implementation has not yet been aligned.
 
-The Reconditioning Assistant uses a **Layered Configuration Model** to balance global standardization with organization-specific localization. This document explains the different modes used to resolve the "effective" configuration from a **Base Configuration** and an **Organization Override**.
+Override modes apply only when an organization type configuration uses its family configuration. Global configurations are examples, not automatic bases. A type may instead work alone; a family configuration may also be used alone when permitted.
 
-## Overview
+When both layers are used, sections are matched by `sectionKey`. A family section omitted from the type configuration is inherited unchanged.
 
-A `ConfigurationSection` defines how its content (metadata and rules) should be resolved when an organization provides an override. The resolution engine uses the `OverrideModeType` to determine the logic.
+## MERGE
 
-| Mode | Target | Logic |
-| :--- | :--- | :--- |
-| `INHERIT` | All | Direct fallback to base configuration. |
-| `REPLACE` | Section/Rules | Total overwrite of the section and its contents. |
-| `MERGE` | Metadata (JSONB) | Deep-merge of object fields. |
-| `APPEND` | Rule Lists | Concatenation and deduplication by stable key. |
-| `LOCKED` | All | Prevents any overrides at the organization level. |
+`MERGE` requires a matching family section. Family rules are retained unless a type rule has the same `ruleKey`, in which case the type rule replaces the family rule completely. Unmatched type rules are added; rule fields are not deep-merged.
 
----
+For section settings, a specified type value overrides the family value and an omitted value inherits it. Explicit clearing is not supported. Section `sortOrder` follows the same rule.
 
-## 1. INHERIT Mode
-`INHERIT` is the default behavior when no specific changes are required by an organization.
-- **Logic**: The resolution engine ignores any local data for this section and uses the base configuration value exactly as defined.
-- **Use Case**: Standard safety checks or administrative settings that should remain consistent across all organizations without global enforcement (locking).
+## REPLACE
 
-## 2. REPLACE Mode
-`REPLACE` is used for sections that must be completely customized for an organization.
-- **Logic**: The base section and all its associated rules are entirely discarded. Only the organization-specific content is used in the effective configuration.
-- **Use Case**: Localized "Welcome" screens, specific regional certifications, or workflows that differ fundamentally from the global standard.
+`REPLACE` uses the type section and its rules instead of the matching family section. A replacement with no rules removes the matching family section entirely, including its settings and scoring behavior. A type section using `REPLACE` may also provide a section without a matching family section.
 
-## 3. MERGE Mode
-`MERGE` is intended for **structured data**, specifically the `metadata` (JSONB) field in `Rule`.
-- **Logic**: It performs a **deep-merge** of fields. If a key exists in both the base and the override, the **organization's value takes precedence**. Attributes present in the base but missing in the override are preserved.
-- **Example**:
-    - **Base**: `{"title": "Check Cable", "photo_required": false, "timeout": 30}`
-    - **Override**: `{"photo_required": true}`
-    - **Effective**: `{"title": "Check Cable", "photo_required": true, "timeout": 30}`
-- **Usage**: Fine-tuning existing rules, such as changing a timeout value or making a photo mandatory for a specific organization without redefining the whole rule.
+## Ordering and validation
 
-## 4. APPEND Mode
-`APPEND` is designed for **collections or lists**, specifically managing the list of active rules within a `ConfigurationSection`.
-- **Logic**: The engine **concatenates** the organization-specific rules to the base list. To avoid duplicates, it uses the stable `ruleKey` (defined in `Rule`) for **deduplication**.
-- **Deduplication Detail**: If an item with the same `ruleKey` exists in both layers, the organization's version (e.g., its `sortOrder` or specific link properties) updates or replaces the base version's position/link within the list.
-- **Example**:
-    - **Base Rules**: `[RuleA, RuleB]`
-    - **Organization Rules**: `[RuleC]`
-    - **Effective**: `[RuleA, RuleB, RuleC]`
-- **Usage**: Adding organization-specific inspection steps while keeping all global safety standards.
+Within each section of a configuration layer, `ruleKey` values must be unique; duplicate keys make the configuration invalid. The same key may occur in different sections or in matching family and type sections. Effective sections must also have unique rule keys.
 
-## 5. LOCKED Mode
-`LOCKED` is a governance mechanism enforced by global administrators.
-- **Logic**: Any attempt by an organization to provide an override for this section is **ignored** during resolution. The base configuration is strictly enforced.
-- **Use Case**: Critical safety-critical rules, regulatory compliance checks, or legal disclaimers that must be identical across all deployments to ensure safety and mitigate liability.
+Effective sections are sorted by section `sortOrder`, and rules within each effective section by rule `sortOrder`. Duplicate section orders in the effective workflow or duplicate rule orders within an effective section make the workflow invalid, whether one or both layers are used.
 
----
-
-## Implementation Notes
-
-- **Source of Truth**: The `OverrideModeType` enum in the domain model.
-- **Entity**: `ConfigurationSection` stores the `override_mode` for each logical part of a version.
-- **Resolution**: Performed at runtime (or cached in `ConfigurationPayload`) to provide the operator with the correct workflow for their organization.
+`INHERIT`, `APPEND` and `LOCKED` are not part of the target model. Existing code and data structures may still reflect the previous modes and must be updated when implementing this design.

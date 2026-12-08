@@ -15,7 +15,7 @@ it('retrieves and validates pinned payloads', async () => {
 
 it('forwards repair decisions', async () => {
   const api = vi.spyOn(appServerApi.workflowJobs, 'decideWorkflowRepair').mockResolvedValue({ data: { revision: 2 } } as never);
-  const request = { revision: 1, decision: 'COMPLETE' as const, justification: 'done' };
+  const request = { revision: 1, decision: 'REPAIR_DONE' as const, justification: 'done' };
   await expect(workflowService.repair(1, request)).resolves.toEqual({ revision: 2 });
   expect(api).toHaveBeenCalledWith(1, request);
 });
@@ -96,8 +96,8 @@ it.each([null, {}, 'invalid'])('rejects non-array workflow list payload %j', asy
   await expect(workflowService.list(0, 25)).rejects.toThrow('Invalid workflow list response');
 });
 
-it.each(['HELP', 'TECH_REVIEW', 'HOLD', 'RESUME', 'GO_BACK'] as const)('forwards the %s command and returns its state', async (command) => {
-  const state = { lifecycle: 'ESCALATED', escalationPriority: command === 'HELP' ? 'URGENT' : 'NORMAL' };
+it.each(['TECH_REVIEW', 'HOLD', 'RESUME', 'GO_BACK'] as const)('forwards the %s command and returns its state', async (command) => {
+  const state = { lifecycle: 'ESCALATED', escalationPriority: 'NORMAL' };
   const api = vi.spyOn(appServerApi.workflowJobs, 'commandWorkflowJob').mockResolvedValue({ data: state } as never);
   const request = { revision: 7, cursor: { occurrenceId: 'occurrence', ruleId: 'rule' }, command };
 
