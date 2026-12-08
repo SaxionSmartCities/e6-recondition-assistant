@@ -7,12 +7,17 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+/** A device identified within an organization and associated with a device type. */
 @Entity
 @Table(name = "device")
 public class Device {
+  /** Generated device identifier. */
   @Id @GeneratedValue(strategy = GenerationType.IDENTITY) private Long id;
+  /** Identifier of the owning organization. */
   @Column(name = "organization_id", nullable = false, updatable = false) private long organizationId;
+  /** Device identifier within the organization. */
   @Column(nullable = false, updatable = false) private String identifier;
+  /** Identifier of the device type. */
   @Column(name = "device_type_id", nullable = false, updatable = false) private long deviceTypeId;
 
   protected Device() {}

@@ -42,6 +42,7 @@ public class ConfigurationSet extends AbstractIdentifiable<Long> implements Audi
       allocationSize = 1)
   private Long id;
 
+  /** Version of the record, maintained to detect concurrent updates. */
   @Version
   @Column(name = "record_version", nullable = false)
   private long version;

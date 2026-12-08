@@ -8,6 +8,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import java.time.Instant;
 
+/** Creation and modification information embedded in an auditable entity. */
 @Embeddable
 public class Audit {
 

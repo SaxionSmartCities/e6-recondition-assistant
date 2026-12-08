@@ -7,13 +7,19 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+/** Persisted step within a job. */
 @Entity
 @Table(name = "job_step")
 public class JobStep {
+  /** Generated step identifier. */
   @Id @GeneratedValue(strategy = GenerationType.IDENTITY) private Long id;
+  /** Identifier of the job. */
   @Column(name = "job_id", nullable = false, updatable = false) private long jobId;
+  /** Key identifying the step. */
   @Column(name = "step_key", nullable = false, updatable = false) private String stepKey;
+  /** Position of the step. */
   @Column(nullable = false, updatable = false) private int position;
+  /** Stored step state. */
   @Column(columnDefinition = "text") private String state;
 
   protected JobStep() {}

@@ -7,10 +7,13 @@ import jakarta.persistence.Table;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowCursor;
 
 
+/** Rule occurrence invalidation associated with a job workflow event. */
 @Entity
 @Table(name = "job_workflow_invalidation")
 public class JobWorkflowInvalidation {
+  /** Composite event and rule occurrence identifier. */
   @EmbeddedId private JobWorkflowEventRuleId id;
+  /** Identifier of the job. */
   @Column(name = "job_id", nullable = false, updatable = false) private long jobId;
 
   protected JobWorkflowInvalidation() {}

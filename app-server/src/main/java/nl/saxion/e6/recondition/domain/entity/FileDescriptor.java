@@ -29,6 +29,7 @@ import java.util.Comparator;
 import java.util.Objects;
 import java.util.Random;
 
+/** Metadata and storage information for a file owned by an organization. */
 @Entity
 @EntityListeners(AuditListener.class)
 @NamedEntityGraph(
@@ -39,18 +40,24 @@ import java.util.Random;
         uniqueConstraints = @UniqueConstraint(columnNames = {"index_key", "filename"}, name = "indexed_file_unique_cs"))
 @Cacheable(true)
 public class FileDescriptor extends AbstractIdentifiable<Long> implements Auditable {
+    /** Random source for generated index keys. */
     private static final Random indexKeyRandomizer = new Random();
+    /** Comparator ordering descriptors by title without regard to case. */
     public static final Comparator<FileDescriptor> BY_TITLE_CI = Comparator.comparing(FileDescriptor::getTitle, String.CASE_INSENSITIVE_ORDER);
+    /** Name of the default entity graph. */
     public static final String DEFAULT_GRAPH = "file-descriptor-default-graph";
 
+    /** Generated file descriptor identifier. */
     @Id
     @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "file_descriptor_sg")
     private Long id;
 
+    /** Optimistic locking version. */
     @Version
     @Column(name = "version", nullable = true)
     private Integer version;
 
+    /** Organization owning the file. */
     @ManyToOne(optional = false)
     @JoinColumn(name = "owned_by", nullable = false, updatable = false)
     private Organization ownedBy;

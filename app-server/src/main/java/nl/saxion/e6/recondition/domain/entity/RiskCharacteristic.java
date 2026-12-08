@@ -23,24 +23,29 @@ import jakarta.validation.constraints.Size;
     initialValue = 1)
 @Cacheable(true)
 public class RiskCharacteristic extends AbstractIdentifiable<Long> {
+  /** Database identifier for the characteristic. */
   @Id
   @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "risk_characteristic_id_seq")
   private Long id;
 
+  /** Unique code for the characteristic. */
   @NotNull
   @Size(max = 32)
   @Column(name = "code", nullable = false, unique = true, length = 32)
   private String code;
 
+  /** Description of the characteristic. */
   @NotNull
   @Size(max = 255)
   @Column(name = "characteristic", nullable = false, length = 255)
   private String characteristic;
 
+  /** Potential hazard associated with the characteristic. */
   @Size(max = 255)
   @Column(name = "potential_hazard", length = 255)
   private String potentialHazard;
 
+  /** Example illustrating the characteristic. */
   @Size(max = 255)
   @Column(name = "example", length = 255)
   private String example;

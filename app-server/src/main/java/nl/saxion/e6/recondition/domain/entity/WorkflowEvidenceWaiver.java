@@ -12,16 +12,22 @@ import jakarta.persistence.Table;
 import java.time.OffsetDateTime;
 import org.hibernate.annotations.Immutable;
 
+/** Immutable record of a waiver of a workflow evidence requirement. */
 @Entity
 @Immutable
 @Table(name = "workflow_evidence_waiver")
 public class WorkflowEvidenceWaiver {
+  /** Database identifier for the waiver. */
   @Id @GeneratedValue(strategy = GenerationType.IDENTITY) private Long id;
+  /** Evidence requirement being waived. */
   @ManyToOne(fetch = FetchType.LAZY, optional = false)
   @JoinColumn(name = "requirement_id", nullable = false) private WorkflowEvidenceRequirement requirement;
+  /** User who recorded the waiver. */
   @ManyToOne(fetch = FetchType.LAZY, optional = false)
   @JoinColumn(name = "actor_id", nullable = false) private User actor;
+  /** Reason recorded for the waiver. */
   @Column(nullable = false) private String reason;
+  /** Time at which the waiver was recorded. */
   @Column(name = "recorded_at", nullable = false) private OffsetDateTime recordedAt;
   protected WorkflowEvidenceWaiver() {}
   public WorkflowEvidenceWaiver(WorkflowEvidenceRequirement requirement, User actor,

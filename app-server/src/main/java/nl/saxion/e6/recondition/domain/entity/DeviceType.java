@@ -55,10 +55,12 @@ import java.util.Set;
     initialValue = 50)
 @Cacheable(true)
 public class DeviceType extends AbstractIdentifiable<Long> {
+  /** Name of the default entity graph. */
   public static final String DEFAULT_GRAPH = "device-type-default-graph";
+  /** Name of the entity graph including the device family. */
   public static final String DEVICE_FAMILY = "device-type-family-graph";
 
-  /** The canonical device_type name, lowercase, no spaces. */
+  /** Generated identifier of the device type. */
   @Id
   @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "device_type_id_seq")
   private Long id;
@@ -74,13 +76,16 @@ public class DeviceType extends AbstractIdentifiable<Long> {
   @Column(name = "display_name")
   private String displayName;
 
+  /** Family to which this device type belongs. */
   @JoinColumn(name = "device_family", foreignKey = @ForeignKey(name = "device_type_family_fk"))
   @ManyToOne(fetch = FetchType.LAZY, optional = false)
   public DeviceFamily deviceFamily;
 
+  /** Configuration sets associated with this device type. */
   @OneToMany(mappedBy = "deviceType", fetch = FetchType.LAZY)
   private Set<ConfigurationSet> configurationSets = new HashSet<>();
 
+  /** Risk characteristic overrides associated with this device type. */
   @OneToMany(mappedBy = "deviceType", fetch = FetchType.LAZY)
   private Set<RiskCharacteristicDeviceType> riskCharacteristicOverrides = new HashSet<>();
 

@@ -85,10 +85,12 @@ public class Rule extends AbstractIdentifiable<Long> implements Auditable {
   private String description;
 
 
+  /** Answer identified as hazardous for the rule. */
   @Enumerated(EnumType.STRING)
   @Column(name = "hazardous_answer")
   private WorkflowSnapshot.HazardousAnswer hazardousAnswer;
 
+  /** Escalation priority associated with the rule's safety outcome. */
   @Enumerated(EnumType.STRING)
   @Column(name = "safety_priority")
   private WorkflowSnapshot.EscalationPriority safetyPriority;
@@ -116,6 +118,7 @@ public class Rule extends AbstractIdentifiable<Long> implements Auditable {
   @JoinColumn(name = "risk_characteristic_id", foreignKey = @ForeignKey(name = "fk_rule_risk_characteristic"))
   private RiskCharacteristic riskCharacteristic;
 
+  /** Media references associated with this rule. */
   @OneToMany(mappedBy = "rule")
   private List<RuleMediaAsset> mediaReferences = new ArrayList<>();
 

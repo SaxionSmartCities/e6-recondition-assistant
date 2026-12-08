@@ -5,10 +5,14 @@ import jakarta.persistence.Embeddable;
 import java.io.Serializable;
 import java.util.Objects;
 
+/** Composite identifier connecting a workflow event to a rule occurrence. */
 @Embeddable
 public class JobWorkflowEventRuleId implements Serializable {
+  /** Identifier of the workflow event. */
   @Column(name = "event_id") private long eventId;
+  /** Identifier of the occurrence. */
   @Column(name = "occurrence_id") private String occurrenceId;
+  /** Identifier of the rule. */
   @Column(name = "rule_id") private String ruleId;
 
   protected JobWorkflowEventRuleId() {}

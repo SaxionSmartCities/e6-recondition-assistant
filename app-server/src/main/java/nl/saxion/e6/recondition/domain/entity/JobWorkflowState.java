@@ -9,13 +9,19 @@ import jakarta.persistence.Table;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowCursor;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowLifecycle;
 
+/** Persisted workflow snapshot and current state for a job. */
 @Entity
 @Table(name = "job_workflow_state")
 public class JobWorkflowState {
+  /** Identifier of the job. */
   @Id @Column(name = "job_id") private long jobId;
+  /** Stored workflow snapshot. */
   @Column(nullable = false, updatable = false, columnDefinition = "text") private String snapshot;
+  /** Current workflow lifecycle. */
   @Enumerated(EnumType.STRING) @Column(nullable = false) private WorkflowLifecycle lifecycle;
+  /** Occurrence identifier of the current cursor, if present. */
   @Column(name = "cursor_occurrence_id") private String cursorOccurrenceId;
+  /** Rule identifier of the current cursor, if present. */
   @Column(name = "cursor_rule_id") private String cursorRuleId;
 
   protected JobWorkflowState() {}

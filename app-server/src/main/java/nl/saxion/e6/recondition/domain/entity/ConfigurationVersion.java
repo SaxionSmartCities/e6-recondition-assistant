@@ -63,9 +63,11 @@ public class ConfigurationVersion extends AbstractIdentifiable<Long> implements 
       foreignKey = @ForeignKey(name = "fk_config_version_set"))
   private ConfigurationSet configurationSet;
 
+  /** Whether starting with only a device family is enabled. */
   @Column(name = "family_only_start", nullable = false)
   private boolean familyOnlyStart = true;
 
+  /** Whether the device type uses its family configuration. */
   @Column(name = "type_uses_family", nullable = false)
   private boolean typeUsesFamily = true;
 
@@ -116,9 +118,11 @@ public class ConfigurationVersion extends AbstractIdentifiable<Long> implements 
   @Column(name = "schema_version")
   private String schemaVersion;
 
+  /** Whether an intake photo is required. */
   @Column(name = "intake_photo_required")
   private Boolean intakePhotoRequired;
 
+  /** Whether a final photo is required. */
   @Column(name = "final_photo_required")
   private Boolean finalPhotoRequired;
 
@@ -134,6 +138,7 @@ public class ConfigurationVersion extends AbstractIdentifiable<Long> implements 
   @OneToMany(mappedBy = "configurationVersion")
   private List<ConfigurationSection> configurationSections = new ArrayList<>();
 
+  /** Media references belonging to this version. */
   @OneToMany(mappedBy = "configurationVersion")
   private List<ConfigurationMediaAsset> mediaReferences = new ArrayList<>();
 

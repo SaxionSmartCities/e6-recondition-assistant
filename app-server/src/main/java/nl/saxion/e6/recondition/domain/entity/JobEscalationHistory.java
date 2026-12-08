@@ -9,15 +9,22 @@ import jakarta.persistence.Table;
 import java.time.OffsetDateTime;
 import org.hibernate.annotations.Immutable;
 
+/** Immutable record of a job escalation event. */
 @Entity
 @Immutable
 @Table(name = "job_escalation_history")
 public class JobEscalationHistory {
+  /** Generated history record identifier. */
   @Id @GeneratedValue(strategy = GenerationType.IDENTITY) private Long id;
+  /** Identifier of the job. */
   @Column(name = "job_id", nullable = false) private long jobId;
+  /** Type of the escalation event. */
   @Column(name = "event_type", nullable = false) private String eventType;
+  /** Event detail. */
   @Column(nullable = false, columnDefinition = "text") private String detail;
+  /** Identifier of the actor. */
   @Column(name = "actor_id", nullable = false) private long actorId;
+  /** Time the event was recorded. */
   @Column(name = "recorded_at", nullable = false) private OffsetDateTime recordedAt;
 
   protected JobEscalationHistory() {}

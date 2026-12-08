@@ -82,12 +82,15 @@ public class  ConfigurationSection extends AbstractIdentifiable<Long> implements
   @Column(name = "sort_order")
   private Integer sortOrder = 0;
 
+  /** Lower score cutoff for this section. */
   @Column(name = "score_lower_cutoff")
   private BigDecimal scoreLowerCutoff;
 
+  /** Upper score cutoff for this section. */
   @Column(name = "score_upper_cutoff")
   private BigDecimal scoreUpperCutoff;
 
+  /** Whether to scrap when all scored rules in this section fail. */
   @Column(name = "scrap_on_all_scored_rules_fail")
   private Boolean scrapOnAllScoredRulesFail;
 

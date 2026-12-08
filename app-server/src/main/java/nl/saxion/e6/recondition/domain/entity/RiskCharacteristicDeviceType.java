@@ -20,18 +20,22 @@ import jakarta.validation.constraints.NotNull;
 @Table(name = "risk_characteristic_device_type")
 @Vetoed
 public class RiskCharacteristicDeviceType extends AbstractIdentifiable<RiskCharacteristicDeviceTypeId> {
+  /** Composite identifier of the device type and characteristic. */
   @EmbeddedId private RiskCharacteristicDeviceTypeId id;
 
+  /** Device type to which the override applies. */
   @ManyToOne(fetch = FetchType.LAZY, optional = false)
   @MapsId("deviceTypeId")
   @JoinColumn(name = "device_type_id", nullable = false)
   private DeviceType deviceType;
 
+  /** Risk characteristic affected by the override. */
   @ManyToOne(fetch = FetchType.LAZY, optional = false)
   @MapsId("riskCharacteristicId")
   @JoinColumn(name = "risk_characteristic_id", nullable = false)
   private RiskCharacteristic riskCharacteristic;
 
+  /** Inclusion or exclusion action for the characteristic. */
   @NotNull
   @Enumerated(EnumType.STRING)
   @Column(name = "override_action", nullable = false, length = 7)

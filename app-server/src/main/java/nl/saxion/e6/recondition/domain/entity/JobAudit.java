@@ -6,15 +6,23 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import java.time.OffsetDateTime;
 
+/** Audit event associated with a job. */
 @Entity
 @Table(name = "job_audit_event")
 public class JobAudit {
+  /** Composite job and event identifier. */
   @EmbeddedId private JobAuditId id;
+  /** Identifier of the organization. */
   @Column(name = "organization_id", nullable = false) private long organizationId;
+  /** Type of the audit event. */
   @Column(name = "event_type", nullable = false) private String eventType;
+  /** Event detail. */
   @Column(nullable = false) private String detail;
+  /** Issuer identifying the actor. */
   @Column(name = "actor_issuer", nullable = false) private String actorIssuer;
+  /** Subject identifying the actor. */
   @Column(name = "actor_subject", nullable = false) private String actorSubject;
+  /** Time the event was recorded. */
   @Column(name = "recorded_at", nullable = false) private OffsetDateTime recordedAt;
 
   protected JobAudit() {}

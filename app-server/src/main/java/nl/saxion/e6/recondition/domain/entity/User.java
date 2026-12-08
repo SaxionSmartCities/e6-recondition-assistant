@@ -54,8 +54,11 @@ import java.util.Set;
         @UniqueConstraint(name = "unique_issuer_email", columnNames = {"issuer", "email"})
     })
 public class User extends AbstractIdentifiable<Long> {
+  /** Name of the default user entity graph. */
   public static final String DEFAULT_GRAPH = "user-default-graph";
+  /** Name of the user graph including its organization. */
   public static final String USER_ORGANIZATION = "user-organization-graph";
+  /** Name of the user graph with an organization subgraph. */
   public static final String USER_ORGANIZATION_SUBGRAPH = "user-organization-subgraph";
 
   /** Unique identifier for the user. */
@@ -84,6 +87,7 @@ public class User extends AbstractIdentifiable<Long> {
   @Column(nullable = false)
   private String subject;
 
+  /** Latest accepted token issued-at value for the user. */
   @Column(name = "latest_accepted_iat")
   private Long latestAcceptedIat;
 

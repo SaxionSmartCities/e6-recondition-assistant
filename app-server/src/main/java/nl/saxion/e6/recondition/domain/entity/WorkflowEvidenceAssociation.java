@@ -20,17 +20,25 @@ import org.hibernate.annotations.Immutable;
 @Immutable
 @Table(name = "workflow_evidence_association")
 public class WorkflowEvidenceAssociation {
+  /** Identifier shared with the staged evidence. */
   @Id @Column(name = "evidence_id") private UUID evidenceId;
+  /** Staged evidence associated with the event. */
   @OneToOne(fetch = FetchType.LAZY, optional = false)
   @MapsId @JoinColumn(name = "evidence_id") private StagedWorkflowEvidence evidence;
+  /** Job associated with the evidence. */
   @ManyToOne(fetch = FetchType.LAZY, optional = false)
   @JoinColumn(name = "job_id", nullable = false) private Job job;
+  /** Workflow event documented by the evidence. */
   @ManyToOne(fetch = FetchType.LAZY, optional = false)
   @JoinColumn(name = "event_id", nullable = false) private JobWorkflowEvent event;
+  /** Workflow context of the evidence. */
   @Enumerated(EnumType.STRING)
   @Column(nullable = false) private EvidenceContext context;
+  /** Associated occurrence identifier, when present. */
   @Column(name = "occurrence_id") private String occurrenceId;
+  /** Associated rule identifier, when present. */
   @Column(name = "rule_id") private String ruleId;
+  /** Associated disposition, when present. */
   private String disposition;
 
   protected WorkflowEvidenceAssociation() {}

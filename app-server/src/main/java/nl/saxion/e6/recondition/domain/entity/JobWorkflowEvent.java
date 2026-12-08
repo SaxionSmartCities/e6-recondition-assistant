@@ -9,22 +9,36 @@ import jakarta.persistence.Table;
 import java.time.OffsetDateTime;
 import org.hibernate.annotations.Immutable;
 
+/** Immutable record of a job workflow event. */
 @Entity
 @Immutable
 @Table(name = "job_workflow_event")
 public class JobWorkflowEvent {
+  /** Generated event identifier. */
   @Id @GeneratedValue(strategy = GenerationType.IDENTITY) private Long id;
+  /** Identifier of the job. */
   @Column(name = "job_id", nullable = false) private long jobId;
+  /** Type of the workflow event. */
   @Column(name = "event_type", nullable = false) private String eventType;
+  /** Decision recorded for the event, if present. */
   private String decision;
+  /** Priority recorded for the event, if present. */
   private String priority;
+  /** Occurrence identifier of the event cursor. */
   @Column(name = "cursor_occurrence_id") private String cursorOccurrenceId;
+  /** Rule identifier of the event cursor. */
   @Column(name = "cursor_rule_id") private String cursorRuleId;
+  /** Issuer identifying the actor. */
   @Column(name = "actor_issuer") private String actorIssuer;
+  /** Subject identifying the actor. */
   @Column(name = "actor_subject") private String actorSubject;
+  /** Justification recorded for the event. */
   private String justification;
+  /** Whether disposition evidence is outstanding. */
   @Column(name = "outstanding_disposition_evidence", nullable = false) private boolean outstandingDispositionEvidence;
+  /** Resolved disposition, if present. */
   @Column(name = "resolved_disposition") private String resolvedDisposition;
+  /** Database-managed event recording time. */
   @Column(name = "recorded_at", insertable = false, updatable = false) private OffsetDateTime recordedAt;
 
   protected JobWorkflowEvent() {}
