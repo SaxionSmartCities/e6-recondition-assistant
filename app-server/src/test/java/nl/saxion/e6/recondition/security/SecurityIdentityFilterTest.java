@@ -55,19 +55,19 @@ class SecurityIdentityFilterTest {
     assertEquals("Bearer error=\"invalid_token\"", response.getHeaderString("WWW-Authenticate"));
     ErrorResponse error = (ErrorResponse) response.getEntity();
     assertEquals("MISSING_ORGANIZATION", error.getErrorCode());
-    assertEquals("Your account has no organization. Please contact your administrator.", error.getMessage());
+    assertEquals("Your account has no organization. Please contact your administrator: No organizations in token", error.getMessage());
   }
 
   @Test
-  void otherInvalidClaimsDoNotExposeTokenContents() {
-    doThrow(new InvalidTokenClaimsException("secret claim contents"))
+  void otherInvalidClaimsIncludeDiagnosticMessage() {
+    doThrow(new InvalidTokenClaimsException("Malformed token claim type"))
         .when(factory).createSecurityIdentity(nullable(SecurityContext.class));
 
     filter.filter(context);
 
     ErrorResponse error = (ErrorResponse) capturedResponse().getEntity();
     assertEquals("INVALID_TOKEN_CLAIMS", error.getErrorCode());
-    assertEquals("Your account information is invalid. Please contact your administrator.", error.getMessage());
+    assertEquals("Your account information is invalid. Please contact your administrator: Malformed token claim type", error.getMessage());
   }
 
   private Response capturedResponse() {

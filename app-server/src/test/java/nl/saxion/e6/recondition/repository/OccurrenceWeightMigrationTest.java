@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 
 class OccurrenceWeightMigrationTest {
   @Test
-  void baselineDefinesNullableLegacyAndOccurrenceWeights() throws Exception {
+  void baselineDefinesNullableOccurrenceWeightWithoutLegacyRuleWeight() throws Exception {
     String url = System.getenv("TEST_POSTGRES_URL");
     assumeTrue(url != null && !url.isBlank(), "TEST_POSTGRES_URL not configured");
     try (var database = new PostgresTestDatabase(url)) {
@@ -23,13 +23,11 @@ class OccurrenceWeightMigrationTest {
               "SELECT table_name, data_type, is_nullable, column_default FROM information_schema.columns "
                   + "WHERE table_schema = 'public' AND column_name = 'score_weight' "
                   + "AND table_name IN ('rule', 'config_section_rule') ORDER BY table_name")) {
-        for (String table : new String[] {"config_section_rule", "rule"}) {
-          assertTrue(rows.next());
-          assertEquals(table, rows.getString(1));
-          assertEquals("numeric", rows.getString(2));
-          assertEquals("YES", rows.getString(3));
-          assertNull(rows.getString(4));
-        }
+        assertTrue(rows.next());
+        assertEquals("config_section_rule", rows.getString(1));
+        assertEquals("numeric", rows.getString(2));
+        assertEquals("YES", rows.getString(3));
+        assertNull(rows.getString(4));
         assertTrue(!rows.next());
       }
     }
