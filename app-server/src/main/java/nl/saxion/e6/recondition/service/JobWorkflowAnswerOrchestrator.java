@@ -125,7 +125,8 @@ public class JobWorkflowAnswerOrchestrator {
 
   private boolean expected(Throwable failure) {
     for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
-      if (cause instanceof Rejected || cause instanceof ForbiddenException
+      if (cause instanceof Rejected || cause instanceof jakarta.ws.rs.ClientErrorException
+          || cause instanceof SecurityException
           || cause instanceof OptimisticLockException || cause instanceof PessimisticLockException
           || cause instanceof LockTimeoutException) return true;
       if (cause.getCause() == cause) break;

@@ -57,6 +57,7 @@ public class JobWorkflowFailureRecorder {
         job.markWorkflowWrite();
       }
       job.setStatus(JobStatus.FAILED);
+      job.setEscalationContext(null);
     } else {
       job.markWorkflowWrite();
     }

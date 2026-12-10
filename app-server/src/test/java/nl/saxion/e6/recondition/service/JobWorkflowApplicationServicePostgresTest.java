@@ -714,6 +714,31 @@ class JobWorkflowApplicationServicePostgresTest {
           assertEquals(java.util.List.of("START", "FAILURE"), runtime(em).readEvents(fresh.jobId(), 101).stream().map(JobWorkflowPersistence.Event::type).toList());
            assertTrue(inject(new JobAuditDao(), "em", em).list(fresh.jobId(), 101).stream().anyMatch(a -> a.getDetail().contains("original failure")));
           em.getTransaction().commit();
+
+          em.clear();
+          em.getTransaction().begin();
+          var escalatedJob = pinnedJob(em, 101, "escalated-fail-device", "escalated-fail-token", false);
+          var escalatedResult = service(em, 101, false).answer(escalatedJob.jobId(), escalatedJob.state().revision(),
+              escalatedJob.state().cursor(), WorkflowOutcome.Answer.FAIL);
+          em.getTransaction().commit();
+          em.clear();
+          em.getTransaction().begin();
+          var escalatedEntity = em.find(nl.saxion.e6.recondition.domain.entity.Job.class, escalatedJob.jobId());
+          assertEquals(nl.saxion.e6.recondition.domain.JobStatus.ESCALATED, escalatedEntity.getStatus());
+          assertNotNull(escalatedEntity.getEscalationContext());
+          recorder(em).record(escalatedJob.jobId(), 101, escalatedResult.state().revision(), "i", "a",
+              new IllegalStateException("escalated failure"));
+          em.getTransaction().commit();
+          em.clear();
+          em.getTransaction().begin();
+          var failedEscalated = em.find(nl.saxion.e6.recondition.domain.entity.Job.class, escalatedJob.jobId());
+          assertEquals(nl.saxion.e6.recondition.domain.JobStatus.FAILED, failedEscalated.getStatus());
+          assertNull(failedEscalated.getEscalationContext());
+          var failedEscalatedState = runtime(em).readState(escalatedJob.jobId(), 101).orElseThrow();
+          assertEquals(nl.saxion.e6.recondition.domain.workflow.WorkflowLifecycle.FAILED, failedEscalatedState.lifecycle());
+          assertTrue(inject(new JobAuditDao(), "em", em).list(escalatedJob.jobId(), 101).stream()
+              .anyMatch(a -> a.getDetail().contains("escalated failure") && a.getDetail().contains("\"previous\":\"ESCALATED\"")));
+          em.getTransaction().commit();
           idempotentStarts(factory, em, source);
           assistanceRequests(factory, em, source);
           reviewDecisions(factory, em, source);
