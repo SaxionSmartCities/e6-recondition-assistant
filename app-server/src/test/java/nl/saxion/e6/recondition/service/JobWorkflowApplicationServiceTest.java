@@ -146,6 +146,8 @@ class JobWorkflowApplicationServiceTest {
     assertThrows(ForbiddenException.class,
         () -> service.correctEvidence(id, 0, original, original, replacement, "reason", "token"));
     user.setId(2L);
+    assertThrows(OptimisticLockException.class,
+        () -> service.correctEvidence(id, 1, original, original, replacement, "reason", "token"));
     when(service.runtime.readState(id, 1)).thenReturn(Optional.of(
         new JobWorkflowPersistence.State(snapshot, WorkflowLifecycle.COMPLETED, cursor, 0)));
     assertThrows(JobWorkflowAnswerOrchestrator.Rejected.class,
@@ -897,6 +899,8 @@ class JobWorkflowApplicationServiceTest {
     var orchestrator = new JobWorkflowAnswerOrchestrator();
     orchestrator.service = service;
     orchestrator.recorder = mock(JobWorkflowFailureRecorder.class);
+    assertThrows(OptimisticLockException.class,
+        () -> orchestrator.command(id, 1, cursor, WorkflowExecution.Command.GO_BACK));
     assertThrows(JobWorkflowAnswerOrchestrator.Rejected.class,
         () -> orchestrator.command(id, 0, cursor, WorkflowExecution.Command.GO_BACK));
     verify(service.runtime, never()).write(any(), anyLong(), anyLong(), any(), any(), any(), any(), anyList(), any());
@@ -962,6 +966,7 @@ class JobWorkflowApplicationServiceTest {
     var orchestrator = new JobWorkflowAnswerOrchestrator(); orchestrator.service = service;
     orchestrator.recorder = mock(JobWorkflowFailureRecorder.class);
     assertThrows(OptimisticLockException.class, () -> orchestrator.command(id, 1, cursor, WorkflowExecution.Command.HOLD));
+    assertThrows(OptimisticLockException.class, () -> orchestrator.command(id, 1, cursor, WorkflowExecution.Command.RESUME));
     assertThrows(JobWorkflowAnswerOrchestrator.Rejected.class, () -> orchestrator.command(id, 0, new WorkflowCursor("s", "other"), WorkflowExecution.Command.HOLD));
     assertThrows(JobWorkflowAnswerOrchestrator.Rejected.class, () -> orchestrator.command(id, 0, cursor, WorkflowExecution.Command.RESUME));
     job.setOperator(nl.saxion.e6.recondition.JobFixtures.user(99));

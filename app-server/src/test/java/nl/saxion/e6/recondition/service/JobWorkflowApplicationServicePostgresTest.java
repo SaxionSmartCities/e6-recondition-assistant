@@ -798,7 +798,30 @@ class JobWorkflowApplicationServicePostgresTest {
     var writer = new JobWorkflowAnswerOrchestrator(); writer.service = service(em, 102, false);
     writer.recorder = mock(JobWorkflowFailureRecorder.class);
     var terminated = writer.terminate(started.jobId(), escalated.state().revision(), escalated.state().cursor(), "cannot proceed");
-    em.getTransaction().commit();
+    int blocker = pid(em);
+    var waitingPid = new CompletableFuture<Integer>();
+    try (var executor = Executors.newSingleThreadExecutor()) {
+      var competing = executor.submit(() -> {
+        var other = factory.createEntityManager();
+        try {
+          other.getTransaction().begin();
+          var rival = new JobWorkflowAnswerOrchestrator();
+          rival.service = service(other, 102, false);
+          rival.recorder = mock(JobWorkflowFailureRecorder.class);
+          waitingPid.complete(pid(other));
+          assertThrows(OptimisticLockException.class, () -> rival.terminate(started.jobId(),
+              escalated.state().revision(), escalated.state().cursor(), "competing termination"));
+          verifyNoInteractions(rival.recorder);
+        } finally {
+          if (other.getTransaction().isActive()) other.getTransaction().rollback();
+          other.close();
+        }
+        return null;
+      });
+      try { assertBlockedBy(source, waitingPid.get(10, TimeUnit.SECONDS), blocker); }
+      finally { em.getTransaction().commit(); }
+      competing.get(20, TimeUnit.SECONDS);
+    }
     assertEquals(events + 1, count(source, "job_workflow_event"));
     assertEquals(audits + 1, count(source, "job_audit_event"));
     var restarted = factory.createEntityManager();
@@ -869,7 +892,30 @@ class JobWorkflowApplicationServicePostgresTest {
     var writer = new JobWorkflowAnswerOrchestrator(); writer.service = service(em, 102, false);
     writer.recorder = mock(JobWorkflowFailureRecorder.class);
     var held = writer.command(started.jobId(), closed.state().revision(), closed.state().cursor(), undo);
-    em.getTransaction().commit();
+    int blocker = pid(em);
+    var waitingPid = new CompletableFuture<Integer>();
+    try (var executor = Executors.newSingleThreadExecutor()) {
+      var competing = executor.submit(() -> {
+        var other = factory.createEntityManager();
+        try {
+          other.getTransaction().begin();
+          var rival = new JobWorkflowAnswerOrchestrator();
+          rival.service = service(other, 102, false);
+          rival.recorder = mock(JobWorkflowFailureRecorder.class);
+          waitingPid.complete(pid(other));
+          assertThrows(OptimisticLockException.class, () -> rival.command(started.jobId(),
+              closed.state().revision(), closed.state().cursor(), undo));
+          verifyNoInteractions(rival.recorder);
+        } finally {
+          if (other.getTransaction().isActive()) other.getTransaction().rollback();
+          other.close();
+        }
+        return null;
+      });
+      try { assertBlockedBy(source, waitingPid.get(10, TimeUnit.SECONDS), blocker); }
+      finally { em.getTransaction().commit(); }
+      competing.get(20, TimeUnit.SECONDS);
+    }
     assertEquals(events + 1, count(source, "job_workflow_event"));
     assertEquals(answers, count(source, "job_workflow_rule_answer"));
     assertEquals(audits + 1, count(source, "job_audit_event"));
