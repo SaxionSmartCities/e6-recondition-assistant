@@ -26,7 +26,7 @@ export interface RuleExecutionCardProps {
   activePreview: { key: string; status: 'ready' | 'error'; final: boolean } | null;
   onRetryPayload: () => void;
   onRetryPreview: () => void;
-  onSubmit: () => void;
+  onSubmit: (overrideAnswer?: string) => void;
 }
 
 export function RuleExecutionCard({
@@ -57,13 +57,37 @@ export function RuleExecutionCard({
     return null;
   }
 
-  const labels = current?.rule.type === 'SAFETY_GATE'
+  const isSafetyGate = current?.rule.type === 'SAFETY_GATE';
+  const hazardousAnswer = current?.rule.hazardousAnswer;
+
+  const labels = isSafetyGate
     ? [['YES', 'Yes'], ['NO', 'No']]
     : current?.rule.type === 'APPROVED_ACTION'
       ? [['PASS', t('workflow.issueCorrected')], ['FAIL', t('workflow.issueNotCorrected')]]
       : [['PASS', t('workflow.noDefectFound')], ['FAIL', t('workflow.defectFound')]];
 
-  const isHazardous = current?.rule.type === 'SAFETY_GATE' && answer === current.rule.hazardousAnswer;
+  const passValue = isSafetyGate ? (hazardousAnswer === 'YES' ? 'NO' : 'YES') : 'PASS';
+  const failValue = isSafetyGate ? (hazardousAnswer === 'YES' ? 'YES' : 'NO') : 'FAIL';
+
+  const passLabel = labels.find(([val]) => val === passValue)?.[1] ?? 'Pass';
+  const failLabel = labels.find(([val]) => val === failValue)?.[1] ?? 'Fail';
+
+  const isHazardous = isSafetyGate && answer === hazardousAnswer;
+  const isPassSelected = answer === passValue;
+  const isFailSelected = answer === failValue;
+
+  const handlePassClick = () => {
+    onAnswerChange(passValue);
+    onFinalPhotosChange([]);
+    if (!activePreview?.final && activePreview?.status !== 'error') {
+      onSubmit(passValue);
+    }
+  };
+
+  const handleFailClick = () => {
+    onAnswerChange(failValue);
+    onFinalPhotosChange([]);
+  };
 
   return (
     <Card withBorder shadow="sm" radius="md" p="xl" mb="md">
@@ -101,11 +125,12 @@ export function RuleExecutionCard({
               )}
             </div>
 
-            <fieldset disabled={busy || blocked} className="border border-slate-200 p-4 rounded-md">
-              <legend className="px-2 font-semibold text-gray-700">Answer</legend>
-              <div className="flex gap-6 mt-2">
+            {/* Accessible radio controls for screen readers and keyboard navigation */}
+            <fieldset disabled={busy || blocked} className="sr-only">
+              <legend>Answer</legend>
+              <div>
                 {labels.map(([value, label]) => (
-                  <label key={value} className="flex items-center gap-2 cursor-pointer py-2 px-3 border border-slate-300 rounded hover:bg-slate-50 min-h-[48px]">
+                  <label key={value}>
                     <input
                       type="radio"
                       name="answer"
@@ -115,21 +140,87 @@ export function RuleExecutionCard({
                         onAnswerChange(value);
                         onFinalPhotosChange([]);
                       }}
-                      className="w-5 h-5 text-blue-600"
                     />{' '}
-                    <span className="text-base font-medium">{label}</span>{' '}
+                    <span>{label}</span>
                   </label>
                 ))}
               </div>
             </fieldset>
 
-            {current.rule.type === 'INSPECTION_POINT' && answer === 'FAIL' && (
-              <PhotoCapture
-                label={t('photo.defect')}
-                photos={defectPhotos}
-                onChange={onDefectPhotosChange}
+            {/* Alternative 1: Split Direct Action Touch Cards */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-2">
+              <button
+                type="button"
                 disabled={busy || blocked}
-              />
+                onClick={handlePassClick}
+                className={`p-4 rounded-lg border-2 text-left transition-all min-h-[64px] flex items-center gap-3 cursor-pointer ${
+                  isPassSelected
+                    ? 'border-teal-600 bg-teal-50 text-teal-900 shadow-sm'
+                    : 'border-slate-200 hover:border-teal-400 hover:bg-slate-50 text-slate-800'
+                } ${busy || blocked ? 'opacity-50 cursor-not-allowed' : ''}`}
+              >
+                <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-lg shrink-0 ${
+                  isPassSelected ? 'bg-teal-600 text-white' : 'bg-slate-100 text-teal-600'
+                }`}>
+                  ✓
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="font-semibold text-base leading-snug">{passLabel}</div>
+                  <div className="text-xs text-slate-500 font-normal">
+                    {activePreview?.final ? 'Requires final photo' : 'Advances to next rule'}
+                  </div>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                disabled={busy || blocked}
+                onClick={handleFailClick}
+                className={`p-4 rounded-lg border-2 text-left transition-all min-h-[64px] flex items-center gap-3 cursor-pointer ${
+                  isFailSelected
+                    ? 'border-red-600 bg-red-50 text-red-900 shadow-sm'
+                    : 'border-slate-200 hover:border-red-400 hover:bg-slate-50 text-slate-800'
+                } ${busy || blocked ? 'opacity-50 cursor-not-allowed' : ''}`}
+              >
+                <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-lg shrink-0 ${
+                  isFailSelected ? 'bg-red-600 text-white' : 'bg-slate-100 text-red-600'
+                }`}>
+                  ⚠
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="font-semibold text-base leading-snug">{failLabel}</div>
+                  <div className="text-xs text-slate-500 font-normal">
+                    {current.rule.type === 'INSPECTION_POINT'
+                      ? 'Requires defect photo'
+                      : isSafetyGate
+                        ? 'Escalates to technician'
+                        : 'Record exception'}
+                  </div>
+                </div>
+              </button>
+            </div>
+
+            {/* Expandable Exception Panel (Alternative 1) */}
+            {isFailSelected && (
+              <div className="p-4 border border-red-200 bg-red-50/50 rounded-lg space-y-4">
+                <div className="text-sm font-semibold text-red-800 flex items-center gap-2">
+                  <span className="text-base font-bold">⚠</span>
+                  <span>
+                    {isSafetyGate
+                      ? 'Hazard identified — submitting will escalate this job for technician review.'
+                      : 'Defect identified — stage required evidence before proceeding.'}
+                  </span>
+                </div>
+
+                {current.rule.type === 'INSPECTION_POINT' && (
+                  <PhotoCapture
+                    label={t('photo.defect')}
+                    photos={defectPhotos}
+                    onChange={onDefectPhotosChange}
+                    disabled={busy || blocked}
+                  />
+                )}
+              </div>
             )}
 
             {previewKey && !activePreview && <p role="status">{t('photo.previewLoading')}</p>}
@@ -144,22 +235,24 @@ export function RuleExecutionCard({
             )}
 
             {activePreview?.final && !isHazardous && (
-              <PhotoCapture
-                label={t('photo.final')}
-                photos={finalPhotos}
-                onChange={onFinalPhotosChange}
-                disabled={busy || blocked}
-              />
+              <div className="p-4 border border-blue-200 bg-blue-50/40 rounded-lg">
+                <PhotoCapture
+                  label={t('photo.final')}
+                  photos={finalPhotos}
+                  onChange={onFinalPhotosChange}
+                  disabled={busy || blocked}
+                />
+              </div>
             )}
 
             <div>
               <Button
                 type="button"
                 size="lg"
-                color="brand"
+                color={isFailSelected ? 'danger' : 'brand'}
                 className="mt-4 min-h-[48px]"
                 disabled={busy || blocked || !answer}
-                onClick={onSubmit}
+                onClick={() => onSubmit()}
               >
                 Submit
               </Button>

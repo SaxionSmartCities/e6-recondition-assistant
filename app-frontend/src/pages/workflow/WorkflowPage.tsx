@@ -22,12 +22,17 @@ export default function WorkflowPage() {
   const jobId = parseJobId(routeJobId);
   const job = useWorkflowJob(jobId);
 
-  const canHandover = user?.roles.some((role) => ['operator', 'technician', 'supervisor', 'administrator'].includes(role)) ?? false;
-  const canReview = user?.roles.some((role) => ['technician', 'supervisor', 'administrator'].includes(role)) ?? false;
+  const canHandover =
+    user?.roles.some((role) =>
+      ['operator', 'technician', 'supervisor', 'administrator'].includes(role),
+    ) ?? false;
+  const canReview =
+    user?.roles.some((role) => ['technician', 'supervisor', 'administrator'].includes(role)) ??
+    false;
 
   return (
     <MantineProvider theme={theme}>
-      <Container size="md" p="md">
+      <Container size="xl" p="md">
         <Stack gap="md">
           <div>
             <Anchor component={Link} to="/" size="sm" fw={500}>
@@ -43,7 +48,12 @@ export default function WorkflowPage() {
             <WorkflowStartSection />
           ) : (
             <section className="space-y-4">
-              <WorkflowHeader jobId={jobId} state={job.state} busy={job.busy} onReload={() => void job.reload()} />
+              <WorkflowHeader
+                jobId={jobId}
+                state={job.state}
+                busy={job.busy}
+                onReload={() => void job.reload()}
+              />
 
               <PendingUploadRecoveryBanner
                 pendingJob={job.pendingJob}
@@ -58,15 +68,24 @@ export default function WorkflowPage() {
                   <EvidenceAccordion
                     state={job.state}
                     disabled={job.busy || job.blocked || !!job.pendingJob || job.pendingCorrection}
-                    disabledLinks={job.busy || job.blocked || !!job.pendingJob || job.pendingResolution}
+                    disabledLinks={
+                      job.busy || job.blocked || !!job.pendingJob || job.pendingResolution
+                    }
                     onState={job.setState}
                     onPendingResolution={job.setPendingResolution}
                     onPendingCorrection={job.setPendingCorrection}
                     onReload={() => void job.reload()}
                   />
 
-                  <fieldset disabled={!!job.pendingJob || job.pendingResolution || job.pendingCorrection}>
-                    <SafetyHandlingBanner jobId={jobId} state={job.state} urgent={job.urgent} technicians={job.technicians} />
+                  <fieldset
+                    disabled={!!job.pendingJob || job.pendingResolution || job.pendingCorrection}
+                  >
+                    <SafetyHandlingBanner
+                      jobId={jobId}
+                      state={job.state}
+                      urgent={job.urgent}
+                      technicians={job.technicians}
+                    />
 
                     <RuleExecutionCard
                       state={job.state}
@@ -88,7 +107,7 @@ export default function WorkflowPage() {
                       activePreview={job.activePreview}
                       onRetryPayload={job.retryPayload}
                       onRetryPreview={job.retryPreview}
-                      onSubmit={() => void job.submitAnswer()}
+                      onSubmit={(overrideAnswer?: string) => void job.submitAnswer(overrideAnswer)}
                     />
 
                     {job.state.lifecycle === 'ESCALATED' && canReview && (

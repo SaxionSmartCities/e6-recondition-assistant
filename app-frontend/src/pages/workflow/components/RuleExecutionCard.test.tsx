@@ -117,4 +117,168 @@ describe('RuleExecutionCard', () => {
     fireEvent.click(submitBtn);
     expect(onSubmit).toHaveBeenCalledTimes(1);
   });
+
+  it('triggers 1-tap immediate submission when clicking the safe / pass action card', () => {
+    const onAnswerChange = vi.fn();
+    const onSubmit = vi.fn();
+
+    render(
+      <MantineProvider theme={theme}>
+        <RuleExecutionCard
+          state={state}
+          payload={payload}
+          payloadId={1}
+          payloadResult={{ identity: 'test', id: 1, payload }}
+          identity="test"
+          currentRule={{ section: payload.sections[0], rule: payload.sections[0].rules[0] }}
+          supported={true}
+          busy={false}
+          blocked={false}
+          answer=""
+          onAnswerChange={onAnswerChange}
+          defectPhotos={[]}
+          onDefectPhotosChange={vi.fn()}
+          finalPhotos={[]}
+          onFinalPhotosChange={vi.fn()}
+          previewKey=""
+          activePreview={null}
+          onRetryPayload={vi.fn()}
+          onRetryPreview={vi.fn()}
+          onSubmit={onSubmit}
+        />
+      </MantineProvider>
+    );
+
+    // Hazardous answer is YES, so NO is the safe / pass answer
+    const passButton = screen.getByRole('button', { name: /No.*Advances to next rule/i });
+    expect(passButton).toBeInTheDocument();
+
+    fireEvent.click(passButton);
+    expect(onAnswerChange).toHaveBeenCalledWith('NO');
+    expect(onSubmit).toHaveBeenCalledWith('NO');
+  });
+
+  it('expands exception panel without auto-advancing when clicking defect / hazard action card', () => {
+    const onAnswerChange = vi.fn();
+    const onSubmit = vi.fn();
+
+    const inspectionPayload: WorkflowPayload = {
+      formatVersion: 3,
+      sections: [
+        {
+          occurrenceId: 's1',
+          displayName: 'Visual Inspection',
+          rules: [
+            {
+              ruleId: 'r1',
+              type: 'INSPECTION_POINT',
+              displayName: 'Check screen condition',
+            },
+          ],
+        },
+      ],
+    };
+
+    const { rerender } = render(
+      <MantineProvider theme={theme}>
+        <RuleExecutionCard
+          state={state}
+          payload={inspectionPayload}
+          payloadId={1}
+          payloadResult={{ identity: 'test', id: 1, payload: inspectionPayload }}
+          identity="test"
+          currentRule={{ section: inspectionPayload.sections[0], rule: inspectionPayload.sections[0].rules[0] }}
+          supported={true}
+          busy={false}
+          blocked={false}
+          answer=""
+          onAnswerChange={onAnswerChange}
+          defectPhotos={[]}
+          onDefectPhotosChange={vi.fn()}
+          finalPhotos={[]}
+          onFinalPhotosChange={vi.fn()}
+          previewKey=""
+          activePreview={null}
+          onRetryPayload={vi.fn()}
+          onRetryPreview={vi.fn()}
+          onSubmit={onSubmit}
+        />
+      </MantineProvider>
+    );
+
+    const failButton = screen.getByRole('button', { name: /Defect found.*Requires defect photo/i });
+    expect(failButton).toBeInTheDocument();
+
+    fireEvent.click(failButton);
+    expect(onAnswerChange).toHaveBeenCalledWith('FAIL');
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    // Rerender with answer="FAIL" to check expanded panel
+    rerender(
+      <MantineProvider theme={theme}>
+        <RuleExecutionCard
+          state={state}
+          payload={inspectionPayload}
+          payloadId={1}
+          payloadResult={{ identity: 'test', id: 1, payload: inspectionPayload }}
+          identity="test"
+          currentRule={{ section: inspectionPayload.sections[0], rule: inspectionPayload.sections[0].rules[0] }}
+          supported={true}
+          busy={false}
+          blocked={false}
+          answer="FAIL"
+          onAnswerChange={onAnswerChange}
+          defectPhotos={[]}
+          onDefectPhotosChange={vi.fn()}
+          finalPhotos={[]}
+          onFinalPhotosChange={vi.fn()}
+          previewKey=""
+          activePreview={null}
+          onRetryPayload={vi.fn()}
+          onRetryPreview={vi.fn()}
+          onSubmit={onSubmit}
+        />
+      </MantineProvider>
+    );
+
+    expect(screen.getByText(/Defect identified — stage required evidence before proceeding/i)).toBeInTheDocument();
+    expect(screen.getByLabelText('Choose or capture photos')).toBeInTheDocument();
+  });
+
+  it('prompts for final photo instead of auto-submitting when preview marks final disposition', () => {
+    const onAnswerChange = vi.fn();
+    const onSubmit = vi.fn();
+
+    render(
+      <MantineProvider theme={theme}>
+        <RuleExecutionCard
+          state={state}
+          payload={payload}
+          payloadId={1}
+          payloadResult={{ identity: 'test', id: 1, payload }}
+          identity="test"
+          currentRule={{ section: payload.sections[0], rule: payload.sections[0].rules[0] }}
+          supported={true}
+          busy={false}
+          blocked={false}
+          answer=""
+          onAnswerChange={onAnswerChange}
+          defectPhotos={[]}
+          onDefectPhotosChange={vi.fn()}
+          finalPhotos={[]}
+          onFinalPhotosChange={vi.fn()}
+          previewKey="test-preview-key"
+          activePreview={{ key: 'test-preview-key', status: 'ready', final: true }}
+          onRetryPayload={vi.fn()}
+          onRetryPreview={vi.fn()}
+          onSubmit={onSubmit}
+        />
+      </MantineProvider>
+    );
+
+    const passButton = screen.getByRole('button', { name: /No.*Requires final photo/i });
+    fireEvent.click(passButton);
+    expect(onAnswerChange).toHaveBeenCalledWith('NO');
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
 });
