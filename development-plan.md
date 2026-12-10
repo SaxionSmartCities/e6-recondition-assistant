@@ -15,7 +15,7 @@ The seven iterations and item numbers are retained for existing checklist links.
 
 ### Iteration 1: Walking Skeleton & Foundation
 *Goal: Establish the infrastructure and runtime foundations for the new workflow.*
-1.  **Infrastructure and Persistence**: Maintain PostgreSQL, WildFly 40, Jakarta EE and the database migration and transactional persistence infrastructure.
+1.  **Infrastructure and Persistence**: Maintain PostgreSQL, WildFly 40, Jakarta EE and the database migration and transactional persistence infrastructure. Database cleaning at startup is disabled in the Flyway migration; schema changes and migrations execute non-destructively without wiping database history across restarts.
 2.  **OIDC & JWT Security**: Maintain external OIDC integration, MicroProfile JWT authentication and backend authorization foundations.
 3.  **Base Domain & Identity**: Maintain users, organizations and role mapping; verify exactly one organization per user, including administrators, and deny access when membership cannot be verified without inferring it from a requested job. Membership assignment is outside the MVP; enforce current verified membership, creation-time job ownership and manual, state-dependent handover when an assigned operator changes organization.
 4.  **Workflow Runtime Foundation**: Define job state and cursor, distinct section-occurrence identity, immutable configuration snapshots, append-only outcomes and invalidations, and transition history. Design atomic state/history updates and job-wide stale-request protection from the start.
@@ -54,7 +54,7 @@ not evidence that the accepted model is implemented.
 *Goal: Support safe pauses, reassignment and correction while preserving history.*
 1.  **Hold and Resume**: Implement hold, operator reassignment on resume and phase-dependent resets, including restarting the current safety-check section occurrence. Verify technician-led manual handover after an assigned operator changes organization, without automatic transfer or reassignment.
 2.  **Go Back**: Implement `GO_BACK` across executable rules, including invalidation of affected outcomes and scores and rejection at the first rule.
-3.  **History and Evidence**: Implement independently configured intake, defect and final photo requirements, pending final dispositions, authorized safety waivers and traceable evidence corrections in non-terminal states; enforce organization and assignment permissions and closed-job locking. Associate evidence with its intake event, defect report or inspection point, or final disposition as appropriate. Retain photos, waivers and their history indefinitely and preserve immutable answers, decisions and ordered invalidations across resets. Derive active outcomes without reusing invalidated answers.
+3.  **History and Evidence**: Implement independently configured intake, defect and final photo requirements, pending final dispositions, authorized safety waivers and traceable evidence corrections in non-terminal states; enforce organization and assignment permissions and closed-job locking. Associate evidence with its intake event, defect report or inspection point, or final disposition as appropriate. Retain photos, waivers and their history indefinitely and preserve immutable answers, decisions and ordered invalidations across resets; with startup database clearing disabled, verify that persisted history and evidence survive application restarts. Derive active outcomes without reusing invalidated answers.
 4.  **Configuration Administration**: Adapt configuration management interfaces for the new sections, rules, scoring and status-specific instruction content as prioritized; the Should-have administration stories are not independently required for the MVP.
 
 ### Iteration 6: Repair, Recovery and Hardening
@@ -77,7 +77,7 @@ not evidence that the accepted model is implemented.
 ## Dependencies, Risks, and Considerations
 
 ### Dependencies
-- **PostgreSQL and WildFly**: Transactional persistence, migrations, Jakarta EE and identity-provider integration must be available and operational.
+- **PostgreSQL and WildFly**: Transactional persistence, migrations, Jakarta EE and identity-provider integration must be available and operational. Automatic database clearing at startup is disabled in the Flyway migration, ensuring database history and schema state are preserved across server restarts.
 - **Asset Storage**: If evidence capture is required, provide reliable storage and retain uploaded evidence across workflow resets; the workflow model does not prescribe a storage implementation.
 - **API and Client Generation**: Keep the OpenAPI specification and generated backend and frontend contracts aligned with each delivered slice.
 
@@ -88,7 +88,7 @@ not evidence that the accepted model is implemented.
 - **Non-Technical User Adoption**: The operator interface must be intuitive and usable under shop-floor conditions.
 
 ### Key Considerations
-- **Immutable Versioning and History**: Each job uses its immutable effective configuration; preserve answers, decisions, invalidations and transition history.
+- **Immutable Versioning and History**: Each job uses its immutable effective configuration; preserve answers, decisions, invalidations and transition history. With startup database clearing disabled, persisted database history and evidence are retained across restarts rather than cleared.
 - **Scope**: Status-specific instructions are content, not executable workflow sections. Physical repair, hazard resolution and disposal are outside the application.
 - **Safety and Scope**: Automatic eligibility checks, adaptive risk profiling, dedicated finishing checklists and repeat-test comparison are deferred beyond the MVP. Agree with safety stakeholders which devices and manually configured workflows are safe to admit and which checks each device type needs; mandatory safety screening and immediate escalation remain required. Photo requirements apply only when configured as specified in the workflow model.
 - **Mobile-First Design**: Optimize the React interface for touch, high contrast and shop-floor use.
