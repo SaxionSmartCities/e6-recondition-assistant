@@ -32,7 +32,7 @@ export default function WorkflowPage() {
 
   return (
     <MantineProvider theme={theme}>
-      <Container size="xl" p="md">
+      <Container size="xl" p="lg" fluid>
         <Stack gap="md">
           <div>
             <Anchor component={Link} to="/" size="sm" fw={500}>

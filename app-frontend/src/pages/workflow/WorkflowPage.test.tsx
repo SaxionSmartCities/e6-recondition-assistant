@@ -141,10 +141,12 @@ describe('workflow', () => {
     vi.spyOn(workflowService, 'get').mockResolvedValue(current);
     const command = vi.spyOn(workflowService, 'command').mockResolvedValue({ ...current, lifecycle: 'TERMINATED', revision: 2 });
     renderPage();
-    const button = await screen.findByText('Terminate job');
-    expect(button).toBeDisabled();
+    fireEvent.click(await screen.findByRole('button', { name: 'Terminate job' }));
+    const confirmButton = screen.getByRole('button', { name: 'Confirm termination' });
+    expect(confirmButton).toBeDisabled();
     fireEvent.change(screen.getByLabelText('Termination justification'), { target: { value: '  reason  ' } });
-    fireEvent.click(button);
+    expect(confirmButton).toBeEnabled();
+    fireEvent.click(confirmButton);
     await waitFor(() => expect(command).toHaveBeenCalledWith(1, { revision: 1, cursor: state.cursor, command: 'TERMINATE', justification: 'reason' }));
     expect(await screen.findByText('Status: TERMINATED')).toBeInTheDocument();
   });
@@ -164,12 +166,13 @@ describe('workflow', () => {
     const get = vi.spyOn(workflowService, 'get').mockResolvedValueOnce(state).mockResolvedValue({ ...state, revision: 2, lifecycle: 'COMPLETED' });
     const command = vi.spyOn(workflowService, 'command').mockRejectedValue(httpError(409));
     renderPage();
-    fireEvent.change(await screen.findByLabelText('Termination justification'), { target: { value: 'reason' } });
-    fireEvent.click(screen.getByText('Terminate job'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Terminate job' }));
+    fireEvent.change(screen.getByLabelText('Termination justification'), { target: { value: 'reason' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm termination' }));
     expect(await screen.findByText('Status: COMPLETED')).toBeInTheDocument();
     expect(get).toHaveBeenCalledTimes(2);
     expect(command).toHaveBeenCalledTimes(1);
-    expect(screen.queryByText('Terminate job')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Terminate job' })).not.toBeInTheDocument();
   });
   it.each(['FAILED', 'TERMINATED'] as const)('does not offer lifecycle actions in %s', async (lifecycle) => {
     roles.value = ['technician'];
@@ -228,8 +231,10 @@ describe('workflow', () => {
   it('lets an operator terminate a repaired job with justification', async () => {
     vi.spyOn(workflowService, 'get').mockResolvedValue({ ...state, lifecycle: 'REPAIRED' });
     const command = vi.spyOn(workflowService, 'command').mockResolvedValue({ ...state, lifecycle: 'TERMINATED', revision: 2 });
-    renderPage(); fireEvent.change(await screen.findByLabelText('Termination justification'), { target: { value: 'stop' } });
-    fireEvent.click(screen.getByText('Terminate job'));
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Terminate job' }));
+    fireEvent.change(screen.getByLabelText('Termination justification'), { target: { value: 'stop' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm termination' }));
     await waitFor(() => expect(command).toHaveBeenCalledWith(1, { revision: 1, cursor: state.cursor, command: 'TERMINATE', justification: 'stop' }));
   });
   it.each(['operator', 'technician'])('offers repaired actions to an unassigned %s and submits resume', async (role) => {
@@ -240,7 +245,7 @@ describe('workflow', () => {
     renderPage();
     const resume = await screen.findByText('Resume workflow');
     expect(resume).toBeEnabled();
-    expect(screen.getByText('Terminate job')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Terminate job' })).toBeEnabled();
     expect(screen.queryByLabelText('Repair decision')).not.toBeInTheDocument();
     fireEvent.click(resume);
     await waitFor(() => expect(command).toHaveBeenCalledWith(1, { revision: 7, cursor: repaired.cursor, command: 'RESUME' }));
@@ -252,15 +257,16 @@ describe('workflow', () => {
     vi.spyOn(workflowService, 'get').mockResolvedValue(repaired);
     const command = vi.spyOn(workflowService, 'command').mockResolvedValue({ ...repaired, revision: 8, lifecycle: 'TERMINATED' });
     renderPage();
-    const justification = await screen.findByLabelText('Termination justification');
-    const terminate = screen.getByText('Terminate job');
+    fireEvent.click(await screen.findByRole('button', { name: 'Terminate job' }));
+    const justification = screen.getByLabelText('Termination justification');
+    const confirm = screen.getByRole('button', { name: 'Confirm termination' });
     fireEvent.change(justification, { target: { value: '   ' } });
-    expect(terminate).toBeDisabled();
-    fireEvent.click(terminate);
+    expect(confirm).toBeDisabled();
+    fireEvent.click(confirm);
     expect(command).not.toHaveBeenCalled();
     fireEvent.change(justification, { target: { value: '  no longer needed  ' } });
-    expect(terminate).toBeEnabled();
-    fireEvent.click(terminate);
+    expect(confirm).toBeEnabled();
+    fireEvent.click(confirm);
     await waitFor(() => expect(command).toHaveBeenCalledWith(1, { revision: 7, cursor: repaired.cursor, command: 'TERMINATE', justification: 'no longer needed' }));
     expect(await screen.findByText('Status: TERMINATED')).toBeInTheDocument();
   });
@@ -270,8 +276,9 @@ describe('workflow', () => {
     const get = vi.spyOn(workflowService, 'get').mockResolvedValueOnce(repaired).mockResolvedValue({ ...state, revision: 8, lifecycle: 'IN_PROGRESS' });
     const command = vi.spyOn(workflowService, 'command').mockRejectedValue(httpError(409));
     renderPage();
-    fireEvent.change(await screen.findByLabelText('Termination justification'), { target: { value: 'stop' } });
-    fireEvent.click(screen.getByText('Terminate job'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Terminate job' }));
+    fireEvent.change(screen.getByLabelText('Termination justification'), { target: { value: 'stop' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm termination' }));
     expect(await screen.findByText('Status: IN_PROGRESS')).toBeInTheDocument();
     expect(get).toHaveBeenCalledTimes(2);
     expect(command).toHaveBeenCalledTimes(1);
