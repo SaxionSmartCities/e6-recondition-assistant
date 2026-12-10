@@ -41,30 +41,19 @@ describe('LandingPage Integration', () => {
     vi.spyOn(jobsService, 'getRecentCompleted').mockResolvedValue(MOCK_RECENT_COMPLETED);
   });
 
-  it('retries an uncertain administrator intake with identical parameters and navigates to the real job', async () => {
+  it('navigates to workflow start when resuming with an empty active queue', async () => {
     vi.spyOn(AuthModule, 'useAuth').mockReturnValue({
-      user: new OidcUser({ name: 'Admin', roles: ['administrator'] }),
+      user: new OidcUser({ name: 'Operator User', roles: ['operator'] }),
       login: vi.fn(), logout: vi.fn(), register: vi.fn(), refresh: vi.fn(),
       loading: false, initialized: true, initAuth: vi.fn().mockResolvedValue(true),
       keycloak: {} as unknown as Keycloak, hasValidToken: vi.fn().mockReturnValue(true),
     });
-    Object.defineProperty(navigator, 'locks', { configurable: true, value: { request: async (_name: string, _options: unknown, callback: (lock: object) => Promise<void>) => callback({}) } });
-    vi.spyOn(jobsService, 'searchDeviceTypes').mockResolvedValue([{ id: 42, displayName: 'Vacuum' }]);
-    const start = vi.spyOn(workflowService, 'start').mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ jobId: 1 } as never);
+    vi.spyOn(jobsService, 'getActiveJobs').mockResolvedValue([]);
     renderLandingPage();
-    fireEvent.click(screen.getAllByRole('button', { name: /Scan \/ Intake Device/i })[0]);
-    fireEvent.change(await screen.findByPlaceholderText(/Scan barcode or type serial number/i), { target: { value: 'serial' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
-    fireEvent.click(screen.getByPlaceholderText(/Select device type/i));
-    fireEvent.click(await screen.findByText('Vacuum'));
-    fireEvent.click(screen.getByRole('button', { name: /Start Guided Workflow/i }));
-    expect(await screen.findByText(/Start failed or its result is uncertain/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Start Guided Workflow/i }));
-    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/workflow-jobs/1'));
-    expect(start).toHaveBeenCalledTimes(2);
-    expect(start.mock.calls[0][0]).toEqual(start.mock.calls[1][0]);
-    expect(start.mock.calls[0][0]).toEqual({ deviceTypeId: 42, deviceIdentifier: 'serial', idempotencyToken: expect.any(String) });
-  }, 30000);
+    const resumeBtn = await screen.findByRole('button', { name: /Resume In-Progress/i });
+    fireEvent.click(resumeBtn);
+    expect(mockNavigate).toHaveBeenCalledWith('/workflow-jobs');
+  });
 
   it('renders LandingHero for unauthenticated visitors', () => {
     vi.spyOn(AuthModule, 'useAuth').mockReturnValue({
@@ -194,7 +183,7 @@ describe('LandingPage Integration', () => {
     expect(reviewBtn).toBeInTheDocument();
   });
 
-  it('opens quick intake modal when scan intake action is clicked', async () => {
+  it('navigates to workflow start when scan intake action is clicked', async () => {
     const operatorUser = new OidcUser({
       name: 'Maria Operator',
       email: 'maria@recondition.org',
@@ -223,9 +212,7 @@ describe('LandingPage Integration', () => {
     const scanButtons = screen.getAllByRole('button', { name: /Scan \/ Intake Device/i });
     fireEvent.click(scanButtons[0]);
 
-    await waitFor(() => {
-      expect(screen.getByText('Quick Device Intake')).toBeInTheDocument();
-    });
+    expect(mockNavigate).toHaveBeenCalledWith('/workflow-jobs');
   });
 
   it.each(['technician', 'supervisor', 'administrator', 'operator'])(

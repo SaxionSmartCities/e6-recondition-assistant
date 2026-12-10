@@ -1,0 +1,219 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import axios from 'axios';
+import { useTranslation } from 'react-i18next';
+import type { DeviceType } from '@api/model';
+import { workflowService } from '../../../services/workflow.service';
+import { deviceTypesService } from '../../../services/device-types.service';
+import type { Photo } from '../PhotoCapture';
+import { deletePhoto } from '../photoStore';
+import {
+  parseJobId,
+  PhotoError,
+  readPendingStart,
+  restorePhoto,
+  savePhoto,
+  START_PENDING,
+  type PendingStart,
+} from '../workflowStorage';
+
+export interface UseWorkflowStartReturn {
+  search: string;
+  setSearch: (search: string) => void;
+  deviceTypes: DeviceType[];
+  setDeviceTypes: React.Dispatch<React.SetStateAction<DeviceType[]>>;
+  searchError: string;
+  deviceTypeId: string;
+  setDeviceTypeId: (id: string) => void;
+  deviceIdentifier: string;
+  setDeviceIdentifier: (identifier: string) => void;
+  intakePhotos: Photo[];
+  setIntakePhotos: React.Dispatch<React.SetStateAction<Photo[]>>;
+  resumeId: string;
+  setResumeId: (resumeId: string) => void;
+  availability: { id: string; status: 'pending' | 'available' | 'unavailable' | 'error' } | null;
+  setAvailability: React.Dispatch<React.SetStateAction<{ id: string; status: 'pending' | 'available' | 'unavailable' | 'error' } | null>>;
+  pendingStart: PendingStart | 'unrecoverable' | null;
+  busy: boolean;
+  error: string;
+  setError: (error: string) => void;
+
+  searchDevices: () => Promise<void>;
+  retryAvailability: () => void;
+  start: () => Promise<void>;
+  openResumeJob: () => void;
+}
+
+export function useWorkflowStart(): UseWorkflowStartReturn {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+
+  const errorText = useCallback((error: unknown): string => {
+    if (error instanceof PhotoError) return t(error.key);
+    if (axios.isAxiosError(error)) {
+      const status = error.response?.status;
+      if (status === 409) return t('photo.stale');
+      if (status === 404) return t('photo.notFound');
+      if (status && status >= 400 && status < 500) return t('photo.rejected', { status });
+    }
+    return t('photo.networkError');
+  }, [t]);
+
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [deviceTypeId, setDeviceTypeId] = useState('');
+  const [deviceIdentifier, setDeviceIdentifier] = useState('');
+  const [intakePhotos, setIntakePhotos] = useState<Photo[]>([]);
+  const [search, setSearch] = useState('');
+  const [deviceTypes, setDeviceTypes] = useState<DeviceType[]>([]);
+  const [searchError, setSearchError] = useState('');
+  const [resumeId, setResumeId] = useState('');
+  const [pendingStart, setPendingStart] = useState<PendingStart | 'unrecoverable' | null>(readPendingStart);
+  const [availability, setAvailability] = useState<{ id: string; status: 'pending' | 'available' | 'unavailable' | 'error' } | null>(null);
+  const [availabilityRetry, setAvailabilityRetry] = useState(0);
+
+  const flight = useRef(false);
+
+  useEffect(() => {
+    if (!deviceTypeId || pendingStart) return;
+    let active = true;
+    setAvailability({ id: deviceTypeId, status: 'pending' });
+    void workflowService.availability(Number(deviceTypeId)).then((result) => {
+      if (active) setAvailability({ id: deviceTypeId, status: result.available ? 'available' : 'unavailable' });
+    }).catch(() => {
+      if (active) setAvailability({ id: deviceTypeId, status: 'error' });
+    });
+    return () => { active = false; };
+  }, [deviceTypeId, pendingStart, availabilityRetry]);
+
+  useEffect(() => {
+    const sync = (event: StorageEvent) => {
+      if (event.key === START_PENDING || event.key === null) {
+        setPendingStart(readPendingStart());
+      }
+    };
+    window.addEventListener('storage', sync);
+    return () => window.removeEventListener('storage', sync);
+  }, []);
+
+  const searchDevices = async () => {
+    setDeviceTypeId('');
+    setAvailability(null);
+    setSearchError('');
+    setBusy(true);
+    try {
+      const types = await deviceTypesService.searchDeviceTypes(search.trim());
+      setDeviceTypes(types);
+    } catch {
+      setDeviceTypes([]);
+      setSearchError('Device type search is unavailable. Try again when connected.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const retryAvailability = () => {
+    setAvailability({ id: deviceTypeId, status: 'pending' });
+    setAvailabilityRetry((value) => value + 1);
+  };
+
+  const start = async () => {
+    if (flight.current) return;
+    flight.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      if (!navigator.locks || !crypto.randomUUID) throw new PhotoError('photo.startUnsupported');
+      await navigator.locks.request(START_PENDING, { ifAvailable: true }, async (lock) => {
+        if (!lock) {
+          setError(t('photo.startBusy'));
+          return;
+        }
+        let request = readPendingStart();
+        setPendingStart(request);
+        if (request === 'unrecoverable') {
+          setError(t('photo.startUnreadable'));
+          return;
+        }
+        const fresh = request === null;
+        if (!request) {
+          if (!deviceTypes.some((type) => String(type.id) === deviceTypeId) || !deviceIdentifier.trim() || availability?.id !== deviceTypeId || availability.status !== 'available') return;
+          const photos = await Promise.all(intakePhotos.map(savePhoto));
+          request = {
+            deviceTypeId: Number(deviceTypeId),
+            deviceIdentifier: deviceIdentifier.trim(),
+            idempotencyToken: crypto.randomUUID(),
+            ...(photos.length ? { intakePhotos: photos } : {}),
+          };
+          localStorage.setItem(START_PENDING, JSON.stringify(request));
+          setPendingStart(request);
+        }
+        if (request.intakePhotos?.length && !request.intakeStaged) {
+          try {
+            for (const photo of request.intakePhotos) await workflowService.stageIntake(photo.id, request.idempotencyToken, await restorePhoto(photo));
+            request = { ...request, intakeStaged: true };
+            localStorage.setItem(START_PENDING, JSON.stringify(request));
+            setPendingStart(request);
+          } catch (e) {
+            setError(errorText(e));
+            return;
+          }
+        }
+        try {
+          const { intakePhotos: photos, intakeStaged: _staged, ...startRequest } = request;
+          const result = await workflowService.start({ ...startRequest, ...(photos?.length ? { intakeEvidenceIds: photos.map((photo) => photo.id) as unknown as Set<string> } : {}) });
+          localStorage.removeItem(START_PENDING);
+          setPendingStart(null);
+          for (const photo of photos ?? []) if (photo.storageKey) void deletePhoto(photo.storageKey).catch(() => {});
+          navigate(`/workflow-jobs/${result.jobId}`);
+        } catch (e) {
+          const status = axios.isAxiosError(e) ? e.response?.status : undefined;
+          if (fresh && status && [400, 403, 404, 422].includes(status)) {
+            localStorage.removeItem(START_PENDING);
+            setPendingStart(null);
+          }
+          setError(status === 409 ? t('photo.startConflict') : errorText(e));
+        }
+      });
+    } catch (e) {
+      setError(e instanceof PhotoError ? t(e.key) : t('photo.startStorageError'));
+    } finally {
+      flight.current = false;
+      setBusy(false);
+    }
+  };
+
+  const openResumeJob = () => {
+    const parsed = parseJobId(resumeId);
+    if (parsed !== undefined) {
+      navigate(`/workflow-jobs/${parsed}`);
+    }
+  };
+
+  return {
+    search,
+    setSearch,
+    deviceTypes,
+    setDeviceTypes,
+    searchError,
+    deviceTypeId,
+    setDeviceTypeId,
+    deviceIdentifier,
+    setDeviceIdentifier,
+    intakePhotos,
+    setIntakePhotos,
+    resumeId,
+    setResumeId,
+    availability,
+    setAvailability,
+    pendingStart,
+    busy,
+    error,
+    setError,
+
+    searchDevices,
+    retryAvailability,
+    start,
+    openResumeJob,
+  };
+}

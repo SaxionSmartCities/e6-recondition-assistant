@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Alert, Button, Group, Paper, Stack, Text, Title } from '@mantine/core';
+import { Alert, Anchor, Button, Group, Paper, Stack, Text, Title } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import axios from 'axios';
@@ -40,7 +40,7 @@ export default function AssignedWorkflowJobs() {
         {jobs && jobs.length === 0 && <Text>{t('assignedWorkflows.empty')}</Text>}
         {jobs && jobs.map((job) => (
           <Group key={job.jobId}>
-            <Link to={`/workflow-jobs/${job.jobId}`}>{job.jobId}</Link>
+            <Anchor component={Link} to={`/workflow-jobs/${job.jobId}`} fw={500}>{job.jobId}</Anchor>
             <Text>{job.status}</Text>
             <Text>{job.createdAt}</Text>
           </Group>

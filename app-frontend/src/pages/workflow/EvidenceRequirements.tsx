@@ -3,6 +3,7 @@ import axios from 'axios';
 import { useTranslation } from 'react-i18next';
 import type { WorkflowEvidenceRequirement, WorkflowEvidenceRequirements, WorkflowEvidenceResolution, WorkflowJobState } from '@api/model';
 import { workflowService } from '../../services/workflow.service';
+import { Button } from './components/WorkflowButton';
 import { PhotoCapture, type Photo } from './PhotoCapture';
 import { deletePhoto, getPhoto, putPhoto } from './photoStore';
 
@@ -98,8 +99,8 @@ export function EvidenceRequirements({ state, disabled, onState, onPending, onRe
   return <section>
     <h2>{t('evidenceRequirements.title')}</h2>
     {error && <p role="alert">{error}</p>}
-    {pending && <><p role="status">{t('evidenceRequirements.pending')}</p><button type="button" disabled={busy || disabled} onClick={() => void run()}>{t('evidenceRequirements.retry')}</button>{conflicted && <button type="button" disabled={busy || disabled} onClick={() => void clearConflict()}>{t('evidenceClearConflict')}</button>}</>}
-    {!data && !pending && <button type="button" onClick={() => { onReload(); setRetry((n) => n + 1); }}>{t('evidenceRequirements.reload')}</button>}
+    {pending && <><p role="status">{t('evidenceRequirements.pending')}</p><Button type="button" size="xs" variant="light" color="brand" disabled={busy || disabled} onClick={() => void run()}>{t('evidenceRequirements.retry')}</Button>{conflicted && <Button type="button" size="xs" variant="light" color="warning" className="ml-2" disabled={busy || disabled} onClick={() => void clearConflict()}>{t('evidenceClearConflict')}</Button>}</>}
+    {!data && !pending && <Button type="button" size="xs" variant="light" color="brand" onClick={() => { onReload(); setRetry((n) => n + 1); }}>{t('evidenceRequirements.reload')}</Button>}
     {data && <>
       {data.pendingDisposition && <p>{t('evidenceRequirements.disposition', { value: data.pendingDisposition })}</p>}
       {data.pendingDecision && <p>{t('evidenceRequirements.decision', { value: data.pendingDecision })}</p>}
@@ -107,8 +108,8 @@ export function EvidenceRequirements({ state, disabled, onState, onPending, onRe
         <p>{t('evidenceRequirements.requirement', { id: requirement.id, event: requirement.eventId, category: t(`photo.context.${requirement.context}`) })}</p>
         {requirement.cursor && <p>{requirement.cursor.occurrenceId} / {requirement.cursor.ruleId}</p>}
         {requirement.disposition && <p>{requirement.disposition}</p>}
-        {data.canAttach && <><PhotoCapture label={t('evidenceRequirements.photo')} photos={photos[requirement.id] ?? []} onChange={(value) => setPhotos({ ...photos, [requirement.id]: value.slice(-1) })} disabled={disabled || busy || pending} /><button type="button" disabled={disabled || busy || pending || !photos[requirement.id]?.length} onClick={() => void attach(requirement)}>{t('evidenceRequirements.attach')}</button></>}
-        {data.canWaive && <><label>{t('evidenceRequirements.reason')} <textarea disabled={disabled || busy || pending} value={reasons[requirement.id] ?? ''} onChange={(e) => setReasons({ ...reasons, [requirement.id]: e.target.value })} /></label><button type="button" disabled={disabled || busy || pending || !reasons[requirement.id]?.trim()} onClick={() => void run({ requirementId: requirement.id, request: { revision: data.revision, idempotencyToken: crypto.randomUUID(), reason: reasons[requirement.id].trim() } })}>{t('evidenceRequirements.waive')}</button></>}
+        {data.canAttach && <><PhotoCapture label={t('evidenceRequirements.photo')} photos={photos[requirement.id] ?? []} onChange={(value) => setPhotos({ ...photos, [requirement.id]: value.slice(-1) })} disabled={disabled || busy || pending} /><Button type="button" size="sm" color="brand" disabled={disabled || busy || pending || !photos[requirement.id]?.length} onClick={() => void attach(requirement)}>{t('evidenceRequirements.attach')}</Button></>}
+        {data.canWaive && <><label>{t('evidenceRequirements.reason')} <textarea disabled={disabled || busy || pending} value={reasons[requirement.id] ?? ''} onChange={(e) => setReasons({ ...reasons, [requirement.id]: e.target.value })} /></label><Button type="button" size="sm" color="brand" disabled={disabled || busy || pending || !reasons[requirement.id]?.trim()} onClick={() => void run({ requirementId: requirement.id, request: { revision: data.revision, idempotencyToken: crypto.randomUUID(), reason: reasons[requirement.id].trim() } })}>{t('evidenceRequirements.waive')}</Button></>}
       </div>)}
     </>}
   </section>;

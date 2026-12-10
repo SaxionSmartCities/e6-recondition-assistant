@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { Button } from './components/WorkflowButton';
 
 export type Photo = { id: string; file: File; revision?: number; path?: string };
 
@@ -19,6 +20,6 @@ export function PhotoCapture({ label, photos, onChange, disabled }: {
       }
       event.target.value = '';
     }} /></label>
-    <ul>{photos.map((photo) => <li key={photo.id}>{photo.file.name} <button type="button" onClick={() => onChange(photos.filter((item) => item.id !== photo.id))}>{t('photo.remove')}</button></li>)}</ul>
+    <ul>{photos.map((photo) => <li key={photo.id}>{photo.file.name} <Button type="button" size="xs" variant="light" color="danger" className="ml-2" onClick={() => onChange(photos.filter((item) => item.id !== photo.id))}>{t('photo.remove')}</Button></li>)}</ul>
   </fieldset>;
 }

@@ -1,24 +1,19 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { Container, Stack, Alert, LoadingOverlay } from '@mantine/core';
+import { Container, Stack, Alert, LoadingOverlay, Button } from '@mantine/core';
 import { ExclamationCircleIcon } from '@heroicons/react/24/outline';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { useAuth } from '../../context/useAuth';
 import type {
   RolePerspective,
-  IntakeJobRequest,
   EscalationResolutionRequest,
 } from '../../models/landing';
 import { jobsService, MOCK_ACTIVE_JOBS, MOCK_ESCALATIONS, MOCK_KPI_STATS, MOCK_RECENT_COMPLETED } from '../../services/jobs.service';
-import { workflowService } from '../../services/workflow.service';
-import { START_PENDING, readPendingStart } from '../workflow/WorkflowPage';
-import axios from 'axios';
 import LandingHero from './components/LandingHero';
 import StationHeader from './components/StationHeader';
 import KpiStatsGrid from './components/KpiStatsGrid';
 import QuickActionGrid from './components/QuickActionGrid';
 import JobQueueSection from './components/JobQueueSection';
-import QuickIntakeModal from './components/QuickIntakeModal';
 import EscalationQuickActionModal from './components/EscalationQuickActionModal';
 import AssignedWorkflowJobs from './components/AssignedWorkflowJobs';
 import type { EscalationQueueItem, JobQueueItem, ShopKpiStats } from '../../models/landing';
@@ -52,7 +47,6 @@ export const LandingPage: React.FC = () => {
   const [dataError, setDataError] = useState<string | null>(null);
 
   // Modals & Navigation state
-  const [intakeModalOpen, setIntakeModalOpen] = useState(false);
   const [escalationModalOpen, setEscalationModalOpen] = useState(false);
   const [selectedEscalation, setSelectedEscalation] = useState<EscalationQueueItem | null>(null);
   const [activeQueueTab, setActiveQueueTab] = useState<string>('active');
@@ -92,7 +86,7 @@ export const LandingPage: React.FC = () => {
 
   // Action handlers
   const handleOpenIntake = () => {
-    setIntakeModalOpen(true);
+    navigate('/workflow-jobs');
   };
 
   const handleResumeActiveJob = (job?: JobQueueItem) => {
@@ -104,7 +98,7 @@ export const LandingPage: React.FC = () => {
         navigate(`/workflow-jobs/${targetJob.jobId}`);
       }
     } else {
-      setIntakeModalOpen(true);
+      navigate('/workflow-jobs');
     }
   };
 
@@ -126,32 +120,6 @@ export const LandingPage: React.FC = () => {
 
   const handleOpenConfigurations = () => {
     navigate('/configurations');
-  };
-
-  const handleCreateIntakeJob = async (request: IntakeJobRequest) => {
-    if (!navigator.locks || !crypto.randomUUID) throw new Error('Safe start requires browser lock and secure random support.');
-    await navigator.locks.request(START_PENDING, { ifAvailable: true }, async (lock) => {
-      if (!lock) throw new Error('A start is already running in another tab. Try again shortly.');
-      let pending = readPendingStart();
-      if (pending === 'unrecoverable') throw new Error('The previous start has no recoverable request. Check it independently before clearing browser storage.');
-      if (pending && (pending.deviceTypeId !== request.deviceTypeId || pending.deviceIdentifier !== request.deviceIdentifier)) {
-        throw new Error('A previous start is uncertain. Retry its saved request on the Workflow page before starting another device.');
-      }
-      const fresh = !pending;
-      if (!pending) {
-        pending = { ...request, idempotencyToken: crypto.randomUUID() };
-        localStorage.setItem(START_PENDING, JSON.stringify(pending));
-      }
-      try {
-        const result = await workflowService.start(pending);
-        localStorage.removeItem(START_PENDING);
-        navigate(`/workflow-jobs/${result.jobId}`);
-      } catch (error) {
-        const status = axios.isAxiosError(error) ? error.response?.status : undefined;
-        if (fresh && status && [400, 403, 404, 422].includes(status)) localStorage.removeItem(START_PENDING);
-        throw new Error(status === 409 ? 'Start token conflict. The saved request has been retained.' : 'Start failed or its result is uncertain. Retry the same device or use the Workflow page.', { cause: error });
-      }
-    });
   };
 
   const handleOpenEscalationReview = (item: EscalationQueueItem) => {
@@ -199,7 +167,6 @@ export const LandingPage: React.FC = () => {
         {!dataError && <KpiStatsGrid stats={kpiStats} loading={loadingData && !kpiStats} />}
 
         {/* 3. Role-Tailored Action Hub */}
-        <a href="/workflow-jobs">Workflow</a>
         <AssignedWorkflowJobs />
         <QuickActionGrid
           perspective={perspective}
@@ -229,17 +196,22 @@ export const LandingPage: React.FC = () => {
         <Alert color="blue" title="Demo features — not live">
           Historical escalation count: {MOCK_KPI_STATS.escalationsPendingCount} (sample). Cycle time and first-pass yield are samples. The technical diagnostics queue is not supported; its shortcut opens the active workflow queue.
           <div>Sample escalation review is simulated locally and never changes a workflow.</div>
-          <button type="button" onClick={() => { setSelectedEscalation(MOCK_ESCALATIONS[0]); setEscalationModalOpen(true); }}>Open sample escalation</button>
+          <div className="mt-2">
+            <Button
+              type="button"
+              variant="light"
+              size="xs"
+              color="brand"
+              onClick={() => {
+                setSelectedEscalation(MOCK_ESCALATIONS[0]);
+                setEscalationModalOpen(true);
+              }}
+            >
+              Open sample escalation
+            </Button>
+          </div>
         </Alert>
       </Stack>
-
-      {/* Quick Intake Modal */}
-      <QuickIntakeModal
-        opened={intakeModalOpen}
-        onClose={() => setIntakeModalOpen(false)}
-        onSubmit={handleCreateIntakeJob}
-        searchDeviceTypes={(search) => jobsService.searchDeviceTypes(search)}
-      />
 
       {/* Supervisor Escalation Resolution Modal */}
       <EscalationQuickActionModal
