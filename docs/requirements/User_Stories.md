@@ -317,7 +317,7 @@ the final decision.
 
 ### EPIC 11 – Traceability, Compliance, Administration & Monitoring
 
-#### US‑11.1 Audit Logging [M]
+#### US‑11.1 Audit Logging [S]
 **As a supervisor**, I want all actions, observations, and evidence logged and linked to the device, operator, and 
 workflow version, **so that** I have a complete and immutable audit trail.
 
@@ -326,15 +326,15 @@ workflow version, **so that** I have a complete and immutable audit trail.
 - Linked to specific configuration/workflow version
 - Immutable persistence
 
-#### US‑11.2 Workflow Configuration [S]
-**As an administrator**, I want an interface to manage device categories, rules, and instructions system-wide, **so that** I can update the business logic without changing code.
+#### US‑11.2 Workflow Configuration [M]
+**As an supervisor**, I want an interface to manage rules and instructions for my organization, **so that** I can update the business logic without changing code.
 
 **Acceptance criteria**
 - CRUD operations for workflow configurations
 - Version control for changes
 - Each organization has at most one configuration set per family; family applicability modes and type inclusion/exclusion lists are not used. Publication review follows [§17.4](Functional_Requirements.md#174-layered-configuration--inheritance).
 
-#### US‑11.3 Layered Configuration Management [S]
+#### US‑11.3 Layered Configuration Management [M]
 **As a supervisor**, I want to manage my organization's family and type configurations, **so that** its workflows can share family rules while addressing type-specific needs.
 
 **Acceptance criteria**
