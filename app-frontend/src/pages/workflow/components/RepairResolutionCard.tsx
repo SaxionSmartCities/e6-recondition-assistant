@@ -35,10 +35,11 @@ export function RepairResolutionCard({
         <Title order={3} size="h4">
           Repair Resolution
         </Title>
-        <Stack gap="sm">
+        <Stack gap="md">
           <NativeSelect
             label={t('repair.decision')}
             id="repair-decision"
+            size="md"
             value={repairDecision}
             onChange={(e) => {
               onRepairDecisionChange(e.target.value as WorkflowRepairRequest['decision']);
@@ -53,6 +54,9 @@ export function RepairResolutionCard({
           <Textarea
             label={t('repair.justification')}
             id="repair-justification"
+            size="md"
+            minRows={3}
+            placeholder="Enter repair details and actions taken"
             value={justification}
             onChange={(e) => onJustificationChange(e.target.value)}
           />
@@ -70,6 +74,8 @@ export function RepairResolutionCard({
             <Button
               type="button"
               color="brand"
+              size="lg"
+              className="min-h-[52px] w-full sm:w-auto"
               disabled={busy || blocked || !justification.trim()}
               onClick={onRepair}
             >

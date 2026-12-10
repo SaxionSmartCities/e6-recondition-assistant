@@ -24,11 +24,13 @@ Operators should never be required to diagnose, calculate, or reason technically
 
 ## Roles and scope
 
-- **Operator:** follows guided, observation-based workflows without overriding safety or quality gates.
-- **Technician:** inherits Operator capabilities, reviews escalations in their own organization, and can resolve escalated jobs with justification using the authoritative decision set: RESUME (to ON_HOLD), SCRAP_DEVICE, REPAIR, and TERMINATE.
-- **Supervisor:** works only within their own organization, inherits Technician capabilities, and manages its configurations, reference media, users, and permissions.
+- **Operator:** follows guided, observation-based workflows without overriding safety or quality gates. The primary operational interface runs on shop-floor tablets in portrait orientation, optimized for touch-first ergonomics without hover dependencies.
+- **Technician:** inherits Operator capabilities, reviews escalations in their own organization, and can resolve escalated jobs with justification using the authoritative decision set: RESUME (to ON_HOLD), SCRAP_DEVICE, REPAIR, and TERMINATE. Diagnostic review and repair forms are operated on touch-first shop-floor tablets or workstations.
+- **Supervisor:** works only within their own organization, inherits Technician capabilities, and manages its configurations, reference media, users, and permissions. Governance, configuration authoring, and preview simulations run on desktop workstations with keyboard and mouse.
 - **Administrator:** system-wide superuser who manages global and organization configurations as well as system 
-  settings and users. has supervisor permissions within their own organization and read-only job access elsewhere.
+  settings and users. has supervisor permissions within their own organization and read-only job access elsewhere, operating via desktop workstations.
+
+The Landing Page (`/`) supports hybrid access on both shop-floor tablets (for rapid intake and job resumption) and desktop browsers (for queue monitoring). Specific client form factor and interaction requirements are documented in [Functional Requirements §16](Functional_Requirements.md#16-client-form-factors--interaction-requirements).
 
 These are requirements for the role model, not a claim that authorization is already enforced. Safety safeguards remain applicable; configuration approval is an optional future feature.
 

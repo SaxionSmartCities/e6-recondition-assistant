@@ -114,7 +114,8 @@ export const EscalationsTable: React.FC<EscalationsTableProps> = ({
                   <Table.Td style={{ textAlign: 'right' }}>
                     <Button
                       variant="filled"
-                      size="xs"
+                      size="sm"
+                      className="min-h-[38px]"
                       color="danger"
                       leftSection={<ShieldExclamationIcon className="w-3.5 h-3.5" />}
                       onClick={() => onReview(item)}

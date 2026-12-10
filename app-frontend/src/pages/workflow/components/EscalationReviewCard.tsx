@@ -35,10 +35,11 @@ export function EscalationReviewCard({
         <Title order={3} size="h4">
           Escalation Review
         </Title>
-        <Stack gap="sm">
+        <Stack gap="md">
           <NativeSelect
             label="Review decision"
             id="review-decision"
+            size="md"
             value={decision}
             onChange={(e) => onDecisionChange(e.target.value as WorkflowReviewRequest['decision'])}
           >
@@ -51,6 +52,9 @@ export function EscalationReviewCard({
           <Textarea
             label="Justification"
             id="review-justification"
+            size="md"
+            minRows={3}
+            placeholder="Enter reason or findings for this review decision"
             value={justification}
             onChange={(e) => onJustificationChange(e.target.value)}
           />
@@ -68,6 +72,8 @@ export function EscalationReviewCard({
             <Button
               type="button"
               color="brand"
+              size="lg"
+              className="min-h-[52px] w-full sm:w-auto"
               disabled={busy || blocked || !justification.trim()}
               onClick={onReview}
             >

@@ -370,13 +370,41 @@ The system shall provide data to improve workflows rather than rely on retrainin
 This is a planned feature.
 ---
 
-## 16. Non-Functional Requirements (High-Level)
+## 16. Client Form Factors & Interaction Requirements
 
-- Tablet-friendly, shop-floor usable UI
-- Visual-first interaction design
-- Multi-language support
-- Role-based access control
-- Audit-ready logging
+The application serves distinct operational roles with specialized physical workstation and device form-factor requirements:
+
+### 16.1 Operator and Technician Workbenches (Shop-Floor Tablet, Portrait Orientation)
+The primary execution views for device intake, guided rule execution, safety gates, escalation review, and repair resolution (`/workflow-jobs` and `/workflow-jobs/:jobId`) are designed specifically for touch-first operation on industrial shop-floor tablets mounted at operator workbenches or handheld:
+1. **Physical Orientation:** Tablet in portrait orientation (~768px to 820px CSS width). The layout must use a focused single-column vertical flow that eliminates horizontal squishing and keeps primary decision buttons within comfortable thumb reach zones.
+2. **Touch-First & No-Hover Design:** On touch interfaces, `:hover` states do not exist as a discovery mechanism and can become "stuck" after tapping. All interactivity, button affordances, and necessary context must be permanently clear and visible at rest. Essential guidance, rule instructions, and action consequences must be rendered inline as visible text rather than hidden behind hover tooltips or hover disclosures.
+3. **Ergonomic Touch Targets:** Primary decision cards, Pass/Fail buttons, and submission controls must have a minimum hit-box height of 48px to 64px (compliant with Fitts's law for gloved or one-handed shop-floor use). Adjacent buttons must maintain at least 8px–12px of physical separation to prevent mis-taps.
+4. **Rapid Single-Tap Progression:** For high-frequency inspection and safety rules (the happy path), tapping the safe/pass card advances immediately to the next rule in a single tap without requiring a secondary submit tap. Exception/defect outcomes expand an inline evidence panel (photo capture and justification) before explicit submission.
+5. **Tactile Active Feedback:** Touch controls must provide instantaneous visual depression feedback (`:active` transformation, color shifts) and loading indicators (`loading={busy}`) to prevent accidental double-tap submissions during asynchronous requests.
+6. **Native Media Capture:** Photo evidence staging must invoke the tablet's rear-facing camera directly via `capture="environment"` instead of triggering desktop file picker dialogs.
+7. **Shop-Floor Visual Contrast:** Use high-contrast design tokens (`brand`, `danger`, `warning`, `slate`) with solid borders and distinct elevations so text and status indicators are easily readable under harsh fluorescent bench lighting and screen glare.
+
+### 16.2 Landing Page & Station Queues (Hybrid Tablet & Desktop)
+The landing page (`/`) serves both shop-floor tablet operators looking to quickly intake or resume jobs and office/bench users monitoring queues:
+1. **Responsive Dual-Mode Layout:** Scales seamlessly from portrait tablet screens to wide desktop monitors.
+2. **Touch-Friendly Quick Action Hub:** Prominent Quick Action cards with oversized touch targets (minimum 48px height) for scanning/intaking devices, resuming in-progress station jobs, and opening diagnostic queues.
+3. **Queue Tables:** Station job and escalation tables provide touch-accessible action buttons (minimum 38px–44px height) with clear visual badges and inline status indicators, ensuring operators on tablets can tap "Resume" or "Review & Resolve" without mis-tapping adjacent rows.
+
+### 16.3 Supervisor & Administration Functions (Desktop)
+Supervisor and administrator governance functions are operated from office desktop or workstation computers:
+1. **Hardware Environment:** Desktop PC or laptop with physical keyboard, precision mouse/trackpad, and standard desktop resolution (>= 1280px width).
+2. **Functional Scope:**
+   - Visual configuration editing (device families, device types, section sorting, rule key mapping, and inheritance overrides).
+   - Live configuration preview simulations and availability verification.
+   - User and organization permission management.
+   - Reference media asset authoring and upload.
+3. **Desktop Ergonomics:** Multi-column layouts, dense data tables, keyboard shortcuts, modal configuration dialogs, and comprehensive preview panes tailored for high-information-density desktop displays.
+
+### 16.4 General Non-Functional Requirements
+- Visual-first interaction design with minimal free-form text input required on the shop floor.
+- Multi-language support (English and Dutch default translations).
+- Role-based access control (RBAC) enforced server-side.
+- Complete audit-ready logging of transitions, commands, and review decisions.
 
 ---
 

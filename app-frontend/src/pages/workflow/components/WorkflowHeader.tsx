@@ -47,7 +47,8 @@ export function WorkflowHeader({ jobId, state, busy, onReload }: WorkflowHeaderP
         <Button
           type="button"
           variant="light"
-          size="xs"
+          size="sm"
+          className="min-h-[44px]"
           disabled={busy}
           onClick={onReload}
         >

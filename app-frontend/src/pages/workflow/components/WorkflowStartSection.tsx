@@ -55,6 +55,7 @@ export function WorkflowStartSection() {
                 label="Search device types"
                 id="search-device-types"
                 placeholder="e.g. Vacuum, Laptop"
+                size="md"
                 disabled={!!pendingStart}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -62,6 +63,8 @@ export function WorkflowStartSection() {
               />
               <Button
                 type="button"
+                size="md"
+                className="min-h-[44px]"
                 disabled={busy || !!pendingStart}
                 onClick={() => void searchDevices()}
               >
@@ -78,6 +81,7 @@ export function WorkflowStartSection() {
           <NativeSelect
             label="Device type"
             id="device-type-select"
+            size="md"
             disabled={busy || !!pendingStart}
             value={deviceTypeId}
             onChange={(e) => {
@@ -113,7 +117,7 @@ export function WorkflowStartSection() {
               )}
               {(availability.status === 'error' || availability.status === 'unavailable') && (
                 <div>
-                  <Button type="button" variant="light" size="xs" color="brand" onClick={retryAvailability}>
+                  <Button type="button" variant="light" size="sm" color="brand" className="min-h-[38px]" onClick={retryAvailability}>
                     Retry availability
                   </Button>
                 </div>
@@ -125,6 +129,7 @@ export function WorkflowStartSection() {
             label="Device identifier"
             id="device-identifier"
             placeholder="e.g. Serial number or barcode"
+            size="md"
             disabled={!!pendingStart}
             value={deviceIdentifier}
             onChange={(e) => setDeviceIdentifier(e.target.value)}
@@ -147,8 +152,9 @@ export function WorkflowStartSection() {
           <div>
             <Button
               type="button"
-              size="md"
+              size="lg"
               color="brand"
+              className="min-h-[52px] w-full sm:w-auto"
               disabled={
                 busy ||
                 pendingStart === 'unrecoverable' ||
@@ -181,6 +187,7 @@ export function WorkflowStartSection() {
               label="Resume job ID"
               id="resume-job-id"
               placeholder="e.g. 42"
+              size="md"
               value={resumeId}
               onChange={(e) => setResumeId(e.target.value)}
               style={{ flex: 1 }}
@@ -189,6 +196,8 @@ export function WorkflowStartSection() {
               type="button"
               variant="outline"
               color="brand"
+              size="md"
+              className="min-h-[44px]"
               disabled={parseJobId(resumeId) === undefined}
               onClick={openResumeJob}
             >

@@ -41,10 +41,12 @@ export function LifecycleActionBar({
     <Card withBorder shadow="sm" radius="md" p="md" mb="md">
       <Stack gap="md">
         {showInProgressActions && (
-          <Group gap="sm">
+          <Group gap="md" grow>
             <Button
               type="button"
               variant="default"
+              size="md"
+              className="min-h-[48px]"
               disabled={busy || blocked || !canGoBack}
               onClick={() => void onCommand('GO_BACK')}
             >
@@ -54,6 +56,8 @@ export function LifecycleActionBar({
               type="button"
               variant="outline"
               color="brand"
+              size="md"
+              className="min-h-[48px]"
               disabled={busy || blocked || !hasCursor}
               onClick={() => void onCommand('TECH_REVIEW')}
             >
@@ -67,6 +71,8 @@ export function LifecycleActionBar({
             <Button
               type="button"
               variant="outline"
+              size="md"
+              className="min-h-[48px] w-full sm:w-auto"
               disabled={busy || blocked || !hasCursor}
               onClick={() => void onCommand(state.lifecycle === 'IN_PROGRESS' ? 'HOLD' : 'RESUME')}
             >
@@ -85,6 +91,8 @@ export function LifecycleActionBar({
                 type="button"
                 variant="light"
                 color="warning"
+                size="md"
+                className="min-h-[48px] w-full sm:w-auto"
                 disabled={busy || blocked || !hasCursor}
                 onClick={() => void onCommand('UNDO')}
               >
@@ -99,6 +107,8 @@ export function LifecycleActionBar({
             <Textarea
               label={t('lifecycleActions.terminationJustification')}
               id="termination-justification"
+              size="md"
+              minRows={2}
               value={terminationJustification}
               onChange={(e) => onTerminationJustificationChange(e.target.value)}
             />
@@ -107,6 +117,8 @@ export function LifecycleActionBar({
                 type="button"
                 color="danger"
                 variant="filled"
+                size="md"
+                className="min-h-[48px] w-full sm:w-auto"
                 disabled={busy || blocked || !terminationJustification.trim() || !hasCursor}
                 onClick={() => void onCommand('TERMINATE')}
               >

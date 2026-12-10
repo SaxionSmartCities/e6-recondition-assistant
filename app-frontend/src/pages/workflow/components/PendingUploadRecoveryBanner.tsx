@@ -40,7 +40,8 @@ export function PendingUploadRecoveryBanner({
             <Button
               type="button"
               color="brand"
-              size="xs"
+              size="sm"
+              className="min-h-[44px]"
               disabled={busy}
               onClick={onRetry}
             >
@@ -52,7 +53,8 @@ export function PendingUploadRecoveryBanner({
               type="button"
               color="danger"
               variant="light"
-              size="xs"
+              size="sm"
+              className="min-h-[44px]"
               disabled={busy}
               onClick={() => onRecover('abandon')}
             >
@@ -64,7 +66,8 @@ export function PendingUploadRecoveryBanner({
               <Button
                 type="button"
                 color="brand"
-                size="xs"
+                size="sm"
+                className="min-h-[44px]"
                 disabled={busy}
                 onClick={() => onRecover('investigate')}
               >
@@ -75,7 +78,8 @@ export function PendingUploadRecoveryBanner({
                   type="button"
                   variant="outline"
                   color="brand"
-                  size="xs"
+                  size="sm"
+                  className="min-h-[44px]"
                   disabled={busy}
                   onClick={() => onRecover('acknowledge')}
                 >

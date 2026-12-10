@@ -109,7 +109,8 @@ export const ActiveJobsTable: React.FC<ActiveJobsTableProps> = ({
                     {job.status === 'COMPLETED' || job.status === 'SCRAPPED' || job.status === 'REJECTED' ? (
                       <Button
                         variant="subtle"
-                        size="xs"
+                        size="sm"
+                        className="min-h-[38px]"
                         color="gray"
                         rightSection={<ArrowTopRightOnSquareIcon className="w-3.5 h-3.5" />}
                         onClick={() => onViewDetails?.(job)}
@@ -119,7 +120,8 @@ export const ActiveJobsTable: React.FC<ActiveJobsTableProps> = ({
                     ) : (
                       <Button
                         variant="filled"
-                        size="xs"
+                        size="sm"
+                        className="min-h-[38px]"
                         color="brand"
                         leftSection={<PlayIcon className="w-3.5 h-3.5" />}
                         onClick={() => onResume(job)}

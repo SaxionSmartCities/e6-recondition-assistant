@@ -119,3 +119,20 @@ html.dark *::-webkit-scrollbar-thumb:hover {
     animation: none;
   }
 }
+
+/* Touch-first ergonomics: eliminate 300ms tap delay and provide immediate tactile active feedback on touchscreens */
+button,
+[role="button"],
+input[type="button"],
+input[type="submit"],
+input[type="reset"],
+.mantine-Button-root {
+  touch-action: manipulation;
+}
+
+button:active:not(:disabled),
+[role="button"]:active:not(:disabled),
+.mantine-Button-root:active:not([data-disabled="true"]):not(:disabled) {
+  transform: scale(0.985);
+  transition: transform 50ms ease-out;
+}
