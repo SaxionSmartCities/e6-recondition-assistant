@@ -5,6 +5,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.ApplicationPath;
 import jakarta.ws.rs.core.Application;
+import nl.saxion.e6.recondition.api.RestResourceRoot;
 import nl.saxion.e6.recondition.api.TestsResource;
 import nl.saxion.e6.recondition.jaxrs.BusinessExceptionMapper;
 import nl.saxion.e6.recondition.jaxrs.ErrorHandlerServlet;
@@ -48,7 +49,7 @@ import java.util.Set;
  * <p>Resources are served relative to the servlet path specified in the {@link ApplicationPath}
  * annotation.
  */
-@ApplicationPath("/api/v1")
+@ApplicationPath(RestResourceRoot.APPLICATION_PATH)
 @LoginConfig(authMethod = "MP-JWT")
 @ApplicationScoped
 public class RestApplication extends Application {

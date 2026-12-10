@@ -58,6 +58,7 @@ openApiGenerate {
     generateApiTests = false
     generateModelTests = false
     generateModelDocumentation = true
+    ignoreFileOverride = "$projectDir/.openapi-generator-ignore"
     configOptions['dateLibrary'] = 'java8'
     configOptions['interfaceOnly'] = 'true'
     configOptions['generatePom'] = 'false'
