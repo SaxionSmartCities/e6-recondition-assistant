@@ -15,10 +15,9 @@ import nl.saxion.e6.recondition.domain.workflow.WorkflowSnapshot;
 import nl.saxion.e6.recondition.exceptions.NotFoundException;
 import nl.saxion.e6.recondition.filter.DeviceTypeFilter;
 import nl.saxion.e6.recondition.mapping.DeviceTypeMapper;
-import nl.saxion.e6.recondition.repository.DeviceTypeDao;
-import nl.saxion.e6.recondition.repository.OrganizationDao;
 import nl.saxion.e6.recondition.security.SecurityIdentity;
 import nl.saxion.e6.recondition.service.DeviceService;
+import nl.saxion.e6.recondition.service.OrganizationService;
 import nl.saxion.e6.recondition.service.WorkflowSnapshotResolver;
 import nl.saxion.e6.recondition.utils.Cursor;
 import org.slf4j.Logger;
@@ -29,9 +28,8 @@ import java.util.List;
 @RequestScoped
 public class DeviceTypesResource implements DeviceTypesApi {
 
-  @Inject private DeviceTypeDao deviceTypeDao;
-  @Inject private OrganizationDao organizationDao;
   @Inject private DeviceService deviceService;
+  @Inject private OrganizationService organizationService;
   @Inject private DeviceTypeMapper deviceTypeMapper;
   @Inject private WorkflowSnapshotResolver workflowSnapshotResolver;
   @Inject private SecurityIdentity securityIdentity;
@@ -61,7 +59,7 @@ public class DeviceTypesResource implements DeviceTypesApi {
       return Response.status(Status.FORBIDDEN).build();
     }
     try {
-      var device = deviceTypeDao.find(deviceTypeId)
+      var device = deviceService.findDeviceType(deviceTypeId)
           .orElseThrow(() -> new NotFoundException("Device type not found"));
       var stored = workflowSnapshotResolver.previewAndPersist(device, user.getOrganization());
       var snapshot = objectMapper.readValue(stored.getPayload(), WorkflowSnapshot.class);
@@ -141,13 +139,13 @@ public class DeviceTypesResource implements DeviceTypesApi {
         return Response.status(Status.BAD_REQUEST).build();
       }
       var organization = organizationId == null ? user.getOrganization()
-          : organizationDao.find(organizationId).orElse(null);
+          : organizationService.findOrganization(organizationId).orElse(null);
       if (organization == null) {
         return Response.status(organizationId == null ? Status.FORBIDDEN : Status.NOT_FOUND).build();
       }
       var deviceType =
-          deviceTypeDao
-              .find(deviceTypeId)
+          deviceService
+              .findDeviceType(deviceTypeId)
               .orElseThrow(() -> new NotFoundException("Device type not found: " + deviceTypeId));
 
       var domPayload =

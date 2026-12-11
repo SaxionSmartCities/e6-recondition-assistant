@@ -18,10 +18,9 @@ import nl.saxion.e6.recondition.domain.entity.User;
 import nl.saxion.e6.recondition.domain.UserStatusType;
 import nl.saxion.e6.recondition.exceptions.NotFoundException;
 import nl.saxion.e6.recondition.mapping.DeviceTypeMapper;
-import nl.saxion.e6.recondition.repository.DeviceTypeDao;
-import nl.saxion.e6.recondition.repository.OrganizationDao;
 import nl.saxion.e6.recondition.security.SecurityIdentity;
 import nl.saxion.e6.recondition.service.DeviceService;
+import nl.saxion.e6.recondition.service.OrganizationService;
 import nl.saxion.e6.recondition.service.WorkflowSnapshotResolver;
 import nl.saxion.e6.recondition.utils.PagedResult;
 import org.junit.jupiter.api.Test;
@@ -41,8 +40,7 @@ class DeviceTypesResourceTest {
     assertTrue(roles.containsAll(List.of("service-worker", "operator", "technician", "supervisor", "administrator")));
   }
 
-  @Mock private DeviceTypeDao deviceTypeDao;
-  @Mock private OrganizationDao organizationDao;
+  @Mock private OrganizationService organizationService;
   @Mock private DeviceService deviceService;
   @Mock private DeviceTypeMapper deviceTypeMapper;
   @Mock private WorkflowSnapshotResolver workflowSnapshotResolver;
@@ -177,7 +175,7 @@ class DeviceTypesResourceTest {
     String jsonConfig = "{\"formatVersion\":3,\"sourceConfigurations\":[{\"id\":3,"
         + "\"versionNumber\":1,\"status\":\"PUBLISHED\",\"configurationSet\":{\"id\":2,\"displayName\":\"café\",\"scopeType\":\"GLOBAL\"}}],\"sections\":[]}";
     domPayload.setPayload(jsonConfig);
-    when(deviceTypeDao.find(deviceTypeId)).thenReturn(Optional.of(deviceType));
+    when(deviceService.findDeviceType(deviceTypeId)).thenReturn(Optional.of(deviceType));
     when(securityIdentity.getRealUser()).thenReturn(user);
     when(workflowSnapshotResolver.resolveAndPersist(deviceType, organization))
         .thenReturn(domPayload);
@@ -199,7 +197,7 @@ class DeviceTypesResourceTest {
     user.setStatus(UserStatusType.ACTIVE);
     user.setOrganization(new Organization());
     when(securityIdentity.getRealUser()).thenReturn(user);
-    when(deviceTypeDao.find(deviceTypeId)).thenReturn(Optional.empty());
+    when(deviceService.findDeviceType(deviceTypeId)).thenReturn(Optional.empty());
 
     // Act
     Response response = devicesResource.getEffectiveConfiguration(deviceTypeId, null);
@@ -216,7 +214,7 @@ class DeviceTypesResourceTest {
     user.setStatus(UserStatusType.ACTIVE);
     user.setOrganization(new Organization());
     when(securityIdentity.getRealUser()).thenReturn(user);
-    when(deviceTypeDao.find(deviceTypeId)).thenThrow(new RuntimeException("Database error"));
+    when(deviceService.findDeviceType(deviceTypeId)).thenThrow(new RuntimeException("Database error"));
 
     // Act
     Response response = devicesResource.getEffectiveConfiguration(deviceTypeId, null);
@@ -236,7 +234,7 @@ class DeviceTypesResourceTest {
     assertEquals(403, devicesResource.getEffectiveConfiguration(1L, 3L).getStatus());
     user.setRoles(java.util.Set.of("ADMINISTRATOR"));
     assertEquals(400, devicesResource.getEffectiveConfiguration(1L, 0L).getStatus());
-    when(organizationDao.find(3L)).thenReturn(Optional.empty());
+    when(organizationService.findOrganization(3L)).thenReturn(Optional.empty());
     assertEquals(404, devicesResource.getEffectiveConfiguration(1L, 3L).getStatus());
     user.setStatus(UserStatusType.DISABLED);
     assertEquals(403, devicesResource.getEffectiveConfiguration(1L, 3L).getStatus());
@@ -252,8 +250,8 @@ class DeviceTypesResourceTest {
     ConfigurationPayload payload = new ConfigurationPayload();
     payload.setPayload("selected");
     when(securityIdentity.getRealUser()).thenReturn(user);
-    when(organizationDao.find(3L)).thenReturn(Optional.of(selected));
-    when(deviceTypeDao.find(1L)).thenReturn(Optional.of(device));
+    when(organizationService.findOrganization(3L)).thenReturn(Optional.of(selected));
+    when(deviceService.findDeviceType(1L)).thenReturn(Optional.of(device));
     when(workflowSnapshotResolver.resolveAndPersist(device, selected)).thenReturn(payload);
     assertEquals("selected", devicesResource.getEffectiveConfiguration(1L, 3L).getEntity());
   }
@@ -263,14 +261,14 @@ class DeviceTypesResourceTest {
     when(securityIdentity.isWorker()).thenReturn(true);
     assertEquals(400, devicesResource.getEffectiveConfiguration(1L, null).getStatus());
     assertEquals(400, devicesResource.getEffectiveConfiguration(1L, -1L).getStatus());
-    when(organizationDao.find(4L)).thenReturn(Optional.empty());
+    when(organizationService.findOrganization(4L)).thenReturn(Optional.empty());
     assertEquals(404, devicesResource.getEffectiveConfiguration(1L, 4L).getStatus());
     Organization selected = new Organization();
     DeviceType device = new DeviceType();
     ConfigurationPayload payload = new ConfigurationPayload();
     payload.setPayload("worker configuration");
-    when(organizationDao.find(3L)).thenReturn(Optional.of(selected));
-    when(deviceTypeDao.find(1L)).thenReturn(Optional.of(device));
+    when(organizationService.findOrganization(3L)).thenReturn(Optional.of(selected));
+    when(deviceService.findDeviceType(1L)).thenReturn(Optional.of(device));
     when(workflowSnapshotResolver.resolveAndPersist(device, selected)).thenReturn(payload);
     assertEquals("worker configuration", devicesResource.getEffectiveConfiguration(1L, 3L).getEntity());
   }

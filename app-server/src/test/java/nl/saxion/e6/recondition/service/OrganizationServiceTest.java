@@ -1,5 +1,6 @@
 package nl.saxion.e6.recondition.service;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
@@ -36,6 +37,14 @@ class OrganizationServiceTest {
     when(dao.listAll()).thenReturn(organizations);
     assertSame(organizations, service.listOrganizations());
     verify(dao).listAll();
+  }
+
+  @Test
+  void findsOrganizationById() {
+    Organization organization = organization(1L, "external-id");
+    when(dao.find(1L)).thenReturn(Optional.of(organization));
+    assertEquals(Optional.of(organization), service.findOrganization(1L));
+    verify(dao).find(1L);
   }
 
   @Test

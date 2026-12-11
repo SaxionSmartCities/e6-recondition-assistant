@@ -16,6 +16,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.Persistence;
 import jakarta.transaction.Transactional;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import nl.saxion.e6.recondition.PostgresTestDatabase;
@@ -26,10 +27,10 @@ import nl.saxion.e6.recondition.mapping.DeviceTypeMapper;
 import nl.saxion.e6.recondition.repository.ConfigurationPayloadDao;
 import nl.saxion.e6.recondition.repository.ConfigurationVersionDao;
 import nl.saxion.e6.recondition.repository.DeviceTypeDao;
-import nl.saxion.e6.recondition.repository.OrganizationDao;
 import nl.saxion.e6.recondition.security.SecurityIdentity;
 import nl.saxion.e6.recondition.service.ConfigurationAuthorization;
 import nl.saxion.e6.recondition.service.DeviceService;
+import nl.saxion.e6.recondition.service.OrganizationService;
 import nl.saxion.e6.recondition.service.WorkflowSnapshotResolver;
 import org.flywaydb.core.Flyway;
 import org.jboss.weld.environment.se.Weld;
@@ -44,7 +45,7 @@ class DeviceTypePreviewPostgresTest {
     @Produces static SecurityIdentity identity;
     @Produces static ObjectMapper mapper = new ObjectMapper();
     @Produces static Logger logger = mock(Logger.class);
-    @Produces static OrganizationDao organizations = mock(OrganizationDao.class);
+    @Produces static OrganizationService organizations = mock(OrganizationService.class);
     @Produces static DeviceService devices = mock(DeviceService.class);
     @Produces static DeviceTypeMapper deviceMapper = mock(DeviceTypeMapper.class);
   }
@@ -139,6 +140,8 @@ class DeviceTypePreviewPostgresTest {
         user.setRoles(Set.of("SUPERVISOR"));
         Dependencies.identity = mock(SecurityIdentity.class);
         when(Dependencies.identity.getRealUser()).thenReturn(user);
+        when(Dependencies.devices.findDeviceType(1L))
+            .thenAnswer(inv -> Optional.ofNullable(em.find(nl.saxion.e6.recondition.domain.entity.DeviceType.class, 1L)));
         LocalTransactionInterceptor.commits = 0;
         LocalTransactionInterceptor.rollbacks = 0;
         try (var container = new Weld().disableDiscovery().addBeanClasses(Dependencies.class,

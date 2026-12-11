@@ -18,8 +18,8 @@ import nl.saxion.e6.recondition.domain.entity.DeviceType;
 import nl.saxion.e6.recondition.domain.entity.Organization;
 import nl.saxion.e6.recondition.domain.entity.User;
 import nl.saxion.e6.recondition.exceptions.NotFoundException;
-import nl.saxion.e6.recondition.repository.DeviceTypeDao;
 import nl.saxion.e6.recondition.security.SecurityIdentity;
+import nl.saxion.e6.recondition.service.DeviceService;
 import nl.saxion.e6.recondition.service.WorkflowSnapshotResolver;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -31,7 +31,7 @@ import org.slf4j.Logger;
 
 @ExtendWith(MockitoExtension.class)
 class DeviceTypePreviewResourceTest {
-  @Mock private DeviceTypeDao deviceTypeDao;
+  @Mock private DeviceService deviceService;
   @Mock private SecurityIdentity securityIdentity;
   @Mock private WorkflowSnapshotResolver resolver;
   @Mock private Logger logger;
@@ -58,7 +58,7 @@ class DeviceTypePreviewResourceTest {
     stored.setChecksum("checksum");
     stored.setPayload("{\"formatVersion\":3,\"sourceConfigurations\":[{\"id\":3,\"versionNumber\":1,\"status\":\"PUBLISHED\",\"configurationSet\":{\"id\":4,\"displayName\":\"original\",\"scopeType\":\"ORGANIZATION\"}}],\"sections\":[],\"statusInstructions\":{},\"intakePhotoRequired\":false,\"finalPhotoRequired\":false}");
     when(securityIdentity.getRealUser()).thenReturn(user);
-    when(deviceTypeDao.find(1L)).thenReturn(Optional.of(device));
+    when(deviceService.findDeviceType(1L)).thenReturn(Optional.of(device));
     when(resolver.previewAndPersist(device, user.getOrganization())).thenReturn(stored);
 
     var response = resource.createPreviewSnapshot(1L);
@@ -84,7 +84,7 @@ class DeviceTypePreviewResourceTest {
     user.setStatus(UserStatusType.ACTIVE);
     user.setOrganization(null);
     assertEquals(403, resource.createPreviewSnapshot(1L).getStatus());
-    verifyNoInteractions(deviceTypeDao, resolver);
+    verifyNoInteractions(deviceService, resolver);
   }
 
   @Test
@@ -93,7 +93,7 @@ class DeviceTypePreviewResourceTest {
     when(securityIdentity.isWorker()).thenReturn(true);
     assertEquals(401, resource.createPreviewSnapshot(1L).getStatus());
     assertEquals(403, resource.createPreviewSnapshot(1L).getStatus());
-    verifyNoInteractions(deviceTypeDao, resolver);
+    verifyNoInteractions(deviceService, resolver);
   }
 
   @Test
@@ -108,7 +108,7 @@ class DeviceTypePreviewResourceTest {
     assertEquals(403, resource.createPreviewSnapshot(1L).getStatus());
     user.setRoles(Set.of("TECHNICIAN"));
     assertEquals(403, resource.createPreviewSnapshot(1L).getStatus());
-    verifyNoInteractions(deviceTypeDao, resolver);
+    verifyNoInteractions(deviceService, resolver);
   }
 
   @Test
@@ -122,7 +122,7 @@ class DeviceTypePreviewResourceTest {
     stored.setChecksum("checksum");
     stored.setPayload("{\"formatVersion\":3,\"sourceConfigurations\":[{\"id\":3,\"versionNumber\":1,\"status\":\"PUBLISHED\",\"configurationSet\":{\"id\":4,\"displayName\":\"original\",\"scopeType\":\"ORGANIZATION\"}}],\"sections\":[],\"statusInstructions\":{},\"intakePhotoRequired\":false,\"finalPhotoRequired\":false}");
     when(securityIdentity.getRealUser()).thenReturn(user);
-    when(deviceTypeDao.find(1L)).thenReturn(Optional.of(device));
+    when(deviceService.findDeviceType(1L)).thenReturn(Optional.of(device));
     when(resolver.previewAndPersist(device, user.getOrganization())).thenReturn(stored);
     assertEquals(200, resource.createPreviewSnapshot(1L).getStatus());
     verify(resolver).previewAndPersist(device, user.getOrganization());
@@ -133,7 +133,7 @@ class DeviceTypePreviewResourceTest {
     var user = user();
     var device = new DeviceType();
     when(securityIdentity.getRealUser()).thenReturn(user);
-    when(deviceTypeDao.find(1L)).thenReturn(Optional.empty(), Optional.of(device));
+    when(deviceService.findDeviceType(1L)).thenReturn(Optional.empty(), Optional.of(device));
     assertEquals(404, resource.createPreviewSnapshot(1L).getStatus());
     when(resolver.previewAndPersist(device, user.getOrganization()))
         .thenThrow(new ForbiddenException(), new NotFoundException("missing"),

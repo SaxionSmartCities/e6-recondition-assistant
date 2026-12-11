@@ -22,6 +22,10 @@ public class OrganizationService {
     return organizationDao.listAll();
   }
 
+  public Optional<Organization> findOrganization(Long id) {
+    return organizationDao.find(id);
+  }
+
   public Optional<Organization> getOrganizationByManagedId(String managedId) {
     return organizationDao.findByManagedId(managedId);
   }
