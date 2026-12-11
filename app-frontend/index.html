@@ -5,7 +5,9 @@
     <title>Reconditioning Assistant</title>
     <base href="/" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#FFFFFF" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#242424" media="(prefers-color-scheme: dark)" />
     <meta name="description" content="Recondition Assistant Frontend" />
     <link rel="icon" href="/favicon.ico" />
     <link rel="apple-touch-icon" href="/logo192.png" />
@@ -16,7 +18,30 @@
       rel="stylesheet"
     />
     <style>
+      /* Shown before the app (and Mantine) has loaded. The colours match Mantine's
+         body colours; the app follows the OS colour scheme, so the media query
+         picks the same scheme Mantine will use. */
+      :root {
+        --loader-bg: #ffffff;
+        --loader-color: #000000;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --loader-bg: #242424;
+          --loader-color: #c9c9c9;
+        }
+      }
+
+      html,
+      body {
+        margin: 0;
+        background-color: var(--loader-bg);
+        color: var(--loader-color);
+      }
+
       .authenticating-loader {
+        font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
         display: flex;
         align-items: center;
         justify-content: center;
@@ -26,7 +51,7 @@
         bottom: 0;
         left: 0;
         font-size: 5rem;
-        background: #fff;
+        background: var(--loader-bg);
         opacity: 0.8;
         animation: pulsate 0.4s infinite alternate linear;
       }
