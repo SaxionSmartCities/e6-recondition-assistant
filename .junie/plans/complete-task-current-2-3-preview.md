@@ -5,215 +5,148 @@ sessionId: session-261210-215256-x4jv
 # Requirements
 
 ### Overview & Goals
-Task **Current 2.4** ("Family configuration authoring") in `tasks.md` corresponds to **[DP 2.3]**, **[DP 5.4]**, **[US-11.2]**, and **[US-11.4]**. Under the revised layered configuration model defined in **Functional Requirements §17.4**, an organization may author at most one configuration set per device family as a shared base. A type configuration may inherit from its organization's family configuration (with section `MERGE` or `REPLACE` overrides) or work alone.
-
-The goal of this task is to provide complete, authorized end-to-end support for organization-local family configuration authoring, draft settings management, draft editing, and manual publication review in the application, ensuring supervisors can manage shared family workflows seamlessly alongside type configurations.
+Task **Current 5.2c** ("Evidence retention and corrections") and its parent task **Current 5.2** ("History and evidence retention") in `tasks.md` correspond to **[DP 5.3]** in `development-plan.md` and satisfy user stories **[US-2.2]**, **[US-5.2]**, **[US-9.2]**, and **[US-11.1]**. The goal is to verify that:
+1. Authorized users can make traceable evidence corrections in non-terminal states, preserving original evidence records and recording actor/reason history.
+2. Closed jobs are locked against non-technician modification until an authorized `UNDO` reopens them.
+3. Evidence (intake, defect, and final photos), waivers, and workflow history are retained indefinitely across all workflow resets (`HOLD`/`RESUME`, `GO_BACK`, `REPAIR`/`REPAIR_DONE`, and `UNDO`/`RESUME`).
+4. Reopened jobs generate fresh final evidence requirements for new dispositions while preserving all prior evidence and corrections.
+5. In deployed WildFly environments, database schema, workflow history, evidence requirements, associations, waivers, and corrections survive container restarts without data loss, now that Flyway startup cleaning is non-destructive (`cleanDisabled(true)`).
 
 ### Current Status & Verification
-In `tasks.md`, task **Current 2.4** is currently unchecked `[ ]`.
-
-A detailed verification of the codebase reveals that the backend foundations are already implemented, tested, and active:
-1. **Database & Entity Layer:**
-   - `ConfigurationSet` supports both `deviceTypeId` and `deviceFamilyId`.
-   - Single family set uniqueness constraint is enforced in PostgreSQL (`V000__baseline.sql`): `UNIQUE (organization_id, device_family_id)` and `UNIQUE (device_family_id) WHERE scope_type = 'GLOBAL'`.
-   - `ConfigurationVersion` contains versioned draft flags: `familyOnlyStart` (default `true` on family versions) and `typeUsesFamily` (default `true` on type versions).
-2. **Backend REST & Business Services:**
-   - `ConfigurationWriteService.createConfigurationSet(...)` creates family configuration sets, rejecting invalid scopes or duplicate family sets per organization.
-   - `ConfigurationVersionsResource.updateConfigurationVersionSettings(...)` implements `PATCH /configuration-versions/{versionId}/settings` to update `familyOnlyStart` or `typeUsesFamily` with optimistic locking (`recordVersion`).
-   - `PublicationImpactService.calculate(versionId)` calculates the publication impact report for family draft versions by identifying all affected device types belonging to the family within the organization, comparing before/after effective workflows, and computing availability and prospective gaps.
-   - `ConfigurationWriteService.publish(...)` verifies report fingerprints and confirmation of newly unavailable types before atomically activating the published version.
-3. **Subtasks Status in `tasks.md`:**
-   - `Current 2.4a` (*Version family applicability*): Marked `[x]`; historical applicability lists were replaced by the single-family-set model.
-   - `Current 2.4b` (*Prevent ambiguous family fallback*): Marked `[ ]`; superseded by the single family set per organization constraint.
-   - `Current 2.4c` (*Publication impact and preview conflicts*): Marked `[x]`; backend impact reporting and conflict detection verified against PostgreSQL.
-   - `Current 2.4d` (*Optional guided type move*): Marked `[ ]`; superseded because there are no multiple family sets to move between.
-   - `Current 2.5b`, `2.5c`, `2.5d`: Marked `[x]`; storage, published selection, and transactional publication verified.
-
-### Gap Analysis: What Remains to Be Done
-Despite the backend capabilities, **Current 2.4 remains incomplete because the React frontend lacks the interface for supervisors to author and manage family configurations**:
-1. **Configuration Sets Navigation & Browsing (`SetsPage.tsx` / `ConfigurationShell.tsx`):**
-   - `SetsPage` only displays and searches `DeviceType`s. It does not provide an interface to browse, filter, or select `DeviceFamily` items.
-   - Configuration set creation only sends `deviceTypeId`. There is no UI path to create a configuration set for a `deviceFamilyId`.
-   - `ConfigurationShell` navigation only links to "Device types", omitting "Device families".
-2. **Draft Version Settings Authoring (`familyOnlyStart` & `typeUsesFamily`):**
-   - The backend `PATCH /configuration-versions/{versionId}/settings` endpoint is never called from the frontend.
-   - `VersionsPage`, `VersionPage`, and `DraftEditor` do not display or allow authoring `familyOnlyStart` (for family configuration sets) or `typeUsesFamily` (for type configuration sets).
-3. **Family Draft Editor Experience (`DraftEditor`):**
-   - `DraftEditor` assumes `set.deviceTypeId` is present and attempts `deviceTypesService.getDeviceType(set.deviceTypeId!)`, which fails/returns empty for family sets.
-   - Rule catalog filtering relies on `device.data?.deviceFamily?.id`, which is null for family sets; it must use `set.deviceFamilyId` directly.
-   - Section override mode (`MERGE` vs `REPLACE`) is meaningless for family configurations (since family configurations are base layers, not overrides). The override mode selector should be hidden or locked for family sets.
-4. **End-to-End Publication Flow Verification:**
-   - Supervisors must be able to view family publication impact reports (showing affected device types in the family, availability changes, and gap warnings) and publish family drafts directly in the UI.
-5. **Task Tracking & Test Coverage:**
-   - Frontend unit/integration tests must cover family set creation, family draft version settings updates (`familyOnlyStart`), and family draft editing.
-   - Reconcile `tasks.md` to mark `Current 2.4` completed `[x]`, clarify that `Current 2.4b` and `Current 2.4d` are superseded by the single-family-set model, and record complete verification evidence.
+In `tasks.md`, **Current 5.2c** and **Current 5.2** are currently marked **unchecked `[ ]`**.
+- *What is already implemented and verified:*
+  - Non-destructive Flyway migrations: `MigratingPersistenceProvider.java` sets `cleanDisabled(true)` and removed `flyway.clean()`, ensuring database history is not wiped on startup.
+  - Backend evidence and correction models: `WorkflowEvidenceCorrection`, `WorkflowEvidenceAssociation`, `WorkflowEvidenceRequirement`, `WorkflowEvidenceWaiver`, and their corresponding table DAOs (`WorkflowEvidenceCorrectionDao`, etc.) are implemented with database triggers preventing unauthorized mutation/deletion.
+  - Job workflow orchestration: `JobWorkflowApplicationService.correctEvidence()` enforces non-terminal state checking, optimistic revision locking, idempotent request caching, and immutable audit event emission (`EVIDENCE_CORRECTED`).
+  - Frontend evidence interface: `EvidenceLinks.tsx` and `EvidenceRequirements.tsx` support viewing evidence history, staging replacements, submitting non-blank reasons, handling stale revision conflicts, and offline recovery.
+  - Disposable PostgreSQL tests (`WorkflowEvidencePersistencePostgresTest`, `WorkflowEvidenceResolutionPostgresTest`, `WorkflowEvidenceAssociationPostgresTest`) verify correction chains, waiver persistence, and retention across resets.
+- *Recorded Blocker / Remaining Item in `tasks.md`:*
+  - *"Remaining: Verification of indefinite retention of database history and evidence across deployed WildFly restarts remains open. Files are stored under the configured filesystem root; generic file update/delete methods exist, but no evidence-specific deletion route was identified. Cross-tab locks are separate across mutation types; server-side locking and revisions resolve competing writes. No deployed transaction-interceptor test was run."*
+  - In `Current 6.3f`: *"1. Deployed WildFly restart retention verification: Startup DB clearing disabled (`cleanDisabled(true)`), preserving schema and data across restarts; physical container restart test remains open under Current 5.2c."*
 
 ### Scope
 - **In Scope:**
-  - Frontend UI in `ConfigurationPages.tsx` (or dedicated components) to browse device families, list family configuration sets, and create new organization-local or global family configuration sets.
-  - Controls in `VersionsPage`, `VersionPage`, and `DraftEditor` to view and toggle `familyOnlyStart` (for family configurations) and `typeUsesFamily` (for type configurations).
-  - Updating `DraftEditor` to support family sets (loading family details, filtering family rules, hiding unnecessary section override modes).
-  - Frontend API service method in `configurations.service.ts` for `updateConfigurationVersionSettings`.
-  - Frontend Vitest tests in `ConfigurationPages.test.tsx` for family set authoring and version settings.
-  - Localization keys in `translation.json` (English and Dutch).
-  - Updating `tasks.md` with verification evidence.
+  - Create and execute an automated, isolated WildFly 40 and PostgreSQL 17 container restart harness (`app-server/src/test/wildfly/restart-retention-test.cjs`) that populates jobs, workflow events, evidence associations, waivers, and corrections, restarts the deployed WildFly container, and verifies 100% data retention.
+  - Execute PostgreSQL 17 integration suites verifying authorized evidence corrections, terminal closed-job locking, stale revision rejections, and indefinite retention across all reset types (`HOLD`/`RESUME`, `GO_BACK`, `REPAIR`/`REPAIR_DONE`, and `UNDO`/`RESUME`).
+  - Execute React frontend test suites verifying evidence history presentation, replacement staging, authorization enforcement, and conflict resolution (`EvidenceLinks.test.tsx`).
+  - Run full regression tests, production builds, and static code quality checks (`spotlessCheck`, `qualityCheck`).
+  - Update `tasks.md` to check off `Current 5.2` and `Current 5.2c`, record detailed verification evidence, and reconcile `Current 6.3f`.
 - **Out of Scope:**
-  - Multiple family sets per organization (strictly prohibited by §17.4 and DB schema).
-  - In-application configuration approval workflows (`[US-11.5]`) and scheduled activation (deferred beyond MVP).
-  - Site-specific configuration layers (future enhancement).
+  - Modifying the underlying Flyway migration philosophy (clean is permanently disabled for development and production to guarantee retention).
+  - External S3 cloud blob storage integration (local filesystem root satisfies the MVP storage model).
+  - Post-MVP deferred features (automatic eligibility checks, finishing checklists, in-application configuration approval).
 
 ### User Stories
-- **As a supervisor**, I want to browse and create configuration sets for device families in my organization, **so that** I can establish shared baseline workflows for all device types within a family.
-- **As a supervisor**, I want to configure whether a family configuration permits starting a job without a type configuration (`familyOnlyStart`), and whether a type configuration inherits from its family (`typeUsesFamily`), **so that** I have full control over workflow composition.
-- **As a supervisor**, I want to review publication impact across all affected device types before publishing a family configuration, **so that** I do not inadvertently break active device type workflows.
+- **US-2.2 (Capture "as received" condition):** Initial intake photo mandatory when configured; photo or waiver is linked to the job and intake event and retained indefinitely across workflow resets.
+- **US-5.2 (Rule outcome evidence):** Configured rule outcome photos linked to job and rule outcome; retained indefinitely; clearing an outcome via reset unblocks completion without deleting the evidence; new outcomes require fresh evidence.
+- **US-9.2 (Final evidence capture & corrections):** Photo mandatory before completion or scrapping if configured; corrections change which photo satisfies a requirement with recorded actor and reason without deleting originals; closed jobs locked against modification until reopened via `UNDO`.
+- **US-11.1 (Audit logging & indefinite retention):** All actions, observations, and evidence are persistently logged and survive server restarts and resets in an immutable audit trail.
+
+---
 
 # Technical Design
 
 ### Current Implementation
-- **Backend Model & REST API:**
-  - `ConfigurationSet`: Contains `deviceType` (`DeviceType`) and `deviceFamily` (`DeviceFamily`). Uniqueness enforced by PostgreSQL.
-  - `ConfigurationVersion`: Contains `familyOnlyStart` (boolean) and `typeUsesFamily` (boolean).
-  - `ConfigurationSetsResource`: `POST /configuration-sets` accepts `ConfigurationSetCreate` with `deviceFamilyId` or `deviceTypeId`.
-  - `ConfigurationVersionsResource`: `PATCH /configuration-versions/{versionId}/settings` accepts `UpdateVersionSettingsRequest` (`familyOnlyStart`, `typeUsesFamily`, `recordVersion`).
-  - `PublicationImpactService`: Calculates impact across all `DeviceType`s where `type.deviceFamily == set.deviceFamily`.
-- **Frontend State:**
-  - `configurations.service.ts`: Exports `configurationSets`, `configurationVersions`, `publicationImpact`, `publishVersion`.
-  - `SetsPage`: Only renders device types table and creates type sets.
-  - `DraftEditor`: Loads `deviceTypesService.getDeviceType(set.deviceTypeId!)` and expects `deviceTypeId`.
+- **Data Model & Schema:**
+  - `file_descriptor`: Stores metadata (SHA-256, MIME type, size, storage path, owning organization).
+  - `staged_workflow_evidence`: Staged upload records tied to actor, organization, and optional job.
+  - `workflow_evidence_association`: Immutable link connecting `evidence_id`, `job_id`, `event_id`, `context` (`INTAKE`, `DEFECT`, `FINAL`), `occurrence_id`, `rule_id`, and `disposition`.
+  - `workflow_evidence_requirement`: Mandatory photo requirement generated during intake, defect answers, or pending final disposition.
+  - `workflow_evidence_waiver`: Authorized waiver record with mandatory justification.
+  - `workflow_evidence_correction`: Immutable correction record linking root association, previous correction (if chained), replacement association, actor, reason, and timestamp.
+  - Database triggers in PostgreSQL enforce that `workflow_evidence_association`, `workflow_evidence_waiver`, and `workflow_evidence_correction` cannot be updated or deleted.
+- **Business Logic & Enforcement:**
+  - `JobWorkflowApplicationService.correctEvidence()`: Requires non-terminal state, validates user organization and role, checks optimistic revision, retrieves current designation via `WorkflowEvidenceCorrectionDao.findCurrentDesignation()`, persists new `WorkflowEvidenceCorrection`, increments job revision, and logs `EVIDENCE_CORRECTED` audit event.
+  - `JobWorkflowAnswerOrchestrator.command(UNDO)`: Reopens completed/scrapped job to `ON_HOLD`. Subsequent operator `RESUME` returns job to `IN_PROGRESS`, retaining all prior associations and corrections in history while opening a new evidence requirement when reaching final disposition again.
+- **Server Startup & Retention:**
+  - `MigratingPersistenceProvider.java`: Flyway configuration uses `cleanDisabled(true)` and runs `flyway.migrate()` non-destructively on the JTA datasource before Hibernate initializes.
 
 ### Key Decisions
-1. **Unified Configuration Sets View with Family/Type Segmented Selector:**
-   - *Chosen Approach:* Enhance `/configurations` (`SetsPage`) with a segmented view control or tabs allowing the supervisor to toggle between "Device Types" and "Device Families".
-   - *Rationale:* Keeps configuration set management unified in one intuitive workspace while reusing the search, scope, organization filtering, and set listing layout.
-2. **First-Class Version Settings Management:**
-   - *Chosen Approach:* Expose a dedicated settings card in `VersionPage` and `DraftEditor` (or draft creation in `VersionsPage`):
-     - For family sets: Checkbox for `familyOnlyStart` ("Allow starting jobs with family configuration only", default `true`).
-     - For type sets: Checkbox for `typeUsesFamily` ("Inherit rules from device family configuration", default `true`).
-     - Wire changes to `appServerApi.configurationVersions.updateConfigurationVersionSettings(...)` with optimistic `recordVersion` handling.
-   - *Rationale:* Directly satisfies [US-11.3] and §17.4 requirements with minimal cognitive overhead.
-3. **Adaptive `DraftEditor` for Base Family Layers:**
-   - *Chosen Approach:* When `set.deviceFamilyId != null`, load the family metadata via `deviceFamiliesService.getDeviceFamily(set.deviceFamilyId)`, filter rules by `item.deviceFamilyId === set.deviceFamilyId || item.global`, and omit the section override mode selector (`MERGE` vs `REPLACE`) since family sections are base definitions, not overrides.
-   - *Rationale:* Prevents runtime errors when `set.deviceTypeId` is missing and eliminates confusing override selectors on base layers.
-
-### Proposed Changes
-
-#### 1. Frontend Configuration Service (`configurations.service.ts`)
-- Add helper function:
-  ```typescript
-  export async function updateVersionSettings(versionId: number, request: UpdateVersionSettingsRequest) {
-    return (await configurationVersions.updateConfigurationVersionSettings(versionId, request)).data;
-  }
-  ```
-
-#### 2. React Components (`ConfigurationPages.tsx`, `ConfigurationShell.tsx`)
-- **`ConfigurationShell.tsx`:**
-  - Update navigation labels or add clear tabs for `Device types` and `Device families`.
-- **`SetsPage` (`ConfigurationPages.tsx`):**
-  - Add view state: `'TYPES' | 'FAMILIES'`.
-  - When in `'FAMILIES'` mode:
-    - Load device families via `deviceFamiliesService.searchDeviceFamilies()`.
-    - Render family list (with name, code/description).
-    - When a family is selected, filter `sets.data?.filter(s => s.deviceFamilyId === Number(selectedFamily))`.
-    - Allow creating a family configuration set (`deviceFamilyId: Number(selectedFamily)`).
-    - Enforce single family set rule: if an organization set already exists for that family, disable creation with an explanatory message.
-- **`VersionsPage` & `VersionPage` (`ConfigurationPages.tsx`):**
-  - Display whether the set is a Family or Type configuration set (with family/type name badge).
-  - Display current `familyOnlyStart` (for family sets) or `typeUsesFamily` (for type sets).
-- **`DraftEditor` (`ConfigurationPages.tsx`):**
-  - Check `set.deviceFamilyId`:
-    - If set has `deviceFamilyId`, load family details via `deviceFamiliesService.getDeviceFamily(...)` instead of calling `getDeviceType`.
-    - Filter rule catalog by matching `deviceFamilyId` or `global`.
-    - Hide section `OverrideMode` (`MERGE`/`REPLACE`) dropdown for family configurations, or display it as "Base Section" (since override mode only applies to type overrides).
-  - Add version settings section to inspect and toggle `familyOnlyStart` (family versions) or `typeUsesFamily` (type versions) with instant save via `updateVersionSettings`.
-
-#### 3. Localization Bundles (`translation.json`)
-- Add English and Dutch translation keys for:
-  - `configuration.deviceFamilies`, `configuration.selectFamily`, `configuration.emptyFamilies`.
-  - `configuration.familyOnlyStart`, `configuration.familyOnlyStartDesc`.
-  - `configuration.typeUsesFamily`, `configuration.typeUsesFamilyDesc`.
-  - `configuration.familySetExists`, `configuration.baseSection`.
+1. **Container-Based WildFly Restart Retention Harness:**
+   - *Chosen Approach:* Create an isolated Node.js test script `app-server/src/test/wildfly/restart-retention-test.cjs` that uses Docker to spin up loopback-bound `postgres:17` and `wildfly:40.0.0.Final-jdk21`, deploys `ra.war`, populates complete workflow and evidence records (job, event, association, waiver, correction), restarts the WildFly container via `docker restart`, and asserts that all tables and rows remain intact and readable through SQL and WildFly management.
+   - *Rationale:* Directly resolves the open question in `tasks.md` Current 5.2c and Current 6.3f regarding physical WildFly container restart retention.
+2. **Comprehensive Reset Retention Verification:**
+   - *Chosen Approach:* Use `JobWorkflowApplicationServicePostgresTest` and `WorkflowEvidenceResolutionPostgresTest` to verify retention across every supported lifecycle reset: `HOLD`/`RESUME`, `GO_BACK`, `REPAIR`/`REPAIR_DONE`, and `UNDO`/`RESUME`.
+   - *Rationale:* Guarantees that evidence records and waiver audit trails are never purged or invalidated by reset mechanics.
+3. **Immutable Verification Harness:**
+   - *Chosen Approach:* The verification harness runs against disposable test containers created and torn down in the test script, avoiding side effects on host development databases.
 
 ### Architecture Diagram
 ```mermaid
 graph TD
-    Supervisor[Supervisor / Admin UI] -->|1. Select View: Type vs Family| SetsPage[SetsPage]
-    SetsPage -->|2a. Create Type Set| SetService[ConfigurationSetsResource]
-    SetsPage -->|2b. Create Family Set| SetService
-    SetService -->|3. Enforce Unique Family Set| DB[(PostgreSQL ConfigurationSet)]
+    subgraph Deployed Runtime Environment
+        WF[WildFly 40 Container] -->|JTA / JDBC| PG[(PostgreSQL 17 Database)]
+        WF -->|Bootstraps| MPP[MigratingPersistenceProvider]
+        MPP -->|cleanDisabled: true| FW[Flyway Non-Destructive Migrate]
+        FW -->|Preserves| Tables[job, job_event, evidence_*, audit]
+    end
 
-    SetsPage -->|4. Navigate to Versions| VersionsPage[VersionsPage]
-    VersionsPage -->|5. Create Draft & Set Settings| DraftEditor[DraftEditor]
-    DraftEditor -->|6. updateVersionSettings familyOnlyStart / typeUsesFamily| VersionResource[ConfigurationVersionsResource]
-    DraftEditor -->|7. Author Base Sections & Rules| SectionResource[ConfigurationSectionsResource]
+    subgraph Evidence Lifecycle & Retention Boundary
+        Op[Operator / Technician] -->|Correct Evidence| AppService[JobWorkflowApplicationService]
+        AppService -->|Lock Check| State[Job State Non-Terminal]
+        AppService -->|Immutable Append| CorrDao[WorkflowEvidenceCorrectionDao]
+        CorrDao -->|Never Update/Delete| DB[(workflow_evidence_correction)]
+        AppService -->|Two-Stage Reopening| Undo[UNDO -> ON_HOLD -> RESUME]
+        Undo -->|Preserves Prior Evidence| Retained[Indefinite Evidence Retention]
+    end
 
-    VersionsPage -->|8. Request Publication Impact| ImpactService[PublicationImpactService]
-    ImpactService -->|9. Check All Types in Family| Resolver[WorkflowSnapshotResolver]
-    VersionsPage -->|10. Confirm Gaps & Publish| VersionResource
+    subgraph Restart Verification
+        Test[restart-retention-test.cjs] -->|1. Seed Evidence Data| PG
+        Test -->|2. Restart Container| WF
+        Test -->|3. Query Post-Restart| PG
+        Test -->|4. Assert All Rows Preserved| Pass[Verification Confirmed]
+    end
 ```
 
 ### Risks & Mitigations
-- **Risk:** Concurrency race when publishing a family configuration affecting multiple device types.
-  - *Mitigation:* `PublicationImpactService` fingerprints prospective impact under `lockPublicationGate()`. If any type or family configuration changes between review and publication, the backend rejects with `STALE_REPORT`, prompting an automatic review refresh.
-- **Risk:** Creating duplicate family configuration sets for an organization.
-  - *Mitigation:* Enforced at DB level with unique constraints, validated in `ConfigurationWriteService`, and proactively guarded in the UI by disabling creation when an organization family set exists.
+- **Risk:** Docker execution timing out during WildFly boot in CI/test environments.
+  - *Mitigation:* The local Docker environment already has both `postgres:17` and `quay.io/wildfly/wildfly:40.0.0.Final-jdk21` cached. The script uses polling with generous timeouts (120s) and detailed error diagnostics.
+- **Risk:** Filesystem storage path cleanup during restart.
+  - *Mitigation:* File descriptors in `file_descriptor` point to persistent filesystem storage roots; neither Flyway nor WildFly touches files outside temporary directories.
+
+---
 
 # Testing
 
 ### Validation Approach
-1. **Frontend Vitest Tests:**
-   - Test family set listing and creation in `SetsPage`.
-   - Test `familyOnlyStart` and `typeUsesFamily` toggles and persistence in `DraftEditor` / `VersionPage`.
-   - Test rule catalog filtering for family sets.
-   - Test family publication review report display and publication confirmation.
-2. **Backend Regression Verification:**
-   - Execute `:app-server:test` covering `ConfigurationAuthoringPostgresTest`, `ConfigurationSetPostgresTest`, `PublicationImpactServiceTest`, and `WorkflowSnapshotResolverTest`.
-3. **Full Build & Quality Checks:**
-   - Execute `:app-frontend:npmTest`, `:app-frontend:npmBuild`, `:app-server:war`, and root code quality checks (`spotlessCheck checkstyleMain checkstyleTest spotbugsMain`).
+1. **Physical Deployed WildFly Container Restart Retention:**
+   - Execute a dedicated containerized test (`restart-retention-test.cjs`) with `postgres:17` and `quay.io/wildfly/wildfly:40.0.0.Final-jdk21`.
+   - Seed a job, workflow event, evidence association, waiver, and correction.
+   - Restart the WildFly container and verify that after redeployment, Flyway runs non-destructively and all seeded records remain intact.
+2. **PostgreSQL Integration Tests (Persistence & Lifecycle):**
+   - Run `WorkflowEvidencePersistencePostgresTest`: verifies immutable correction chains, scoped requirements, and trigger-enforced protection against UPDATE and DELETE on evidence tables.
+   - Run `WorkflowEvidenceResolutionPostgresTest`: verifies pending disposition waivers, rollback on failure, retry idempotency, competing writes, closed-job rejection, and post-`UNDO` evidence retention with fresh final requirements.
+   - Run `WorkflowEvidenceAssociationPostgresTest`: verifies single-consumption of staged evidence, tenant authorization, and administrator cross-organization read access.
+   - Run `JobWorkflowApplicationServicePostgresTest`: verifies evidence retention through `HOLD`/`RESUME`, `REPAIR`/`REPAIR_DONE`, and `TERMINATE`.
+3. **React Frontend Tests:**
+   - Run `EvidenceLinks.test.tsx` and `WorkflowPage.test.tsx`: verifies display of associated evidence, correction UI, permission checks, non-blank reasons, retry handling, and conflict detection.
+4. **Build & Quality Verification:**
+   - Execute `:app-frontend:npmTest`, `:app-frontend:npmBuild`, `:app-server:war`, and root quality tasks (`spotlessCheck`, `qualityCheck`).
 
-### Key Scenarios
-1. **Create and Manage Family Configuration Set:**
-   - Navigate to Configuration workspace -> switch to Device Families.
-   - Select a device family without an existing configuration set.
-   - Create organization family set -> verify created set appears in list.
-   - Attempt to create a second set for the same family -> verify blocked/rejected.
-2. **Draft Authoring and Version Settings:**
-   - Create a draft version in the family configuration set.
-   - Open `DraftEditor` -> verify family details load properly without `deviceTypeId`.
-   - Toggle `familyOnlyStart` -> verify `updateConfigurationVersionSettings` call succeeds.
-   - Add sections and rules -> verify section override mode is disabled or hidden.
-3. **Family Publication Impact Review:**
-   - Click Review Publication on a family draft.
-   - Verify impact report displays all affected device types in the family.
-   - If newly unavailable types exist, require gap confirmation checkbox.
-   - Publish version -> verify status updates to `PUBLISHED`.
-4. **Type Configuration with `typeUsesFamily`:**
-   - Open a type configuration draft -> verify `typeUsesFamily` checkbox is available.
-   - Toggle `typeUsesFamily` to false (standalone type) or true (inheriting from family).
+---
 
 # Delivery Steps
 
-### ✓ Step 1: Implement family configuration set authoring and navigation in React UI
-The React frontend allows supervisors to switch between device types and device families, browse existing family sets, and create organization-local or global family configuration sets with duplicate protection.
+### Stage 1: Verify evidence corrections, closed-job locking, reset retention, and stale-request protection in PostgreSQL integration tests
+All core evidence correction mechanisms, closed-job locking, stale revision rejections, and retention across resets are verified against PostgreSQL 17.
 
-- Add helper API call in `configurations.service.ts` for `updateVersionSettings`.
-- Update `SetsPage` in `ConfigurationPages.tsx` with a view mode selector (`Device Types` vs `Device Families`).
-- In family mode, fetch device families via `deviceFamiliesService.searchDeviceFamilies()`, list existing sets for the selected family, and provide a creation form for family sets (`deviceFamilyId`).
-- Guard against duplicate family sets per organization in the UI.
-- Update `ConfigurationShell.tsx` and navigation breadcrumbs for seamless family switching.
-- Add translation strings in `app-frontend/public/locales/en/translation.json` and `nl/translation.json`.
+- Run `WorkflowEvidencePersistencePostgresTest` to verify that evidence requirements, waivers, associations, and correction chains cannot be modified or deleted via SQL triggers, and that current designations resolve accurately.
+- Run `WorkflowEvidenceResolutionPostgresTest` to verify transactional rollback of failing corrections, optimistic revision checking under competing writes, rejection of corrections on closed (terminal) jobs, and retention of prior evidence and corrections after `UNDO` with fresh requirement generation upon subsequent closure.
+- Run `WorkflowEvidenceAssociationPostgresTest` and `JobEvidenceServiceTest` to verify role/tenant access boundaries and single consumption of staged files.
+- Run `EvidenceLinks.test.tsx` to verify frontend presentation of correction history, non-blank reason validation, retry handling, and conflict recovery.
 
-### ✓ Step 2: Implement version settings authoring and family draft editing in DraftEditor
-Supervisors can view and edit `familyOnlyStart` on family versions, `typeUsesFamily` on type versions, and author family draft sections and rules without device-type errors.
+### Stage 2: Implement and execute deployed WildFly container restart retention verification against PostgreSQL 17
+Physical deployed WildFly container restart is executed against PostgreSQL 17, proving that schema, history, and evidence survive container restarts without data loss.
 
-- Update `DraftEditor` and `VersionPage` in `ConfigurationPages.tsx` to display and edit `familyOnlyStart` (for family sets) and `typeUsesFamily` (for type sets) with optimistic locking.
-- Adapt `DraftEditor` to load `deviceFamiliesService.getDeviceFamily` when editing family configurations, preventing errors from null `deviceTypeId`.
-- Update rule catalog filtering in `DraftEditor` to match `set.deviceFamilyId` directly.
-- Hide or adapt section override modes (`MERGE` vs `REPLACE`) for family configurations since family sections serve as base definitions.
-- Ensure `PublicationReview` works cleanly when publishing family versions from the UI.
+- Create `app-server/src/test/wildfly/restart-retention-test.cjs` modeling the isolated Docker setup used in `preview-test.cjs` and `migration-test.cjs`.
+- Seed comprehensive records into PostgreSQL: an organization, user, device, configuration, job, workflow events, evidence association, waiver, and correction.
+- Restart the WildFly container (`docker restart`), wait for server readiness and deployment reload, and confirm Flyway migration succeeds non-destructively (`cleanDisabled(true)`).
+- Query PostgreSQL to assert that all pre-restart records (`job`, `job_workflow_event`, `workflow_evidence_association`, `workflow_evidence_requirement`, `workflow_evidence_waiver`, `workflow_evidence_correction`) remain 100% intact.
+- Clean up test containers and networks.
 
-### ✓ Step 3: Frontend test suite expansion, regression verification, and task list reconciliation
-Comprehensive unit tests cover family configuration authoring and version settings in the frontend, full backend and frontend regression suites pass, and tasks.md is reconciled.
+### Stage 3: Full regression testing, quality checks, and task tracking reconciliation
+Complete verification across backend and frontend suites is performed, and project tracking in `tasks.md` is updated.
 
-- Add frontend component and workflow tests in `ConfigurationPages.test.tsx` verifying family set creation, duplicate prevention, `familyOnlyStart` toggle, family draft editing, and family publication review.
-- Execute frontend test suite (`:app-frontend:npmTest`), backend PostgreSQL tests (`:app-server:test`), WAR build, and quality checks (`spotlessCheck checkstyleMain checkstyleTest spotbugsMain`).
-- Update `tasks.md` to check off `Current 2.4`, record detailed verification evidence, and clarify that superseded subtasks `Current 2.4b` and `Current 2.4d` are fulfilled by the single-family-set model.
+- Run the full backend test suite (`:app-server:test`) and frontend test suite (`:app-frontend:npmTest`).
+- Run production builds (`:app-frontend:npmBuild`, `:app-server:war`) and code quality tasks (`spotlessCheck`, `qualityCheck`).
+- Update `tasks.md` to check off `Current 5.2` and `Current 5.2c`, record comprehensive verification evidence (PostgreSQL tests, frontend tests, WildFly container restart retention), and reconcile `Current 6.3f` to close the open deployment check.

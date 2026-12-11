@@ -160,3 +160,4 @@ http-client.private.env.json
 .idea/**/copilot.data.migration.*.xml
 /temporal/
 /node_modules
+/app-server/ObjectStore/
