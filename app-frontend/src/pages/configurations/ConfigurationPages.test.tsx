@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
+import type { ConfigurationSetRead, DeviceFamily } from '@api/model';
 import { DraftEditor, SetsPage, VersionPage, VersionsPage } from './ConfigurationPages';
 import { configurationSets, configurationVersions, configurationSections, configurationRules, sectionDefinitions, updateVersionSettings } from '../../services/configurations.service';
 import { deviceTypesService } from '../../services/device-types.service';
@@ -23,7 +24,11 @@ vi.mock('../../services/device-types.service', () => ({ deviceTypesService: { se
 vi.mock('../../services/device-families.service', () => ({ deviceFamiliesService: { searchDeviceFamilies: vi.fn(), getDeviceFamily: vi.fn() } }));
 
 describe('device overview', () => {
-  function showSets(url = '/configurations?other=keep', setsData?: any, familiesData?: any) {
+  function showSets(
+    url = '/configurations?other=keep',
+    setsData?: (Partial<Omit<ConfigurationSetRead, 'scopeType'>> & { scopeType?: string })[],
+    familiesData?: DeviceFamily[],
+  ) {
     vi.mocked(deviceFamiliesService.searchDeviceFamilies).mockResolvedValue(familiesData ?? [{ id: 7, displayName: 'Appliances' }]);
     vi.mocked(deviceTypesService.searchDeviceTypes).mockResolvedValue([{ id: 42, displayName: 'Vacuum', deviceFamily: { id: 7, displayName: 'Appliances' } }, { id: 43, displayName: 'Toaster' }]);
     vi.mocked(configurationSets.listConfigurationSets).mockResolvedValue({ data: setsData ?? [{ id: 1, displayName: 'Global set', scopeType: 'GLOBAL', deviceTypeId: 42 }, { id: 2, displayName: 'Org set', scopeType: 'ORGANIZATION', organizationId: 5, deviceTypeId: 42 }, { id: 3, displayName: 'Other set', scopeType: 'GLOBAL', deviceTypeId: 43 }] } as never);
