@@ -26,14 +26,24 @@
   "preview": {
     "nav": "Workflow preview", "title": "Workflow preview — simulation only",
     "description": "No job is created or changed. Events remain in this browser session and are sent only to the preview replay endpoint. Reloading or leaving this page discards them.",
-    "unsupported": "Evidence and repair are not supported in this preview. Configurations requiring evidence cannot be simulated.",
     "loading": "Loading…", "accessDenied": "Only supervisors and administrators can access workflow preview.",
     "loadError": "Unable to load preview access or device types.", "startError": "Unable to start preview. The configuration may be unavailable or require unsupported evidence.", "actionError": "Preview action failed. No event was added; retry or restart the preview.", "retry": "Retry",
     "organizationRequired": "An active account with an organization is required.", "ownOrganization": "Own organization", "deviceType": "Device type", "start": "Start preview", "restart": "Restart preview",
     "provenance": "Pinned source provenance", "sourceContent": "Source content", "sources": { "family": "family", "type": "type", "organization": "organization", "global": "global" },
     "status": "Simulated status", "priority": "Priority", "disposition": "Intended disposition", "currentRule": "Current rule", "section": "Section", "ruleType": "Rule type", "outcomes": "Simulated outcomes", "notAnswered": "Not answered", "score": "Score",
-    "missingHazardousAnswer": "The pinned hazardous answer is missing or invalid; this safety gate cannot be answered.", "justification": "Review justification", "repairUnsupported": "Repair decisions are not supported.", "acceptedEvents": "Accepted simulated events: {{count}}",
-    "values": { "YES": "YES", "NO": "NO", "PASS": "PASS", "FAIL": "FAIL", "HELP": "HELP", "TECH_REVIEW": "TECH REVIEW", "HOLD": "HOLD", "GO_BACK": "GO BACK", "RESUME": "RESUME", "SCRAP_DEVICE": "SCRAP DEVICE", "TERMINATE": "TERMINATE", "IN_PROGRESS": "IN_PROGRESS", "ON_HOLD": "ON_HOLD", "ESCALATED": "ESCALATED", "IN_REPAIR": "In repair", "PENDING_EVIDENCE": "Pending evidence", "COMPLETED": "COMPLETED", "SCRAPPED": "SCRAPPED", "FAILED": "FAILED", "TERMINATED": "TERMINATED", "NORMAL": "NORMAL", "URGENT": "URGENT", "SAFETY_GATE": "Safety gate", "INSPECTION_POINT": "Inspection point", "APPROVED_ACTION": "Approved action", "SAFETY_CHECK": "Safety check", "INSPECTION": "Inspection", "ACTION": "Action" }
+    "missingHazardousAnswer": "The pinned hazardous answer is missing or invalid; this safety gate cannot be answered.", "justification": "Review justification", "acceptedEvents": "Accepted simulated events: {{count}}",
+    "repairTitle": "Simulate technical repair",
+    "repairJustification": "Repair justification",
+    "repairDone": "Complete repair",
+    "repairHold": "Put on hold",
+    "repairScrap": "Scrap device",
+    "resumeWorkflow": "Resume workflow",
+    "evidenceTitle": "Simulate evidence resolution",
+    "simulateAttach": "Simulate attach evidence",
+    "simulateWaive": "Simulate waive requirement",
+    "handlingInstructions": "Physical handling instructions",
+    "directScrapNotice": "This safety gate scraps directly on failure.",
+    "values": { "YES": "YES", "NO": "NO", "PASS": "PASS", "FAIL": "FAIL", "HELP": "HELP", "TECH_REVIEW": "TECH REVIEW", "HOLD": "HOLD", "GO_BACK": "GO BACK", "RESUME": "RESUME", "SCRAP_DEVICE": "SCRAP DEVICE", "TERMINATE": "TERMINATE", "REPAIR": "REPAIR", "IN_PROGRESS": "IN_PROGRESS", "ON_HOLD": "ON_HOLD", "ESCALATED": "ESCALATED", "IN_REPAIR": "In repair", "REPAIRED": "Repaired", "PENDING_EVIDENCE": "Pending evidence", "COMPLETED": "COMPLETED", "SCRAPPED": "SCRAPPED", "FAILED": "FAILED", "TERMINATED": "TERMINATED", "NORMAL": "NORMAL", "URGENT": "URGENT", "SAFETY_GATE": "Safety gate", "INSPECTION_POINT": "Inspection point", "APPROVED_ACTION": "Approved action", "SAFETY_CHECK": "Safety check", "INSPECTION": "Inspection", "ACTION": "Action" }
   },
   "workflowPresentation": {
     "statusInstruction": { "ON_HOLD": "This job is on hold.", "ESCALATED": "This job is awaiting review.", "IN_REPAIR": "This device is in repair.", "REPAIRED": "Repair is complete. Select RESUME to restart the workflow from the beginning.", "COMPLETED": "This job is complete.", "SCRAPPED": "This job has been marked for scrap.", "FAILED": "This job has failed.", "TERMINATED": "This job has been terminated." },

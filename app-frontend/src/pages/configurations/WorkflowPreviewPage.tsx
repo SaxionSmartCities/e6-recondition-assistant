@@ -66,7 +66,6 @@ export default function WorkflowPreviewPage() {
   return <Container size="lg" py="lg"><Stack>
     <Title order={1}>{t('preview.title')}</Title>
     <Text>{t('preview.description')}</Text>
-    <Alert>{t('preview.unsupported')}</Alert>
     {error && <Alert color="red" role="alert">{t(`preview.${error}`)} {!identity && <Button onClick={() => setReload((n) => n + 1)}>{t('preview.retry')}</Button>}</Alert>}
     {identity && !ownOrg && <Alert role="alert">{t('preview.organizationRequired')}</Alert>}
     {ownOrg && <>
@@ -80,7 +79,20 @@ export default function WorkflowPreviewPage() {
       <Text>{t('preview.status')}: {t(`preview.values.${state.status}`, { defaultValue: state.status })}</Text>
       {state.priority && <Text>{t('preview.priority')}: {t(`preview.values.${state.priority}`, { defaultValue: state.priority })}</Text>}
       {state.intendedDisposition && <Text>{t('preview.disposition')}: {t(`preview.values.${state.intendedDisposition}`, { defaultValue: state.intendedDisposition })}</Text>}
-      {section && rule && <><Title order={2}>{t('preview.currentRule')}: {rule.displayName}</Title><Text>{t('preview.section')}: {section.displayName} ({t(`preview.values.${section.phase}`, { defaultValue: section.phase })})</Text><Text>{t('preview.ruleType')}: {t(`preview.values.${rule.type}`, { defaultValue: rule.type })}</Text>{rule.instructions && <Text>{rule.instructions}</Text>}</>}
+      {state.handlingInstructions && (
+        <Alert color="orange" title={t('preview.handlingInstructions')}>
+          {state.handlingInstructions}
+        </Alert>
+      )}
+      {section && rule && <><Title order={2}>{t('preview.currentRule')}: {rule.displayName}</Title>
+        <Text>{t('preview.section')}: {section.displayName} ({t(`preview.values.${section.phase}`, { defaultValue: section.phase })})</Text>
+        <Text>{t('preview.ruleType')}: {t(`preview.values.${rule.type}`, { defaultValue: rule.type })}</Text>
+        {rule.instructions && <Text>{rule.instructions}</Text>}
+        {rule.handlingInstructions && !state.handlingInstructions && (
+          <Text c="orange" fw={500}>{t('preview.handlingInstructions')}: {rule.handlingInstructions}</Text>
+        )}
+        {rule.scrapOnFailure && <Text c="dimmed" size="sm">{t('preview.directScrapNotice')}</Text>}
+      </>}
       <Title order={2}>{t('preview.outcomes')}</Title>
       {preview.snapshot.sections.map((s, i) => <div key={s.occurrenceId}><Text fw={600}>{s.displayName}</Text>{s.rules.map((r, j) => <Text key={r.ruleId}>{r.displayName}: {state.outcomes[i]?.[j] ? t(`preview.values.${state.outcomes[i][j]}`, { defaultValue: state.outcomes[i][j] ?? '' }) : t('preview.notAnswered')}</Text>)}{state.scores[i] && <Text>{t('preview.score')}: {state.scores[i]?.numerator} / {state.scores[i]?.denominator}</Text>}</div>)}
       {cursor && state.status === 'IN_PROGRESS' && <Group>
@@ -88,7 +100,26 @@ export default function WorkflowPreviewPage() {
         {(['TECH_REVIEW', 'HOLD', 'GO_BACK'] as const).map((command) => <Button key={command} disabled={busy || (command === 'GO_BACK' && !previous)} onClick={() => void apply({ type: 'COMMAND', cursor, command })}>{t(`preview.values.${command}`)}</Button>)}
       </Group>}
       {cursor && state.status === 'ON_HOLD' && <Button disabled={busy} onClick={() => void apply({ type: 'COMMAND', cursor, command: 'RESUME' })}>{t('preview.values.RESUME')}</Button>}
-      {cursor && state.status === 'ESCALATED' && <><Textarea label={t('preview.justification')} maxLength={4096} value={justification} onChange={(e) => setJustification(e.currentTarget.value)} /><Group>{(['RESUME', 'SCRAP_DEVICE', 'TERMINATE'] as const).map((decision) => <Button key={decision} disabled={busy || !justification.trim()} onClick={() => void apply({ type: 'REVIEW', cursor, decision, justification })}>{t(`preview.values.${decision}`)}</Button>)}</Group><Text>{t('preview.repairUnsupported')}</Text></>}
+      {cursor && state.status === 'ESCALATED' && <><Textarea label={t('preview.justification')} maxLength={4096} value={justification} onChange={(e) => setJustification(e.currentTarget.value)} /><Group>{(['RESUME', 'REPAIR', 'SCRAP_DEVICE', 'TERMINATE'] as const).map((decision) => <Button key={decision} disabled={busy || !justification.trim()} onClick={() => void apply({ type: 'REVIEW', cursor, decision, justification: justification.trim() })}>{t(`preview.values.${decision}`)}</Button>)}</Group></>}
+      {cursor && state.status === 'IN_REPAIR' && <Stack gap="xs">
+        <Title order={3}>{t('preview.repairTitle')}</Title>
+        <Textarea label={t('preview.repairJustification')} maxLength={4096} value={justification} onChange={(e) => setJustification(e.currentTarget.value)} />
+        <Group>
+          <Button disabled={busy || !justification.trim()} onClick={() => void apply({ type: 'REPAIR_DECISION', cursor, repairDecision: 'REPAIR_DONE', justification: justification.trim() })}>{t('preview.repairDone')}</Button>
+          <Button disabled={busy || !justification.trim()} onClick={() => void apply({ type: 'REPAIR_DECISION', cursor, repairDecision: 'HOLD', justification: justification.trim() })}>{t('preview.repairHold')}</Button>
+          <Button color="red" disabled={busy || !justification.trim()} onClick={() => void apply({ type: 'REPAIR_DECISION', cursor, repairDecision: 'SCRAP_DEVICE', justification: justification.trim() })}>{t('preview.repairScrap')}</Button>
+        </Group>
+      </Stack>}
+      {cursor && state.status === 'REPAIRED' && <Group>
+        <Button disabled={busy} onClick={() => void apply({ type: 'COMMAND', cursor, command: 'RESUME' })}>{t('preview.resumeWorkflow')}</Button>
+      </Group>}
+      {cursor && state.status === 'PENDING_EVIDENCE' && <Stack gap="xs">
+        <Title order={3}>{t('preview.evidenceTitle')}</Title>
+        <Group>
+          <Button disabled={busy} onClick={() => void apply({ type: 'RESOLVE_EVIDENCE', cursor, evidenceAction: 'ATTACH' })}>{t('preview.simulateAttach')}</Button>
+          <Button variant="outline" disabled={busy} onClick={() => void apply({ type: 'RESOLVE_EVIDENCE', cursor, evidenceAction: 'WAIVE' })}>{t('preview.simulateWaive')}</Button>
+        </Group>
+      </Stack>}
       <Text>{t('preview.acceptedEvents', { count: events.length })}</Text>
     </>}
   </Stack></Container>;

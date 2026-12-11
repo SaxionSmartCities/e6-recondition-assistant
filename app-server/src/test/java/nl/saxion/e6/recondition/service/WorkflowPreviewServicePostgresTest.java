@@ -135,6 +135,42 @@ class WorkflowPreviewServicePostgresTest {
     }
 
     @Test
+    void simulatesFullRepairAndEvidenceLifecycleWithoutOperationalWrites() throws Exception {
+        var before = operationalContents();
+        em.getTransaction().begin();
+        var created = service.create(1L);
+        var cursor = created.state().cursor();
+
+        var failEvent = new WorkflowPreviewService.Event(WorkflowPreviewService.EventType.ANSWER,
+                cursor, WorkflowExecution.Outcome.FAIL, null, null, null);
+        var escalated = service.execute(new WorkflowPreviewService.Request(created.token(), List.of(failEvent)));
+        assertEquals(WorkflowExecution.Status.ESCALATED, escalated.status());
+
+        var reviewRepair = new WorkflowPreviewService.Event(WorkflowPreviewService.EventType.REVIEW,
+                cursor, null, null, WorkflowExecution.Decision.REPAIR, "Send to repair bench");
+        var inRepair = service.execute(new WorkflowPreviewService.Request(created.token(), List.of(failEvent, reviewRepair)));
+        assertEquals(WorkflowExecution.Status.IN_REPAIR, inRepair.status());
+
+        var repairDone = new WorkflowPreviewService.Event(WorkflowPreviewService.EventType.REPAIR_DECISION,
+                cursor, null, null, null, WorkflowExecution.RepairDecision.REPAIR_DONE, null, "Fixed hardware fault");
+        var repaired = service.execute(new WorkflowPreviewService.Request(created.token(), List.of(failEvent, reviewRepair, repairDone)));
+        assertEquals(WorkflowExecution.Status.REPAIRED, repaired.status());
+
+        var resume = new WorkflowPreviewService.Event(WorkflowPreviewService.EventType.COMMAND,
+                repaired.cursor(), null, WorkflowExecution.Command.RESUME, null, null);
+        var restarted = service.execute(new WorkflowPreviewService.Request(created.token(), List.of(failEvent, reviewRepair, repairDone, resume)));
+        assertEquals(WorkflowExecution.Status.IN_PROGRESS, restarted.status());
+
+        var passEvent = new WorkflowPreviewService.Event(WorkflowPreviewService.EventType.ANSWER,
+                restarted.cursor(), WorkflowExecution.Outcome.PASS, null, null, null);
+        var completed = service.execute(new WorkflowPreviewService.Request(created.token(), List.of(failEvent, reviewRepair, repairDone, resume, passEvent)));
+        assertEquals(WorkflowExecution.Status.COMPLETED, completed.status());
+
+        em.getTransaction().commit();
+        assertEquals(before, operationalContents());
+    }
+
+    @Test
     void rollsBackSnapshotWhenSigningKeyUnavailable() throws Exception {
         inject(service, "tokens", new PreviewTokenCodec(Optional.empty()));
         long before = count("configuration_payload");

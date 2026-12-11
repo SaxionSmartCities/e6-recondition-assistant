@@ -26,14 +26,24 @@
   "preview": {
     "nav": "Werkstroomvoorbeeld", "title": "Werkstroomvoorbeeld — alleen simulatie",
     "description": "Er wordt geen werkorder aangemaakt of gewijzigd. Gebeurtenissen blijven in deze browsersessie en worden alleen naar het voorbeeld-endpoint verzonden. Bij herladen of verlaten van deze pagina verdwijnen ze.",
-    "unsupported": "Bewijsmateriaal en reparatie worden niet ondersteund in dit voorbeeld. Configuraties die bewijsmateriaal vereisen kunnen niet worden gesimuleerd.",
     "loading": "Laden…", "accessDenied": "Alleen supervisors en beheerders hebben toegang tot het werkstroomvoorbeeld.",
     "loadError": "Toegang tot het voorbeeld of apparaattypen konden niet worden geladen.", "startError": "Het voorbeeld kon niet worden gestart. De configuratie is mogelijk niet beschikbaar of vereist niet-ondersteund bewijsmateriaal.", "actionError": "De voorbeeldactie is mislukt. Er is geen gebeurtenis toegevoegd; probeer opnieuw of herstart het voorbeeld.", "retry": "Opnieuw proberen",
     "organizationRequired": "Een actief account met een organisatie is vereist.", "ownOrganization": "Eigen organisatie", "deviceType": "Apparaattype", "start": "Voorbeeld starten", "restart": "Voorbeeld herstarten",
     "provenance": "Vastgelegde herkomst van bronnen", "sourceContent": "Broninhoud", "sources": { "family": "familie", "type": "type", "organization": "organisatie", "global": "globaal" },
     "status": "Gesimuleerde status", "priority": "Prioriteit", "disposition": "Beoogde bestemming", "currentRule": "Huidige regel", "section": "Sectie", "ruleType": "Regeltype", "outcomes": "Gesimuleerde uitkomsten", "notAnswered": "Niet beantwoord", "score": "Score",
-    "missingHazardousAnswer": "Het vastgelegde gevaarlijke antwoord ontbreekt of is ongeldig; deze veiligheidscontrole kan niet worden beantwoord.", "justification": "Onderbouwing beoordeling", "repairUnsupported": "Reparatiebesluiten worden niet ondersteund.", "acceptedEvents": "Geaccepteerde gesimuleerde gebeurtenissen: {{count}}",
-    "values": { "YES": "Ja", "NO": "Nee", "PASS": "Geslaagd", "FAIL": "Afgekeurd", "HELP": "Hulp", "TECH_REVIEW": "Technische beoordeling", "HOLD": "In de wacht", "GO_BACK": "Terug", "RESUME": "Hervatten", "SCRAP_DEVICE": "Apparaat afvoeren", "TERMINATE": "Beëindigen", "IN_PROGRESS": "Bezig", "ON_HOLD": "In de wacht", "ESCALATED": "Geëscaleerd", "IN_REPAIR": "In reparatie", "PENDING_EVIDENCE": "Wacht op bewijsmateriaal", "COMPLETED": "Voltooid", "SCRAPPED": "Afgevoerd", "FAILED": "Mislukt", "TERMINATED": "Beëindigd", "NORMAL": "Normaal", "URGENT": "Dringend", "SAFETY_GATE": "Veiligheidscontrole", "INSPECTION_POINT": "Inspectiepunt", "APPROVED_ACTION": "Goedgekeurde actie", "SAFETY_CHECK": "Veiligheidscontrole", "INSPECTION": "Inspectie", "ACTION": "Actie" }
+    "missingHazardousAnswer": "Het vastgelegde gevaarlijke antwoord ontbreekt of is ongeldig; deze veiligheidscontrole kan niet worden beantwoord.", "justification": "Onderbouwing beoordeling", "acceptedEvents": "Geaccepteerde gesimuleerde gebeurtenissen: {{count}}",
+    "repairTitle": "Technische reparatie simuleren",
+    "repairJustification": "Reparatieverantwoording",
+    "repairDone": "Reparatie afronden",
+    "repairHold": "In de wacht plaatsen",
+    "repairScrap": "Apparaat afvoeren",
+    "resumeWorkflow": "Werkstroom hervatten",
+    "evidenceTitle": "Bewijsresolutie simuleren",
+    "simulateAttach": "Bewijs toevoegen simuleren",
+    "simulateWaive": "Vrijstelling verlenen simuleren",
+    "handlingInstructions": "Fysieke behandelingsinstructies",
+    "directScrapNotice": "Deze veiligheidscontrole voert direct af bij falen.",
+    "values": { "YES": "Ja", "NO": "Nee", "PASS": "Geslaagd", "FAIL": "Afgekeurd", "HELP": "Hulp", "TECH_REVIEW": "Technische beoordeling", "HOLD": "In de wacht", "GO_BACK": "Terug", "RESUME": "Hervatten", "SCRAP_DEVICE": "Apparaat afvoeren", "TERMINATE": "Beëindigen", "REPAIR": "Reparatie", "IN_PROGRESS": "Bezig", "ON_HOLD": "In de wacht", "ESCALATED": "Geëscaleerd", "IN_REPAIR": "In reparatie", "REPAIRED": "Gerepareerd", "PENDING_EVIDENCE": "Wacht op bewijsmateriaal", "COMPLETED": "Voltooid", "SCRAPPED": "Afgevoerd", "FAILED": "Mislukt", "TERMINATED": "Beëindigd", "NORMAL": "Normaal", "URGENT": "Dringend", "SAFETY_GATE": "Veiligheidscontrole", "INSPECTION_POINT": "Inspectiepunt", "APPROVED_ACTION": "Goedgekeurde actie", "SAFETY_CHECK": "Veiligheidscontrole", "INSPECTION": "Inspectie", "ACTION": "Actie" }
   },
   "workflowPresentation": {
     "statusInstruction": { "ON_HOLD": "Deze werkorder staat in de wacht.", "ESCALATED": "Deze werkorder wacht op beoordeling.", "IN_REPAIR": "Dit apparaat wordt gerepareerd.", "REPAIRED": "De reparatie is voltooid. Selecteer RESUME om de werkstroom vanaf het begin opnieuw te starten.", "COMPLETED": "Deze werkorder is voltooid.", "SCRAPPED": "Deze werkorder is aangemerkt voor afvoer.", "FAILED": "Deze werkorder is mislukt.", "TERMINATED": "Deze werkorder is beëindigd." },

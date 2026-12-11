@@ -38,9 +38,22 @@ public class WorkflowPreviewService {
   @Inject ObjectMapper mapper;
 
   public record Created(String token, WorkflowSnapshot snapshot, WorkflowPreviewReplay.Result state) {}
-  public enum EventType { ANSWER, COMMAND, REVIEW }
-  public record Event(EventType type, WorkflowCursor cursor, WorkflowExecution.Outcome outcome,
-      WorkflowExecution.Command command, WorkflowExecution.Decision decision, String justification) {}
+  public enum EventType { ANSWER, COMMAND, REVIEW, REPAIR_DECISION, RESOLVE_EVIDENCE }
+  public enum EvidenceAction { ATTACH, WAIVE }
+  public record Event(
+      EventType type,
+      WorkflowCursor cursor,
+      WorkflowExecution.Outcome outcome,
+      WorkflowExecution.Command command,
+      WorkflowExecution.Decision decision,
+      WorkflowExecution.RepairDecision repairDecision,
+      EvidenceAction evidenceAction,
+      String justification) {
+    public Event(EventType type, WorkflowCursor cursor, WorkflowExecution.Outcome outcome,
+        WorkflowExecution.Command command, WorkflowExecution.Decision decision, String justification) {
+      this(type, cursor, outcome, command, decision, null, null, justification);
+    }
+  }
   public record Request(String token, List<Event> events) {}
 
   @Transactional
@@ -110,16 +123,25 @@ public class WorkflowPreviewService {
     if (e.justification() != null && e.justification().length() > 4096) throw new IllegalArgumentException();
     return switch (e.type()) {
       case ANSWER -> {
-        if (e.command() != null || e.decision() != null || e.justification() != null) throw new IllegalArgumentException();
+        if (e.command() != null || e.decision() != null || e.repairDecision() != null || e.evidenceAction() != null || e.justification() != null) throw new IllegalArgumentException();
         yield new WorkflowPreviewReplay.Answer(e.cursor(), e.outcome());
       }
       case COMMAND -> {
-        if (e.outcome() != null || e.decision() != null || e.justification() != null) throw new IllegalArgumentException();
+        if (e.outcome() != null || e.decision() != null || e.repairDecision() != null || e.evidenceAction() != null || e.justification() != null) throw new IllegalArgumentException();
         yield new WorkflowPreviewReplay.Command(e.cursor(), e.command());
       }
       case REVIEW -> {
-        if (e.outcome() != null || e.command() != null) throw new IllegalArgumentException();
+        if (e.outcome() != null || e.command() != null || e.repairDecision() != null || e.evidenceAction() != null) throw new IllegalArgumentException();
         yield new WorkflowPreviewReplay.Review(e.cursor(), e.decision(), e.justification());
+      }
+      case REPAIR_DECISION -> {
+        if (e.outcome() != null || e.command() != null || e.decision() != null || e.evidenceAction() != null || e.repairDecision() == null) throw new IllegalArgumentException();
+        yield new WorkflowPreviewReplay.Repair(e.cursor(), e.repairDecision(), e.justification());
+      }
+      case RESOLVE_EVIDENCE -> {
+        if (e.outcome() != null || e.command() != null || e.decision() != null || e.repairDecision() != null) throw new IllegalArgumentException();
+        boolean waived = e.evidenceAction() == EvidenceAction.WAIVE;
+        yield new WorkflowPreviewReplay.ResolveEvidence(e.cursor(), waived);
       }
     };
   }

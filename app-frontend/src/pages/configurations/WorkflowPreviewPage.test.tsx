@@ -16,8 +16,24 @@ vi.mock('../../services/users.service', () => ({ usersService: { whoAmI: vi.fn()
 vi.mock('../../services/device-types.service', () => ({ deviceTypesService: { searchDeviceTypes: vi.fn() } }));
 
 const cursor = { occurrenceId: 's', ruleId: 'r' };
-const initial = { cursor, status: 'IN_PROGRESS', priority: null, intendedDisposition: null, outcomes: [[]], scores: [null] };
-const created = { token: 'signed', state: initial, snapshot: { formatVersion: 3, sourceConfigurations: [{ id: 1, versionNumber: 1, status: 'PUBLISHED', configurationSet: { id: 1, displayName: 'Family', scopeType: 'ORGANIZATION' } }], sections: [{ occurrenceId: 's', displayName: 'Inspection', rules: [{ ruleId: 'r', displayName: 'Inspect', type: 'INSPECTION_POINT', instructions: 'Look' }] }] } };
+const initial = { cursor, status: 'IN_PROGRESS' as const, priority: null, intendedDisposition: null, outcomes: [[]], scores: [null] };
+const created = {
+  token: 'signed',
+  state: initial,
+  snapshot: {
+    formatVersion: 3,
+    sourceConfigurations: [{ id: 1, versionNumber: 1, status: 'PUBLISHED', configurationSet: { id: 1, displayName: 'Family', scopeType: 'ORGANIZATION' } }],
+    sections: [{
+      occurrenceId: 's',
+      displayName: 'Inspection',
+      phase: 'INSPECTION',
+      scrapCutoff: 3,
+      escalationCutoff: 7,
+      scrapOnAllScoredRulesFail: true,
+      rules: [{ ruleId: 'r', displayName: 'Inspect', type: 'INSPECTION_POINT', instructions: 'Look', hazardousAnswer: null, safetyPriority: null, weight: 1, scrapOnFailure: false, handlingInstructions: null }],
+    }],
+  },
+};
 
 function show() { render(<MantineProvider><WorkflowPreviewPage /></MantineProvider>); }
 async function start() {
@@ -34,17 +50,20 @@ describe('workflow preview', () => {
     vi.mocked(deviceTypesService.searchDeviceTypes).mockResolvedValue([{ id: 2, displayName: 'Vacuum' }]);
     vi.mocked(appServerApi.workflowPreviews.createWorkflowPreview).mockResolvedValue({ data: created } as never);
   });
+
   it('labels simulation, replays accepted history and displays outcomes', async () => {
-    vi.mocked(appServerApi.workflowPreviews.replayWorkflowPreview).mockResolvedValue({ data: { ...initial, status: 'COMPLETED', cursor: null, outcomes: [['PASS']], scores: [{ numerator: 1, denominator: 1 }] } } as never);
+    vi.mocked(appServerApi.workflowPreviews.replayWorkflowPreview).mockResolvedValue({
+      data: { ...initial, status: 'COMPLETED', cursor: null, outcomes: [['PASS']], scores: [{ numerator: 1, denominator: 1 }] },
+    } as never);
     show(); await start();
     expect(screen.getByText(/simulation only/)).toBeInTheDocument();
     expect(screen.getByText('Family: 1')).toBeInTheDocument();
-    expect(screen.getByText(/Evidence and repair are not supported/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'PASS' }));
     expect(await screen.findByText('Simulated status: COMPLETED')).toBeInTheDocument();
     expect(screen.getByText('Inspect: PASS')).toBeInTheDocument();
     expect(appServerApi.workflowPreviews.replayWorkflowPreview).toHaveBeenCalledWith({ token: 'signed', events: [{ type: 'ANSWER', cursor, outcome: 'PASS' }] });
   });
+
   it('keeps history on errors and restarts', async () => {
     vi.mocked(appServerApi.workflowPreviews.replayWorkflowPreview).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ data: initial } as never);
     show(); await start(); fireEvent.click(screen.getByRole('button', { name: 'HOLD' }));
@@ -55,27 +74,131 @@ describe('workflow preview', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Restart preview' }));
     await waitFor(() => expect(screen.getByText('Accepted simulated events: 0')).toBeInTheDocument());
   });
+
   it('denies other roles and accounts without an active organization', async () => {
     auth.role = 'operator'; show();
     expect(screen.getByRole('alert')).toHaveTextContent('Only supervisors');
     expect(usersService.whoAmI).not.toHaveBeenCalled();
   });
+
   it('does not allow an administrator without an organization to start', async () => {
     auth.role = 'administrator'; vi.mocked(usersService.whoAmI).mockResolvedValue({ status: 'ACTIVE' } as never);
     show(); expect(await screen.findByText(/active account with an organization/)).toBeInTheDocument();
     expect(appServerApi.workflowPreviews.createWorkflowPreview).not.toHaveBeenCalled();
   });
-  it('supports review but not repair after escalation', async () => {
-    vi.mocked(appServerApi.workflowPreviews.replayWorkflowPreview).mockResolvedValue({ data: { ...initial, status: 'ESCALATED', priority: 'NORMAL' } } as never);
-    show(); await start(); fireEvent.click(screen.getByRole('button', { name: 'TECH REVIEW' }));
-    expect(await screen.findByText('Repair decisions are not supported.')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'REPAIR' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'TERMINATE' })).toBeDisabled();
-    fireEvent.change(screen.getByLabelText('Review justification'), { target: { value: 'Reviewed' } });
-    fireEvent.click(screen.getByRole('button', { name: 'TERMINATE' }));
-    await waitFor(() => expect(appServerApi.workflowPreviews.replayWorkflowPreview).toHaveBeenCalledTimes(2));
-    expect(vi.mocked(appServerApi.workflowPreviews.replayWorkflowPreview).mock.calls[1][0].events).toHaveLength(2);
+
+  it('supports review with REPAIR decision leading to in-repair state', async () => {
+    vi.mocked(appServerApi.workflowPreviews.replayWorkflowPreview).mockResolvedValue({
+      data: { ...initial, status: 'ESCALATED', priority: 'NORMAL' },
+    } as never);
+    show(); await start();
+    fireEvent.click(screen.getByRole('button', { name: 'TECH REVIEW' }));
+    expect(await screen.findByRole('button', { name: 'REPAIR' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'REPAIR' })).toBeDisabled();
+
+    fireEvent.change(screen.getByLabelText('Review justification'), { target: { value: 'Hardware repair required' } });
+    expect(screen.getByRole('button', { name: 'REPAIR' })).toBeEnabled();
+
+    vi.mocked(appServerApi.workflowPreviews.replayWorkflowPreview).mockResolvedValue({
+      data: { ...initial, status: 'IN_REPAIR' },
+    } as never);
+    fireEvent.click(screen.getByRole('button', { name: 'REPAIR' }));
+    await waitFor(() => expect(appServerApi.workflowPreviews.replayWorkflowPreview).toHaveBeenCalledWith({
+      token: 'signed',
+      events: [
+        { type: 'COMMAND', cursor, command: 'TECH_REVIEW' },
+        { type: 'REVIEW', cursor, decision: 'REPAIR', justification: 'Hardware repair required' },
+      ],
+    }));
   });
+
+  it('provides repair decision controls when in IN_REPAIR and resumes from REPAIRED', async () => {
+    vi.mocked(appServerApi.workflowPreviews.replayWorkflowPreview).mockResolvedValueOnce({
+      data: { ...initial, status: 'IN_REPAIR' },
+    } as never);
+    show(); await start();
+    fireEvent.click(screen.getByRole('button', { name: 'TECH REVIEW' }));
+    expect(await screen.findByText('Simulate technical repair')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Complete repair' })).toBeDisabled();
+
+    fireEvent.change(screen.getByLabelText('Repair justification'), { target: { value: 'Replaced thermal fuse' } });
+    expect(screen.getByRole('button', { name: 'Complete repair' })).toBeEnabled();
+
+    vi.mocked(appServerApi.workflowPreviews.replayWorkflowPreview).mockResolvedValueOnce({
+      data: { ...initial, status: 'REPAIRED' },
+    } as never);
+    fireEvent.click(screen.getByRole('button', { name: 'Complete repair' }));
+    await waitFor(() => expect(appServerApi.workflowPreviews.replayWorkflowPreview).toHaveBeenCalledWith({
+      token: 'signed',
+      events: [
+        { type: 'COMMAND', cursor, command: 'TECH_REVIEW' },
+        { type: 'REPAIR_DECISION', cursor, repairDecision: 'REPAIR_DONE', justification: 'Replaced thermal fuse' },
+      ],
+    }));
+
+    expect(await screen.findByRole('button', { name: 'Resume workflow' })).toBeInTheDocument();
+    vi.mocked(appServerApi.workflowPreviews.replayWorkflowPreview).mockResolvedValueOnce({
+      data: { ...initial, status: 'IN_PROGRESS' },
+    } as never);
+    fireEvent.click(screen.getByRole('button', { name: 'Resume workflow' }));
+    await waitFor(() => expect(appServerApi.workflowPreviews.replayWorkflowPreview).toHaveBeenCalledWith({
+      token: 'signed',
+      events: [
+        { type: 'COMMAND', cursor, command: 'TECH_REVIEW' },
+        { type: 'REPAIR_DECISION', cursor, repairDecision: 'REPAIR_DONE', justification: 'Replaced thermal fuse' },
+        { type: 'COMMAND', cursor, command: 'RESUME' },
+      ],
+    }));
+  });
+
+  it('provides simulated evidence controls when in PENDING_EVIDENCE', async () => {
+    vi.mocked(appServerApi.workflowPreviews.replayWorkflowPreview).mockResolvedValueOnce({
+      data: { ...initial, status: 'PENDING_EVIDENCE', intendedDisposition: 'COMPLETED' },
+    } as never);
+    show(); await start();
+    fireEvent.click(screen.getByRole('button', { name: 'PASS' }));
+    expect(await screen.findByText('Simulate evidence resolution')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Simulate attach evidence' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Simulate waive requirement' })).toBeInTheDocument();
+
+    vi.mocked(appServerApi.workflowPreviews.replayWorkflowPreview).mockResolvedValueOnce({
+      data: { ...initial, status: 'COMPLETED', cursor: null },
+    } as never);
+    fireEvent.click(screen.getByRole('button', { name: 'Simulate attach evidence' }));
+    await waitFor(() => expect(appServerApi.workflowPreviews.replayWorkflowPreview).toHaveBeenCalledWith({
+      token: 'signed',
+      events: [
+        { type: 'ANSWER', cursor, outcome: 'PASS' },
+        { type: 'RESOLVE_EVIDENCE', cursor, evidenceAction: 'ATTACH' },
+      ],
+    }));
+  });
+
+  it('surfaces active physical handling instructions and direct scrap notice', async () => {
+    const safetyCreated = {
+      ...created,
+      state: {
+        ...initial,
+        handlingInstructions: 'Wear ESD-safe protective gloves.',
+      },
+      snapshot: {
+        ...created.snapshot,
+        sections: [{
+          ...created.snapshot.sections[0],
+          rules: [{
+            ...created.snapshot.sections[0].rules[0],
+            scrapOnFailure: true,
+            handlingInstructions: 'Wear ESD-safe protective gloves.',
+          }],
+        }],
+      },
+    };
+    vi.mocked(appServerApi.workflowPreviews.createWorkflowPreview).mockResolvedValue({ data: safetyCreated } as never);
+    show(); await start();
+    expect(screen.getAllByText('Wear ESD-safe protective gloves.').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('This safety gate scraps directly on failure.')).toBeInTheDocument();
+  });
+
   it.each([['YES', 'YES', 'FAIL'], ['YES', 'NO', 'PASS'], ['NO', 'YES', 'PASS'], ['NO', 'NO', 'FAIL']])('maps pinned %s and answer %s to %s', async (hazardousAnswer, answer, outcome) => {
     const safety = { ...created, snapshot: { ...created.snapshot, sections: [{ ...created.snapshot.sections[0], rules: [{ ...created.snapshot.sections[0].rules[0], type: 'SAFETY_GATE', hazardousAnswer }] }] } };
     vi.mocked(appServerApi.workflowPreviews.createWorkflowPreview).mockResolvedValue({ data: safety } as never);
@@ -83,6 +206,7 @@ describe('workflow preview', () => {
     show(); await start(); fireEvent.click(screen.getByRole('button', { name: answer }));
     await waitFor(() => expect(appServerApi.workflowPreviews.replayWorkflowPreview).toHaveBeenCalledWith({ token: 'signed', events: [{ type: 'ANSWER', cursor, outcome }] }));
   });
+
   it('does not offer pass/fail or yes/no when the pinned hazardous answer is missing', async () => {
     const safety = { ...created, snapshot: { ...created.snapshot, sections: [{ ...created.snapshot.sections[0], rules: [{ ...created.snapshot.sections[0].rules[0], type: 'SAFETY_GATE' }] }] } };
     vi.mocked(appServerApi.workflowPreviews.createWorkflowPreview).mockResolvedValue({ data: safety } as never);
@@ -92,9 +216,9 @@ describe('workflow preview', () => {
     expect(screen.queryByRole('button', { name: 'YES' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'NO' })).not.toBeInTheDocument();
     expect(screen.getByText(/pinned hazardous answer is missing/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /evidence|repair/i })).not.toBeInTheDocument();
     expect(appServerApi.workflowPreviews.replayWorkflowPreview).not.toHaveBeenCalled();
   });
+
   it('provides matching preview translation keys and renders Dutch', async () => {
     expect(Object.keys(nl.preview).sort()).toEqual(Object.keys(en.preview).sort());
     expect(Object.keys(nl.preview.values).sort()).toEqual(Object.keys(en.preview.values).sort());
@@ -103,7 +227,6 @@ describe('workflow preview', () => {
       show();
       expect(screen.getByRole('heading', { name: 'Werkstroomvoorbeeld — alleen simulatie' })).toBeInTheDocument();
       expect(await screen.findByRole('textbox', { name: 'Apparaattype' })).toBeInTheDocument();
-      expect(screen.getByText(/Bewijsmateriaal en reparatie worden niet ondersteund/)).toBeInTheDocument();
     } finally { await act(() => i18n.changeLanguage('en')); }
   });
 });

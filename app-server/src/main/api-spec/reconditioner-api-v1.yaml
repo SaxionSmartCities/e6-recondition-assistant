@@ -2548,11 +2548,13 @@ components:
       type: object
       required: [type, cursor]
       properties:
-        type: {type: string, enum: [ANSWER, COMMAND, REVIEW]}
+        type: {type: string, enum: [ANSWER, COMMAND, REVIEW, REPAIR_DECISION, RESOLVE_EVIDENCE]}
         cursor: {$ref: '#/components/schemas/WorkflowPreviewCursor'}
         outcome: {type: string, enum: [PASS, FAIL]}
         command: {type: string, enum: [HELP, TECH_REVIEW, HOLD, RESUME, GO_BACK]}
-        decision: {type: string, enum: [RESUME, SCRAP_DEVICE, TERMINATE]}
+        decision: {type: string, enum: [RESUME, SCRAP_DEVICE, TERMINATE, REPAIR]}
+        repairDecision: {type: string, enum: [REPAIR_DONE, HOLD, SCRAP_DEVICE]}
+        evidenceAction: {type: string, enum: [ATTACH, WAIVE]}
         justification: {type: string, maxLength: 4096}
     WorkflowPreviewRequest:
       type: object
@@ -2576,9 +2578,9 @@ components:
         cursor:
           allOf: [{$ref: '#/components/schemas/WorkflowPreviewCursor'}]
           nullable: true
-        status: {type: string, enum: [IN_PROGRESS, ESCALATED, ON_HOLD, IN_REPAIR, PENDING_EVIDENCE, COMPLETED, SCRAPPED, TERMINATED]}
+        status: {type: string, enum: [IN_PROGRESS, ESCALATED, ON_HOLD, IN_REPAIR, REPAIRED, PENDING_EVIDENCE, COMPLETED, SCRAPPED, TERMINATED]}
         priority: {type: string, nullable: true, enum: [NORMAL, URGENT]}
-        intendedDisposition: {type: string, nullable: true, enum: [IN_PROGRESS, ESCALATED, ON_HOLD, IN_REPAIR, PENDING_EVIDENCE, COMPLETED, SCRAPPED, TERMINATED]}
+        intendedDisposition: {type: string, nullable: true, enum: [IN_PROGRESS, ESCALATED, ON_HOLD, IN_REPAIR, REPAIRED, PENDING_EVIDENCE, COMPLETED, SCRAPPED, TERMINATED]}
         outcomes:
           type: array
           items:
@@ -2589,6 +2591,7 @@ components:
           items:
             allOf: [{$ref: '#/components/schemas/WorkflowPreviewScore'}]
             nullable: true
+        handlingInstructions: {type: string, nullable: true}
     PreviewSnapshot:
       type: object
       required: [preview, snapshotId, schemaVersion, checksum, snapshot]

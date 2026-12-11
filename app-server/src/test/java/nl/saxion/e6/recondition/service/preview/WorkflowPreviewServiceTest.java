@@ -103,6 +103,19 @@ class WorkflowPreviewServiceTest {
         WorkflowExecution.Outcome.PASS, null, null, null);
     assertEquals(WorkflowExecution.Status.COMPLETED,
         service.execute(new WorkflowPreviewService.Request("valid", List.of(event))).status());
+
+    var techReview = new WorkflowPreviewService.Event(WorkflowPreviewService.EventType.COMMAND, cursor,
+        null, WorkflowExecution.Command.TECH_REVIEW, null, null, null, null);
+    var repairReview = new WorkflowPreviewService.Event(WorkflowPreviewService.EventType.REVIEW, cursor,
+        null, null, WorkflowExecution.Decision.REPAIR, null, null, "repair justification");
+    var inRepair = service.execute(new WorkflowPreviewService.Request("valid", List.of(techReview, repairReview)));
+    assertEquals(WorkflowExecution.Status.IN_REPAIR, inRepair.status());
+
+    var repairDone = new WorkflowPreviewService.Event(WorkflowPreviewService.EventType.REPAIR_DECISION, cursor,
+        null, null, null, WorkflowExecution.RepairDecision.REPAIR_DONE, null, "repaired capacitor");
+    var repaired = service.execute(new WorkflowPreviewService.Request("valid", List.of(techReview, repairReview, repairDone)));
+    assertEquals(WorkflowExecution.Status.REPAIRED, repaired.status());
+
     var stale = new WorkflowPreviewService.Event(WorkflowPreviewService.EventType.ANSWER,
         new WorkflowCursor("section", "other"), WorkflowExecution.Outcome.PASS, null, null, null);
     assertThrows(BadRequestException.class, () -> service.execute(new WorkflowPreviewService.Request("valid", List.of(stale))));
