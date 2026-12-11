@@ -81,8 +81,8 @@ function Header() {
 
               <Menu.Dropdown p="sm">
                 <Box px="xs" pb="xs">
-                  <Text fw={700} c="slate.9">{user.name}</Text>
-                  <Text size="sm" c="slate.6" style={{ overflowWrap: 'anywhere' }}>{user.email}</Text>
+                  <Text fw={700} c="bright">{user.name}</Text>
+                  <Text size="sm" c="dimmed" style={{ overflowWrap: 'anywhere' }}>{user.email}</Text>
                 </Box>
                 <Menu.Divider />
                 <Menu.Item color="danger" onClick={() => void handleLogout()}>

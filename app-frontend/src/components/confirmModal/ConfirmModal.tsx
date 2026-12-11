@@ -43,14 +43,14 @@ const ConfirmModal: React.FC<ConfirmModalProps> = ({
     <Modal
       opened={open}
       onClose={onCancel}
-      title={<Text fw={700} size="lg" c="slate.9">{displayTitle}</Text>}
+      title={<Text fw={700} size="lg" c="bright">{displayTitle}</Text>}
       centered
       radius="md"
       padding="lg"
       withCloseButton={!busy}
     >
       {message && (
-        <Text size="sm" c="slate.6" mb="lg" lh={1.625}>
+        <Text size="sm" c="dimmed" mb="lg" lh={1.625}>
           {message}
         </Text>
       )}

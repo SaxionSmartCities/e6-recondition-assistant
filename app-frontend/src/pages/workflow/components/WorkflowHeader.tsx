@@ -32,10 +32,10 @@ export function WorkflowHeader({ jobId, state, busy, onReload }: WorkflowHeaderP
     <Card withBorder shadow="sm" radius="md" p="md" mb="md">
       <Group justify="space-between" align="center" wrap="wrap">
         <Stack gap={4}>
-          <Text size="lg" fw={700} c="slate.9">Job {jobId}</Text>
+          <Text size="lg" fw={700} c="bright">Job {jobId}</Text>
           {state && (
             <Group gap="xs" align="center">
-              <Text size="sm" fw={500} c="slate.6">Status: {state.lifecycle}</Text>
+              <Text size="sm" fw={500} c="dimmed">Status: {state.lifecycle}</Text>
               <Badge color={getStatusColor(state.lifecycle)} variant="light" size="sm">
                 {state.lifecycle}
               </Badge>

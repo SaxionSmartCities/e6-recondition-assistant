@@ -1,4 +1,5 @@
 import React from 'react';
+import classes from './Button.module.css';
 import { Button as MantineButton, ButtonProps as MantineButtonProps } from '@mantine/core';
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
@@ -46,8 +47,7 @@ function Button({
       disabled={disabled}
       onClick={onClick}
       fw={600}
-      c={variant === 'secondary' ? 'slate.6' : undefined}
-      className={className || undefined}
+      className={[variant === 'secondary' ? classes.secondary : '', className].filter(Boolean).join(' ') || undefined}
       {...(rest as MantineButtonProps)}
     >
       {children}

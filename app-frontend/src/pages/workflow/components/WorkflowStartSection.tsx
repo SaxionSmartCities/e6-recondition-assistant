@@ -3,6 +3,7 @@ import { Alert, Button, Card, Group, NativeSelect, Paper, Stack, Text, TextInput
 import { PhotoCapture } from '../PhotoCapture';
 import { parseJobId } from '../workflowStorage';
 import { useWorkflowStart } from '../hooks/useWorkflowStart';
+import tone from '../tone.module.css';
 
 export function WorkflowStartSection() {
   const { t } = useTranslation();
@@ -71,7 +72,7 @@ export function WorkflowStartSection() {
               </Button>
             </Group>
             {searchError && (
-              <Text role="alert" size="sm" fw={500} c="danger.6">
+              <Text role="alert" size="sm" fw={500} c="danger">
                 {searchError}
               </Text>
             )}
@@ -105,12 +106,12 @@ export function WorkflowStartSection() {
                 </Text>
               )}
               {availability.status === 'unavailable' && (
-                <Text role="status" size="sm" c="warning.7">
+                <Text role="status" size="sm" className={tone.text} mod={{ tone: 'warning' }}>
                   No workflow is available for this device type.
                 </Text>
               )}
               {availability.status === 'error' && (
-                <Text role="alert" size="sm" fw={500} c="danger.6">
+                <Text role="alert" size="sm" fw={500} c="danger">
                   Could not check workflow availability. Check your connection and try again.
                 </Text>
               )}
@@ -142,8 +143,8 @@ export function WorkflowStartSection() {
             </Alert>
           ) : (
             pendingStart && (
-              <Paper withBorder p="sm" bg="warning.0" style={{ borderColor: 'var(--mantine-color-warning-2)' }}>
-                <Text size="sm" fw={500} c="warning.8">
+              <Paper withBorder p="sm" className={tone.panel} mod={{ tone: 'warning' }}>
+                <Text size="sm" fw={500}>
                   {t('photo.startPending', { device: pendingStart.deviceIdentifier, type: pendingStart.deviceTypeId })}
                 </Text>
               </Paper>

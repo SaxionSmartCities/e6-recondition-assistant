@@ -10,6 +10,11 @@ import { deviceTypesService } from '../../services/device-types.service';
 import WorkflowPage from './WorkflowPage';
 import en from '../../../public/locales/en/translation.json';
 import nl from '../../../public/locales/nl/translation.json';
+import type { ReactNode } from 'react';
+import { MantineProvider } from '@mantine/core';
+import { theme } from '../../theme/theme';
+
+const MantineWrapper = ({ children }: { children: ReactNode }) => <MantineProvider theme={theme}>{children}</MantineProvider>;
 
 const getTechnicians = vi.hoisted(() => vi.fn<(jobId: number) => Promise<{ displayName: string }[]>>());
 const roles = vi.hoisted(() => ({ value: ['operator'] }));
@@ -28,7 +33,7 @@ const state: WorkflowJobState & { snapshot: string } = {
   ] }),
 };
 function renderPage(path = '/workflow-jobs/1') {
-  return render(<MemoryRouter initialEntries={[path]}><Routes><Route path="/workflow-jobs" element={<WorkflowPage />} /><Route path="/workflow-jobs/:jobId" element={<WorkflowPage />} /></Routes></MemoryRouter>);
+  return render(<MemoryRouter initialEntries={[path]}><Routes><Route path="/workflow-jobs" element={<WorkflowPage />} /><Route path="/workflow-jobs/:jobId" element={<WorkflowPage />} /></Routes></MemoryRouter>, { wrapper: MantineWrapper });
 }
 function httpError(status: number) {
   return new AxiosError('failed', undefined, undefined, undefined, { status, statusText: '', data: {}, headers: {}, config: { headers: {} as never } });
@@ -949,7 +954,7 @@ describe('workflow', () => {
     let resolve!: (people: { displayName: string }[]) => void;
     getTechnicians.mockReturnValueOnce(new Promise((done) => { resolve = done; })).mockResolvedValueOnce([{ displayName: 'New technician' }]);
     vi.spyOn(workflowService, 'get').mockImplementation(async (id) => ({ ...state, jobId: id, lifecycle: 'ESCALATED', escalationPriority: 'URGENT' }));
-    render(<MemoryRouter initialEntries={['/workflow-jobs/1']}><Link to="/workflow-jobs/2">Switch job</Link><Routes><Route path="/workflow-jobs/:jobId" element={<WorkflowPage />} /></Routes></MemoryRouter>);
+    render(<MemoryRouter initialEntries={['/workflow-jobs/1']}><Link to="/workflow-jobs/2">Switch job</Link><Routes><Route path="/workflow-jobs/:jobId" element={<WorkflowPage />} /></Routes></MemoryRouter>, { wrapper: MantineWrapper });
     await screen.findByText('Loading technicians...');
     fireEvent.click(screen.getByText('Switch job'));
     expect(await screen.findByText('New technician')).toBeInTheDocument();

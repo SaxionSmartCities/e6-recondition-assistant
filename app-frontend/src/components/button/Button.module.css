@@ -1,0 +1,8 @@
+/* Secondary (orange) button: dark text on the light-mode orange, white text on the darker dark-mode orange. */
+.secondary {
+  color: var(--mantine-color-black);
+
+  :where([data-mantine-color-scheme='dark']) & {
+    color: var(--mantine-color-white);
+  }
+}

@@ -1,8 +1,16 @@
 .answerTile {
+  /* Tone colours: teal for pass, red for fail (see data-tone below). */
   --tile-accent: var(--mantine-color-teal-6);
-  --tile-hover-bg: var(--mantine-color-teal-0);
-  --tile-selected-bg: var(--mantine-color-teal-1);
-  --tile-selected-text: var(--mantine-color-teal-9);
+  --tile-tint-light: var(--mantine-color-teal-0);
+  --tile-tint-strong: var(--mantine-color-teal-1);
+  --tile-text-strong: var(--mantine-color-teal-9);
+
+  /* Light colour scheme. */
+  --tile-bg: var(--mantine-color-white);
+  --tile-text: var(--mantine-color-slate-8);
+  --tile-hover-bg: var(--tile-tint-light);
+  --tile-selected-bg: var(--tile-tint-strong);
+  --tile-selected-text: var(--tile-text-strong);
 
   display: flex;
   align-items: center;
@@ -11,16 +19,25 @@
   padding: var(--mantine-spacing-md);
   border: 2px solid var(--tile-accent);
   border-radius: var(--mantine-radius-md);
-  background-color: var(--mantine-color-white);
-  color: var(--mantine-color-slate-8);
+  background-color: var(--tile-bg);
+  color: var(--tile-text);
   text-align: left;
   transition: background-color 150ms ease, box-shadow 150ms ease;
 
   &[data-tone='fail'] {
     --tile-accent: var(--mantine-color-danger-6);
-    --tile-hover-bg: var(--mantine-color-danger-0);
-    --tile-selected-bg: var(--mantine-color-danger-1);
-    --tile-selected-text: var(--mantine-color-danger-9);
+    --tile-tint-light: var(--mantine-color-danger-0);
+    --tile-tint-strong: var(--mantine-color-danger-1);
+    --tile-text-strong: var(--mantine-color-danger-9);
+  }
+
+  /* Dark colour scheme: dark surface, light text, translucent tints of the accent. */
+  :where([data-mantine-color-scheme='dark']) & {
+    --tile-bg: var(--mantine-color-body);
+    --tile-text: var(--mantine-color-text);
+    --tile-hover-bg: color-mix(in srgb, var(--tile-accent) 15%, transparent);
+    --tile-selected-bg: color-mix(in srgb, var(--tile-accent) 30%, transparent);
+    --tile-selected-text: var(--mantine-color-white);
   }
 
   &:hover:not(:disabled):not([data-selected]) {

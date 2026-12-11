@@ -5,6 +5,7 @@ import type { WorkflowPayload } from '../../../services/workflow.service';
 import { PhotoCapture, type Photo } from '../PhotoCapture';
 import type { Rule, Section } from '../workflowStorage';
 import classes from './RuleExecutionCard.module.css';
+import tone from '../tone.module.css';
 
 export interface RuleExecutionCardProps {
   state: WorkflowJobState;
@@ -114,14 +115,14 @@ export function RuleExecutionCard({
         {supported && current && (
           <>
             <Stack gap={4}>
-              <Title order={2} size="sm" fw={700} tt="uppercase" c="brand.6" style={{ letterSpacing: '0.05em' }}>
+              <Title order={2} size="sm" fw={700} tt="uppercase" c="brand" style={{ letterSpacing: '0.05em' }}>
                 {current.section.displayName}
               </Title>
-              <Title order={3} size="h3" fw={600} c="slate.8">
+              <Title order={3} size="h3" fw={600}>
                 {current.rule.displayName}
               </Title>
               {current.rule.instructions && (
-                <Text c="slate.6" mt="xs">
+                <Text c="dimmed" mt="xs">
                   {current.rule.instructions}
                 </Text>
               )}
@@ -189,11 +190,11 @@ export function RuleExecutionCard({
 
             {/* Expandable Exception Panel (Alternative 1) */}
             {isFailSelected && (
-              <Paper withBorder p="md" bg="danger.0" style={{ borderColor: 'var(--mantine-color-danger-2)' }}>
+              <Paper withBorder p="md" className={tone.panel} mod={{ tone: 'danger' }}>
                 <Stack gap="md">
                   <Group gap="xs" wrap="nowrap">
-                    <Text fw={700} c="danger.8" aria-hidden>⚠</Text>
-                    <Text size="sm" fw={600} c="danger.8">
+                    <Text fw={700} aria-hidden>⚠</Text>
+                    <Text size="sm" fw={600}>
                       {isSafetyGate
                         ? 'Hazard identified — submitting will escalate this job for technician review.'
                         : 'Defect identified — stage required evidence before proceeding.'}
@@ -226,7 +227,7 @@ export function RuleExecutionCard({
             )}
 
             {activePreview?.final && !isHazardous && (
-              <Paper withBorder p="md" bg="brand.0" style={{ borderColor: 'var(--mantine-color-brand-2)' }}>
+              <Paper withBorder p="md" className={tone.panel} mod={{ tone: 'brand' }}>
                 <PhotoCapture
                   label={t('photo.final')}
                   photos={finalPhotos}

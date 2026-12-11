@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import classes from './PhotoCapture.module.css';
 import { Button, Fieldset, Group, Paper, Stack, Text, ThemeIcon } from '@mantine/core';
 
 export type Photo = { id: string; file: File; revision?: number; path?: string };
@@ -32,7 +33,7 @@ export function PhotoCapture({ label, photos, onChange, disabled }: {
           component="label"
           withBorder
           p="sm"
-          bg="slate.0"
+          className={classes.surface}
           mih={52}
           display="flex"
           style={{
@@ -44,7 +45,7 @@ export function PhotoCapture({ label, photos, onChange, disabled }: {
             opacity: disabled ? 0.5 : 1,
           }}
         >
-          <Text size="sm" fw={500} c="slate.7">{t('photo.select')}</Text>
+          <Text size="sm" fw={500}>{t('photo.select')}</Text>
           <input
             type="file"
             accept={ACCEPTED_TYPES.join(',')}
@@ -67,11 +68,11 @@ export function PhotoCapture({ label, photos, onChange, disabled }: {
             }}
           />
         </Paper>
-        {invalid && <Text size="sm" c="danger.6">{t('photo.invalid')}</Text>}
+        {invalid && <Text size="sm" c="danger">{t('photo.invalid')}</Text>}
         {photos.length > 0 && (
           <Stack component="ul" gap="xs" m={0} p={0} style={{ listStyle: 'none' }}>
             {photos.map((photo) => (
-              <Paper component="li" key={photo.id} withBorder p="xs" bg="slate.0">
+              <Paper component="li" key={photo.id} withBorder p="xs" className={classes.surface}>
                 <Group justify="space-between" wrap="nowrap" gap="sm">
                   <Group gap="xs" wrap="nowrap" miw={0}>
                     <ThemeIcon size="sm" radius="xl" color="teal" variant="light" aria-hidden>✓</ThemeIcon>

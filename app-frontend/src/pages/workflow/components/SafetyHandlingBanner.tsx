@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Alert, List, Paper, Stack, Text } from '@mantine/core';
 import type { WorkflowJobState } from '@api/model';
 import { hasInstruction } from '../workflowStorage';
+import tone from '../tone.module.css';
 
 export interface SafetyHandlingBannerProps {
   jobId: number;
@@ -28,31 +29,31 @@ export function SafetyHandlingBanner({ jobId, state, urgent, technicians }: Safe
 
       {state.handlingInstructions && (
         <Alert color="danger" variant="light" title={`${t('workflow.handlingInstructions', 'Handling Instructions')}:`}>
-          <Text fw={500} c="danger.9">{state.handlingInstructions}</Text>
+          <Text fw={500} className={tone.text} mod={{ tone: 'danger' }}>{state.handlingInstructions}</Text>
         </Alert>
       )}
 
       {state.lifecycle === 'ESCALATED' && state.safetyEscalationPriority && (
-        <Text fw={500} c="warning.8">
+        <Text fw={500} className={tone.text} mod={{ tone: 'warning' }}>
           {t('workflow.safetyPriority')}: {t(`workflow.priority.${state.safetyEscalationPriority}`)}
         </Text>
       )}
 
       {state.lifecycle === 'ESCALATED' && state.escalationPriority && (
-        <Paper withBorder p="sm" bg="warning.0" style={{ borderColor: 'var(--mantine-color-warning-2)' }}>
-          <Text fw={600} c="warning.9">
+        <Paper withBorder p="sm" className={tone.panel} mod={{ tone: 'warning' }}>
+          <Text fw={600}>
             {t('workflow.escalationPriority')}: {t(`workflow.priority.${state.escalationPriority}`)}
           </Text>
-          <Text size="sm" c="warning.8">
+          <Text size="sm">
             {t(state.escalationPriority === 'URGENT' ? 'workflow.urgentGuidance' : 'workflow.reviewGuidance')}
           </Text>
         </Paper>
       )}
 
       {urgent && (
-        <Paper withBorder p="sm" bg="danger.0" style={{ borderColor: 'var(--mantine-color-danger-2)' }}>
+        <Paper withBorder p="sm" className={tone.panel} mod={{ tone: 'danger' }}>
           <Stack gap={4}>
-            <Text fw={600} c="danger.9">{t('workflowPresentation.technicians')}</Text>
+            <Text fw={600}>{t('workflowPresentation.technicians')}</Text>
             {(!technicians || technicians.jobId !== jobId || technicians.status === 'loading') && (
               <Text role="status">{t('workflowPresentation.techniciansLoading')}</Text>
             )}

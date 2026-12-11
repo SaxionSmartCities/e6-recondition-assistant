@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Card, Group, Paper, Stack, Text, Textarea, Button } from '@mantine/core';
 import type { WorkflowJobState } from '@api/model';
 import type { WorkflowCommand } from '../../../services/workflow.service';
+import tone from '../tone.module.css';
 
 export interface LifecycleActionBarProps {
   state: WorkflowJobState;
@@ -123,9 +124,9 @@ export function LifecycleActionBar({
         </Group>
 
         {showTerminate && isTerminating && (
-          <Paper withBorder p="md" radius="md" bg="var(--mantine-color-danger-0)">
+          <Paper withBorder p="md" radius="md" className={tone.panel} mod={{ tone: 'danger' }}>
             <Stack gap="sm">
-              <Text fw={600} size="sm" c="danger.8">
+              <Text fw={600} size="sm">
                 {t('lifecycleActions.terminationTitle', 'Termination Request')}
               </Text>
               <Textarea

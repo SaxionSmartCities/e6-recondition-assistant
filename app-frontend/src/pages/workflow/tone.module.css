@@ -1,0 +1,48 @@
+/*
+ * Scheme-aware tinted panels and tone text for the workflow pages.
+ * Set the tone with mod={{ tone: 'danger' | 'warning' | 'brand' }}; text inside a panel inherits its colour.
+ */
+.panel,
+.text {
+  --tone-0: var(--mantine-color-danger-0);
+  --tone-2: var(--mantine-color-danger-2);
+  --tone-3: var(--mantine-color-danger-3);
+  --tone-6: var(--mantine-color-danger-6);
+  --tone-8: var(--mantine-color-danger-8);
+
+  &[data-tone='warning'] {
+    --tone-0: var(--mantine-color-warning-0);
+    --tone-2: var(--mantine-color-warning-2);
+    --tone-3: var(--mantine-color-warning-3);
+    --tone-6: var(--mantine-color-warning-6);
+    --tone-8: var(--mantine-color-warning-8);
+  }
+
+  &[data-tone='brand'] {
+    --tone-0: var(--mantine-color-brand-0);
+    --tone-2: var(--mantine-color-brand-2);
+    --tone-3: var(--mantine-color-brand-3);
+    --tone-6: var(--mantine-color-brand-6);
+    --tone-8: var(--mantine-color-brand-8);
+  }
+}
+
+.panel {
+  background-color: var(--tone-0);
+  border-color: var(--tone-2);
+  color: var(--tone-8);
+
+  :where([data-mantine-color-scheme='dark']) & {
+    background-color: color-mix(in srgb, var(--tone-6) 12%, transparent);
+    border-color: color-mix(in srgb, var(--tone-6) 45%, transparent);
+    color: var(--tone-2);
+  }
+}
+
+.text {
+  color: var(--tone-8);
+
+  :where([data-mantine-color-scheme='dark']) & {
+    color: var(--tone-3);
+  }
+}

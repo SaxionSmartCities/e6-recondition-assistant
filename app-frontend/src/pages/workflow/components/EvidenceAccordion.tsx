@@ -48,7 +48,7 @@ export function EvidenceAccordion({
 
         {hasRepairHistory && (
           <Stack gap="xs">
-            <Title order={2} size="h4" c="slate.8">{t('repair.history')}</Title>
+            <Title order={2} size="h4">{t('repair.history')}</Title>
             <List spacing={4} withPadding>
               {state.history.map(
                 (event) =>

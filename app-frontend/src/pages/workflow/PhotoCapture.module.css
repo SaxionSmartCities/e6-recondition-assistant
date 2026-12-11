@@ -1,0 +1,10 @@
+/* Drop zone and photo rows: a subtle surface in both colour schemes. */
+.surface {
+  background-color: var(--mantine-color-slate-0);
+  color: var(--mantine-color-slate-7);
+
+  :where([data-mantine-color-scheme='dark']) & {
+    background-color: var(--mantine-color-dark-6);
+    color: var(--mantine-color-dark-1);
+  }
+}

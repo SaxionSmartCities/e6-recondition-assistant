@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { Button, Group, Paper, Stack, Text } from '@mantine/core';
 import type { PendingJob } from '../workflowStorage';
+import tone from '../tone.module.css';
 
 export interface PendingUploadRecoveryBannerProps {
   pendingJob: PendingJob | 'unrecoverable' | null;
@@ -31,7 +32,7 @@ export function PendingUploadRecoveryBanner({
           : 'photo.uploadPending';
 
   return (
-    <Paper role="status" withBorder p="md" mb="md" bg="warning.0" c="warning.9" style={{ borderColor: 'var(--mantine-color-warning-3)' }}>
+    <Paper role="status" withBorder p="md" mb="md" className={tone.panel} mod={{ tone: 'warning' }}>
       <Stack gap="xs">
         <Text fw={500}>{t(messageKey)}</Text>
         <Group gap="sm">
