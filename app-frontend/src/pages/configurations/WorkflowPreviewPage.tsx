@@ -9,7 +9,7 @@ import { usersService } from '../../services/users.service';
 
 export default function WorkflowPreviewPage() {
   const { t } = useTranslation();
-  const { user, loading, initialized, login } = useAuth();
+  const { user } = useAuth();
   const allowed = !!user && (user.hasRole('supervisor') || user.hasRole('administrator'));
   const [identity, setIdentity] = useState<User>();
   const [types, setTypes] = useState<DeviceType[]>([]);
@@ -52,8 +52,7 @@ export default function WorkflowPreviewPage() {
     finally { setBusy(false); }
   }
 
-  if (loading || !initialized) return <Container><Text>{t('preview.loading')}</Text></Container>;
-  if (!user) return <Container><Button onClick={() => void login()}>{t('logIn')}</Button></Container>;
+  if (!user) return null;
   if (!allowed) return <Container><Alert role="alert">{t('preview.accessDenied')}</Alert></Container>;
   const ownOrg = identity?.status === 'ACTIVE' && identity.organization?.id != null;
   const section = preview?.snapshot.sections.find((s) => s.occurrenceId === state?.cursor?.occurrenceId);

@@ -15,6 +15,7 @@
   "applicationName": "Reconditioning Assistant",
   "logIn": "Log in",
   "logo": "Logo",
+  "noAccess": "Uw account heeft geen toegang tot deze applicatie.",
   "logOut": "Log out",
   "menuHome": "Home",
   "openUserMenu": "Open user menu",
@@ -26,7 +27,7 @@
   "preview": {
     "nav": "Werkstroomvoorbeeld", "title": "Werkstroomvoorbeeld — alleen simulatie",
     "description": "Er wordt geen werkorder aangemaakt of gewijzigd. Gebeurtenissen blijven in deze browsersessie en worden alleen naar het voorbeeld-endpoint verzonden. Bij herladen of verlaten van deze pagina verdwijnen ze.",
-    "loading": "Laden…", "accessDenied": "Alleen supervisors en beheerders hebben toegang tot het werkstroomvoorbeeld.",
+    "accessDenied": "Alleen supervisors en beheerders hebben toegang tot het werkstroomvoorbeeld.",
     "loadError": "Toegang tot het voorbeeld of apparaattypen konden niet worden geladen.", "startError": "Het voorbeeld kon niet worden gestart. De configuratie is mogelijk niet beschikbaar of vereist niet-ondersteund bewijsmateriaal.", "actionError": "De voorbeeldactie is mislukt. Er is geen gebeurtenis toegevoegd; probeer opnieuw of herstart het voorbeeld.", "retry": "Opnieuw proberen",
     "organizationRequired": "Een actief account met een organisatie is vereist.", "ownOrganization": "Eigen organisatie", "deviceType": "Apparaattype", "start": "Voorbeeld starten", "restart": "Voorbeeld herstarten",
     "provenance": "Vastgelegde herkomst van bronnen", "sourceContent": "Broninhoud", "sources": { "family": "familie", "type": "type", "organization": "organisatie", "global": "globaal" },

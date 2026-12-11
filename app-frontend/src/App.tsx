@@ -15,24 +15,31 @@ import ConfigurationShell from './pages/configurations/ConfigurationShell';
 import RulesPage from './pages/configurations/RulesPage';
 import EffectiveConfigurationPage from './pages/configurations/EffectiveConfigurationPage';
 import WorkflowPreviewPage from './pages/configurations/WorkflowPreviewPage';
+import ProtectedRoute from './features/authentication/ProtectedRoute';
 
 const router = createBrowserRouter([
   {
     element: <AppLayout />,
     children: [
       { path: '/', element: <LandingPage /> },
-      { path: '/workflow-jobs', element: <WorkflowPage /> },
-      { path: '/workflow-jobs/:jobId', element: <WorkflowPage /> },
+      // Every page except the landing page requires a signed-in user.
       {
-        element: <ConfigurationShell />,
+        element: <ProtectedRoute />,
         children: [
-          { path: '/configurations', element: <SetsPage /> },
-          { path: '/configurations/rules', element: <RulesPage /> },
-          { path: '/configurations/effective', element: <EffectiveConfigurationPage /> },
-          { path: '/configurations/preview', element: <WorkflowPreviewPage /> },
-          { path: '/configurations/sets/:setId', element: <VersionsPage /> },
-          { path: '/configurations/versions/:versionId', element: <VersionPage /> },
-          { path: '/configurations/versions/:versionId/edit', element: <DraftEditor /> },
+          { path: '/workflow-jobs', element: <WorkflowPage /> },
+          { path: '/workflow-jobs/:jobId', element: <WorkflowPage /> },
+          {
+            element: <ConfigurationShell />,
+            children: [
+              { path: '/configurations', element: <SetsPage /> },
+              { path: '/configurations/rules', element: <RulesPage /> },
+              { path: '/configurations/effective', element: <EffectiveConfigurationPage /> },
+              { path: '/configurations/preview', element: <WorkflowPreviewPage /> },
+              { path: '/configurations/sets/:setId', element: <VersionsPage /> },
+              { path: '/configurations/versions/:versionId', element: <VersionPage /> },
+              { path: '/configurations/versions/:versionId/edit', element: <DraftEditor /> },
+            ],
+          },
         ],
       },
     ],

@@ -8,7 +8,7 @@ import { rulesCatalog } from '../../services/configurations.service';
 import { useRequest } from './useRequest';
 
 export default function RulesPage() {
-  const { user, loading: authLoading, initialized, login } = useAuth();
+  const { user } = useAuth();
   const { t } = useTranslation();
   const [params, setParams] = useSearchParams();
   const search = params.get('search') ?? '';
@@ -41,8 +41,7 @@ export default function RulesPage() {
     });
   }
 
-  if (authLoading || !initialized) return <Container><Text>{t('busy')}</Text></Container>;
-  if (!user) return <Container><Button onClick={() => void login()}>{t('logIn')}</Button></Container>;
+  if (!user) return null;
 
   const filtered = rules?.filter((rule) => `${rule.displayName} ${rule.ruleKey}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()));
   const detail = filtered?.find((rule) => String(rule.id) === selected);

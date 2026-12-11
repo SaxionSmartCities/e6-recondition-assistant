@@ -1,42 +1,48 @@
 import { useEffect, type ReactNode } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
-import { useAuth } from '../../context/useAuth';
+import { useTranslation } from 'react-i18next';
+import { Navigate, Outlet, useLocation } from 'react-router-dom';
+import { Center, Loader } from '@mantine/core';
 import { toast } from 'react-toastify';
+import { useAuth } from '../../context/useAuth';
 
 export interface ProtectedRouteProps {
-  children: ReactNode;
+  /** Content to protect; when omitted, the matched child route is rendered. */
+  children?: ReactNode;
 }
 
+/**
+ * Renders its content only for a signed-in user. A visitor without a Keycloak session is sent to the
+ * Keycloak login and returns to the requested page; a Keycloak session without a usable application
+ * user (for example, no valid organization claim) is sent to the landing page.
+ * This is a convenience for the user: the backend remains the security boundary.
+ */
 export function ProtectedRoute({ children }: ProtectedRouteProps): ReactNode {
-  const { user, loading, initialized, initAuth, login } = useAuth();
+  const { user, loading, initialized, keycloak, login } = useAuth();
+  const { t } = useTranslation();
   const location = useLocation();
-  const navigate = useNavigate();
+  const ready = initialized && !loading;
+  const signedOut = ready && !user && !keycloak.authenticated;
+  const noAccess = ready && !user && Boolean(keycloak.authenticated);
 
   useEffect(() => {
-    void initAuth();
-  }, [initAuth]);
-
-  useEffect(() => {
-    if (initialized && !loading && !user) {
-      toast.error('You are not logged in');
-      navigate('/', { replace: true });
-      // Redirect to Keycloak and return to current location after login
-      // void login({
-      //   redirectUri: window.location.origin + location.pathname + location.search + location.hash,
-      // });
+    if (signedOut) {
+      void login({ redirectUri: window.location.origin + location.pathname + location.search + location.hash });
     }
-  }, [initialized, loading, user, login, location, navigate]);
+  }, [signedOut, login, location]);
 
-  // 1. Wait for Keycloak initialization/SSO check to finish
-  if (!initialized || loading) return null;
+  useEffect(() => {
+    if (noAccess) toast.error(t('noAccess'));
+  }, [noAccess, t]);
 
-  // 2. While redirecting unauthenticated user to Keycloak
-  if (!user) return null;
-
-  // 3. Role-based authorization checks for authenticated users
-  // Not needed now
-
-  return children;
+  if (noAccess) return <Navigate to="/" replace />;
+  if (!user) {
+    return (
+      <Center py="xl">
+        <Loader aria-label={t('busy')} />
+      </Center>
+    );
+  }
+  return children ?? <Outlet />;
 }
 
 export default ProtectedRoute;

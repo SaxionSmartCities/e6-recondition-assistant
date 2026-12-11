@@ -10,7 +10,7 @@ import { usersService } from '../../services/users.service';
 import { useRequest } from './useRequest';
 
 export default function EffectiveConfigurationPage() {
-  const { user, loading: authLoading, initialized, login } = useAuth();
+  const { user } = useAuth();
   const { t } = useTranslation();
   const [params, setParams] = useSearchParams();
   const typeId = params.get('type') ?? '';
@@ -69,18 +69,7 @@ export default function EffectiveConfigurationPage() {
     });
   }
 
-  if (authLoading || !initialized)
-    return (
-      <Container>
-        <Text>{t('busy')}</Text>
-      </Container>
-    );
-  if (!user)
-    return (
-      <Container>
-        <Button onClick={() => void login()}>{t('logIn')}</Button>
-      </Container>
-    );
+  if (!user) return null;
   if (!admin && !supervisor)
     return (
       <Container>

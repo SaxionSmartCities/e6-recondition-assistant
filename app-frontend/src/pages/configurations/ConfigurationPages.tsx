@@ -43,14 +43,6 @@ function Message({ error, retry }: { error: unknown; retry?: () => void }) {
   return <Alert color="red" role="alert">{t(`configuration.${errorKey(error)}`)} {retry && <Button size="xs" onClick={retry}>{t('configuration.retry')}</Button>}</Alert>;
 }
 
-function Gate({ children }: { children: React.ReactNode }) {
-  const { user, loading, initialized, login } = useAuth();
-  const { t } = useTranslation();
-  if (loading || !initialized) return <Text>{t('busy')}</Text>;
-  if (!user) return <Button onClick={() => void login()}>{t('logIn')}</Button>;
-  return children;
-}
-
 function useUnsavedChanges(dirty: boolean) {
   const { t } = useTranslation();
   useBlocker(useCallback(() => dirty && !window.confirm(t('configuration.discard')), [dirty, t]));
@@ -150,7 +142,7 @@ export function SetsPage() {
          f.categoryEu10?.toLowerCase().includes(familySearch))
     );
 
-  return <Container size="xl" py="xl"><Gate><Stack>
+  return <Container size="xl" py="xl"><Stack>
     <Group justify="space-between" align="center">
       <Title>{t('configuration.title')}</Title>
       <SegmentedControl
@@ -204,7 +196,7 @@ export function SetsPage() {
       {(capabilities.admin || capabilities.organizationId != null) && <Group align="end">{capabilities.admin && <><Select label={t('configuration.scope')} value={scope} onChange={(v) => setScope(v ?? 'GLOBAL')} data={['GLOBAL', 'ORGANIZATION']} />{scope === 'ORGANIZATION' && <TextInput type="number" label={t('configuration.organization')} value={organization} onChange={(e) => setOrganization(e.currentTarget.value)} />}</>}<TextInput label={t(capabilities.admin && scope === 'GLOBAL' ? 'configuration.newGlobal' : 'configuration.newOrganization')} value={name} onChange={(e) => setName(e.currentTarget.value)} /><Button disabled={(view === 'types' ? !selected : (!selectedFamily || familySetExists)) || !name.trim() || (capabilities.admin && scope === 'ORGANIZATION' && (!Number.isInteger(Number(organization)) || Number(organization) <= 0))} loading={saving} onClick={() => void create()}>{t('configuration.create')}</Button></Group>}
     </Stack></Grid.Col></Grid>
     <Message error={capabilities.identity.error} retry={() => void capabilities.identity.reload()} />
-  </Stack></Gate></Container>;
+  </Stack></Container>;
 }
 
 export function VersionsPage() {
@@ -260,7 +252,7 @@ export function VersionsPage() {
     try { await configurationSets.updateConfigurationSet(set.id, { displayName: name.trim(), recordVersion: set.recordVersion }); setName(''); await result.reload(); }
     catch (e) { result.setError(e); if (errorKey(e) === 'conflict') { setRenameConflict(true); setRenameReview(false); } } finally { setSaving(false); }
   }
-  return <Container size="md" py="xl"><Gate><Stack>
+  return <Container size="md" py="xl"><Stack>
     <Breadcrumbs><Link to={`/configurations${params.toString() ? `?${params}` : ''}`}>{t('configuration.title')}</Link>{result.data && <Text>{result.data.set.displayName}</Text>}</Breadcrumbs>
     <Group align="center">
       <Title>{result.data?.set.displayName ?? t('configuration.versions')}</Title>
@@ -301,7 +293,7 @@ export function VersionsPage() {
         )}
       </Stack>}
     </>}
-  </Stack></Gate></Container>;
+  </Stack></Container>;
 }
 
 export function VersionPage() {
@@ -322,7 +314,7 @@ export function VersionPage() {
   function selectSection(id: number) {
     setParams((current) => { const next = new URLSearchParams(current); next.set('section', String(id)); return next; });
   }
-  return <Container size="xl" py="xl"><Gate><Stack>
+  return <Container size="xl" py="xl"><Stack>
     <Breadcrumbs><Link to={`/configurations${query}`}>{t('configuration.title')}</Link>{result.data?.set && <Link to={`/configurations/sets/${result.data.set.id}${query}`}>{result.data.set.displayName}</Link>}{result.data && <Text>{t('configuration.version')} {result.data.version.versionNumber}</Text>}</Breadcrumbs>
     {result.data && <Link to={`/configurations/sets/${result.data.version.configurationSetId}${query}`}>{t('configuration.backVersions')}</Link>}
     <Group align="center">
@@ -384,7 +376,7 @@ export function VersionPage() {
         </>}
       </Stack></Grid.Col></Grid>}
     </>}
-  </Stack></Gate></Container>;
+  </Stack></Container>;
 }
 
 function PublicationReview({ setId, versionId, onPublished }: { setId: number; versionId: number; onPublished: () => void }) {
@@ -701,7 +693,7 @@ export function DraftEditor() {
     if (target < 0 || target >= ruleIds.length) return;
     const next = [...ruleIds]; [next[index], next[target]] = [next[target], next[index]]; setRuleIds(next); setDirty(true);
   }
-  return <Container size="md" py="xl"><Gate><Stack>
+  return <Container size="md" py="xl"><Stack>
     {result.data && <Link to={`/configurations/sets/${result.data.version.configurationSetId}${params.toString() ? `?${params}` : ''}`}>{t('configuration.backVersions')}</Link>}
     <Group align="center">
       <Title>{t('configuration.version')} {result.data?.version.versionNumber}</Title>
@@ -773,5 +765,5 @@ export function DraftEditor() {
         <Button variant="default" disabled={saving} onClick={() => { if ((dirty || createdRuleId) && !window.confirm(t('configuration.discard'))) return; setEditing(null); setRule(null); setDirty(false); setCreatedRuleId(null); setConflicted(false); }}>{t('cancel')}</Button>
       </Stack>)}</Grid.Col></Grid>
     </>}
-  </Stack></Gate></Container>;
+  </Stack></Container>;
 }

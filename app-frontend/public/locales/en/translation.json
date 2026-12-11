@@ -15,6 +15,7 @@
   },
   "logIn": "Sign In",
   "logo": "Logo",
+  "noAccess": "Your account has no access to this application.",
   "logOut": "Log out",
   "menuHome": "Home",
   "openUserMenu": "Open user menu",
@@ -26,7 +27,7 @@
   "preview": {
     "nav": "Workflow preview", "title": "Workflow preview — simulation only",
     "description": "No job is created or changed. Events remain in this browser session and are sent only to the preview replay endpoint. Reloading or leaving this page discards them.",
-    "loading": "Loading…", "accessDenied": "Only supervisors and administrators can access workflow preview.",
+    "accessDenied": "Only supervisors and administrators can access workflow preview.",
     "loadError": "Unable to load preview access or device types.", "startError": "Unable to start preview. The configuration may be unavailable or require unsupported evidence.", "actionError": "Preview action failed. No event was added; retry or restart the preview.", "retry": "Retry",
     "organizationRequired": "An active account with an organization is required.", "ownOrganization": "Own organization", "deviceType": "Device type", "start": "Start preview", "restart": "Restart preview",
     "provenance": "Pinned source provenance", "sourceContent": "Source content", "sources": { "family": "family", "type": "type", "organization": "organization", "global": "global" },
