@@ -81,6 +81,13 @@ export default function RulesPage() {
           <Text>{t('ruleCatalog.globalApplicability')}: {t(detail.global ? 'configuration.yes' : 'configuration.no')}</Text>
           <Text>{t('ruleCatalog.familyId')}: {detail.deviceFamilyId ?? '—'}</Text>
           <Text>{t('configuration.description')}: {detail.description ?? '—'}</Text>
+          {detail.scrapOnFailure && <Text>{t('configuration.scrapOnFailure')}: {t('configuration.yes')}</Text>}
+          {detail.handlingInstructions && <Text>{t('configuration.handlingInstructions')}: {detail.handlingInstructions}</Text>}
+          {detail.hazardousAnswer && <Text>{t('configuration.hazardousAnswer')}: {detail.hazardousAnswer}</Text>}
+          {detail.safetyPriority && <Text>{t('configuration.safetyPriority')}: {detail.safetyPriority}</Text>}
+          {detail.photoRequired && <Text>{t('configuration.photoRequired')}: {t('configuration.yes')}</Text>}
+          {detail.lockJobOnUnacceptableOutcome && <Text>{t('configuration.lockJobOnUnacceptableOutcome')}: {t('configuration.yes')}</Text>}
+          {detail.fixable && <Text>{t('configuration.fixable')}: {t('configuration.yes')}{detail.correctiveAction ? ` (${detail.correctiveAction})` : ''}</Text>}
           <Text>{t('ruleCatalog.recordVersion')}: {detail.recordVersion}</Text>
         </Stack>}
       </Grid.Col>

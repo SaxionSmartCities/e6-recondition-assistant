@@ -157,6 +157,14 @@ export function VersionsPage() {
   const [name, setName] = useState('');
   const [renameConflict, setRenameConflict] = useState(false);
   const [renameReview, setRenameReview] = useState(false);
+  const [showInstructions, setShowInstructions] = useState(false);
+  const [instructions, setInstructions] = useState<Record<string, string>>({
+    ON_HOLD: '',
+    ESCALATED: '',
+    IN_REPAIR: '',
+    COMPLETED: '',
+    SCRAPPED: '',
+  });
   useUnsavedChanges(!!name.trim());
   const load = useCallback(async () => {
     const [sets, versions] = await Promise.all([configurationSets.listConfigurationSets(), configurationSets.listConfigurationVersions(Number(setId))]);
@@ -168,8 +176,19 @@ export function VersionsPage() {
   const writable = capabilities.canWriteSet(result.data?.set);
   async function create() {
     setSaving(true);
+    const activeInstructions = Object.fromEntries(
+      Object.entries(instructions).filter(([_, v]) => v.trim())
+    );
     try {
-      const response = await configurationSets.createDraftVersion(Number(setId), source ? { sourceVersionId: Number(source) } : {});
+      const response = await configurationSets.createDraftVersion(
+        Number(setId),
+        source || Object.keys(activeInstructions).length > 0
+          ? {
+              ...(source ? { sourceVersionId: Number(source) } : {}),
+              ...(Object.keys(activeInstructions).length > 0 ? { statusInstructions: activeInstructions } : {}),
+            }
+          : {}
+      );
       navigate(`/configurations/versions/${response.data.id}${params.toString() ? `?${params}` : ''}`);
     } catch (e) { result.setError(e); } finally { setSaving(false); }
   }
@@ -190,7 +209,28 @@ export function VersionsPage() {
       {result.data.versions.length > 0 && <Table.ScrollContainer minWidth={350}><Table><Table.Thead><Table.Tr><Table.Th>{t('configuration.version')}</Table.Th><Table.Th>{t('configuration.status')}</Table.Th></Table.Tr></Table.Thead><Table.Tbody>
         {result.data.versions.map((v) => <Table.Tr key={v.id}><Table.Td><Link to={`/configurations/versions/${v.id}${params.toString() ? `?${params}` : ''}`}>#{v.versionNumber}</Link></Table.Td><Table.Td><Badge>{v.status}</Badge></Table.Td></Table.Tr>)}
       </Table.Tbody></Table></Table.ScrollContainer>}
-      {writable && <Group align="end"><Select label={t('configuration.copy')} clearable value={source} onChange={setSource} data={result.data.versions.map((v) => ({ value: String(v.id), label: `#${v.versionNumber} — ${v.status}` }))} /><Button disabled={!!name.trim()} loading={saving} onClick={() => void create()}>{t('configuration.createDraft')}</Button></Group>}
+      {writable && <Stack gap="xs">
+        <Group align="end">
+          <Select label={t('configuration.copy')} clearable value={source} onChange={setSource} data={result.data.versions.map((v) => ({ value: String(v.id), label: `#${v.versionNumber} — ${v.status}` }))} />
+          <Button variant="subtle" size="sm" onClick={() => setShowInstructions((prev) => !prev)}>
+            {t('configuration.statusInstructions')} {showInstructions ? '▲' : '▼'}
+          </Button>
+          <Button disabled={!!name.trim()} loading={saving} onClick={() => void create()}>{t('configuration.createDraft')}</Button>
+        </Group>
+        {showInstructions && (
+          <Stack gap="xs" p="xs" style={{ border: '1px solid var(--mantine-color-gray-3)', borderRadius: 'var(--mantine-radius-sm)' }}>
+            <Text fw={600}>{t('configuration.statusInstructions')}</Text>
+            {['ON_HOLD', 'ESCALATED', 'IN_REPAIR', 'COMPLETED', 'SCRAPPED'].map((status) => (
+              <TextInput
+                key={status}
+                label={t('configuration.statusInstruction', { status })}
+                value={instructions[status] ?? ''}
+                onChange={(e) => setInstructions({ ...instructions, [status]: e.currentTarget.value })}
+              />
+            ))}
+          </Stack>
+        )}
+      </Stack>}
     </>}
   </Stack></Gate></Container>;
 }
@@ -220,10 +260,44 @@ export function VersionPage() {
     {result.loading && <Text>{t('busy')}</Text>}<Message error={result.error} retry={() => void result.reload()} />
     {result.data && <><Group><Badge>{result.data.version.status}</Badge><Text>{t('configuration.readOnly')}</Text>{writable && <Button component={Link} to={`/configurations/versions/${versionId}/edit${query}`}>{t('configuration.editable')}</Button>}</Group>
       {writable && <PublicationReview key={result.data.version.id} setId={result.data.version.configurationSetId} versionId={result.data.version.id} onPublished={() => void result.reload()} />}
+      {result.data.version.metadata?.statusInstructions && typeof result.data.version.metadata.statusInstructions === 'object' && Object.keys(result.data.version.metadata.statusInstructions).length > 0 && (
+        <Stack gap="xs">
+          <Title order={3}>{t('configuration.statusInstructions')}</Title>
+          {Object.entries(result.data.version.metadata.statusInstructions as Record<string, string>).map(([st, text]) => (
+            <Text key={st}><Text span fw={600}>{st}:</Text> {text}</Text>
+          ))}
+        </Stack>
+      )}
       {result.data.version.sections.length === 0 ? <Text>{t('configuration.emptySections')}</Text> : <Grid><Grid.Col span={{ base: 12, md: 4 }}><Stack><Title order={2}>{t('configuration.sections')}</Title>
         {[...result.data.version.sections].sort((a, b) => a.sortOrder - b.sortOrder).map((section) => <Button key={section.id} variant={selected?.id === section.id ? 'filled' : 'light'} aria-pressed={selected?.id === section.id} onClick={() => selectSection(section.id)}>{section.sortOrder}. {section.sectionDefinitionKey}</Button>)}
       </Stack></Grid.Col><Grid.Col span={{ base: 12, md: 8 }}><Stack>
-        {!selected ? <Text>{t('configuration.selectSection')}</Text> : <><Title order={2}>{selected.sectionDefinitionKey}</Title><Text>{t('configuration.order')}: {selected.sortOrder}</Text><Text>{t('configuration.required')}: {t(selected.required ? 'configuration.yes' : 'configuration.no')}</Text><Text>{t('configuration.mode')}: {selected.overrideMode}</Text><Title order={3}>{t('configuration.rules')}</Title>{selected.rules.length === 0 && <Text>{t('configuration.emptyRules')}</Text>}{selected.rules.map(({ rule }) => <Stack key={rule.id} gap={0}><Text fw={600}>{rule.displayName} ({rule.ruleKey})</Text><Text>{rule.ruleType}</Text>{rule.description && <Text>{rule.description}</Text>}</Stack>)}</>}
+        {!selected ? <Text>{t('configuration.selectSection')}</Text> : <><Title order={2}>{selected.sectionDefinitionKey}</Title>
+          <Text>{t('configuration.order')}: {selected.sortOrder}</Text>
+          <Text>{t('configuration.required')}: {t(selected.required ? 'configuration.yes' : 'configuration.no')}</Text>
+          <Text>{t('configuration.mode')}: {selected.overrideMode}</Text>
+          {(selected.scoreLowerCutoff != null || selected.scoreUpperCutoff != null) && (
+            <Text>{t('configuration.scoreCutoffs')}: {selected.scoreLowerCutoff ?? '—'} – {selected.scoreUpperCutoff ?? '—'}</Text>
+          )}
+          {selected.scrapOnAllScoredRulesFail != null && (
+            <Text>{t('configuration.scrapOnAllScoredRulesFail')}: {t(selected.scrapOnAllScoredRulesFail ? 'configuration.yes' : 'configuration.no')}</Text>
+          )}
+          <Title order={3}>{t('configuration.rules')}</Title>
+          {selected.rules.length === 0 && <Text>{t('configuration.emptyRules')}</Text>}
+          {selected.rules.map(({ rule: item, scoreWeight }) => (
+            <Stack key={item.id} gap={0}>
+              <Text fw={600}>{item.displayName} ({item.ruleKey})</Text>
+              <Text>{item.ruleType}{scoreWeight != null ? ` — ${t('configuration.ruleWeight', { weight: scoreWeight })}` : ''}</Text>
+              {item.description && <Text>{item.description}</Text>}
+              {item.scrapOnFailure && <Text>{t('configuration.scrapOnFailure')}: {t('configuration.yes')}</Text>}
+              {item.handlingInstructions && <Text>{t('configuration.handlingInstructions')}: {item.handlingInstructions}</Text>}
+              {item.hazardousAnswer && <Text>{t('configuration.hazardousAnswer')}: {item.hazardousAnswer}</Text>}
+              {item.safetyPriority && <Text>{t('configuration.safetyPriority')}: {item.safetyPriority}</Text>}
+              {item.photoRequired && <Text>{t('configuration.photoRequired')}: {t('configuration.yes')}</Text>}
+              {item.lockJobOnUnacceptableOutcome && <Text>{t('configuration.lockJobOnUnacceptableOutcome')}: {t('configuration.yes')}</Text>}
+              {item.fixable && <Text>{t('configuration.fixable')}: {t('configuration.yes')}{item.correctiveAction ? ` (${item.correctiveAction})` : ''}</Text>}
+            </Stack>
+          ))}
+        </>}
       </Stack></Grid.Col></Grid>}
     </>}
   </Stack></Gate></Container>;
@@ -315,6 +389,11 @@ export function DraftEditor() {
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [definition, setDefinition] = useState<string | null>(null);
+  const [lowerCutoff, setLowerCutoff] = useState('');
+  const [upperCutoff, setUpperCutoff] = useState('');
+  const [resetCutoffs, setResetCutoffs] = useState(false);
+  const [scrapOnAllScoredRulesFail, setScrapOnAllScoredRulesFail] = useState(false);
+  const [ruleWeights, setRuleWeights] = useState<Record<number, string>>({});
   const [rule, setRule] = useState<ConfigurationRuleRead | 'new' | null>(null);
   const [ruleKey, setRuleKey] = useState('');
   const [ruleName, setRuleName] = useState('');
@@ -322,6 +401,14 @@ export function DraftEditor() {
   const [family, setFamily] = useState('');
   const [ruleType, setRuleType] = useState<RuleType>('SAFETY_GATE');
   const [safetyRelated, setSafetyRelated] = useState(false);
+  const [scrapOnFailure, setScrapOnFailure] = useState(false);
+  const [handlingInstructions, setHandlingInstructions] = useState('');
+  const [hazardousAnswer, setHazardousAnswer] = useState<string | null>(null);
+  const [safetyPriority, setSafetyPriority] = useState<string | null>(null);
+  const [photoRequired, setPhotoRequired] = useState(false);
+  const [lockJobOnUnacceptableOutcome, setLockJobOnUnacceptableOutcome] = useState(false);
+  const [fixable, setFixable] = useState(false);
+  const [correctiveAction, setCorrectiveAction] = useState('');
   const [createdRuleId, setCreatedRuleId] = useState<number | null>(null);
   const [selectedRule, setSelectedRule] = useState<string | null>(null);
   const [conflicted, setConflicted] = useState(false);
@@ -330,7 +417,28 @@ export function DraftEditor() {
   const writable = result.data?.version.status === 'DRAFT' && capabilities.canWriteSet(result.data.set);
   function choose(section: ConfigurationVersionRead['sections'][number]) {
     if ((dirty || createdRuleId) && !window.confirm(t('configuration.discard'))) return;
-    setEditing(section.id); setOrder(String(section.sortOrder)); setRequired(section.required); setMode(section.overrideMode); setRuleIds(section.rules.map((r) => r.rule.id)); setSelectedRule(null); setRule(null); setCreatedRuleId(null); setDirty(false); setConflicted(false); setReviewing(false);
+    setEditing(section.id);
+    setOrder(String(section.sortOrder));
+    setRequired(section.required);
+    setMode(section.overrideMode);
+    setRuleIds(section.rules.map((r) => r.rule.id));
+    setLowerCutoff(section.scoreLowerCutoff != null ? String(section.scoreLowerCutoff) : '');
+    setUpperCutoff(section.scoreUpperCutoff != null ? String(section.scoreUpperCutoff) : '');
+    setResetCutoffs(false);
+    setScrapOnAllScoredRulesFail(!!section.scrapOnAllScoredRulesFail);
+    const weights: Record<number, string> = {};
+    section.rules.forEach((r) => {
+      if (r.scoreWeight != null) {
+        weights[r.rule.id] = String(r.scoreWeight);
+      }
+    });
+    setRuleWeights(weights);
+    setSelectedRule(null);
+    setRule(null);
+    setCreatedRuleId(null);
+    setDirty(false);
+    setConflicted(false);
+    setReviewing(false);
   }
   async function createSection() {
     if (!definition || dirty) return;
@@ -340,10 +448,21 @@ export function DraftEditor() {
   }
   function chooseRule(selected: ConfigurationRuleRead | 'new') {
     if ((dirty || createdRuleId) && !window.confirm(t('configuration.discard'))) return;
-    setRule(selected); setCreatedRuleId(null);
-    setRuleKey(selected === 'new' ? '' : selected.ruleKey); setRuleName(selected === 'new' ? '' : selected.displayName);
-    setDescription(selected === 'new' ? '' : selected.description ?? ''); setFamily(selected === 'new' ? '' : String(selected.deviceFamilyId ?? ''));
+    setRule(selected);
+    setCreatedRuleId(null);
+    setRuleKey(selected === 'new' ? '' : selected.ruleKey);
+    setRuleName(selected === 'new' ? '' : selected.displayName);
+    setDescription(selected === 'new' ? '' : selected.description ?? '');
+    setFamily(selected === 'new' ? '' : String(selected.deviceFamilyId ?? ''));
     setSafetyRelated(selected === 'new' ? false : !!selected.safetyRelated);
+    setScrapOnFailure(selected === 'new' ? false : !!selected.scrapOnFailure);
+    setHandlingInstructions(selected === 'new' ? '' : selected.handlingInstructions ?? '');
+    setHazardousAnswer(selected === 'new' ? null : selected.hazardousAnswer ?? null);
+    setSafetyPriority(selected === 'new' ? null : selected.safetyPriority ?? null);
+    setPhotoRequired(selected === 'new' ? false : !!selected.photoRequired);
+    setLockJobOnUnacceptableOutcome(selected === 'new' ? false : !!selected.lockJobOnUnacceptableOutcome);
+    setFixable(selected === 'new' ? false : !!selected.fixable);
+    setCorrectiveAction(selected === 'new' ? '' : selected.correctiveAction ?? '');
     const section = result.data?.version.sections.find((s) => s.id === editing);
     setRuleType(selected === 'new' ? ruleTypeForPhase(definitions.data?.find((d) => d.key === section?.sectionDefinitionKey)?.phaseType) ?? 'SAFETY_GATE' : selected.ruleType);
     setDirty(false);
@@ -352,7 +471,22 @@ export function DraftEditor() {
     const section = result.data?.version.sections.find((s) => s.id === editing);
     if (!writable || !section || !rule || (rule !== 'new' && !capabilities.canWriteRule(rule.organizationId)) || !ruleName.trim() || (rule === 'new' && !ruleKey.trim())) return;
     if (family && (!Number.isInteger(Number(family)) || Number(family) <= 0)) { result.setError({ response: { status: 400 }, isAxiosError: true }); return; }
-    const fields = { ruleType, displayName: ruleName.trim(), description, global: rule === 'new' ? !family : rule.global, deviceFamilyId: family ? Number(family) : undefined, safetyRelated };
+    const fields = {
+      ruleType,
+      displayName: ruleName.trim(),
+      description,
+      global: rule === 'new' ? !family : rule.global,
+      deviceFamilyId: family ? Number(family) : undefined,
+      safetyRelated,
+      ...(scrapOnFailure ? { scrapOnFailure: true } : {}),
+      ...(handlingInstructions.trim() ? { handlingInstructions: handlingInstructions.trim() } : {}),
+      ...(ruleType === 'SAFETY_GATE' && hazardousAnswer ? { hazardousAnswer: hazardousAnswer as 'YES' | 'NO' } : {}),
+      ...(ruleType === 'SAFETY_GATE' && safetyPriority ? { safetyPriority: safetyPriority as 'NORMAL' | 'URGENT' } : {}),
+      ...(photoRequired ? { photoRequired: true } : {}),
+      ...(lockJobOnUnacceptableOutcome ? { lockJobOnUnacceptableOutcome: true } : {}),
+      ...(fixable ? { fixable: true } : {}),
+      ...(correctiveAction.trim() ? { correctiveAction: correctiveAction.trim() } : {}),
+    };
     setSaving(true);
     try {
       if (rule === 'new') {
@@ -370,9 +504,33 @@ export function DraftEditor() {
   async function save() {
     const section = result.data?.version.sections.find((s) => s.id === editing);
     if (!writable || !section || !Number.isInteger(Number(order)) || !order.trim()) return;
+    const hasLower = lowerCutoff.trim() !== '';
+    const hasUpper = upperCutoff.trim() !== '';
+    if ((hasLower !== hasUpper) || (hasLower && (isNaN(Number(lowerCutoff)) || isNaN(Number(upperCutoff)) || Number(lowerCutoff) < 0 || Number(upperCutoff) > 10 || Number(lowerCutoff) > Number(upperCutoff)))) {
+      result.setError({ response: { status: 400 }, isAxiosError: true });
+      return;
+    }
+    const hasCustomWeights = Object.values(ruleWeights).some((w) => w != null && w.trim() !== '');
     setSaving(true);
     try {
-      await configurationSections.updateSection(Number(versionId), section.id, { sectionDefinitionKey: section.sectionDefinitionKey, overrideMode: mode, required, sortOrder: Number(order), ruleIds, recordVersion: section.recordVersion });
+      await configurationSections.updateSection(Number(versionId), section.id, {
+        sectionDefinitionKey: section.sectionDefinitionKey,
+        overrideMode: mode,
+        required,
+        sortOrder: Number(order),
+        recordVersion: section.recordVersion,
+        ...(resetCutoffs ? { resetScoreCutoffs: true } : {}),
+        ...(hasLower && hasUpper ? { scoreLowerCutoff: Number(lowerCutoff), scoreUpperCutoff: Number(upperCutoff) } : {}),
+        scrapOnAllScoredRulesFail,
+        ...(hasCustomWeights
+          ? {
+              ruleLinks: ruleIds.map((id) => ({
+                ruleId: id,
+                scoreWeight: ruleWeights[id] != null && ruleWeights[id].trim() !== '' ? Number(ruleWeights[id]) : null,
+              })),
+            }
+          : { ruleIds }),
+      });
       setDirty(false); setEditing(null); await result.reload();
     } catch (e) { result.setError(e); if (errorKey(e) === 'conflict') { setConflicted(true); setReviewing(false); } } finally { setSaving(false); }
   }
@@ -392,9 +550,23 @@ export function DraftEditor() {
       <Grid><Grid.Col span={{ base: 12, md: 4 }}><Stack><Title order={2}>{t('configuration.sections')}</Title>{[...result.data.version.sections].sort((a, b) => a.sortOrder - b.sortOrder).map((section) => <Button key={section.id} variant={editing === section.id ? 'filled' : 'light'} aria-pressed={editing === section.id} disabled={!writable || saving} onClick={() => choose(section)}>{section.sortOrder}. {section.sectionDefinitionKey}</Button>)}</Stack></Grid.Col><Grid.Col span={{ base: 12, md: 8 }}>
       {editing == null && <Text>{t('configuration.selectSection')}</Text>}
       {writable && result.data.version.sections.filter((section) => editing === section.id).map((section) => <Stack key={section.id} gap="xs"><Group><Text fw={600}>{section.sortOrder}. {section.sectionDefinitionKey}</Text></Group>
-        {section.rules.map(({ rule: item }) => <Group key={item.id}><Text>• {item.displayName} ({item.ruleKey}, {item.ruleType})</Text>{writable && capabilities.canWriteRule(item.organizationId) && <Button size="xs" onClick={() => chooseRule(item)}>{t('configuration.editRule')}</Button>}</Group>)}
-        {editing === section.id && !rule && <Stack><TextInput type="number" label={t('configuration.order')} value={order} onChange={(e) => { setOrder(e.currentTarget.value); setDirty(true); }} /><Checkbox label={t('configuration.required')} checked={required} onChange={(e) => { setRequired(e.currentTarget.checked); setDirty(true); }} /><Select label={t('configuration.mode')} value={mode} data={['REPLACE', 'MERGE']} onChange={(v) => { if (v) { setMode(v as OverrideMode); setDirty(true); } }} />
-          {ruleIds.map((id, index) => <Group key={id}><Text>{section.rules.find((r) => r.rule.id === id)?.rule.displayName ?? catalog.data?.find((r) => r.id === id)?.displayName ?? id}</Text><Button size="xs" disabled={index === 0} onClick={() => move(index, -1)}>{t('configuration.up')}</Button><Button size="xs" disabled={index === ruleIds.length - 1} onClick={() => move(index, 1)}>{t('configuration.down')}</Button><Button size="xs" onClick={() => { setRuleIds(ruleIds.filter((item) => item !== id)); setDirty(true); }}>{t('configuration.removeRule')}</Button></Group>)}
+        {section.rules.map(({ rule: item, scoreWeight }) => <Group key={item.id}><Text>• {item.displayName} ({item.ruleKey}, {item.ruleType}{scoreWeight != null ? `, ${t('configuration.ruleWeight', { weight: scoreWeight })}` : ''})</Text>{writable && capabilities.canWriteRule(item.organizationId) && <Button size="xs" onClick={() => chooseRule(item)}>{t('configuration.editRule')}</Button>}</Group>)}
+        {editing === section.id && !rule && <Stack><TextInput type="number" label={t('configuration.order')} value={order} onChange={(e) => { setOrder(e.currentTarget.value); setDirty(true); }} />
+          <Checkbox label={t('configuration.required')} checked={required} onChange={(e) => { setRequired(e.currentTarget.checked); setDirty(true); }} />
+          <Select label={t('configuration.mode')} value={mode} data={['REPLACE', 'MERGE']} onChange={(v) => { if (v) { setMode(v as OverrideMode); setDirty(true); } }} />
+          <Group grow>
+            <TextInput type="number" min={0} max={10} step={0.1} label={t('configuration.scoreLowerCutoff')} value={lowerCutoff} disabled={resetCutoffs} onChange={(e) => { setLowerCutoff(e.currentTarget.value); setDirty(true); }} />
+            <TextInput type="number" min={0} max={10} step={0.1} label={t('configuration.scoreUpperCutoff')} value={upperCutoff} disabled={resetCutoffs} onChange={(e) => { setUpperCutoff(e.currentTarget.value); setDirty(true); }} />
+          </Group>
+          <Checkbox label={t('configuration.resetScoreCutoffs')} checked={resetCutoffs} onChange={(e) => { setResetCutoffs(e.currentTarget.checked); if (e.currentTarget.checked) { setLowerCutoff(''); setUpperCutoff(''); } setDirty(true); }} />
+          <Checkbox label={t('configuration.scrapOnAllScoredRulesFail')} checked={scrapOnAllScoredRulesFail} onChange={(e) => { setScrapOnAllScoredRulesFail(e.currentTarget.checked); setDirty(true); }} />
+          {ruleIds.map((id, index) => <Group key={id}>
+            <Text>{section.rules.find((r) => r.rule.id === id)?.rule.displayName ?? catalog.data?.find((r) => r.id === id)?.displayName ?? id}</Text>
+            <TextInput style={{ width: 120 }} type="number" min={0} max={10} step={0.1} placeholder={t('configuration.scoreWeight')} value={ruleWeights[id] ?? ''} onChange={(e) => { setRuleWeights({ ...ruleWeights, [id]: e.currentTarget.value }); setDirty(true); }} />
+            <Button size="xs" disabled={index === 0} onClick={() => move(index, -1)}>{t('configuration.up')}</Button>
+            <Button size="xs" disabled={index === ruleIds.length - 1} onClick={() => move(index, 1)}>{t('configuration.down')}</Button>
+            <Button size="xs" onClick={() => { setRuleIds(ruleIds.filter((item) => item !== id)); setDirty(true); }}>{t('configuration.removeRule')}</Button>
+          </Group>)}
           <Group align="end"><Select label={t('configuration.existingRule')} value={selectedRule} onChange={setSelectedRule} data={(catalog.data ?? []).filter((item) => (item.global || (device.data?.deviceFamily?.id != null && item.deviceFamilyId === device.data.deviceFamily.id)) && (item.organizationId == null || (result.data!.set?.scopeType === 'ORGANIZATION' && item.organizationId === result.data!.set.organizationId)) && item.ruleType === ruleTypeForPhase(definitions.data?.find((d) => d.key === section.sectionDefinitionKey)?.phaseType) && !ruleIds.includes(item.id)).map((item) => ({ value: String(item.id), label: `${item.displayName} (${item.ruleKey})` }))} /><Button disabled={!selectedRule} onClick={() => { if (selectedRule && !ruleIds.includes(Number(selectedRule))) { setRuleIds([...ruleIds, Number(selectedRule)]); setDirty(true); } setSelectedRule(null); }}>{t('configuration.linkRule')}</Button></Group><Message error={catalog.error} retry={() => void catalog.reload()} /><Message error={device.error} retry={() => void device.reload()} />
           <Button disabled={conflicted || !dirty || !order.trim() || !Number.isInteger(Number(order))} loading={saving} onClick={() => void save()}>{t('configuration.save')}</Button></Stack>}
         {editing === section.id && <><Button size="xs" onClick={() => chooseRule('new')}>{t('configuration.addRule')}</Button>{rule && <Stack>
@@ -405,6 +577,16 @@ export function DraftEditor() {
           <TextInput label={t('configuration.description')} disabled={!!createdRuleId} value={description} onChange={(e) => { setDescription(e.currentTarget.value); setDirty(true); }} />
           <TextInput label={t('configuration.family')} disabled={!!createdRuleId} value={family} onChange={(e) => { setFamily(e.currentTarget.value); setDirty(true); }} />
           <Checkbox label={t('configuration.safetyRelated', 'Safety-related')} disabled={!!createdRuleId} checked={safetyRelated} onChange={(e) => { setSafetyRelated(e.currentTarget.checked); setDirty(true); }} />
+          <Checkbox label={t('configuration.scrapOnFailure')} disabled={!!createdRuleId} checked={scrapOnFailure} onChange={(e) => { setScrapOnFailure(e.currentTarget.checked); setDirty(true); }} />
+          <TextInput label={t('configuration.handlingInstructions')} disabled={!!createdRuleId} value={handlingInstructions} onChange={(e) => { setHandlingInstructions(e.currentTarget.value); setDirty(true); }} />
+          {ruleType === 'SAFETY_GATE' && <>
+            <Select label={t('configuration.hazardousAnswer')} clearable disabled={!!createdRuleId} value={hazardousAnswer} data={['YES', 'NO']} onChange={(v) => { setHazardousAnswer(v); setDirty(true); }} />
+            <Select label={t('configuration.safetyPriority')} clearable disabled={!!createdRuleId} value={safetyPriority} data={['NORMAL', 'URGENT']} onChange={(v) => { setSafetyPriority(v); setDirty(true); }} />
+          </>}
+          <Checkbox label={t('configuration.photoRequired')} disabled={!!createdRuleId} checked={photoRequired} onChange={(e) => { setPhotoRequired(e.currentTarget.checked); setDirty(true); }} />
+          <Checkbox label={t('configuration.lockJobOnUnacceptableOutcome')} disabled={!!createdRuleId} checked={lockJobOnUnacceptableOutcome} onChange={(e) => { setLockJobOnUnacceptableOutcome(e.currentTarget.checked); setDirty(true); }} />
+          <Checkbox label={t('configuration.fixable')} disabled={!!createdRuleId} checked={fixable} onChange={(e) => { setFixable(e.currentTarget.checked); setDirty(true); }} />
+          {fixable && <TextInput label={t('configuration.correctiveAction')} disabled={!!createdRuleId} value={correctiveAction} onChange={(e) => { setCorrectiveAction(e.currentTarget.value); setDirty(true); }} />}
           <Button loading={saving} disabled={conflicted || !ruleName.trim() || (rule === 'new' && !ruleKey.trim())} onClick={() => void saveRule()}>{createdRuleId ? t('configuration.retryLink') : t('configuration.saveRule')}</Button>
         </Stack>}</>}
         <Button variant="default" disabled={saving} onClick={() => { if ((dirty || createdRuleId) && !window.confirm(t('configuration.discard'))) return; setEditing(null); setRule(null); setDirty(false); setCreatedRuleId(null); setConflicted(false); }}>{t('cancel')}</Button>

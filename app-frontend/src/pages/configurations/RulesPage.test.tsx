@@ -9,7 +9,25 @@ vi.mock('../../context/useAuth', () => ({ useAuth: () => ({ user: {}, initialize
 vi.mock('../../services/configurations.service', () => ({ rulesCatalog: { listRules: vi.fn() } }));
 
 const rules = [
-  { id: 8, recordVersion: 3, ruleKey: 'safety', displayName: 'Safety check', ruleType: 'SAFETY_GATE', global: true, organizationId: 5, deviceFamilyId: 7, description: 'Check first' },
+  {
+    id: 8,
+    recordVersion: 3,
+    ruleKey: 'safety',
+    displayName: 'Safety check',
+    ruleType: 'SAFETY_GATE',
+    global: true,
+    organizationId: 5,
+    deviceFamilyId: 7,
+    description: 'Check first',
+    scrapOnFailure: true,
+    handlingInstructions: 'Quarantine immediately.',
+    hazardousAnswer: 'YES',
+    safetyPriority: 'URGENT',
+    photoRequired: true,
+    lockJobOnUnacceptableOutcome: true,
+    fixable: true,
+    correctiveAction: 'Replace thermal fuse',
+  },
   { id: 9, recordVersion: 1, ruleKey: 'inspect', displayName: 'Inspection', ruleType: 'INSPECTION_POINT', global: false },
 ];
 
@@ -30,6 +48,13 @@ describe('rules catalog', () => {
     expect(screen.getByText('Ownership: Organization')).toBeInTheDocument();
     expect(screen.getByText('Globally applicable: Yes')).toBeInTheDocument();
     expect(screen.getByText('Description: Check first')).toBeInTheDocument();
+    expect(screen.getByText('Scrap directly on failure: Yes')).toBeInTheDocument();
+    expect(screen.getByText('Physical handling instructions: Quarantine immediately.')).toBeInTheDocument();
+    expect(screen.getByText('Hazardous answer: YES')).toBeInTheDocument();
+    expect(screen.getByText('Safety priority: URGENT')).toBeInTheDocument();
+    expect(screen.getByText('Photo required: Yes')).toBeInTheDocument();
+    expect(screen.getByText('Lock job on unacceptable outcome: Yes')).toBeInTheDocument();
+    expect(screen.getByText('Fixable: Yes (Replace thermal fuse)')).toBeInTheDocument();
     expect(screen.queryByText(/Schema version:/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Metadata/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Inspection' })).not.toBeInTheDocument();

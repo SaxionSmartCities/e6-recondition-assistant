@@ -11,7 +11,7 @@ const role = vi.hoisted(() => ({ administrator: false, supervisor: false }));
 vi.mock('../../context/useAuth', () => ({ useAuth: () => ({ user: { hasRole: (name: string) => name === 'administrator' ? role.administrator : name === 'supervisor' && role.supervisor }, initialized: true, loading: false }) }));
 vi.mock('../../services/users.service', () => ({ usersService: { whoAmI: vi.fn().mockResolvedValue({ status: 'ACTIVE', organization: { id: 5 } }) } }));
 vi.mock('../../services/configurations.service', () => ({
-  configurationSets: { listConfigurationSets: vi.fn(), listConfigurationVersions: vi.fn(), createConfigurationSet: vi.fn() },
+  configurationSets: { listConfigurationSets: vi.fn(), listConfigurationVersions: vi.fn(), createConfigurationSet: vi.fn(), createDraftVersion: vi.fn() },
   configurationVersions: { getConfigurationVersion: vi.fn() },
   configurationSections: { updateSection: vi.fn(), createSection: vi.fn() },
   configurationRules: { createRule: vi.fn(), updateRule: vi.fn() },
@@ -275,6 +275,67 @@ describe('version workspace', () => {
     expect(screen.getByLabelText('Order')).toHaveValue(5);
     vi.restoreAllMocks();
   });
+
+  it('saves section score cutoffs, scrapOnAllScoredRulesFail, and rule weights', async () => {
+    role.administrator = true;
+    vi.mocked(configurationSections.updateSection).mockResolvedValue({ data: {} } as never);
+    show('DRAFT');
+    fireEvent.click(await screen.findByRole('button', { name: '1. safety' }));
+    fireEvent.change(screen.getByLabelText('Score lower cutoff'), { target: { value: '2.5' } });
+    fireEvent.change(screen.getByLabelText('Score upper cutoff'), { target: { value: '7.0' } });
+    fireEvent.click(screen.getByLabelText('Scrap on all scored rules fail'));
+    fireEvent.click(screen.getByRole('textbox', { name: 'Existing rule' }));
+    fireEvent.click(await screen.findByText('Existing check (check)'));
+    fireEvent.click(screen.getByRole('button', { name: 'Link rule' }));
+    fireEvent.change(screen.getByPlaceholderText('Score weight'), { target: { value: '1.5' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(configurationSections.updateSection).toHaveBeenCalledWith(2, 3, expect.objectContaining({
+      scoreLowerCutoff: 2.5,
+      scoreUpperCutoff: 7.0,
+      scrapOnAllScoredRulesFail: true,
+      ruleLinks: [{ ruleId: 8, scoreWeight: 1.5 }],
+    })));
+  });
+
+  it('resets section score cutoffs when requested', async () => {
+    role.administrator = true;
+    vi.mocked(configurationSections.updateSection).mockResolvedValue({ data: {} } as never);
+    show('DRAFT');
+    fireEvent.click(await screen.findByRole('button', { name: '1. safety' }));
+    fireEvent.click(screen.getByLabelText('Reset score cutoffs'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(configurationSections.updateSection).toHaveBeenCalledWith(2, 3, expect.objectContaining({
+      resetScoreCutoffs: true,
+    })));
+  });
+
+  it('creates a rule with scrapOnFailure, handling instructions, hazardous answer, and photo requirement', async () => {
+    role.administrator = true;
+    vi.mocked(configurationRules.createRule).mockResolvedValue({ data: { id: 55, recordVersion: 1 } } as never);
+    vi.mocked(configurationSections.updateSection).mockResolvedValue({ data: {} } as never);
+    show('DRAFT');
+    fireEvent.click(await screen.findByRole('button', { name: '1. safety' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add rule' }));
+    fireEvent.change(screen.getByLabelText('Rule key'), { target: { value: 'r_safety' } });
+    fireEvent.change(screen.getByLabelText('Rule name'), { target: { value: 'Battery Leak Check' } });
+    fireEvent.click(screen.getByLabelText('Scrap directly on failure'));
+    fireEvent.change(screen.getByLabelText('Physical handling instructions'), { target: { value: 'Wear chemical gloves.' } });
+    fireEvent.click(screen.getByRole('textbox', { name: 'Hazardous answer' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'YES' }));
+    fireEvent.click(screen.getByRole('textbox', { name: 'Safety priority' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'URGENT' }));
+    fireEvent.click(screen.getByLabelText('Photo required'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save rule' }));
+    await waitFor(() => expect(configurationRules.createRule).toHaveBeenCalledWith(2, expect.objectContaining({
+      ruleKey: 'r_safety',
+      displayName: 'Battery Leak Check',
+      scrapOnFailure: true,
+      handlingInstructions: 'Wear chemical gloves.',
+      hazardousAnswer: 'YES',
+      safetyPriority: 'URGENT',
+      photoRequired: true,
+    })));
+  });
 });
 
 describe('version inspection', () => {
@@ -319,5 +380,52 @@ describe('version inspection', () => {
     expect(screen.getByRole('link', { name: 'Configurations' })).toHaveAttribute('href', '/configurations?deviceType=42');
     expect(screen.getByRole('link', { name: '#7' })).toHaveAttribute('href', '/configurations/versions/2?deviceType=42');
     expect(screen.getByText('PUBLISHED')).toBeInTheDocument();
+  });
+
+  it('displays status instructions, section score cutoffs, and rule details', async () => {
+    role.administrator = false;
+    vi.mocked(configurationSets.listConfigurationSets).mockResolvedValue({ data: [{ id: 1, displayName: 'Vacuum configuration', scopeType: 'GLOBAL' }] } as never);
+    vi.mocked(configurationVersions.getConfigurationVersion).mockResolvedValue({ data: {
+      id: 2, configurationSetId: 1, versionNumber: 3, status: 'PUBLISHED',
+      metadata: { statusInstructions: { ON_HOLD: 'Hold instruction text', ESCALATED: 'Escalation review instruction' } },
+      sections: [{
+        id: 3, sectionDefinitionKey: 'inspection', sortOrder: 1, required: true, overrideMode: 'REPLACE',
+        scoreLowerCutoff: 3.0, scoreUpperCutoff: 8.0, scrapOnAllScoredRulesFail: true,
+        rules: [{
+          scoreWeight: 2.0,
+          rule: {
+            id: 8, ruleKey: 'cable', displayName: 'Cable check', ruleType: 'INSPECTION_POINT',
+            scrapOnFailure: true, handlingInstructions: 'Unplug and tag device.',
+            photoRequired: true, fixable: true, correctiveAction: 'Replace cord',
+          },
+        }],
+      }],
+    } } as never);
+    const router = createMemoryRouter([{ path: '/configurations/versions/:versionId', element: <VersionPage /> }], { initialEntries: ['/configurations/versions/2?section=3'] });
+    render(<MantineProvider><RouterProvider router={router} /></MantineProvider>);
+    expect(await screen.findByText('Status instructions')).toBeInTheDocument();
+    expect(screen.getByText('Hold instruction text')).toBeInTheDocument();
+    expect(screen.getByText('Escalation review instruction')).toBeInTheDocument();
+    expect(screen.getByText('Score cutoffs: 3 – 8')).toBeInTheDocument();
+    expect(screen.getByText('Scrap on all scored rules fail: Yes')).toBeInTheDocument();
+    expect(screen.getByText(/Weight: 2/)).toBeInTheDocument();
+    expect(screen.getByText(/Unplug and tag device\./)).toBeInTheDocument();
+    expect(screen.getByText(/Replace cord/)).toBeInTheDocument();
+  });
+
+  it('creates draft with configured status instructions', async () => {
+    role.administrator = true;
+    vi.mocked(configurationSets.listConfigurationSets).mockResolvedValue({ data: [{ id: 1, displayName: 'Vacuum set', scopeType: 'GLOBAL' }] } as never);
+    vi.mocked(configurationSets.listConfigurationVersions).mockResolvedValue({ data: [{ id: 10, versionNumber: 1, status: 'PUBLISHED' }] } as never);
+    vi.mocked(configurationSets.createDraftVersion).mockResolvedValue({ data: { id: 11, versionNumber: 2 } } as never);
+    const router = createMemoryRouter([{ path: '/configurations/sets/:setId', element: <VersionsPage /> }, { path: '/configurations/versions/:versionId', element: <div>Version page</div> }], { initialEntries: ['/configurations/sets/1'] });
+    render(<MantineProvider><RouterProvider router={router} /></MantineProvider>);
+    expect(await screen.findByRole('heading', { name: 'Vacuum set' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Status instructions/ }));
+    fireEvent.change(screen.getByLabelText('Instruction for ON_HOLD'), { target: { value: 'Supervisor hold guidance' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create draft' }));
+    await waitFor(() => expect(configurationSets.createDraftVersion).toHaveBeenCalledWith(1, {
+      statusInstructions: { ON_HOLD: 'Supervisor hold guidance' },
+    }));
   });
 });
