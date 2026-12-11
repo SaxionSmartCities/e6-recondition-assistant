@@ -140,3 +140,22 @@ Count comparisons do not prove that existing rows or other operational tables
 are unchanged. The harness uses synthetic signed JWTs rather than a real OIDC
 provider, and does not verify container-managed rollback when preview creation
 fails or exhaustively test authorization and error cases.
+
+### Deployed WildFly container restart retention integration
+
+Run from the project root with JDK 21, Node.js 18+ and Docker:
+
+```powershell
+.\gradlew.bat ':app-server:war' ':app-server:stageMigrationWildflyDriver'
+node 'app-server\src\test\wildfly\restart-retention-test.cjs'
+```
+
+The script deploys the production WAR `ra.war` against a disposable loopback-bound
+WildFly 40 and PostgreSQL 17 container pair. It seeds comprehensive operational records
+(jobs, workflow events, rule answers, evidence requirements, evidence waivers,
+evidence associations, evidence corrections, and audit events), restarts the WildFly
+container via `docker restart`, and asserts that:
+1. Flyway non-destructive startup migration (`cleanDisabled(true)`) runs without wiping schema or history.
+2. All seeded jobs, events, evidence requirements, associations, waivers, and correction chains survive 100% intact.
+3. Post-restart datasource pool connectivity and deployment status remain healthy.
+The script automatically cleans up its disposable containers and network upon completion.

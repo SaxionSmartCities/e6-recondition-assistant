@@ -127,7 +127,7 @@ graph TD
 
 # Delivery Steps
 
-### Stage 1: Verify evidence corrections, closed-job locking, reset retention, and stale-request protection in PostgreSQL integration tests
+### ✓ Step 1: Verify evidence corrections, closed-job locking, reset retention, and stale-request protection in PostgreSQL integration tests
 All core evidence correction mechanisms, closed-job locking, stale revision rejections, and retention across resets are verified against PostgreSQL 17.
 
 - Run `WorkflowEvidencePersistencePostgresTest` to verify that evidence requirements, waivers, associations, and correction chains cannot be modified or deleted via SQL triggers, and that current designations resolve accurately.
@@ -135,7 +135,7 @@ All core evidence correction mechanisms, closed-job locking, stale revision reje
 - Run `WorkflowEvidenceAssociationPostgresTest` and `JobEvidenceServiceTest` to verify role/tenant access boundaries and single consumption of staged files.
 - Run `EvidenceLinks.test.tsx` to verify frontend presentation of correction history, non-blank reason validation, retry handling, and conflict recovery.
 
-### Stage 2: Implement and execute deployed WildFly container restart retention verification against PostgreSQL 17
+### ✓ Step 2: Implement and execute deployed WildFly container restart retention verification against PostgreSQL 17
 Physical deployed WildFly container restart is executed against PostgreSQL 17, proving that schema, history, and evidence survive container restarts without data loss.
 
 - Create `app-server/src/test/wildfly/restart-retention-test.cjs` modeling the isolated Docker setup used in `preview-test.cjs` and `migration-test.cjs`.
@@ -144,7 +144,7 @@ Physical deployed WildFly container restart is executed against PostgreSQL 17, p
 - Query PostgreSQL to assert that all pre-restart records (`job`, `job_workflow_event`, `workflow_evidence_association`, `workflow_evidence_requirement`, `workflow_evidence_waiver`, `workflow_evidence_correction`) remain 100% intact.
 - Clean up test containers and networks.
 
-### Stage 3: Full regression testing, quality checks, and task tracking reconciliation
+### ✓ Step 3: Full regression testing, quality checks, and task tracking reconciliation
 Complete verification across backend and frontend suites is performed, and project tracking in `tasks.md` is updated.
 
 - Run the full backend test suite (`:app-server:test`) and frontend test suite (`:app-frontend:npmTest`).
