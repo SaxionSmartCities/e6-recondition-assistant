@@ -114,7 +114,7 @@ export const EscalationQuickActionModal: React.FC<EscalationQuickActionModalProp
       onClose={handleClose}
       title={
         <Group gap="xs">
-          <ShieldExclamationIcon className="w-5 h-5 text-danger-600 dark:text-danger-400" />
+          <ShieldExclamationIcon width={20} height={20} style={{ color: 'var(--mantine-color-danger-text)' }} />
           <Text fw={700} size="lg">
             {t('landing.escalationModal.title', 'Supervisor Escalation Review')}
           </Text>
@@ -128,7 +128,7 @@ export const EscalationQuickActionModal: React.FC<EscalationQuickActionModalProp
         <Stack gap="md">
           {error && (
             <Alert
-              icon={<ExclamationCircleIcon className="w-5 h-5" />}
+              icon={<ExclamationCircleIcon width={20} height={20} />}
               color="danger"
               radius="md"
               title="Resolution not applied"
@@ -138,9 +138,9 @@ export const EscalationQuickActionModal: React.FC<EscalationQuickActionModalProp
           )}
 
           {/* Job Overview Box */}
-          <Paper withBorder p="sm" radius="md" className="bg-slate-50 dark:bg-slate-800/60">
+          <Paper withBorder p="sm" radius="md" bg="var(--mantine-color-default-hover)">
             <Group justify="space-between" align="center" mb="xs">
-              <Text size="sm" fw={700} className="font-mono">
+              <Text size="sm" fw={700} ff="monospace">
                 {item.jobId}
               </Text>
               <Badge color="danger" variant="light" size="sm">
@@ -161,15 +161,15 @@ export const EscalationQuickActionModal: React.FC<EscalationQuickActionModalProp
           </Paper>
 
           {/* Defect / Hard-Stop Trigger Detail */}
-          <Paper withBorder p="sm" radius="md" className="border-danger-200 dark:border-danger-900/60 bg-danger-50/40 dark:bg-danger-950/20">
+          <Paper withBorder p="sm" radius="md" bg="var(--mantine-color-danger-light)" style={{ borderColor: 'var(--mantine-color-danger-3)' }}>
             <Text size="xs" fw={700} c="danger.7" tt="uppercase" mb={4}>
               {t('landing.escalationModal.failureReason', 'Triggered Hard-Stop / Defect Reason')}
             </Text>
-            <Text size="sm" fw={600} className="text-slate-900 dark:text-white">
+            <Text size="sm" fw={600} c="bright">
               {item.escalationReason || 'Reason unavailable'}
             </Text>
             {item.failedRuleId && (
-              <Text size="xs" c="dimmed" mt={4} className="font-mono">
+              <Text size="xs" c="dimmed" mt={4} ff="monospace">
                 Triggered Rule ID: {item.failedRuleId}
               </Text>
             )}

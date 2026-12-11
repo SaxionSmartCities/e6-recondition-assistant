@@ -7,6 +7,7 @@ import {
   SparklesIcon,
 } from '@heroicons/react/24/outline';
 import { useTranslation } from 'react-i18next';
+import classes from '../landing.module.css';
 
 export interface LandingHeroProps {
   onLogin: () => void;
@@ -24,7 +25,7 @@ export const LandingHero: React.FC<LandingHeroProps> = ({ onLogin, loading = fal
         'landing.features.guidedWorkflowsDesc',
         'Step-by-step non-technical guidance preventing human error',
       ),
-      icon: <SparklesIcon className="w-6 h-6" />,
+      icon: <SparklesIcon width={24} height={24} />,
       color: 'brand',
     },
     {
@@ -34,7 +35,7 @@ export const LandingHero: React.FC<LandingHeroProps> = ({ onLogin, loading = fal
         'landing.features.safetyFirstDesc',
         'Deterministic safety gating with supervisor escalation protocols',
       ),
-      icon: <ShieldCheckIcon className="w-6 h-6" />,
+      icon: <ShieldCheckIcon width={24} height={24} />,
       color: 'danger',
     },
     {
@@ -44,21 +45,21 @@ export const LandingHero: React.FC<LandingHeroProps> = ({ onLogin, loading = fal
         'landing.features.traceabilityDesc',
         'Immutable audit trails for circular economy certification',
       ),
-      icon: <ClipboardDocumentCheckIcon className="w-6 h-6" />,
+      icon: <ClipboardDocumentCheckIcon width={24} height={24} />,
       color: 'secondary',
     },
   ];
 
   return (
     <Container size="lg" py="xl">
-      <Stack gap="xl" align="center" className="text-center">
+      <Stack gap="xl" align="center" ta="center">
         {/* Main Hero Card */}
         <Paper
           withBorder
           p={{ base: 'lg', md: '2.5rem' }}
           radius="lg"
           shadow="md"
-          className="w-full bg-gradient-to-b from-white to-slate-50 dark:from-slate-900 dark:to-slate-950 border-slate-200 dark:border-slate-800"
+          w="100%" className={classes.heroCard}
         >
           <Stack gap="md" align="center" maw={760} mx="auto">
             <Badge color="brand" variant="light" size="lg" radius="xl" tt="none" fw={600}>
@@ -67,7 +68,7 @@ export const LandingHero: React.FC<LandingHeroProps> = ({ onLogin, loading = fal
 
             <Title
               order={1}
-              className="text-3xl sm:text-4xl md:text-5xl font-extrabold tracking-tight text-slate-900 dark:text-white"
+              fz={{ base: '1.875rem', sm: '2.25rem', md: '3rem' }} fw={800} lts="-0.025em" c="bright"
             >
               {t('landing.heroTitle', 'Standardized, Traceable & Guided Reconditioning')}
             </Title>
@@ -86,8 +87,8 @@ export const LandingHero: React.FC<LandingHeroProps> = ({ onLogin, loading = fal
                 radius="md"
                 onClick={onLogin}
                 loading={loading}
-                rightSection={<ArrowRightIcon className="w-5 h-5" />}
-                className="shadow-md hover:shadow-lg transition-all"
+                rightSection={<ArrowRightIcon width={20} height={20} />}
+                className={classes.liftButton}
               >
                 {t('landing.heroLoginCta', 'Sign In via Keycloak IAM')}
               </Button>
@@ -103,7 +104,7 @@ export const LandingHero: React.FC<LandingHeroProps> = ({ onLogin, loading = fal
         </Paper>
 
         {/* Feature Cards Grid */}
-        <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="lg" className="w-full text-left">
+        <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="lg" w="100%" ta="left">
           {features.map((f) => (
             <Paper
               key={f.id}
@@ -111,12 +112,12 @@ export const LandingHero: React.FC<LandingHeroProps> = ({ onLogin, loading = fal
               p="lg"
               radius="md"
               shadow="xs"
-              className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-sm border-slate-200 dark:border-slate-800"
+              className={classes.frosted}
             >
               <ThemeIcon color={f.color} variant="light" size="xl" radius="md" mb="md">
                 {f.icon}
               </ThemeIcon>
-              <Title order={4} className="text-lg font-bold text-slate-900 dark:text-white mb-1">
+              <Title order={4} fz="lg" fw={700} c="bright" mb={4}>
                 {f.title}
               </Title>
               <Text size="sm" c="dimmed">

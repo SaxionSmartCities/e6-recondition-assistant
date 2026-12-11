@@ -1,0 +1,15 @@
+/* Page background: off-white in light mode, Mantine's darkest surface in dark mode. */
+.page {
+  background-color: #fbfbff;
+
+  :where([data-mantine-color-scheme='dark']) & {
+    background-color: var(--mantine-color-dark-8);
+  }
+}
+
+/* Sticky application header on the body colour, so it follows the colour scheme. */
+.header {
+  z-index: 50;
+  background-color: var(--mantine-color-body);
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}

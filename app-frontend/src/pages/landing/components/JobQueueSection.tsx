@@ -104,7 +104,7 @@ export const JobQueueSection: React.FC<JobQueueSectionProps> = ({
   }, [completedJobs, searchQuery]);
 
   return (
-    <Paper withBorder p="md" radius="md" shadow="xs" className="bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800">
+    <Paper withBorder p="md" radius="md" shadow="xs">
       <Stack gap="md">
         <Group justify="space-between" align="center" wrap="wrap" gap="sm">
           <TextInput
@@ -114,18 +114,18 @@ export const JobQueueSection: React.FC<JobQueueSectionProps> = ({
             )}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.currentTarget.value)}
-            leftSection={<MagnifyingGlassIcon className="w-4 h-4 text-slate-400" />}
+            leftSection={<MagnifyingGlassIcon width={16} height={16} style={{ color: 'var(--mantine-color-dimmed)' }} />}
             size="sm"
             radius="md"
-            className="w-full sm:w-80"
+            w={{ base: '100%', sm: 320 }}
           />
         </Group>
 
         <Tabs value={currentTab} onChange={handleTabChange} color="brand" variant="pills" radius="md">
-          <Tabs.List className="gap-2 pb-2">
+          <Tabs.List pb="xs" style={{ gap: 8 }}>
             <Tabs.Tab
               value="active"
-              leftSection={<PlayCircleIcon className="w-4 h-4" />}
+              leftSection={<PlayCircleIcon width={16} height={16} />}
               rightSection={
                 <Badge size="xs" variant={currentTab === 'active' ? 'filled' : 'light'} color="brand">
                   {filteredActiveJobs.length}
@@ -137,7 +137,7 @@ export const JobQueueSection: React.FC<JobQueueSectionProps> = ({
 
             <Tabs.Tab
               value="escalations"
-              leftSection={<ShieldExclamationIcon className="w-4 h-4" />}
+              leftSection={<ShieldExclamationIcon width={16} height={16} />}
               rightSection={
                 <Badge
                   size="xs"
@@ -153,7 +153,7 @@ export const JobQueueSection: React.FC<JobQueueSectionProps> = ({
 
             <Tabs.Tab
               value="completed"
-              leftSection={<CheckBadgeIcon className="w-4 h-4" />}
+              leftSection={<CheckBadgeIcon width={16} height={16} />}
               rightSection={
                 <Badge size="xs" variant={currentTab === 'completed' ? 'filled' : 'light'} color="teal">
                   {filteredCompletedJobs.length}

@@ -60,7 +60,7 @@ export function LifecycleActionBar({
                 type="button"
                 variant="default"
                 size="md"
-                className="min-h-[48px]"
+                mih={48}
                 disabled={busy || blocked || !canGoBack}
                 onClick={() => void onCommand('GO_BACK')}
               >
@@ -71,7 +71,7 @@ export function LifecycleActionBar({
                 variant="outline"
                 color="brand"
                 size="md"
-                className="min-h-[48px]"
+                mih={48}
                 disabled={busy || blocked || !hasCursor}
                 onClick={() => void onCommand('TECH_REVIEW')}
               >
@@ -85,7 +85,7 @@ export function LifecycleActionBar({
               type="button"
               variant="outline"
               size="md"
-              className="min-h-[48px]"
+              mih={48}
               disabled={busy || blocked || !hasCursor}
               onClick={() => void onCommand(state.lifecycle === 'IN_PROGRESS' ? 'HOLD' : 'RESUME')}
             >
@@ -99,7 +99,7 @@ export function LifecycleActionBar({
               variant="light"
               color="warning"
               size="md"
-              className="min-h-[48px]"
+              mih={48}
               disabled={busy || blocked || !hasCursor}
               onClick={() => void onCommand('UNDO')}
             >
@@ -113,7 +113,7 @@ export function LifecycleActionBar({
               color="danger"
               variant={isTerminating ? 'filled' : 'outline'}
               size="md"
-              className="min-h-[48px]"
+              mih={48}
               disabled={busy || blocked || !hasCursor}
               onClick={() => setIsTerminatingOpen((prev) => !prev)}
             >
@@ -143,7 +143,7 @@ export function LifecycleActionBar({
                   color="danger"
                   variant="filled"
                   size="md"
-                  className="min-h-[48px]"
+                  mih={48}
                   disabled={busy || blocked || !terminationJustification.trim() || !hasCursor}
                   onClick={async () => {
                     await onCommand('TERMINATE');
@@ -156,7 +156,7 @@ export function LifecycleActionBar({
                   type="button"
                   variant="default"
                   size="md"
-                  className="min-h-[48px]"
+                  mih={48}
                   onClick={() => {
                     setIsTerminatingOpen(false);
                     onTerminationJustificationChange('');

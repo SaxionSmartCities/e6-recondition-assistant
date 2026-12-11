@@ -9,6 +9,7 @@ import {
 } from '@heroicons/react/24/outline';
 import { useTranslation } from 'react-i18next';
 import type { RolePerspective } from '../../../models/landing';
+import classes from '../landing.module.css';
 
 export interface QuickActionGridProps {
   perspective: RolePerspective;
@@ -53,7 +54,7 @@ export const QuickActionGrid: React.FC<QuickActionGridProps> = ({
       'landing.actions.scanIntakeDesc',
       'Barcode intake and automatic UNU-category classification',
     ),
-    icon: <QrCodeIcon className="w-6 h-6" />,
+    icon: <QrCodeIcon width={24} height={24} />,
     color: 'brand',
     buttonText: t('landing.actions.scanIntake', 'Scan / Intake Device'),
     onClick: onOpenIntake,
@@ -67,7 +68,7 @@ export const QuickActionGrid: React.FC<QuickActionGridProps> = ({
       'landing.actions.resumeJobDesc',
       'Continue active station workflow without interruption',
     ),
-    icon: <PlayIcon className="w-6 h-6" />,
+    icon: <PlayIcon width={24} height={24} />,
     color: 'secondary',
     buttonText: t('landing.actions.resumeJob', 'Resume In-Progress'),
     badge: activeJobCount > 0 ? `${activeJobCount} shown` : undefined,
@@ -82,7 +83,7 @@ export const QuickActionGrid: React.FC<QuickActionGridProps> = ({
       'landing.actions.techQueueDesc',
       'Hardware repairs, component replacements & test benches',
     ),
-    icon: <WrenchScrewdriverIcon className="w-6 h-6" />,
+    icon: <WrenchScrewdriverIcon width={24} height={24} />,
     color: 'secondary',
     buttonText: t('landing.queues.actionDiagnose', 'Diagnose Devices'),
     onClick: onOpenTechQueue,
@@ -96,7 +97,7 @@ export const QuickActionGrid: React.FC<QuickActionGridProps> = ({
       'landing.actions.supervisorReviewDesc',
       'Urgent safety override approvals and scrap resolutions',
     ),
-    icon: <ShieldExclamationIcon className="w-6 h-6" />,
+    icon: <ShieldExclamationIcon width={24} height={24} />,
     color: 'danger',
     buttonText: t('landing.queues.actionReview', 'Review & Resolve'),
     badge: escalationCount > 0 ? `${escalationCount} shown` : undefined,
@@ -111,7 +112,7 @@ export const QuickActionGrid: React.FC<QuickActionGridProps> = ({
       'landing.actions.configurationsDesc',
       'Inspect layered JSON workflow parameters & safety limits',
     ),
-    icon: <AdjustmentsHorizontalIcon className="w-6 h-6" />,
+    icon: <AdjustmentsHorizontalIcon width={24} height={24} />,
     color: 'slate',
     buttonText: t('landing.actions.configurations', 'Configuration Rules'),
     onClick: onOpenConfigurations || onOpenIntake,
@@ -135,7 +136,7 @@ export const QuickActionGrid: React.FC<QuickActionGridProps> = ({
           p="lg"
           radius="md"
           shadow="xs"
-          className="flex flex-col justify-between transition-all hover:shadow-md bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800"
+          className={classes.hoverCard} display="flex" style={{ flexDirection: 'column', justifyContent: 'space-between' }}
         >
           <Stack gap="sm" mb="md">
             <Group justify="space-between" align="center">
@@ -150,10 +151,10 @@ export const QuickActionGrid: React.FC<QuickActionGridProps> = ({
             </Group>
 
             <Box>
-              <Title order={4} className="text-base font-bold text-slate-900 dark:text-white">
+              <Title order={4} fz="md" fw={700} c="bright">
                 {act.title}
               </Title>
-              <Text size="xs" c="dimmed" mt={4} className="line-clamp-2">
+              <Text size="xs" c="dimmed" mt={4} lineClamp={2}>
                 {act.desc}
               </Text>
             </Box>
@@ -166,7 +167,6 @@ export const QuickActionGrid: React.FC<QuickActionGridProps> = ({
             size="sm"
             fullWidth
             onClick={act.onClick}
-            className="transition-all"
           >
             {act.buttonText}
           </Button>

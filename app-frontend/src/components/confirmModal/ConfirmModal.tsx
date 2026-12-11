@@ -50,7 +50,7 @@ const ConfirmModal: React.FC<ConfirmModalProps> = ({
       withCloseButton={!busy}
     >
       {message && (
-        <Text size="sm" c="slate.6" mb="lg" className="leading-relaxed">
+        <Text size="sm" c="slate.6" mb="lg" lh={1.625}>
           {message}
         </Text>
       )}

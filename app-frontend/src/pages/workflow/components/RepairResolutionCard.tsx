@@ -74,7 +74,7 @@ export function RepairResolutionCard({
               type="button"
               color="brand"
               size="lg"
-              className="min-h-[52px] w-full sm:w-auto"
+              mih={52} w={{ base: '100%', sm: 'auto' }}
               disabled={busy || blocked || !justification.trim()}
               onClick={onRepair}
             >

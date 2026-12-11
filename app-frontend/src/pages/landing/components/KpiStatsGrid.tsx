@@ -8,6 +8,7 @@ import {
 } from '@heroicons/react/24/outline';
 import { useTranslation } from 'react-i18next';
 import type { ShopKpiStats } from '../../../models/landing';
+import classes from '../landing.module.css';
 
 export interface KpiStatsGridProps {
   stats: ShopKpiStats | null;
@@ -39,19 +40,19 @@ export const KpiStatsGrid: React.FC<KpiStatsGridProps> = ({ stats, loading = fal
         p="md"
         radius="md"
         shadow="xs"
-        className="transition-all hover:shadow-md bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800"
+        className={classes.hoverCard}
       >
         <Group justify="space-between" align="flex-start">
           <Stack gap={2}>
             <Text size="xs" c="dimmed" fw={600} tt="uppercase">
               {t('landing.kpi.activeJobs', 'Active Jobs')}
             </Text>
-            <Text size="xl" fw={700} className="text-2xl text-slate-900 dark:text-white">
+            <Text size="xl" fw={700} fz={24} c="bright">
               {stats.activeJobsCount}
             </Text>
           </Stack>
           <ThemeIcon color="brand" variant="light" size="lg" radius="md">
-            <PlayIcon className="w-5 h-5" />
+            <PlayIcon width={20} height={20} />
           </ThemeIcon>
         </Group>
         <Text size="xs" c="dimmed" mt="xs">
@@ -68,19 +69,19 @@ export const KpiStatsGrid: React.FC<KpiStatsGridProps> = ({ stats, loading = fal
         p="md"
         radius="md"
         shadow="xs"
-        className="transition-all hover:shadow-md bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800"
+        className={classes.hoverCard}
       >
         <Group justify="space-between" align="flex-start">
           <Stack gap={2}>
             <Text size="xs" c="dimmed" fw={600} tt="uppercase">
               Closed jobs (all outcomes)
             </Text>
-            <Text size="xl" fw={700} className="text-2xl text-secondary-600 dark:text-secondary-400">
+            <Text size="xl" fw={700} fz={24} c="secondary">
               {stats.completedTodayCount}
             </Text>
           </Stack>
           <ThemeIcon color="secondary" variant="light" size="lg" radius="md">
-            <CheckCircleIcon className="w-5 h-5" />
+            <CheckCircleIcon width={20} height={20} />
           </ThemeIcon>
         </Group>
       </Paper>
@@ -91,11 +92,8 @@ export const KpiStatsGrid: React.FC<KpiStatsGridProps> = ({ stats, loading = fal
         p="md"
         radius="md"
         shadow="xs"
-        className={`transition-all hover:shadow-md bg-white dark:bg-slate-900 ${
-          stats.escalationsPendingCount > 0
-            ? 'border-danger-300 dark:border-danger-900/50'
-            : 'border-slate-200 dark:border-slate-800'
-        }`}
+        className={classes.hoverCard}
+        style={stats.escalationsPendingCount > 0 ? { borderColor: 'var(--mantine-color-danger-3)' } : undefined}
       >
         <Group justify="space-between" align="flex-start">
           <Stack gap={2}>
@@ -105,11 +103,8 @@ export const KpiStatsGrid: React.FC<KpiStatsGridProps> = ({ stats, loading = fal
             <Text
               size="xl"
               fw={700}
-              className={`text-2xl ${
-                stats.escalationsPendingCount > 0
-                  ? 'text-danger-600 dark:text-danger-400'
-                  : 'text-slate-900 dark:text-white'
-              }`}
+              fz={24}
+              c={stats.escalationsPendingCount > 0 ? 'danger' : 'bright'}
             >
               {stats.escalationsPendingCount}
             </Text>
@@ -120,7 +115,7 @@ export const KpiStatsGrid: React.FC<KpiStatsGridProps> = ({ stats, loading = fal
             size="lg"
             radius="md"
           >
-            <ExclamationTriangleIcon className="w-5 h-5" />
+            <ExclamationTriangleIcon width={20} height={20} />
           </ThemeIcon>
         </Group>
         <Text
@@ -139,19 +134,19 @@ export const KpiStatsGrid: React.FC<KpiStatsGridProps> = ({ stats, loading = fal
         p="md"
         radius="md"
         shadow="xs"
-        className="transition-all hover:shadow-md bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800"
+        className={classes.hoverCard}
       >
         <Group justify="space-between" align="flex-start">
           <Stack gap={2}>
             <Text size="xs" c="dimmed" fw={600} tt="uppercase">
               Demo first-pass yield
             </Text>
-            <Text size="xl" fw={700} className="text-2xl text-brand-600 dark:text-brand-400">
+            <Text size="xl" fw={700} fz={24} c="brand">
               {stats.firstPassYieldPercentage.toFixed(1)}%
             </Text>
           </Stack>
           <ThemeIcon color="brand" variant="light" size="lg" radius="md">
-            <ChartBarIcon className="w-5 h-5" />
+            <ChartBarIcon width={20} height={20} />
           </ThemeIcon>
         </Group>
         <Progress

@@ -26,7 +26,7 @@ export const EscalationsTable: React.FC<EscalationsTableProps> = ({
 
   if (escalations.length === 0) {
     return (
-      <Paper p="xl" withBorder radius="md" className="text-center bg-slate-50/50 dark:bg-slate-900/50">
+      <Paper p="xl" withBorder radius="md" ta="center" bg="var(--mantine-color-default-hover)">
         <Text c="dimmed" size="sm">
           {emptyMessage || t('landing.queues.emptyEscalations', 'No pending escalations. All clear.')}
         </Text>
@@ -35,10 +35,10 @@ export const EscalationsTable: React.FC<EscalationsTableProps> = ({
   }
 
   return (
-    <Paper withBorder radius="md" className="overflow-hidden bg-white dark:bg-slate-900">
+    <Paper withBorder radius="md" style={{ overflow: 'hidden' }}>
       <Table.ScrollContainer minWidth={750}>
-        <Table verticalSpacing="sm" horizontalSpacing="md" highlightOnHover>
-          <Table.Thead className="bg-danger-50/50 dark:bg-danger-950/20">
+        <Table verticalSpacing="sm" horizontalSpacing="md" highlightOnHover highlightOnHoverColor="var(--mantine-color-danger-light)">
+          <Table.Thead bg="var(--mantine-color-danger-light)">
             <Table.Tr>
               <Table.Th>{t('landing.queues.jobId', 'Job ID')}</Table.Th>
               <Table.Th>{t('landing.queues.device', 'Device / Barcode')}</Table.Th>
@@ -57,9 +57,9 @@ export const EscalationsTable: React.FC<EscalationsTableProps> = ({
               const sevConfig = sev ? severityColorMap[sev] : { color: 'gray', variant: 'light' as const };
 
               return (
-                <Table.Tr key={item.jobId} className="hover:bg-danger-50/30 dark:hover:bg-danger-950/10">
+                <Table.Tr key={item.jobId}>
                   <Table.Td>
-                    <Text fw={600} size="sm" className="font-mono text-slate-800 dark:text-slate-200">
+                    <Text fw={600} size="sm" ff="monospace" c="bright">
                       {item.jobId}
                     </Text>
                   </Table.Td>
@@ -80,11 +80,11 @@ export const EscalationsTable: React.FC<EscalationsTableProps> = ({
                   </Table.Td>
                   <Table.Td>
                     <Stack gap={2}>
-                      <Text size="xs" fw={600} className="text-danger-700 dark:text-danger-300">
+                      <Text size="xs" fw={600} c="danger">
                         {item.escalationReason || '—'}
                       </Text>
                       {item.failedRuleId && (
-                        <Text size="xs" c="dimmed" className="font-mono">
+                        <Text size="xs" c="dimmed" ff="monospace">
                           Rule: {item.failedRuleId}
                         </Text>
                       )}
@@ -105,7 +105,7 @@ export const EscalationsTable: React.FC<EscalationsTableProps> = ({
                   </Table.Td>
                   <Table.Td>
                     <Group gap={4} wrap="nowrap">
-                      <ClockIcon className="w-3.5 h-3.5 text-danger-400" />
+                      <ClockIcon width={14} height={14} style={{ color: 'var(--mantine-color-danger-4)' }} />
                       <Text size="xs" c="danger.6" fw={500}>
                         {item.elapsedMinutes != null ? `${item.elapsedMinutes}m` : '—'}
                       </Text>
@@ -115,9 +115,9 @@ export const EscalationsTable: React.FC<EscalationsTableProps> = ({
                     <Button
                       variant="filled"
                       size="sm"
-                      className="min-h-[38px]"
+                      mih={38}
                       color="danger"
-                      leftSection={<ShieldExclamationIcon className="w-3.5 h-3.5" />}
+                      leftSection={<ShieldExclamationIcon width={14} height={14} />}
                       onClick={() => onReview(item)}
                     >
                       {t('landing.queues.actionReview', 'Review & Resolve')}

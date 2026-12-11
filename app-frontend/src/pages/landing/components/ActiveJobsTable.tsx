@@ -1,5 +1,5 @@
 import React from 'react';
-import { Table, Badge, Button, Group, Text, Paper, Tooltip } from '@mantine/core';
+import { Table, Badge, Button, Code, Group, Text, Paper, Tooltip } from '@mantine/core';
 import { PlayIcon, ArrowTopRightOnSquareIcon, ClockIcon } from '@heroicons/react/24/outline';
 import { useTranslation } from 'react-i18next';
 import type { JobQueueItem, JobStatus } from '../../../models/landing';
@@ -34,7 +34,7 @@ export const ActiveJobsTable: React.FC<ActiveJobsTableProps> = ({
 
   if (jobs.length === 0) {
     return (
-      <Paper p="xl" withBorder radius="md" className="text-center bg-slate-50/50 dark:bg-slate-900/50">
+      <Paper p="xl" withBorder radius="md" ta="center" bg="var(--mantine-color-default-hover)">
         <Text c="dimmed" size="sm">
           {emptyMessage || t('landing.queues.emptyActive', 'No active jobs in queue.')}
         </Text>
@@ -43,10 +43,10 @@ export const ActiveJobsTable: React.FC<ActiveJobsTableProps> = ({
   }
 
   return (
-    <Paper withBorder radius="md" className="overflow-hidden bg-white dark:bg-slate-900">
+    <Paper withBorder radius="md" style={{ overflow: 'hidden' }}>
       <Table.ScrollContainer minWidth={700}>
         <Table verticalSpacing="sm" horizontalSpacing="md" highlightOnHover>
-          <Table.Thead className="bg-slate-50 dark:bg-slate-800/80">
+          <Table.Thead bg="var(--mantine-color-default-hover)">
             <Table.Tr>
               <Table.Th>{t('landing.queues.jobId', 'Job ID')}</Table.Th>
               <Table.Th>{t('landing.queues.device', 'Device / Barcode')}</Table.Th>
@@ -62,7 +62,7 @@ export const ActiveJobsTable: React.FC<ActiveJobsTableProps> = ({
             {jobs.map((job) => (
               <Table.Tr key={job.jobId}>
                 <Table.Td>
-                  <Text fw={600} size="sm" className="font-mono text-slate-800 dark:text-slate-200">
+                  <Text fw={600} size="sm" ff="monospace" c="bright">
                     {job.jobId}
                   </Text>
                 </Table.Td>
@@ -82,9 +82,9 @@ export const ActiveJobsTable: React.FC<ActiveJobsTableProps> = ({
                   </Tooltip>
                 </Table.Td>
                 <Table.Td>
-                  <Text size="xs" c="dimmed" className="font-mono bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded inline-block">
+                  <Code fz="xs" c="dimmed">
                     {sectionLabel(job)}
-                  </Text>
+                  </Code>
                 </Table.Td>
                 <Table.Td>
                   <Badge color={statusColorMap[job.status] || 'gray'} variant="light" size="sm">
@@ -98,7 +98,7 @@ export const ActiveJobsTable: React.FC<ActiveJobsTableProps> = ({
                 </Table.Td>
                 <Table.Td>
                   <Group gap={4} wrap="nowrap">
-                    <ClockIcon className="w-3.5 h-3.5 text-slate-400" />
+                    <ClockIcon width={14} height={14} style={{ color: 'var(--mantine-color-dimmed)' }} />
                     <Text size="xs" c="dimmed">
                       {job.elapsedMinutes != null ? `${job.elapsedMinutes}m` : '—'}
                     </Text>
@@ -110,9 +110,9 @@ export const ActiveJobsTable: React.FC<ActiveJobsTableProps> = ({
                       <Button
                         variant="subtle"
                         size="sm"
-                        className="min-h-[38px]"
+                        mih={38}
                         color="gray"
-                        rightSection={<ArrowTopRightOnSquareIcon className="w-3.5 h-3.5" />}
+                        rightSection={<ArrowTopRightOnSquareIcon width={14} height={14} />}
                         onClick={() => onViewDetails?.(job)}
                       >
                         {t('landing.queues.actionView', 'Details')}
@@ -121,9 +121,9 @@ export const ActiveJobsTable: React.FC<ActiveJobsTableProps> = ({
                       <Button
                         variant="filled"
                         size="sm"
-                        className="min-h-[38px]"
+                        mih={38}
                         color="brand"
-                        leftSection={<PlayIcon className="w-3.5 h-3.5" />}
+                        leftSection={<PlayIcon width={14} height={14} />}
                         onClick={() => onResume(job)}
                       >
                         {t('landing.queues.actionResume', 'Resume')}

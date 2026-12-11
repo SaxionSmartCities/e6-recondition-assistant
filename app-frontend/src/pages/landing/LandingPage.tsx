@@ -151,13 +151,13 @@ export const LandingPage: React.FC = () => {
   }
 
   return (
-    <Container fluid py="lg" className="relative">
+    <Container fluid py="lg" pos="relative">
       <LoadingOverlay visible={authLoading} overlayProps={{ blur: 2 }} />
 
       <Stack gap="lg">
         {dataError && (
           <Alert
-            icon={<ExclamationCircleIcon className="w-5 h-5" />}
+            icon={<ExclamationCircleIcon width={20} height={20} />}
             color="warning"
             radius="md"
             title="Notice"

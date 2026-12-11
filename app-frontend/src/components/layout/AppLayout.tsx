@@ -1,10 +1,11 @@
 import { Outlet } from 'react-router-dom';
 import { Flex } from '@mantine/core';
 import Header from './header/Header';
+import classes from './AppLayout.module.css';
 
 export default function AppLayout() {
   return (
-    <Flex direction="column" mih="100vh" bg="#fbfbff">
+    <Flex direction="column" mih="100vh" className={classes.page}>
       <Header />
       <Flex
         component="main"

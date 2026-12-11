@@ -4,6 +4,7 @@ import { Avatar, Box, Button, Group, Menu, Text, Title, UnstyledButton } from '@
 import Logo from '../../logo/Logo';
 import useAuth from '../../../context/useAuth';
 import LanguageSwitcher from '../../languageSwitcher/LanguageSwitcher';
+import classes from '../AppLayout.module.css';
 
 function HeaderNavLink({ to, end, children }: { to: string; end?: boolean; children: React.ReactNode }) {
   const active = useMatch({ path: to, end: end ?? false }) !== null;
@@ -40,8 +41,7 @@ function Header() {
       top={0}
       px={{ base: 'sm', sm: 'lg' }}
       py={{ base: 6, sm: 'xs' }}
-      bg="white"
-      style={{ zIndex: 50, borderBottom: '1px solid var(--mantine-color-slate-2)' }}
+      className={classes.header}
     >
       <Group justify="space-between" wrap="nowrap">
         <Group gap="md" wrap="nowrap">

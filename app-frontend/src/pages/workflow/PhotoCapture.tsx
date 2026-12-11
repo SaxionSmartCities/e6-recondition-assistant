@@ -6,6 +6,18 @@ export type Photo = { id: string; file: File; revision?: number; path?: string }
 
 const ACCEPTED_TYPES = ['image/jpeg', 'image/png'];
 const MAX_SIZE = 5 * 1024 * 1024;
+/* Hidden visually but still reachable by screen readers and the label (same rules as Mantine's VisuallyHidden). */
+const VISUALLY_HIDDEN: React.CSSProperties = {
+  position: 'absolute',
+  width: 1,
+  height: 1,
+  padding: 0,
+  margin: -1,
+  overflow: 'hidden',
+  clip: 'rect(0, 0, 0, 0)',
+  whiteSpace: 'nowrap',
+  border: 0,
+};
 
 export function PhotoCapture({ label, photos, onChange, disabled }: {
   label: string; photos: Photo[]; onChange: (photos: Photo[]) => void; disabled: boolean;
@@ -38,7 +50,7 @@ export function PhotoCapture({ label, photos, onChange, disabled }: {
             accept={ACCEPTED_TYPES.join(',')}
             capture="environment"
             multiple
-            className="sr-only"
+            style={VISUALLY_HIDDEN}
             disabled={disabled}
             onChange={(event) => {
               const files = Array.from(event.target.files ?? []);

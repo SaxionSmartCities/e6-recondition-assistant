@@ -45,7 +45,9 @@ function Button({
       size={mantineSize}
       disabled={disabled}
       onClick={onClick}
-      className={`font-sans font-semibold transition-all duration-200 ${variant === 'secondary' ? 'text-slate-600' : ''} ${className}`}
+      fw={600}
+      c={variant === 'secondary' ? 'slate.6' : undefined}
+      className={className || undefined}
       {...(rest as MantineButtonProps)}
     >
       {children}

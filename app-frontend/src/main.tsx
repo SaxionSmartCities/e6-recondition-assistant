@@ -3,7 +3,6 @@ import '@mantine/core/styles.css';
 import React, { Suspense } from 'react';
 import App from './App';
 import { createRoot } from 'react-dom/client';
-import './index.css';
 import './assets/css/custom.css';
 import './assets/css/sidebar-colors.css';
 import { MantineProvider } from '@mantine/core';

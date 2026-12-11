@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import type { RolePerspective } from '../../../models/landing';
 import RolePerspectiveSelector from './RolePerspectiveSelector';
 import type OidcUser from '../../../models/oidc-user';
+import classes from '../landing.module.css';
 
 export interface StationHeaderProps {
   user: OidcUser | null;
@@ -63,7 +64,7 @@ export const StationHeader: React.FC<StationHeaderProps> = ({
       p="md"
       radius="md"
       shadow="xs"
-      className="bg-white/95 dark:bg-slate-900/90 backdrop-blur-sm border-slate-200 dark:border-slate-800"
+      className={classes.frosted}
     >
       <Group justify="space-between" align="center" wrap="wrap" gap="md">
         <Group gap="sm" align="center">
@@ -72,7 +73,7 @@ export const StationHeader: React.FC<StationHeaderProps> = ({
           </Avatar>
           <Stack gap={2}>
             <Group gap="xs" align="center">
-              <Title order={3} className="text-slate-900 dark:text-white font-bold tracking-tight">
+              <Title order={3} c="bright" fw={700} lts="-0.025em">
                 {t('landing.stationHeader.greeting', { name: displayName })}
               </Title>
               <Badge

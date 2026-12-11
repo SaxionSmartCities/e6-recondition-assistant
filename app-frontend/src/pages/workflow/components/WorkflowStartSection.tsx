@@ -63,7 +63,7 @@ export function WorkflowStartSection() {
               <Button
                 type="button"
                 size="md"
-                className="min-h-[44px]"
+                mih={44}
                 disabled={busy || !!pendingStart}
                 onClick={() => void searchDevices()}
               >
@@ -155,7 +155,7 @@ export function WorkflowStartSection() {
               type="button"
               size="lg"
               color="brand"
-              className="min-h-[52px] w-full sm:w-auto"
+              mih={52} w={{ base: '100%', sm: 'auto' }}
               disabled={
                 busy ||
                 pendingStart === 'unrecoverable' ||
@@ -198,7 +198,7 @@ export function WorkflowStartSection() {
               variant="outline"
               color="brand"
               size="md"
-              className="min-h-[44px]"
+              mih={44}
               disabled={parseJobId(resumeId) === undefined}
               onClick={openResumeJob}
             >

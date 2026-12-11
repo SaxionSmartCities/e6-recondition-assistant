@@ -1,0 +1,33 @@
+/* Cards that lift slightly on hover. */
+.hoverCard {
+  transition: box-shadow 150ms ease;
+
+  &:hover {
+    box-shadow: var(--mantine-shadow-md);
+  }
+}
+
+/* Translucent panel over the page background. */
+.frosted {
+  background-color: color-mix(in srgb, var(--mantine-color-body) 85%, transparent);
+  backdrop-filter: blur(4px);
+}
+
+/* Hero card: white to light grey in light mode, dark to darker in dark mode. */
+.heroCard {
+  background-image: linear-gradient(to bottom, var(--mantine-color-white), var(--mantine-color-slate-0));
+
+  :where([data-mantine-color-scheme='dark']) & {
+    background-image: linear-gradient(to bottom, var(--mantine-color-dark-6), var(--mantine-color-dark-8));
+  }
+}
+
+/* Call-to-action button with a shadow that grows on hover. */
+.liftButton {
+  box-shadow: var(--mantine-shadow-md);
+  transition: box-shadow 150ms ease;
+
+  &:hover {
+    box-shadow: var(--mantine-shadow-lg);
+  }
+}
