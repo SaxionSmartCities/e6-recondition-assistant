@@ -5,148 +5,166 @@ sessionId: session-261210-215256-x4jv
 # Requirements
 
 ### Overview & Goals
-Task **Current 5.2c** ("Evidence retention and corrections") and its parent task **Current 5.2** ("History and evidence retention") in `tasks.md` correspond to **[DP 5.3]** in `development-plan.md` and satisfy user stories **[US-2.2]**, **[US-5.2]**, **[US-9.2]**, and **[US-11.1]**. The goal is to verify that:
-1. Authorized users can make traceable evidence corrections in non-terminal states, preserving original evidence records and recording actor/reason history.
-2. Closed jobs are locked against non-technician modification until an authorized `UNDO` reopens them.
-3. Evidence (intake, defect, and final photos), waivers, and workflow history are retained indefinitely across all workflow resets (`HOLD`/`RESUME`, `GO_BACK`, `REPAIR`/`REPAIR_DONE`, and `UNDO`/`RESUME`).
-4. Reopened jobs generate fresh final evidence requirements for new dispositions while preserving all prior evidence and corrections.
-5. In deployed WildFly environments, database schema, workflow history, evidence requirements, associations, waivers, and corrections survive container restarts without data loss, now that Flyway startup cleaning is non-destructive (`cleanDisabled(true)`).
+Task **Current 6.3f** ("Gap and post-MVP scope tracking") in `tasks.md` corresponds to **[DP 6.5]** and **[DP 7.1]** in `development-plan.md` and supports user stories **[US-2.3]**, **[US-3.2]**, **[US-6.4]**, **[US-9.1]**, **[US-10.1]**, and **[US-11.5]**. The purpose of this task is to track, audit, and verify all non-blocking deployment checks and explicitly document the agreed post-MVP deferred scope according to product-owner decisions, establishing official MVP release readiness.
 
-### Current Status & Verification
-In `tasks.md`, **Current 5.2c** and **Current 5.2** are currently marked **unchecked `[ ]`**.
-- *What is already implemented and verified:*
-  - Non-destructive Flyway migrations: `MigratingPersistenceProvider.java` sets `cleanDisabled(true)` and removed `flyway.clean()`, ensuring database history is not wiped on startup.
-  - Backend evidence and correction models: `WorkflowEvidenceCorrection`, `WorkflowEvidenceAssociation`, `WorkflowEvidenceRequirement`, `WorkflowEvidenceWaiver`, and their corresponding table DAOs (`WorkflowEvidenceCorrectionDao`, etc.) are implemented with database triggers preventing unauthorized mutation/deletion.
-  - Job workflow orchestration: `JobWorkflowApplicationService.correctEvidence()` enforces non-terminal state checking, optimistic revision locking, idempotent request caching, and immutable audit event emission (`EVIDENCE_CORRECTED`).
-  - Frontend evidence interface: `EvidenceLinks.tsx` and `EvidenceRequirements.tsx` support viewing evidence history, staging replacements, submitting non-blank reasons, handling stale revision conflicts, and offline recovery.
-  - Disposable PostgreSQL tests (`WorkflowEvidencePersistencePostgresTest`, `WorkflowEvidenceResolutionPostgresTest`, `WorkflowEvidenceAssociationPostgresTest`) verify correction chains, waiver persistence, and retention across resets.
-- *Recorded Blocker / Remaining Item in `tasks.md`:*
-  - *"Remaining: Verification of indefinite retention of database history and evidence across deployed WildFly restarts remains open. Files are stored under the configured filesystem root; generic file update/delete methods exist, but no evidence-specific deletion route was identified. Cross-tab locks are separate across mutation types; server-side locking and revisions resolve competing writes. No deployed transaction-interceptor test was run."*
-  - In `Current 6.3f`: *"1. Deployed WildFly restart retention verification: Startup DB clearing disabled (`cleanDisabled(true)`), preserving schema and data across restarts; physical container restart test remains open under Current 5.2c."*
+With the recent completion and verification of:
+1. Deployed WildFly container restart retention verification under Current 5.2c (`restart-retention-test.cjs`),
+2. Frontend draft configuration authoring for mixed rule types, weights, cutoffs, and status instructions under Current 5.3 / 5.3a / 5.3b (`ConfigurationPages.tsx`, `RulesPage.tsx`),
+3. Isolated full-workflow preview simulation for repair, evidence resolution, and safety handling instructions under Current 2.3 / 2.3a (`WorkflowPreviewReplay.java`, `WorkflowPreviewPage.tsx`), and
+4. Comprehensive reconciliation of all deferred features in `docs/requirements/User_Stories.md` and the Product-owner Decision Register,
+
+all non-blocking deployment and authoring items tracked under Current 6.3f are now complete. Task Current 6.3f can be formally reconciled, verified, and checked off `[x]`, concluding Iteration 6 and achieving full MVP release verification.
+
+### Current Status
+In `tasks.md`:
+- All Must-have user stories (`US-1.1`, `US-1.2`, `US-2.1`, `US-2.2`, `US-3.1`, `US-4.1`, `US-4.2`, `US-5.1`, `US-5.2`, `US-6.1`, `US-6.2`, `US-7.1`, `US-8.1`, `US-8.2`, `US-10.2`, `US-10.3`, `US-11.2`, `US-11.3`, `US-11.4`) and supporting stories (`US-8.3`, `US-9.2`, `US-11.1`) are fully implemented and verified.
+- All tasks in Iterations 1 through 5 and subtasks `Current 6.1`–`Current 6.3e` are marked completed `[x]`.
+- Task `Current 6.3f` is currently marked unchecked `[ ]`, tracking four specific items:
+  1. *Deployed WildFly restart retention verification:* Verified via `restart-retention-test.cjs` with 100% schema and operational data retention across container restarts.
+  2. *Frontend draft configuration authoring UI:* Implemented and verified in `ConfigurationPages.test.tsx` and `RulesPage.test.tsx`.
+  3. *Isolated full-workflow preview simulation:* Implemented and verified in `WorkflowPreviewReplayTest.java`, `WorkflowPreviewServicePostgresTest.java`, and `WorkflowPreviewPage.test.tsx`.
+  4. *Agreed deferred features:* Reconciled in Decision Register (items 1–7), `User_Stories.md`, and mapped to Iteration 7 (`Current 7.1`).
 
 ### Scope
 - **In Scope:**
-  - Create and execute an automated, isolated WildFly 40 and PostgreSQL 17 container restart harness (`app-server/src/test/wildfly/restart-retention-test.cjs`) that populates jobs, workflow events, evidence associations, waivers, and corrections, restarts the deployed WildFly container, and verifies 100% data retention.
-  - Execute PostgreSQL 17 integration suites verifying authorized evidence corrections, terminal closed-job locking, stale revision rejections, and indefinite retention across all reset types (`HOLD`/`RESUME`, `GO_BACK`, `REPAIR`/`REPAIR_DONE`, and `UNDO`/`RESUME`).
-  - Execute React frontend test suites verifying evidence history presentation, replacement staging, authorization enforcement, and conflict resolution (`EvidenceLinks.test.tsx`).
-  - Run full regression tests, production builds, and static code quality checks (`spotlessCheck`, `qualityCheck`).
-  - Update `tasks.md` to check off `Current 5.2` and `Current 5.2c`, record detailed verification evidence, and reconcile `Current 6.3f`.
+  - Audit and validate the completion of all four items tracked under Current 6.3f against concrete test suites and documentation.
+  - Reconcile `tasks.md` to mark `Current 6.3f` as completed `[x]`, record full verification evidence, and mark Iteration 6 as 100% complete.
+  - Run full regression test suites across backend (`:app-server:test`) and frontend (`:app-frontend:npmTest`).
+  - Run production builds (`:app-frontend:npmBuild`, `:app-server:war`) and root code quality checks (`spotlessCheck checkstyleMain checkstyleTest spotbugsMain qualityCheck`).
 - **Out of Scope:**
-  - Modifying the underlying Flyway migration philosophy (clean is permanently disabled for development and production to guarantee retention).
-  - External S3 cloud blob storage integration (local filesystem root satisfies the MVP storage model).
-  - Post-MVP deferred features (automatic eligibility checks, finishing checklists, in-application configuration approval).
+  - Implementing post-MVP deferred features (automatic eligibility decision tree, adaptive risk profiling, dedicated finishing checklists, automated repeat testing comparison, in-application approval workflows, and automatic classification grading), which remain deferred to Iteration 7 (`Current 7.1`).
+  - Modifying existing production database schema or business logic (all Must-have MVP requirements are already complete and verified).
 
 ### User Stories
-- **US-2.2 (Capture "as received" condition):** Initial intake photo mandatory when configured; photo or waiver is linked to the job and intake event and retained indefinitely across workflow resets.
-- **US-5.2 (Rule outcome evidence):** Configured rule outcome photos linked to job and rule outcome; retained indefinitely; clearing an outcome via reset unblocks completion without deleting the evidence; new outcomes require fresh evidence.
-- **US-9.2 (Final evidence capture & corrections):** Photo mandatory before completion or scrapping if configured; corrections change which photo satisfies a requirement with recorded actor and reason without deleting originals; closed jobs locked against modification until reopened via `UNDO`.
-- **US-11.1 (Audit logging & indefinite retention):** All actions, observations, and evidence are persistently logged and survive server restarts and resets in an immutable audit trail.
+- **Must-Have MVP Scope (Verified Complete):**
+  - `US-1.1` & `US-1.2`: Central OIDC authentication, RBAC role mapping, tenant isolation, and administrator cross-organization read-only inspection.
+  - `US-2.1` & `US-3.1`: Scanned/manual intake, device type selection, and atomic job creation with pinned immutable snapshots.
+  - `US-2.2`, `US-5.2`, `US-9.2`, `US-11.1`: Multi-point evidence requirements (intake, defect, final disposition), authorized waivers, traceable corrections, and indefinite audit retention across resets and container restarts.
+  - `US-4.1` & `US-4.2`: Observation-only safety screening, hazardous answer mapping to `FAIL`, direct `scrapOnFailure` hard-stops, and accessible physical handling instructions.
+  - `US-5.1`, `US-6.1`, `US-7.1`: Step-by-step visual inspection, basic functional testing, and guided corrective actions mapped to `PASS`/`FAIL` with operator assistance controls (`TECH_REVIEW`).
+  - `US-8.1`, `US-8.2`, `US-8.3`: Automatic failure escalation, technician review decisions (`RESUME`, `REPAIR`, `SCRAP_DEVICE`, `TERMINATE`), mandatory justification logging, two-way `RESUME` resets, and technician repair decisions (`REPAIR_DONE`, `HOLD`, `SCRAP_DEVICE`).
+  - `US-10.2` & `US-10.3`: Automatic job closure/scrapping, closed-job locking, and technician two-stage reopening (`UNDO` -> `ON_HOLD` -> operator `RESUME` -> `IN_PROGRESS`).
+  - `US-11.2`, `US-11.3`, `US-11.4`: Layered configuration management (`MERGE` and `REPLACE`), single-family-set per organization, version draft settings (`familyOnlyStart`, `typeUsesFamily`), manual publication impact review, and runtime snapshot resolution.
+- **Post-MVP Deferred Scope (Cataloged under Decision Register & Iteration 7):**
+  - `US-2.3`: Automatic eligibility decision tree.
+  - `US-3.2`: Adaptive risk profiling.
+  - `US-6.4`: Automated repeat functional test comparison.
+  - `US-9.1`: Dedicated configurable finishing checklist.
+  - `US-10.1`: Automatic outcome classification grading.
+  - `US-11.5`: In-application configuration approval workflow.
 
 ---
 
 # Technical Design
 
 ### Current Implementation
-- **Data Model & Schema:**
-  - `file_descriptor`: Stores metadata (SHA-256, MIME type, size, storage path, owning organization).
-  - `staged_workflow_evidence`: Staged upload records tied to actor, organization, and optional job.
-  - `workflow_evidence_association`: Immutable link connecting `evidence_id`, `job_id`, `event_id`, `context` (`INTAKE`, `DEFECT`, `FINAL`), `occurrence_id`, `rule_id`, and `disposition`.
-  - `workflow_evidence_requirement`: Mandatory photo requirement generated during intake, defect answers, or pending final disposition.
-  - `workflow_evidence_waiver`: Authorized waiver record with mandatory justification.
-  - `workflow_evidence_correction`: Immutable correction record linking root association, previous correction (if chained), replacement association, actor, reason, and timestamp.
-  - Database triggers in PostgreSQL enforce that `workflow_evidence_association`, `workflow_evidence_waiver`, and `workflow_evidence_correction` cannot be updated or deleted.
-- **Business Logic & Enforcement:**
-  - `JobWorkflowApplicationService.correctEvidence()`: Requires non-terminal state, validates user organization and role, checks optimistic revision, retrieves current designation via `WorkflowEvidenceCorrectionDao.findCurrentDesignation()`, persists new `WorkflowEvidenceCorrection`, increments job revision, and logs `EVIDENCE_CORRECTED` audit event.
-  - `JobWorkflowAnswerOrchestrator.command(UNDO)`: Reopens completed/scrapped job to `ON_HOLD`. Subsequent operator `RESUME` returns job to `IN_PROGRESS`, retaining all prior associations and corrections in history while opening a new evidence requirement when reaching final disposition again.
-- **Server Startup & Retention:**
-  - `MigratingPersistenceProvider.java`: Flyway configuration uses `cleanDisabled(true)` and runs `flyway.migrate()` non-destructively on the JTA datasource before Hibernate initializes.
+- **Status of Iteration 6 Tasks in `tasks.md`:**
+  - `Current 6.1` / `6.1a` / `6.1b`: Repair lifecycle, termination, and terminal `UNDO` verified with PostgreSQL tests and frontend actions.
+  - `Current 6.2` / `6.2a` / `6.2b`: Guarded `REQUIRES_NEW` failure recording, expected rejection filtering, optimistic revision checking, and pessimistic row locking verified.
+  - `Current 6.3` / `6.3a`–`6.3e`: Core execution, safety enforcement, reopening/evidence retention, tenant isolation/concurrency, and layered configuration resolution verified.
+  - `Current 6.3f`: Remained open as the tracking mechanism for non-blocking deployment verification items.
 
 ### Key Decisions
-1. **Container-Based WildFly Restart Retention Harness:**
-   - *Chosen Approach:* Create an isolated Node.js test script `app-server/src/test/wildfly/restart-retention-test.cjs` that uses Docker to spin up loopback-bound `postgres:17` and `wildfly:40.0.0.Final-jdk21`, deploys `ra.war`, populates complete workflow and evidence records (job, event, association, waiver, correction), restarts the WildFly container via `docker restart`, and asserts that all tables and rows remain intact and readable through SQL and WildFly management.
-   - *Rationale:* Directly resolves the open question in `tasks.md` Current 5.2c and Current 6.3f regarding physical WildFly container restart retention.
-2. **Comprehensive Reset Retention Verification:**
-   - *Chosen Approach:* Use `JobWorkflowApplicationServicePostgresTest` and `WorkflowEvidenceResolutionPostgresTest` to verify retention across every supported lifecycle reset: `HOLD`/`RESUME`, `GO_BACK`, `REPAIR`/`REPAIR_DONE`, and `UNDO`/`RESUME`.
-   - *Rationale:* Guarantees that evidence records and waiver audit trails are never purged or invalidated by reset mechanics.
-3. **Immutable Verification Harness:**
-   - *Chosen Approach:* The verification harness runs against disposable test containers created and torn down in the test script, avoiding side effects on host development databases.
+1. **Formal Closure of Current 6.3f:**
+   - *Chosen Approach:* Reconcile and check off `Current 6.3f` `[x]` with explicit cross-references to the verified implementation evidence from Current 5.2c, Current 5.3/5.3a/5.3b, and Current 2.3/2.3a, and link deferred items to Iteration 7 (`Current 7.1`).
+   - *Rationale:* All three non-blocking deployment and UI authoring items that were previously outstanding have now been fully implemented, tested, and verified. Marking Current 6.3f complete accurately reflects that Iterations 1 through 6 are 100% complete and verified.
+2. **Post-MVP Governance Mapping:**
+   - *Chosen Approach:* Explicitly verify that all deferred user stories (`US-2.3`, `US-3.2`, `US-6.4`, `US-9.1`, `US-10.1`, `US-11.5`) are accounted for in `docs/requirements/User_Stories.md`, `tasks.md` Decision Register, and `development-plan.md` Iteration 7 (`Current 7.1`).
+   - *Rationale:* Ensures complete traceability between requirements, product-owner decisions, and future backlog items without blurring MVP scope boundaries.
+
+### Verification Matrix for Current 6.3f Items
+
+| Item | Tracked Scope | Implementation & Evidence | Status |
+|---|---|---|---|
+| **1. Deployed Restart Retention** | Database schema, workflow history, evidence requirements, associations, waivers, and corrections survive WildFly container restart | `restart-retention-test.cjs` executes against loopback WildFly 40 and PostgreSQL 17; verifies non-destructive Flyway migrations (`cleanDisabled(true)`) and 100% data retention across physical container restarts (`docker restart`). Verified under `Current 5.2c`. | **VERIFIED** |
+| **2. Configuration Authoring UI** | Draft configuration editing for section cutoffs, custom rule weights, new-model rule attributes, and status instructions | `DraftEditor` and `RulesPage` support scoring cutoffs, `scrapOnAllScoredRulesFail`, per-rule `scoreWeight`, `scrapOnFailure`, `handlingInstructions`, `hazardousAnswer`, and status instructions. Verified in `ConfigurationPages.test.tsx` and `RulesPage.test.tsx` under `Current 5.3 / 5.3a / 5.3b`. | **VERIFIED** |
+| **3. Full-Workflow Preview** | Isolated simulation of repair decisions, evidence resolution, and handling instructions | `WorkflowPreviewReplay` and `WorkflowPreviewPage` simulate `REPAIR`, `REPAIR_DONE`, `HOLD`, `SCRAP_DEVICE`, `RESOLVE_EVIDENCE` (`ATTACH`/`WAIVE`), and `RESUME` with zero mutations to operational tables. Verified in `WorkflowPreviewServicePostgresTest` and `WorkflowPreviewPage.test.tsx` under `Current 2.3 / 2.3a`. | **VERIFIED** |
+| **4. Post-MVP Scope Tracking** | Governance and scope tracking for deferred features | Reconciled in Product-owner Decision Register (items 1–7), `User_Stories.md` scope notes, and mapped to post-MVP Iteration 7 (`Current 7.1`). | **VERIFIED** |
 
 ### Architecture Diagram
 ```mermaid
 graph TD
-    subgraph Deployed Runtime Environment
-        WF[WildFly 40 Container] -->|JTA / JDBC| PG[(PostgreSQL 17 Database)]
-        WF -->|Bootstraps| MPP[MigratingPersistenceProvider]
-        MPP -->|cleanDisabled: true| FW[Flyway Non-Destructive Migrate]
-        FW -->|Preserves| Tables[job, job_event, evidence_*, audit]
+    subgraph Iteration 6: MVP Release Verification [100% Complete]
+        Core[Current 6.3a: Core Execution & Closure]
+        Safety[Current 6.3b: Safety Hard-Stops & Review]
+        Evidence[Current 6.3c: Reopening & Evidence Retention]
+        Tenant[Current 6.3d: Tenant Isolation & Concurrency]
+        Config[Current 6.3e: Layered Configuration Resolution]
+        Gap[Current 6.3f: Gap & Post-MVP Scope Tracking]
     end
 
-    subgraph Evidence Lifecycle & Retention Boundary
-        Op[Operator / Technician] -->|Correct Evidence| AppService[JobWorkflowApplicationService]
-        AppService -->|Lock Check| State[Job State Non-Terminal]
-        AppService -->|Immutable Append| CorrDao[WorkflowEvidenceCorrectionDao]
-        CorrDao -->|Never Update/Delete| DB[(workflow_evidence_correction)]
-        AppService -->|Two-Stage Reopening| Undo[UNDO -> ON_HOLD -> RESUME]
-        Undo -->|Preserves Prior Evidence| Retained[Indefinite Evidence Retention]
+    subgraph Verification Evidence Pillars
+        P1[Restart Retention: restart-retention-test.cjs] --> Gap
+        P2[Configuration Authoring: Current 5.3a/b] --> Gap
+        P3[Preview Simulation: Current 2.3a] --> Gap
+        P4[Decision Register: Decisions 1-7] --> Gap
     end
 
-    subgraph Restart Verification
-        Test[restart-retention-test.cjs] -->|1. Seed Evidence Data| PG
-        Test -->|2. Restart Container| WF
-        Test -->|3. Query Post-Restart| PG
-        Test -->|4. Assert All Rows Preserved| Pass[Verification Confirmed]
-    end
+    Gap -->|Reconciled & Checked Off| Release[MVP Release Ready]
+    Release -.->|Deferred Scope Handover| Iteration7[Iteration 7: Current 7.1 Post-MVP Enhancements]
 ```
 
 ### Risks & Mitigations
-- **Risk:** Docker execution timing out during WildFly boot in CI/test environments.
-  - *Mitigation:* The local Docker environment already has both `postgres:17` and `quay.io/wildfly/wildfly:40.0.0.Final-jdk21` cached. The script uses polling with generous timeouts (120s) and detailed error diagnostics.
-- **Risk:** Filesystem storage path cleanup during restart.
-  - *Mitigation:* File descriptors in `file_descriptor` point to persistent filesystem storage roots; neither Flyway nor WildFly touches files outside temporary directories.
+- **Risk:** Unintended regressions in existing backend or frontend suites during verification.
+  - *Mitigation:* Execute the complete suite of 735 backend tests and 344 frontend tests, and validate production builds and static quality checks.
+- **Risk:** Scope creep from deferred post-MVP features into the MVP release checklist.
+  - *Mitigation:* Keep deferred features strictly cataloged under `Current 7.1` and the Product-owner Decision Register, maintaining clean separation from the verified Must-have MVP scope.
 
 ---
 
 # Testing
 
 ### Validation Approach
-1. **Physical Deployed WildFly Container Restart Retention:**
-   - Execute a dedicated containerized test (`restart-retention-test.cjs`) with `postgres:17` and `quay.io/wildfly/wildfly:40.0.0.Final-jdk21`.
-   - Seed a job, workflow event, evidence association, waiver, and correction.
-   - Restart the WildFly container and verify that after redeployment, Flyway runs non-destructively and all seeded records remain intact.
-2. **PostgreSQL Integration Tests (Persistence & Lifecycle):**
-   - Run `WorkflowEvidencePersistencePostgresTest`: verifies immutable correction chains, scoped requirements, and trigger-enforced protection against UPDATE and DELETE on evidence tables.
-   - Run `WorkflowEvidenceResolutionPostgresTest`: verifies pending disposition waivers, rollback on failure, retry idempotency, competing writes, closed-job rejection, and post-`UNDO` evidence retention with fresh final requirements.
-   - Run `WorkflowEvidenceAssociationPostgresTest`: verifies single-consumption of staged evidence, tenant authorization, and administrator cross-organization read access.
-   - Run `JobWorkflowApplicationServicePostgresTest`: verifies evidence retention through `HOLD`/`RESUME`, `REPAIR`/`REPAIR_DONE`, and `TERMINATE`.
-3. **React Frontend Tests:**
-   - Run `EvidenceLinks.test.tsx` and `WorkflowPage.test.tsx`: verifies display of associated evidence, correction UI, permission checks, non-blank reasons, retry handling, and conflict detection.
-4. **Build & Quality Verification:**
-   - Execute `:app-frontend:npmTest`, `:app-frontend:npmBuild`, `:app-server:war`, and root quality tasks (`spotlessCheck`, `qualityCheck`).
+1. **Verification of Non-Blocking Deployment Artifacts:**
+   - Confirm existence and passing execution of `app-server/src/test/wildfly/restart-retention-test.cjs`.
+   - Confirm coverage of draft scoring cutoffs, weights, and status instructions in `app-frontend/src/pages/configurations/ConfigurationPages.test.tsx`.
+   - Confirm coverage of full-workflow preview simulation and operational isolation in `WorkflowPreviewServicePostgresTest.java` and `WorkflowPreviewPage.test.tsx`.
+2. **Full Backend Test Suite Execution:**
+   - Run `:app-server:test` (all unit and PostgreSQL integration tests).
+3. **Full Frontend Test Suite Execution:**
+   - Run `:app-frontend:npmTest` (all Vitest unit and component tests).
+4. **Production Builds & Quality Checks:**
+   - Run `:app-frontend:npmBuild` and `:app-server:war`.
+   - Run `spotlessCheck checkstyleMain checkstyleTest spotbugsMain qualityCheck`.
+
+### Key Scenarios
+- **Complete Test Matrix:** 100% pass rate across all backend and frontend tests with zero failures or skips.
+- **Task List Consistency:** All tasks from Iteration 1 through Iteration 6 are marked `[x]` with comprehensive verification evidence; only Iteration 7 (`Current 7.1`) remains open as post-MVP.
+
+### Edge Cases
+- Ensuring no unmerged or modified project source files exist outside tracking documentation.
+- Validating that Flyway migration baseline (`cleanDisabled(true)`) and schema history integrity are preserved.
+
+### Test Changes
+- No test modifications needed; existing test suites provide complete automated verification for all MVP requirements.
 
 ---
 
 # Delivery Steps
 
-### ✓ Step 1: Verify evidence corrections, closed-job locking, reset retention, and stale-request protection in PostgreSQL integration tests
-All core evidence correction mechanisms, closed-job locking, stale revision rejections, and retention across resets are verified against PostgreSQL 17.
+### ✓ Step 1: Verification audit of non-blocking items and post-MVP scope tracking
+All four tracked items under Current 6.3f are verified against their automated test suites, documentation, and the Product-owner Decision Register.
 
-- Run `WorkflowEvidencePersistencePostgresTest` to verify that evidence requirements, waivers, associations, and correction chains cannot be modified or deleted via SQL triggers, and that current designations resolve accurately.
-- Run `WorkflowEvidenceResolutionPostgresTest` to verify transactional rollback of failing corrections, optimistic revision checking under competing writes, rejection of corrections on closed (terminal) jobs, and retention of prior evidence and corrections after `UNDO` with fresh requirement generation upon subsequent closure.
-- Run `WorkflowEvidenceAssociationPostgresTest` and `JobEvidenceServiceTest` to verify role/tenant access boundaries and single consumption of staged files.
-- Run `EvidenceLinks.test.tsx` to verify frontend presentation of correction history, non-blank reason validation, retry handling, and conflict recovery.
+- Audit the restart retention verification harness in `app-server/src/test/wildfly/restart-retention-test.cjs` and its test documentation in `app-server/src/test/wildfly/README.md`.
+- Audit frontend configuration authoring coverage in `ConfigurationPages.test.tsx` and `RulesPage.test.tsx` for scoring cutoffs, custom weights, new-model rule attributes, and status instructions.
+- Audit full-workflow preview simulation and operational isolation tests in `WorkflowPreviewServicePostgresTest.java` and `WorkflowPreviewPage.test.tsx`.
+- Audit `docs/requirements/User_Stories.md` and `tasks.md` Decision Register to confirm all deferred features (`US-2.3`, `US-3.2`, `US-6.4`, `US-9.1`, `US-10.1`, `US-11.5`) are properly mapped to Iteration 7 (`Current 7.1`).
 
-### ✓ Step 2: Implement and execute deployed WildFly container restart retention verification against PostgreSQL 17
-Physical deployed WildFly container restart is executed against PostgreSQL 17, proving that schema, history, and evidence survive container restarts without data loss.
+### ✓ Step 2: Reconcile and check off task Current 6.3f in tasks.md with full verification evidence
+Task Current 6.3f is marked completed [x] in tasks.md with comprehensive verification evidence, concluding Iteration 6.
 
-- Create `app-server/src/test/wildfly/restart-retention-test.cjs` modeling the isolated Docker setup used in `preview-test.cjs` and `migration-test.cjs`.
-- Seed comprehensive records into PostgreSQL: an organization, user, device, configuration, job, workflow events, evidence association, waiver, and correction.
-- Restart the WildFly container (`docker restart`), wait for server readiness and deployment reload, and confirm Flyway migration succeeds non-destructively (`cleanDisabled(true)`).
-- Query PostgreSQL to assert that all pre-restart records (`job`, `job_workflow_event`, `workflow_evidence_association`, `workflow_evidence_requirement`, `workflow_evidence_waiver`, `workflow_evidence_correction`) remain 100% intact.
-- Clean up test containers and networks.
+- Update `tasks.md` to check off `Current 6.3f: Gap and post-MVP scope tracking` (`[x]`).
+- Expand the verification evidence under `Current 6.3f` summarizing:
+  - Deployed WildFly container restart retention verification under Current 5.2c (`restart-retention-test.cjs`).
+  - Draft configuration authoring UI for mixed rules, scoring cutoffs, weights, and status instructions under Current 5.3 / 5.3a / 5.3b.
+  - Isolated full-workflow preview simulation for repair, evidence, and handling instructions under Current 2.3 / 2.3a.
+  - Formal deferral record of post-MVP features per Decision Register and `development-plan.md` mapped to `Current 7.1`.
+- Confirm that all tasks in Iterations 1 through 6 are now marked `[x]`, demonstrating 100% completion of the MVP scope.
 
-### ✓ Step 3: Full regression testing, quality checks, and task tracking reconciliation
-Complete verification across backend and frontend suites is performed, and project tracking in `tasks.md` is updated.
+### ✓ Step 3: Full regression testing, production build, and code quality verification
+The complete project build and automated test suites are executed, verifying zero regressions across backend, frontend, and static code quality tools.
 
-- Run the full backend test suite (`:app-server:test`) and frontend test suite (`:app-frontend:npmTest`).
-- Run production builds (`:app-frontend:npmBuild`, `:app-server:war`) and code quality tasks (`spotlessCheck`, `qualityCheck`).
-- Update `tasks.md` to check off `Current 5.2` and `Current 5.2c`, record comprehensive verification evidence (PostgreSQL tests, frontend tests, WildFly container restart retention), and reconcile `Current 6.3f` to close the open deployment check.
+- Execute the full backend test suite (`:app-server:test`).
+- Execute the full frontend test suite (`:app-frontend:npmTest`).
+- Execute production builds (`:app-frontend:npmBuild`, `:app-server:war`).
+- Execute Java code formatting and quality analysis checks (`spotlessCheck checkstyleMain checkstyleTest spotbugsMain qualityCheck`).
