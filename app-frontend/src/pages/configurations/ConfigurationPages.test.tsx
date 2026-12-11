@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MantineProvider } from '@mantine/core';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { DraftEditor, SetsPage, VersionPage, VersionsPage } from './ConfigurationPages';
-import { configurationSets, configurationVersions, configurationSections, configurationRules, sectionDefinitions } from '../../services/configurations.service';
+import { configurationSets, configurationVersions, configurationSections, configurationRules, sectionDefinitions, updateVersionSettings } from '../../services/configurations.service';
 import { deviceTypesService } from '../../services/device-types.service';
 import { deviceFamiliesService } from '../../services/device-families.service';
 
@@ -17,15 +17,16 @@ vi.mock('../../services/configurations.service', () => ({
   configurationRules: { createRule: vi.fn(), updateRule: vi.fn() },
   rulesCatalog: { listRules: vi.fn().mockResolvedValue({ data: [{ id: 8, ruleKey: 'check', displayName: 'Existing check', ruleType: 'SAFETY_GATE', global: true }, { id: 9, ruleKey: 'inspect', displayName: 'Inspection rule', ruleType: 'INSPECTION_POINT', global: true }, { id: 10, ruleKey: 'act', displayName: 'Action rule', ruleType: 'APPROVED_ACTION', global: true }] }) },
   sectionDefinitions: vi.fn().mockResolvedValue([{ key: 'inspection', displayName: 'Inspection', phaseType: 'INSPECTION', organizationId: null }, { key: 'safety', displayName: 'Safety', phaseType: 'SAFETY_CHECK', organizationId: null }, { key: 'action', displayName: 'Action', phaseType: 'ACTION', organizationId: null }]),
+  updateVersionSettings: vi.fn(),
 }));
 vi.mock('../../services/device-types.service', () => ({ deviceTypesService: { searchDeviceTypes: vi.fn(), getDeviceType: vi.fn().mockResolvedValue({ deviceFamily: { id: 7 } }) } }));
-vi.mock('../../services/device-families.service', () => ({ deviceFamiliesService: { searchDeviceFamilies: vi.fn() } }));
+vi.mock('../../services/device-families.service', () => ({ deviceFamiliesService: { searchDeviceFamilies: vi.fn(), getDeviceFamily: vi.fn() } }));
 
 describe('device overview', () => {
-  function showSets(url = '/configurations?other=keep') {
-    vi.mocked(deviceFamiliesService.searchDeviceFamilies).mockResolvedValue([{ id: 7, displayName: 'Appliances' }]);
+  function showSets(url = '/configurations?other=keep', setsData?: any, familiesData?: any) {
+    vi.mocked(deviceFamiliesService.searchDeviceFamilies).mockResolvedValue(familiesData ?? [{ id: 7, displayName: 'Appliances' }]);
     vi.mocked(deviceTypesService.searchDeviceTypes).mockResolvedValue([{ id: 42, displayName: 'Vacuum', deviceFamily: { id: 7, displayName: 'Appliances' } }, { id: 43, displayName: 'Toaster' }]);
-    vi.mocked(configurationSets.listConfigurationSets).mockResolvedValue({ data: [{ id: 1, displayName: 'Global set', scopeType: 'GLOBAL', deviceTypeId: 42 }, { id: 2, displayName: 'Org set', scopeType: 'ORGANIZATION', organizationId: 5, deviceTypeId: 42 }, { id: 3, displayName: 'Other set', scopeType: 'GLOBAL', deviceTypeId: 43 }] } as never);
+    vi.mocked(configurationSets.listConfigurationSets).mockResolvedValue({ data: setsData ?? [{ id: 1, displayName: 'Global set', scopeType: 'GLOBAL', deviceTypeId: 42 }, { id: 2, displayName: 'Org set', scopeType: 'ORGANIZATION', organizationId: 5, deviceTypeId: 42 }, { id: 3, displayName: 'Other set', scopeType: 'GLOBAL', deviceTypeId: 43 }] } as never);
     const router = createMemoryRouter([{ path: '/configurations', element: <SetsPage /> }, { path: '/configurations/sets/:setId', element: <div>Versions destination</div> }], { initialEntries: [url] });
     render(<MantineProvider><RouterProvider router={router} /></MantineProvider>);
     return router;
@@ -93,6 +94,50 @@ describe('device overview', () => {
     fireEvent.change(screen.getByLabelText('Search device types'), { target: { value: 'missing' } });
     fireEvent.click(await screen.findByRole('button', { name: 'Reload' }));
     expect(await screen.findByText('No device types found.')).toBeInTheDocument();
+  });
+
+  it('switches to device families view, filters families, and creates organization family set', async () => {
+    role.administrator = false;
+    role.supervisor = true;
+    const families = [
+      { id: 7, displayName: 'Appliances', categoryEu6: 'CAT-6-APP' },
+      { id: 8, displayName: 'Consumer IT', categoryEu6: 'CAT-6-IT' },
+    ];
+    const sets = [
+      { id: 10, displayName: 'Global family set', scopeType: 'GLOBAL', deviceFamilyId: 7 },
+    ];
+    vi.mocked(configurationSets.createConfigurationSet).mockResolvedValue({ data: {} } as never);
+    showSets('/configurations?view=families', sets, families);
+    expect(await screen.findByRole('button', { name: 'Appliances' })).toBeInTheDocument();
+    expect(screen.getByText('Consumer IT')).toBeInTheDocument();
+    expect(screen.getByText('CAT-6-APP')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Appliances' }));
+    expect(await screen.findByText(/Global family set — GLOBAL/)).toBeInTheDocument();
+
+    const input = screen.getByLabelText('New organization configuration name');
+    fireEvent.change(input, { target: { value: 'Org Family Set' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+    await waitFor(() => expect(configurationSets.createConfigurationSet).toHaveBeenCalledWith({
+      deviceFamilyId: 7,
+      scopeType: 'ORGANIZATION',
+      organizationId: 5,
+      displayName: 'Org Family Set',
+    }));
+    role.supervisor = false;
+  });
+
+  it('proactively disables family set creation and warns if organization set already exists', async () => {
+    role.administrator = false;
+    role.supervisor = true;
+    const sets = [
+      { id: 11, displayName: 'Existing Org Family', scopeType: 'ORGANIZATION', organizationId: 5, deviceFamilyId: 7 },
+    ];
+    showSets('/configurations?view=families&deviceFamily=7', sets);
+    expect(await screen.findByText(/Existing Org Family — ORGANIZATION — Organization: 5/)).toBeInTheDocument();
+    expect(screen.getByText('A configuration set already exists for this device family in this scope.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Create' })).toBeDisabled();
+    role.supervisor = false;
   });
 });
 
@@ -336,11 +381,74 @@ describe('version workspace', () => {
       photoRequired: true,
     })));
   });
+
+  it('loads family draft without device type and toggles familyOnlyStart setting', async () => {
+    role.administrator = false;
+    role.supervisor = true;
+    vi.mocked(deviceFamiliesService.getDeviceFamily).mockResolvedValue({ id: 7, displayName: 'Appliances' });
+    vi.mocked(configurationSets.listConfigurationSets).mockResolvedValue({ data: [
+      { id: 10, displayName: 'Family Base', scopeType: 'ORGANIZATION', organizationId: 5, deviceFamilyId: 7 },
+    ] } as never);
+    vi.mocked(configurationVersions.getConfigurationVersion).mockResolvedValue({ data: {
+      id: 20, configurationSetId: 10, versionNumber: 1, status: 'DRAFT', recordVersion: 3,
+      familyOnlyStart: true,
+      sections: [{ id: 30, recordVersion: 1, sectionDefinitionKey: 'safety', sortOrder: 1, required: true, overrideMode: 'REPLACE', rules: [] }],
+    } } as never);
+    vi.mocked(updateVersionSettings).mockResolvedValue({} as never);
+
+    const router = createMemoryRouter([{ path: '/configurations/versions/:versionId/edit', element: <DraftEditor /> }], { initialEntries: ['/configurations/versions/20/edit'] });
+    render(<MantineProvider><RouterProvider router={router} /></MantineProvider>);
+
+    expect(await screen.findByRole('button', { name: '1. safety' })).toBeInTheDocument();
+    expect(deviceFamiliesService.getDeviceFamily).toHaveBeenCalledWith(7);
+    expect(screen.getByText('Family configuration')).toBeInTheDocument();
+
+    const checkbox = screen.getByLabelText('Allow starting jobs with family configuration only');
+    expect(checkbox).toBeChecked();
+    fireEvent.click(checkbox);
+    await waitFor(() => expect(updateVersionSettings).toHaveBeenCalledWith(20, {
+      recordVersion: 3,
+      familyOnlyStart: false,
+    }));
+
+    fireEvent.click(screen.getByRole('button', { name: '1. safety' }));
+    expect(screen.getByText('Base section')).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'Override mode' })).not.toBeInTheDocument();
+
+    role.supervisor = false;
+  });
+
+  it('toggles typeUsesFamily setting on device type drafts', async () => {
+    role.administrator = false;
+    role.supervisor = true;
+    vi.mocked(configurationSets.listConfigurationSets).mockResolvedValue({ data: [
+      { id: 1, displayName: 'Vacuum Type Set', scopeType: 'ORGANIZATION', organizationId: 5, deviceTypeId: 42 },
+    ] } as never);
+    vi.mocked(configurationVersions.getConfigurationVersion).mockResolvedValue({ data: {
+      id: 2, configurationSetId: 1, versionNumber: 1, status: 'DRAFT', recordVersion: 2,
+      typeUsesFamily: true,
+      sections: [{ id: 3, recordVersion: 1, sectionDefinitionKey: 'safety', sortOrder: 1, required: true, overrideMode: 'REPLACE', rules: [] }],
+    } } as never);
+    vi.mocked(updateVersionSettings).mockResolvedValue({} as never);
+
+    const router = createMemoryRouter([{ path: '/configurations/versions/:versionId/edit', element: <DraftEditor /> }], { initialEntries: ['/configurations/versions/2/edit'] });
+    render(<MantineProvider><RouterProvider router={router} /></MantineProvider>);
+
+    const checkbox = await screen.findByLabelText('Inherit rules from device family configuration');
+    expect(checkbox).toBeChecked();
+    fireEvent.click(checkbox);
+    await waitFor(() => expect(updateVersionSettings).toHaveBeenCalledWith(2, {
+      recordVersion: 2,
+      typeUsesFamily: false,
+    }));
+
+    role.supervisor = false;
+  });
 });
 
 describe('version inspection', () => {
   function inspect(status = 'DRAFT', scope = 'GLOBAL', url = '/configurations/versions/2?section=4&other=keep') {
-    vi.mocked(configurationSets.listConfigurationSets).mockResolvedValue({ data: [{ id: 1, displayName: 'Vacuum configuration', scopeType: scope }] } as never);
+    vi.mocked(configurationSets.listConfigurationSets).mockResolvedValue({ data: [{ id: 1, displayName: 'Vacuum configuration', scopeType: scope, deviceTypeId: 42 }] } as never);
     vi.mocked(configurationSets.listConfigurationVersions).mockResolvedValue({ data: [{ id: 2, versionNumber: 7, status }] } as never);
     vi.mocked(configurationVersions.getConfigurationVersion).mockResolvedValue({ data: { id: 2, configurationSetId: 1, versionNumber: 7, status, sections: [
       { id: 3, sectionDefinitionKey: 'safety', sortOrder: 1, required: true, overrideMode: 'INHERIT', rules: [] },
@@ -384,7 +492,7 @@ describe('version inspection', () => {
 
   it('displays status instructions, section score cutoffs, and rule details', async () => {
     role.administrator = false;
-    vi.mocked(configurationSets.listConfigurationSets).mockResolvedValue({ data: [{ id: 1, displayName: 'Vacuum configuration', scopeType: 'GLOBAL' }] } as never);
+    vi.mocked(configurationSets.listConfigurationSets).mockResolvedValue({ data: [{ id: 1, displayName: 'Vacuum configuration', scopeType: 'GLOBAL', deviceTypeId: 42 }] } as never);
     vi.mocked(configurationVersions.getConfigurationVersion).mockResolvedValue({ data: {
       id: 2, configurationSetId: 1, versionNumber: 3, status: 'PUBLISHED',
       metadata: { statusInstructions: { ON_HOLD: 'Hold instruction text', ESCALATED: 'Escalation review instruction' } },
@@ -413,9 +521,27 @@ describe('version inspection', () => {
     expect(screen.getByText(/Replace cord/)).toBeInTheDocument();
   });
 
+  it('displays family badge and familyOnlyStart setting on family version inspection', async () => {
+    role.administrator = false;
+    vi.mocked(configurationSets.listConfigurationSets).mockResolvedValue({ data: [
+      { id: 10, displayName: 'Family baseline', scopeType: 'ORGANIZATION', organizationId: 5, deviceFamilyId: 7 },
+    ] } as never);
+    vi.mocked(configurationVersions.getConfigurationVersion).mockResolvedValue({ data: {
+      id: 20, configurationSetId: 10, versionNumber: 1, status: 'PUBLISHED',
+      familyOnlyStart: true,
+      sections: [],
+    } } as never);
+    const router = createMemoryRouter([{ path: '/configurations/versions/:versionId', element: <VersionPage /> }], { initialEntries: ['/configurations/versions/20'] });
+    render(<MantineProvider><RouterProvider router={router} /></MantineProvider>);
+
+    expect(await screen.findByText('Family configuration')).toBeInTheDocument();
+    expect(screen.getByText('Allow starting jobs with family configuration only:')).toBeInTheDocument();
+    expect(screen.getByText('Yes')).toBeInTheDocument();
+  });
+
   it('creates draft with configured status instructions', async () => {
     role.administrator = true;
-    vi.mocked(configurationSets.listConfigurationSets).mockResolvedValue({ data: [{ id: 1, displayName: 'Vacuum set', scopeType: 'GLOBAL' }] } as never);
+    vi.mocked(configurationSets.listConfigurationSets).mockResolvedValue({ data: [{ id: 1, displayName: 'Vacuum set', scopeType: 'GLOBAL', deviceTypeId: 42 }] } as never);
     vi.mocked(configurationSets.listConfigurationVersions).mockResolvedValue({ data: [{ id: 10, versionNumber: 1, status: 'PUBLISHED' }] } as never);
     vi.mocked(configurationSets.createDraftVersion).mockResolvedValue({ data: { id: 11, versionNumber: 2 } } as never);
     const router = createMemoryRouter([{ path: '/configurations/sets/:setId', element: <VersionsPage /> }, { path: '/configurations/versions/:versionId', element: <div>Version page</div> }], { initialEntries: ['/configurations/sets/1'] });

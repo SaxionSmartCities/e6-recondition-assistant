@@ -5,216 +5,215 @@ sessionId: session-261210-215256-x4jv
 # Requirements
 
 ### Overview & Goals
-Task **Current 2.3** ("Configuration UI boundary") and its subtask **Current 2.3a** ("Isolated draft preview") in `tasks.md` correspond to **[DP 2.5]** in `development-plan.md` and support **[US-11.4]** and **[US-5.1]**. The goal is to provide a labeled, authorized full-workflow preview in the React frontend that allows supervisors and administrators to preview draft and published workflow configurations end-to-end without creating operational jobs, devices, history, escalations, evidence records, or statistics.
+Task **Current 2.4** ("Family configuration authoring") in `tasks.md` corresponds to **[DP 2.3]**, **[DP 5.4]**, **[US-11.2]**, and **[US-11.4]**. Under the revised layered configuration model defined in **Functional Requirements §17.4**, an organization may author at most one configuration set per device family as a shared base. A type configuration may inherit from its organization's family configuration (with section `MERGE` or `REPLACE` overrides) or work alone.
 
-### Current Status
-Task Current 2.3 and 2.3a are currently marked **unchecked `[ ]`** in `tasks.md`.
-While a substantial foundation was implemented during Iteration 2 (including `POST /device-types/{deviceTypeId}/workflow-previews`, `POST /workflow-previews/replay`, HMAC preview tokens via `PreviewTokenCodec`, and `WorkflowPreviewPage.tsx`), it was left incomplete because the core workflow engine at that time did not yet support the full repair lifecycle or evidence gating.
+The goal of this task is to provide complete, authorized end-to-end support for organization-local family configuration authoring, draft settings management, draft editing, and manual publication review in the application, ensuring supervisors can manage shared family workflows seamlessly alongside type configurations.
 
-As documented in `tasks.md` under Current 2.3a and Current 6.3f:
-- *Existing Evidence:* 606 backend tests and 234 frontend tests passed; WildFly 40 HTTP preview creation, replay, and pinned-snapshot checks passed against PostgreSQL; operational isolation readback verified 4 tables.
-- *Recorded Blocker in `tasks.md`:* "full-workflow preview cannot support required or unknown evidence, evidence completion, repair completion or other unsupported lifecycle transitions in the current workflow core. Deployed isolation checks do not compare all operational table contents; the publication race uses a simulated publisher and resource-local transactions."
+### Current Status & Verification
+In `tasks.md`, task **Current 2.4** is currently unchecked `[ ]`.
 
-Now that Iterations 4, 5, and 6 have fully implemented repair lifecycles (`Current 4.1d`, `Current 6.1a`), evidence resolution and gating (`Current 5.2a`, `Current 5.2b`), and new-model configuration attributes (`Current 5.3b`), the workflow core can support these transitions. However, the preview replay engine and UI still contain hard-coded restrictions blocking them.
+A detailed verification of the codebase reveals that the backend foundations are already implemented, tested, and active:
+1. **Database & Entity Layer:**
+   - `ConfigurationSet` supports both `deviceTypeId` and `deviceFamilyId`.
+   - Single family set uniqueness constraint is enforced in PostgreSQL (`V000__baseline.sql`): `UNIQUE (organization_id, device_family_id)` and `UNIQUE (device_family_id) WHERE scope_type = 'GLOBAL'`.
+   - `ConfigurationVersion` contains versioned draft flags: `familyOnlyStart` (default `true` on family versions) and `typeUsesFamily` (default `true` on type versions).
+2. **Backend REST & Business Services:**
+   - `ConfigurationWriteService.createConfigurationSet(...)` creates family configuration sets, rejecting invalid scopes or duplicate family sets per organization.
+   - `ConfigurationVersionsResource.updateConfigurationVersionSettings(...)` implements `PATCH /configuration-versions/{versionId}/settings` to update `familyOnlyStart` or `typeUsesFamily` with optimistic locking (`recordVersion`).
+   - `PublicationImpactService.calculate(versionId)` calculates the publication impact report for family draft versions by identifying all affected device types belonging to the family within the organization, comparing before/after effective workflows, and computing availability and prospective gaps.
+   - `ConfigurationWriteService.publish(...)` verifies report fingerprints and confirmation of newly unavailable types before atomically activating the published version.
+3. **Subtasks Status in `tasks.md`:**
+   - `Current 2.4a` (*Version family applicability*): Marked `[x]`; historical applicability lists were replaced by the single-family-set model.
+   - `Current 2.4b` (*Prevent ambiguous family fallback*): Marked `[ ]`; superseded by the single family set per organization constraint.
+   - `Current 2.4c` (*Publication impact and preview conflicts*): Marked `[x]`; backend impact reporting and conflict detection verified against PostgreSQL.
+   - `Current 2.4d` (*Optional guided type move*): Marked `[ ]`; superseded because there are no multiple family sets to move between.
+   - `Current 2.5b`, `2.5c`, `2.5d`: Marked `[x]`; storage, published selection, and transactional publication verified.
 
 ### Gap Analysis: What Remains to Be Done
-1. **OpenAPI Contract Gaps (`reconditioner-api-v1.yaml`):**
-   - `WorkflowPreviewEvent.decision` only allows `[RESUME, SCRAP_DEVICE, TERMINATE]`. `REPAIR` is missing.
-   - `WorkflowPreviewEvent` lacks event types or fields for repair decisions (`REPAIR_DONE`, `HOLD`, `SCRAP_DEVICE`).
-   - `WorkflowPreviewEvent` lacks simulated evidence events for resolving `PENDING_EVIDENCE` states.
-   - `WorkflowPreviewState.status` and `intendedDisposition` lack `REPAIRED`.
-2. **Backend Engine Gaps (`WorkflowPreviewReplay.java`, `WorkflowPreviewService.java`):**
-   - `WorkflowPreviewReplay.replay()` explicitly rejects `history.evidenceEligibility() != FREE` and throws `IllegalArgumentException("Required or unknown evidence is unsupported")`.
-   - `WorkflowPreviewReplay` explicitly throws `IllegalArgumentException("Repair lifecycle is unsupported")` when `review.decision() == Decision.REPAIR`.
-   - `WorkflowPreviewReplay` lacks support for `WorkflowExecution.repairDecision(...)` and resuming from `Status.REPAIRED`.
-   - `WorkflowPreviewState` does not surface active `handlingInstructions` or `scrapOnFailure`.
-3. **Frontend UI Gaps (`WorkflowPreviewPage.tsx`):**
-   - Renders a warning alert: *"Evidence and repair are not supported in this preview. Configurations requiring evidence cannot be simulated."*
-   - Displays *"Repair decisions are not supported."* and omits the `REPAIR` review button.
-   - Has no controls for repair decisions when `state.status === 'IN_REPAIR'`.
-   - Has no `RESUME` action when `state.status === 'REPAIRED'`.
-   - Has no simulation controls for attaching or waiving evidence when `state.status === 'PENDING_EVIDENCE'`.
-   - Does not render `handlingInstructions` for safety gates.
-4. **Verification & Operational Isolation Gaps:**
-   - Operational isolation tests must verify that no records are created or modified across *all* operational tables (`workflow_job`, `job_event`, `evidence_item`, `evidence_history`, `evidence_correction`, `repair_action`, `escalation_event`).
-   - Reconcile `tasks.md` to mark `Current 2.3` and `Current 2.3a` as completed `[x]`, update `Current 6.3f`, and log verification evidence.
+Despite the backend capabilities, **Current 2.4 remains incomplete because the React frontend lacks the interface for supervisors to author and manage family configurations**:
+1. **Configuration Sets Navigation & Browsing (`SetsPage.tsx` / `ConfigurationShell.tsx`):**
+   - `SetsPage` only displays and searches `DeviceType`s. It does not provide an interface to browse, filter, or select `DeviceFamily` items.
+   - Configuration set creation only sends `deviceTypeId`. There is no UI path to create a configuration set for a `deviceFamilyId`.
+   - `ConfigurationShell` navigation only links to "Device types", omitting "Device families".
+2. **Draft Version Settings Authoring (`familyOnlyStart` & `typeUsesFamily`):**
+   - The backend `PATCH /configuration-versions/{versionId}/settings` endpoint is never called from the frontend.
+   - `VersionsPage`, `VersionPage`, and `DraftEditor` do not display or allow authoring `familyOnlyStart` (for family configuration sets) or `typeUsesFamily` (for type configuration sets).
+3. **Family Draft Editor Experience (`DraftEditor`):**
+   - `DraftEditor` assumes `set.deviceTypeId` is present and attempts `deviceTypesService.getDeviceType(set.deviceTypeId!)`, which fails/returns empty for family sets.
+   - Rule catalog filtering relies on `device.data?.deviceFamily?.id`, which is null for family sets; it must use `set.deviceFamilyId` directly.
+   - Section override mode (`MERGE` vs `REPLACE`) is meaningless for family configurations (since family configurations are base layers, not overrides). The override mode selector should be hidden or locked for family sets.
+4. **End-to-End Publication Flow Verification:**
+   - Supervisors must be able to view family publication impact reports (showing affected device types in the family, availability changes, and gap warnings) and publish family drafts directly in the UI.
+5. **Task Tracking & Test Coverage:**
+   - Frontend unit/integration tests must cover family set creation, family draft version settings updates (`familyOnlyStart`), and family draft editing.
+   - Reconcile `tasks.md` to mark `Current 2.4` completed `[x]`, clarify that `Current 2.4b` and `Current 2.4d` are superseded by the single-family-set model, and record complete verification evidence.
 
 ### Scope
 - **In Scope:**
-  - OpenAPI specification updates for full-workflow preview simulation (repair, evidence resolution, and repaired status).
-  - Backend `WorkflowPreviewReplay` and `WorkflowPreviewService` enhancements to support the full domain lifecycle without persistence side effects.
-  - React `WorkflowPreviewPage.tsx` enhancements for repair review, repair decisions, simulated evidence completion, and handling instructions.
-  - Comprehensive unit, integration, and PostgreSQL operational isolation tests.
-  - English and Dutch localization updates.
-  - Reconciling `tasks.md` for Current 2.3, Current 2.3a, and Current 6.3f.
+  - Frontend UI in `ConfigurationPages.tsx` (or dedicated components) to browse device families, list family configuration sets, and create new organization-local or global family configuration sets.
+  - Controls in `VersionsPage`, `VersionPage`, and `DraftEditor` to view and toggle `familyOnlyStart` (for family configurations) and `typeUsesFamily` (for type configurations).
+  - Updating `DraftEditor` to support family sets (loading family details, filtering family rules, hiding unnecessary section override modes).
+  - Frontend API service method in `configurations.service.ts` for `updateConfigurationVersionSettings`.
+  - Frontend Vitest tests in `ConfigurationPages.test.tsx` for family set authoring and version settings.
+  - Localization keys in `translation.json` (English and Dutch).
+  - Updating `tasks.md` with verification evidence.
 - **Out of Scope:**
-  - Real file uploads or persisting files in the storage root during preview (preview remains strictly in-memory/simulated).
-  - Real job creation or mutations to live jobs.
-  - Post-MVP deferred features (automatic eligibility checks, adaptive risk profiling, in-application approval workflows).
+  - Multiple family sets per organization (strictly prohibited by §17.4 and DB schema).
+  - In-application configuration approval workflows (`[US-11.5]`) and scheduled activation (deferred beyond MVP).
+  - Site-specific configuration layers (future enhancement).
 
 ### User Stories
-- **As a supervisor or administrator**, I want to simulate complete workflows—including technical review repair decisions, repair completion, handling instructions, and evidence gates—in the preview interface, **so that** I can thoroughly validate draft and published configurations before deploying them to operators.
-- **As a supervisor**, I want the preview interface to be clearly labeled as a simulation and guarantee complete operational isolation, **so that** previewing configurations never impacts production jobs, queues, devices, audit records, or KPIs.
+- **As a supervisor**, I want to browse and create configuration sets for device families in my organization, **so that** I can establish shared baseline workflows for all device types within a family.
+- **As a supervisor**, I want to configure whether a family configuration permits starting a job without a type configuration (`familyOnlyStart`), and whether a type configuration inherits from its family (`typeUsesFamily`), **so that** I have full control over workflow composition.
+- **As a supervisor**, I want to review publication impact across all affected device types before publishing a family configuration, **so that** I do not inadvertently break active device type workflows.
 
 # Technical Design
 
 ### Current Implementation
-- **REST Endpoints:**
-  - `POST /device-types/{deviceTypeId}/workflow-previews`: Resolves the effective snapshot (using draft if available, else published) for the caller's organization via `WorkflowSnapshotResolver.previewAndPersist()` and returns a stateless signed token (`PreviewTokenCodec`), the snapshot, and the initial state.
-  - `POST /workflow-previews/replay`: Replays an event array against the pinned snapshot using `WorkflowPreviewReplay.replay()`.
-- **Replay Core (`WorkflowPreviewReplay.java`):**
-  - Adapts `WorkflowSnapshot` to `WorkflowRehydration` and runs `WorkflowExecution.answer()`, `command()`, and `review()`.
-  - Currently throws `IllegalArgumentException` on `review.decision() == Decision.REPAIR` and `history.evidenceEligibility() != FREE`.
-- **UI (`WorkflowPreviewPage.tsx`):**
-  - Provides a single-page simulation where events are tracked in React state and replayed on each interaction.
-  - Disables repair and evidence simulation with static alerts.
+- **Backend Model & REST API:**
+  - `ConfigurationSet`: Contains `deviceType` (`DeviceType`) and `deviceFamily` (`DeviceFamily`). Uniqueness enforced by PostgreSQL.
+  - `ConfigurationVersion`: Contains `familyOnlyStart` (boolean) and `typeUsesFamily` (boolean).
+  - `ConfigurationSetsResource`: `POST /configuration-sets` accepts `ConfigurationSetCreate` with `deviceFamilyId` or `deviceTypeId`.
+  - `ConfigurationVersionsResource`: `PATCH /configuration-versions/{versionId}/settings` accepts `UpdateVersionSettingsRequest` (`familyOnlyStart`, `typeUsesFamily`, `recordVersion`).
+  - `PublicationImpactService`: Calculates impact across all `DeviceType`s where `type.deviceFamily == set.deviceFamily`.
+- **Frontend State:**
+  - `configurations.service.ts`: Exports `configurationSets`, `configurationVersions`, `publicationImpact`, `publishVersion`.
+  - `SetsPage`: Only renders device types table and creates type sets.
+  - `DraftEditor`: Loads `deviceTypesService.getDeviceType(set.deviceTypeId!)` and expects `deviceTypeId`.
 
 ### Key Decisions
-1. **Stateless In-Memory Simulation for Advanced Lifecycles:**
-   - *Chosen Approach:* Extend `WorkflowPreviewReplay` to simulate repair and evidence resolution entirely in-memory using existing pure domain methods in `WorkflowExecution` (`WorkflowExecution.review`, `repairDecision`, `command`, and disposition resolution).
-   - *Rationale:* Preserves total operational isolation (zero writes to operational tables) while giving supervisors 100% fidelity with real workflow execution behavior.
-2. **Simulated Evidence Resolution Events:**
-   - *Chosen Approach:* Introduce a simulated `RESOLVE_EVIDENCE` preview event in `WorkflowPreviewEvent` (with simulated action: `ATTACH` or `WAIVE`). When state reaches `PENDING_EVIDENCE`, replaying this event transitions the preview state to its intended disposition (`COMPLETED` or `SCRAPPED`).
-   - *Rationale:* Real photo uploads require S3/filesystem storage and database descriptors. In a preview, supervisors only need to verify that evidence gates trigger and can be cleared to reach completion or scrap.
-3. **Direct Integration with Modern Domain Execution Attributes:**
-   - *Chosen Approach:* Propagate `handlingInstructions`, `scrapOnFailure`, and `Status.REPAIRED` directly into `WorkflowPreviewState`.
-   - *Rationale:* Ensures configuration authors see the exact safety guidance and scrap behavior authored in Current 5.3.
+1. **Unified Configuration Sets View with Family/Type Segmented Selector:**
+   - *Chosen Approach:* Enhance `/configurations` (`SetsPage`) with a segmented view control or tabs allowing the supervisor to toggle between "Device Types" and "Device Families".
+   - *Rationale:* Keeps configuration set management unified in one intuitive workspace while reusing the search, scope, organization filtering, and set listing layout.
+2. **First-Class Version Settings Management:**
+   - *Chosen Approach:* Expose a dedicated settings card in `VersionPage` and `DraftEditor` (or draft creation in `VersionsPage`):
+     - For family sets: Checkbox for `familyOnlyStart` ("Allow starting jobs with family configuration only", default `true`).
+     - For type sets: Checkbox for `typeUsesFamily` ("Inherit rules from device family configuration", default `true`).
+     - Wire changes to `appServerApi.configurationVersions.updateConfigurationVersionSettings(...)` with optimistic `recordVersion` handling.
+   - *Rationale:* Directly satisfies [US-11.3] and §17.4 requirements with minimal cognitive overhead.
+3. **Adaptive `DraftEditor` for Base Family Layers:**
+   - *Chosen Approach:* When `set.deviceFamilyId != null`, load the family metadata via `deviceFamiliesService.getDeviceFamily(set.deviceFamilyId)`, filter rules by `item.deviceFamilyId === set.deviceFamilyId || item.global`, and omit the section override mode selector (`MERGE` vs `REPLACE`) since family sections are base definitions, not overrides.
+   - *Rationale:* Prevents runtime errors when `set.deviceTypeId` is missing and eliminates confusing override selectors on base layers.
 
 ### Proposed Changes
 
-#### 1. Backend REST & OpenAPI Contract (`app-server`)
-- Update `app-server/src/main/api-spec/reconditioner-api-v1.yaml`:
-  - `WorkflowPreviewEvent`:
-    - Add `REPAIR` to `decision` enum.
-    - Add `type: [ANSWER, COMMAND, REVIEW, REPAIR_DECISION, RESOLVE_EVIDENCE]`.
-    - Add optional `repairDecision: [REPAIR_DONE, HOLD, SCRAP_DEVICE]`.
-    - Add optional `evidenceAction: [ATTACH, WAIVE]`.
-  - `WorkflowPreviewState`:
-    - Add `REPAIRED` to `status` and `intendedDisposition`.
-    - Add optional `handlingInstructions: string`.
-- Update `WorkflowPreviewReplay.java`:
-  - Add `Repair(WorkflowCursor cursor, WorkflowExecution.RepairDecision decision, String justification)` and `ResolveEvidence(WorkflowCursor cursor, boolean waived)` to `WorkflowPreviewReplay.Event`.
-  - Allow `review.decision() == Decision.REPAIR`, calling `WorkflowExecution.review(...)` to enter `Status.IN_REPAIR`.
-  - Handle `Repair` event: call `WorkflowExecution.repairDecision(...)`.
-  - Handle `ResolveEvidence` event: transition from `Status.PENDING_EVIDENCE` to `state.intendedDisposition()`.
-  - Support `Command.RESUME` from `Status.REPAIRED`.
-  - Allow configurations with configured evidence requirements by supporting simulation.
-- Update `WorkflowPreviewService.java`:
-  - Map new incoming event types to `WorkflowPreviewReplay.Event`.
-  - Surface `handlingInstructions` in returned `WorkflowPreviewState`.
+#### 1. Frontend Configuration Service (`configurations.service.ts`)
+- Add helper function:
+  ```typescript
+  export async function updateVersionSettings(versionId: number, request: UpdateVersionSettingsRequest) {
+    return (await configurationVersions.updateConfigurationVersionSettings(versionId, request)).data;
+  }
+  ```
 
-#### 2. Frontend React Application (`app-frontend`)
-- Update `WorkflowPreviewPage.tsx`:
-  - Remove unsupported alerts for evidence and repair.
-  - When `state.status === 'ESCALATED'`, include `REPAIR` in the review action buttons alongside `RESUME`, `SCRAP_DEVICE`, and `TERMINATE`.
-  - When `state.status === 'IN_REPAIR'`, render repair controls:
-    - Textarea for repair justification.
-    - Action buttons: `Complete repair` (`REPAIR_DONE`), `Put on hold` (`HOLD`), and `Scrap device` (`SCRAP_DEVICE`).
-  - When `state.status === 'REPAIRED'`, render a `Resume workflow` (`RESUME`) button that restarts the workflow from rule 1.
-  - When `state.status === 'PENDING_EVIDENCE'`, render simulated evidence buttons:
-    - `Simulate attach photo` and `Simulate waive requirement`.
-  - Render physical handling instructions (`handlingInstructions`) whenever present on the active rule or triggered safety failure.
-- Update `translation.json` (English & Dutch):
-  - Add labels and descriptions for repair simulation, simulated evidence attachment, and handling instructions in the preview namespace.
+#### 2. React Components (`ConfigurationPages.tsx`, `ConfigurationShell.tsx`)
+- **`ConfigurationShell.tsx`:**
+  - Update navigation labels or add clear tabs for `Device types` and `Device families`.
+- **`SetsPage` (`ConfigurationPages.tsx`):**
+  - Add view state: `'TYPES' | 'FAMILIES'`.
+  - When in `'FAMILIES'` mode:
+    - Load device families via `deviceFamiliesService.searchDeviceFamilies()`.
+    - Render family list (with name, code/description).
+    - When a family is selected, filter `sets.data?.filter(s => s.deviceFamilyId === Number(selectedFamily))`.
+    - Allow creating a family configuration set (`deviceFamilyId: Number(selectedFamily)`).
+    - Enforce single family set rule: if an organization set already exists for that family, disable creation with an explanatory message.
+- **`VersionsPage` & `VersionPage` (`ConfigurationPages.tsx`):**
+  - Display whether the set is a Family or Type configuration set (with family/type name badge).
+  - Display current `familyOnlyStart` (for family sets) or `typeUsesFamily` (for type sets).
+- **`DraftEditor` (`ConfigurationPages.tsx`):**
+  - Check `set.deviceFamilyId`:
+    - If set has `deviceFamilyId`, load family details via `deviceFamiliesService.getDeviceFamily(...)` instead of calling `getDeviceType`.
+    - Filter rule catalog by matching `deviceFamilyId` or `global`.
+    - Hide section `OverrideMode` (`MERGE`/`REPLACE`) dropdown for family configurations, or display it as "Base Section" (since override mode only applies to type overrides).
+  - Add version settings section to inspect and toggle `familyOnlyStart` (family versions) or `typeUsesFamily` (type versions) with instant save via `updateVersionSettings`.
+
+#### 3. Localization Bundles (`translation.json`)
+- Add English and Dutch translation keys for:
+  - `configuration.deviceFamilies`, `configuration.selectFamily`, `configuration.emptyFamilies`.
+  - `configuration.familyOnlyStart`, `configuration.familyOnlyStartDesc`.
+  - `configuration.typeUsesFamily`, `configuration.typeUsesFamilyDesc`.
+  - `configuration.familySetExists`, `configuration.baseSection`.
 
 ### Architecture Diagram
 ```mermaid
 graph TD
-    UI[WorkflowPreviewPage React] -->|1. createWorkflowPreview| API[WorkflowPreviewsResource]
-    API -->|2. previewAndPersist| Resolver[WorkflowSnapshotResolver]
-    Resolver -->|3. Persist Pinned Payload| DB[(ConfigurationPayload)]
-    API -->|4. Issue HMAC Token| Codec[PreviewTokenCodec]
-    API -->|5. Initial State| UI
+    Supervisor[Supervisor / Admin UI] -->|1. Select View: Type vs Family| SetsPage[SetsPage]
+    SetsPage -->|2a. Create Type Set| SetService[ConfigurationSetsResource]
+    SetsPage -->|2b. Create Family Set| SetService
+    SetService -->|3. Enforce Unique Family Set| DB[(PostgreSQL ConfigurationSet)]
 
-    UI -->|6. replayWorkflowPreview Events| API
-    API -->|7. Verify Token & Org| Codec
-    API -->|8. Stateless Replay| Engine[WorkflowPreviewReplay]
-    Engine -->|9. Pure Domain Transitions| Core[WorkflowExecution]
-    Core -->|Answer / Command / Review / Repair / Evidence| Engine
-    Engine -->|10. Replayed Result| UI
-    
-    subgraph Operational Isolation Boundary
-        Core -.->|NO WRITES| OpDB[(workflow_job / job_event / evidence)]
-    end
+    SetsPage -->|4. Navigate to Versions| VersionsPage[VersionsPage]
+    VersionsPage -->|5. Create Draft & Set Settings| DraftEditor[DraftEditor]
+    DraftEditor -->|6. updateVersionSettings familyOnlyStart / typeUsesFamily| VersionResource[ConfigurationVersionsResource]
+    DraftEditor -->|7. Author Base Sections & Rules| SectionResource[ConfigurationSectionsResource]
+
+    VersionsPage -->|8. Request Publication Impact| ImpactService[PublicationImpactService]
+    ImpactService -->|9. Check All Types in Family| Resolver[WorkflowSnapshotResolver]
+    VersionsPage -->|10. Confirm Gaps & Publish| VersionResource
 ```
 
 ### Risks & Mitigations
-- **Risk:** Complex replay histories causing performance degradation during replay.
-  - *Mitigation:* `WorkflowPreviewReplay.MAX_EVENTS = 1000` and `WorkflowPreviewSizeFilter` (1 MiB limit) are already enforced.
-- **Risk:** Token tampering or cross-organization preview execution.
-  - *Mitigation:* `PreviewTokenCodec` uses SHA-256 HMAC and verifies caller organization matching `identity.getRealUser().getOrganization()`.
-- **Risk:** Accidental database mutations during preview.
-  - *Mitigation:* `WorkflowPreviewReplay` only invokes pure domain functions on `WorkflowExecution`; operational repositories (`WorkflowJobDao`, `EvidenceDao`) are never injected into preview replay. Direct DB readback tests verify 0 rows added across all operational tables.
+- **Risk:** Concurrency race when publishing a family configuration affecting multiple device types.
+  - *Mitigation:* `PublicationImpactService` fingerprints prospective impact under `lockPublicationGate()`. If any type or family configuration changes between review and publication, the backend rejects with `STALE_REPORT`, prompting an automatic review refresh.
+- **Risk:** Creating duplicate family configuration sets for an organization.
+  - *Mitigation:* Enforced at DB level with unique constraints, validated in `ConfigurationWriteService`, and proactively guarded in the UI by disabling creation when an organization family set exists.
 
 # Testing
 
 ### Validation Approach
-Verification will follow the established project standards:
-1. Pure unit tests for the replay engine and pure domain transitions.
-2. PostgreSQL 17 integration tests verifying preview creation, token issuance, event replay, and operational table isolation.
-3. React Vitest tests verifying the interactive preview experience, repair simulation, evidence simulation, and handling instructions.
-4. Automated build and quality verification (`npmTest`, `npmBuild`, `war`, `spotlessCheck`, `checkstyleMain`, `checkstyleTest`, `spotbugsMain`).
+1. **Frontend Vitest Tests:**
+   - Test family set listing and creation in `SetsPage`.
+   - Test `familyOnlyStart` and `typeUsesFamily` toggles and persistence in `DraftEditor` / `VersionPage`.
+   - Test rule catalog filtering for family sets.
+   - Test family publication review report display and publication confirmation.
+2. **Backend Regression Verification:**
+   - Execute `:app-server:test` covering `ConfigurationAuthoringPostgresTest`, `ConfigurationSetPostgresTest`, `PublicationImpactServiceTest`, and `WorkflowSnapshotResolverTest`.
+3. **Full Build & Quality Checks:**
+   - Execute `:app-frontend:npmTest`, `:app-frontend:npmBuild`, `:app-server:war`, and root code quality checks (`spotlessCheck checkstyleMain checkstyleTest spotbugsMain`).
 
 ### Key Scenarios
-1. **End-to-End Linear Workflow Simulation:**
-   - Start preview for a device type.
-   - Answer inspection points with `PASS` / `FAIL`.
-   - Verify score cutoffs and advancement across sections.
-   - Simulate final disposition evidence and reach `COMPLETED`.
-2. **Escalation & Repair Lifecycle Simulation:**
-   - Trigger safety gate failure or technical review request (`Status.ESCALATED`).
-   - Supervisor submits `REPAIR` decision with mandatory justification -> `Status.IN_REPAIR`.
-   - Supervisor applies `REPAIR_DONE` decision with justification -> `Status.REPAIRED`.
-   - Supervisor issues `RESUME` command -> restarts at rule 1 in `Status.IN_PROGRESS` with outcomes reset.
-3. **Evidence Gate Simulation:**
-   - Workflow reaches final disposition requiring evidence -> `Status.PENDING_EVIDENCE`.
-   - Apply simulated `ATTACH` or `WAIVE` event -> transitions to `Status.COMPLETED` or `Status.SCRAPPED`.
-4. **Safety Enforcement & Handling Instructions:**
-   - Safety gate with `scrapOnFailure=true` immediately transitions to `Status.SCRAPPED` (or `PENDING_EVIDENCE`).
-   - Active physical handling instructions (`handlingInstructions`) are displayed on screen during failure.
-5. **Operational Isolation Verification:**
-   - Snapshot table counts across all operational tables (`workflow_job`, `job_event`, `evidence_item`, `evidence_history`, `evidence_correction`, `repair_action`, `escalation_event`).
-   - Run complete preview simulation sessions.
-   - Assert all operational table counts and contents remain 100% identical.
-
-### Edge Cases
-- Invalid or stale cursor in preview replay (rejected with 400 Bad Request).
-- Replay with missing justification on `REPAIR` or `SCRAP_DEVICE` review (rejected).
-- Attempting repair decision when not in `IN_REPAIR` status (rejected).
-- Attempting preview for an organization with no usable configuration (rejected with 404/422).
-- Attempting cross-organization preview replay with a valid token from another organization (rejected with 403 Forbidden).
-
-### Test Changes
-- **Backend:**
-  - `WorkflowPreviewReplayTest.java`: Add tests for `Decision.REPAIR`, `Repair` event (`REPAIR_DONE`, `HOLD`, `SCRAP_DEVICE`), `ResolveEvidence` event, and `RESUME` from `REPAIRED`.
-  - `WorkflowPreviewServiceTest.java`: Mock tests for new preview event mapping.
-  - `WorkflowPreviewServicePostgresTest.java`: Extend isolation tests to check all operational tables before and after full preview lifecycle execution.
-- **Frontend:**
-  - `WorkflowPreviewPage.test.tsx`: Test full simulation loop including escalation review to repair, repair completion, simulated evidence resolution, handling instructions, and restart.
+1. **Create and Manage Family Configuration Set:**
+   - Navigate to Configuration workspace -> switch to Device Families.
+   - Select a device family without an existing configuration set.
+   - Create organization family set -> verify created set appears in list.
+   - Attempt to create a second set for the same family -> verify blocked/rejected.
+2. **Draft Authoring and Version Settings:**
+   - Create a draft version in the family configuration set.
+   - Open `DraftEditor` -> verify family details load properly without `deviceTypeId`.
+   - Toggle `familyOnlyStart` -> verify `updateConfigurationVersionSettings` call succeeds.
+   - Add sections and rules -> verify section override mode is disabled or hidden.
+3. **Family Publication Impact Review:**
+   - Click Review Publication on a family draft.
+   - Verify impact report displays all affected device types in the family.
+   - If newly unavailable types exist, require gap confirmation checkbox.
+   - Publish version -> verify status updates to `PUBLISHED`.
+4. **Type Configuration with `typeUsesFamily`:**
+   - Open a type configuration draft -> verify `typeUsesFamily` checkbox is available.
+   - Toggle `typeUsesFamily` to false (standalone type) or true (inheriting from family).
 
 # Delivery Steps
 
-### ✓ Step 1: Extend preview contracts and backend stateless replay engine
-Full-workflow lifecycle events (repair decisions, evidence resolution simulation) and updated status enumerations are supported in the OpenAPI contract, domain replay engine, and backend service without touching operational tables.
+### ✓ Step 1: Implement family configuration set authoring and navigation in React UI
+The React frontend allows supervisors to switch between device types and device families, browse existing family sets, and create organization-local or global family configuration sets with duplicate protection.
 
-- Update `app-server/src/main/api-spec/reconditioner-api-v1.yaml` to include `REPAIR` in `WorkflowPreviewEvent.decision`, add `REPAIR_DECISION` and `RESOLVE_EVIDENCE` event types with `repairDecision` field (`REPAIR_DONE`, `HOLD`, `SCRAP_DEVICE`), and add `REPAIRED` to `WorkflowPreviewState.status` and `intendedDisposition`.
-- Extend `WorkflowPreviewReplay.java` to support `Decision.REPAIR` in review, implement `Repair` and `ResolveEvidence` simulated events, support `RESUME` from `Status.REPAIRED`, and remove the blanket `EvidenceEligibility.FREE` restriction to allow configurations with configured evidence requirements.
-- Update `WorkflowPreviewService.java` to deserialize and route the new preview events, surface `handlingInstructions` and `scrapOnFailure` outcomes in `WorkflowPreviewState`, and maintain strict caller-organization authorization.
-- Add comprehensive backend unit and PostgreSQL integration tests in `WorkflowPreviewReplayTest.java`, `WorkflowPreviewServiceTest.java`, and `WorkflowPreviewServicePostgresTest.java` verifying complete simulation paths and table isolation.
+- Add helper API call in `configurations.service.ts` for `updateVersionSettings`.
+- Update `SetsPage` in `ConfigurationPages.tsx` with a view mode selector (`Device Types` vs `Device Families`).
+- In family mode, fetch device families via `deviceFamiliesService.searchDeviceFamilies()`, list existing sets for the selected family, and provide a creation form for family sets (`deviceFamilyId`).
+- Guard against duplicate family sets per organization in the UI.
+- Update `ConfigurationShell.tsx` and navigation breadcrumbs for seamless family switching.
+- Add translation strings in `app-frontend/public/locales/en/translation.json` and `nl/translation.json`.
 
-### ✓ Step 2: Implement full-workflow simulation and lifecycle controls in React preview UI
-The React workflow preview interface enables supervisors to preview and simulate all workflow paths (including technical repair, reopening from repaired state, evidence requirements, handling instructions, and safety scrap gates) with clear simulation labeling.
+### ✓ Step 2: Implement version settings authoring and family draft editing in DraftEditor
+Supervisors can view and edit `familyOnlyStart` on family versions, `typeUsesFamily` on type versions, and author family draft sections and rules without device-type errors.
 
-- Update `WorkflowPreviewPage.tsx` to handle `IN_REPAIR`, `REPAIRED`, and `PENDING_EVIDENCE` states, replacing the static unsupported alert with active simulation controls.
-- Add repair decision controls (`REPAIR_DONE`, `HOLD`, `SCRAP_DEVICE`) with required justification when in `IN_REPAIR`, and provide a `RESUME` button when in `REPAIRED` to restart the workflow from the beginning.
-- Add simulated evidence resolution actions (`Simulate Attach Evidence`, `Simulate Waive Requirement`) when state is `PENDING_EVIDENCE` to verify disposition gates without real file uploads.
-- Surface active physical handling instructions (`handlingInstructions`) and direct scrap notifications (`scrapOnFailure`) in the preview UI.
-- Update i18n translation bundles in `app-frontend/public/locales/en/translation.json` and `nl/translation.json` with user-friendly preview strings.
-- Add frontend unit and component tests in `WorkflowPreviewPage.test.tsx` verifying interactive repair, evidence simulation, and handling instructions rendering.
+- Update `DraftEditor` and `VersionPage` in `ConfigurationPages.tsx` to display and edit `familyOnlyStart` (for family sets) and `typeUsesFamily` (for type sets) with optimistic locking.
+- Adapt `DraftEditor` to load `deviceFamiliesService.getDeviceFamily` when editing family configurations, preventing errors from null `deviceTypeId`.
+- Update rule catalog filtering in `DraftEditor` to match `set.deviceFamilyId` directly.
+- Hide or adapt section override modes (`MERGE` vs `REPLACE`) for family configurations since family sections serve as base definitions.
+- Ensure `PublicationReview` works cleanly when publishing family versions from the UI.
 
-### ✓ Step 3: Operational isolation verification, regression testing, and task tracking reconciliation
-All operational tables and statistics are verified to remain completely unaffected by preview runs, and tasks.md is reconciled with complete verification evidence.
+### ✓ Step 3: Frontend test suite expansion, regression verification, and task list reconciliation
+Comprehensive unit tests cover family configuration authoring and version settings in the frontend, full backend and frontend regression suites pass, and tasks.md is reconciled.
 
-- Run PostgreSQL 17 isolation tests comparing pre- and post-simulation row counts and data across all operational tables (`workflow_job`, `job_event`, `evidence_item`, `evidence_history`, `evidence_correction`, `repair_action`, `escalation_event`).
-- Execute full backend test suite (`:app-server:test`), frontend test suite (`:app-frontend:npmTest`), builds (`:app-frontend:npmBuild`, `:app-server:war`), and static code analysis checks (`spotlessCheck checkstyleMain checkstyleTest spotbugsMain`).
-- Update `tasks.md` to check off `Current 2.3` and `Current 2.3a`, record detailed verification evidence, and reconcile non-blocking gap tracking under `Current 6.3f`.
+- Add frontend component and workflow tests in `ConfigurationPages.test.tsx` verifying family set creation, duplicate prevention, `familyOnlyStart` toggle, family draft editing, and family publication review.
+- Execute frontend test suite (`:app-frontend:npmTest`), backend PostgreSQL tests (`:app-server:test`), WAR build, and quality checks (`spotlessCheck checkstyleMain checkstyleTest spotbugsMain`).
+- Update `tasks.md` to check off `Current 2.4`, record detailed verification evidence, and clarify that superseded subtasks `Current 2.4b` and `Current 2.4d` are fulfilled by the single-family-set model.

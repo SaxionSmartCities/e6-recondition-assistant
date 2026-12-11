@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useBlocker, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Alert, Badge, Breadcrumbs, Button, Checkbox, Container, Grid, Group, Select, Stack, Table, Text, TextInput, Title } from '@mantine/core';
+import { Alert, Badge, Breadcrumbs, Button, Checkbox, Container, Grid, Group, SegmentedControl, Select, Stack, Table, Text, TextInput, Title } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import axios from 'axios';
 import type { ConfigurationSetRead, ConfigurationVersionRead, DeviceType, OverrideMode, ConfigurationRuleRead, RuleType, PublicationImpactReport, PublicationConflict, PublicationAssignment } from '@api/model';
 import { useAuth } from '../../context/useAuth';
 import { deviceTypesService } from '../../services/device-types.service';
 import { deviceFamiliesService } from '../../services/device-families.service';
-import { configurationSets, configurationVersions, configurationSections, configurationRules, rulesCatalog, sectionDefinitions, publicationImpact, publishVersion } from '../../services/configurations.service';
+import { configurationSets, configurationVersions, configurationSections, configurationRules, rulesCatalog, sectionDefinitions, publicationImpact, publishVersion, updateVersionSettings } from '../../services/configurations.service';
 import { usersService } from '../../services/users.service';
 
 function useCapabilities() {
@@ -78,9 +78,11 @@ export function SetsPage() {
   const capabilities = useCapabilities();
   const { t } = useTranslation();
   const [params, setParams] = useSearchParams();
+  const view = params.get('view') === 'families' ? 'families' : 'types';
   const search = params.get('search') ?? '';
   const family = params.get('family') ?? '';
   const selected = params.get('deviceType') ?? '';
+  const selectedFamily = params.get('deviceFamily') ?? '';
   const authenticated = !!user;
   const [typeData, setTypeData] = useState<DeviceType[]>();
   const [typeError, setTypeError] = useState<unknown>();
@@ -105,7 +107,11 @@ export function SetsPage() {
       .finally(() => { if (active) setTypeLoading(false); });
     return () => { active = false; };
   }, [authenticated, search, family, typeRetry]);
-  const filtered = sets.data?.filter((s) => selected && s.deviceTypeId === Number(selected));
+  const filtered = sets.data?.filter((s) =>
+    view === 'families'
+      ? selectedFamily && s.deviceFamilyId === Number(selectedFamily)
+      : selected && s.deviceTypeId === Number(selected)
+  );
   function updateParam(key: string, value: string | null) {
     setParams((current) => {
       const next = new URLSearchParams(current);
@@ -113,33 +119,113 @@ export function SetsPage() {
       return next;
     });
   }
+  const orgId = capabilities.admin ? Number(organization) : capabilities.organizationId;
+  const organizationScope = !capabilities.admin || scope === 'ORGANIZATION';
+  const familySetExists =
+    view === 'families' &&
+    Boolean(selectedFamily) &&
+    ((organizationScope &&
+      Boolean(orgId) &&
+      filtered?.some((s) => s.scopeType === 'ORGANIZATION' && s.organizationId === orgId)) ||
+     (!organizationScope && filtered?.some((s) => s.scopeType === 'GLOBAL')));
+
   async function create() {
-    const orgId = capabilities.admin ? Number(organization) : capabilities.organizationId;
-    const organizationScope = !capabilities.admin || scope === 'ORGANIZATION';
-    if (!selected || !name.trim() || (organizationScope && (!orgId || !Number.isInteger(orgId) || orgId <= 0))) return;
+    if (organizationScope && (!orgId || !Number.isInteger(orgId) || orgId <= 0)) return;
+    if (!name.trim()) return;
+    if (view === 'families') {
+      if (!selectedFamily || familySetExists) return;
+    } else {
+      if (!selected) return;
+    }
     setSaving(true);
     try {
-      await configurationSets.createConfigurationSet({ deviceTypeId: Number(selected), scopeType: organizationScope ? 'ORGANIZATION' : 'GLOBAL', ...(organizationScope ? { organizationId: orgId } : {}), displayName: name.trim() });
-      setName(''); await sets.reload();
-    } catch (e) { sets.setError(e); } finally { setSaving(false); }
+      if (view === 'families') {
+        await configurationSets.createConfigurationSet({
+          deviceFamilyId: Number(selectedFamily),
+          scopeType: organizationScope ? 'ORGANIZATION' : 'GLOBAL',
+          ...(organizationScope ? { organizationId: orgId } : {}),
+          displayName: name.trim(),
+        });
+      } else {
+        await configurationSets.createConfigurationSet({
+          deviceTypeId: Number(selected),
+          scopeType: organizationScope ? 'ORGANIZATION' : 'GLOBAL',
+          ...(organizationScope ? { organizationId: orgId } : {}),
+          displayName: name.trim(),
+        });
+      }
+      setName('');
+      await sets.reload();
+    } catch (e) {
+      sets.setError(e);
+    } finally {
+      setSaving(false);
+    }
   }
+
+  const familySearch = search.trim().toLowerCase();
+  const filteredFamilies = (families.data ?? [])
+    .filter((f) => f.id != null)
+    .filter(
+      (f) =>
+        !familySearch ||
+        (f.displayName?.toLowerCase().includes(familySearch) ||
+         f.categoryEu6?.toLowerCase().includes(familySearch) ||
+         f.categoryEu10?.toLowerCase().includes(familySearch))
+    );
+
   return <Container size="xl" py="xl"><Gate><Stack>
-    <Title>{t('configuration.title')}</Title>
-    <Group grow align="end"><TextInput label={t('configuration.search')} value={search} onChange={(e) => updateParam('search', e.currentTarget.value)} />
-    <Select label={t('configuration.deviceFamily')} clearable value={family || null} onChange={(value) => updateParam('family', value)} data={(families.data ?? []).filter((f) => f.id != null).map((f) => ({ value: String(f.id), label: f.displayName || String(f.id) }))} /></Group>
+    <Group justify="space-between" align="center">
+      <Title>{t('configuration.title')}</Title>
+      <SegmentedControl
+        value={view}
+        onChange={(val) => {
+          updateParam('view', val === 'families' ? 'families' : null);
+          if (val === 'families') {
+            updateParam('deviceType', null);
+          } else {
+            updateParam('deviceFamily', null);
+          }
+        }}
+        data={[
+          { label: t('configuration.deviceTypes', 'Device types'), value: 'types' },
+          { label: t('configuration.deviceFamilies', 'Device families'), value: 'families' },
+        ]}
+      />
+    </Group>
+    {view === 'types' ? (
+      <Group grow align="end">
+        <TextInput label={t('configuration.search')} value={search} onChange={(e) => updateParam('search', e.currentTarget.value)} />
+        <Select label={t('configuration.deviceFamily')} clearable value={family || null} onChange={(value) => updateParam('family', value)} data={(families.data ?? []).filter((f) => f.id != null).map((f) => ({ value: String(f.id), label: f.displayName || String(f.id) }))} />
+      </Group>
+    ) : (
+      <TextInput label={t('configuration.searchFamilies')} value={search} onChange={(e) => updateParam('search', e.currentTarget.value)} />
+    )}
     <Message error={typeError} retry={() => setTypeRetry((n) => n + 1)} /><Message error={families.error} retry={() => void families.reload()} /><Message error={sets.error} retry={() => void sets.reload()} />
-    {(sets.loading || typeLoading || families.loading) && <Text>{t('busy')}</Text>}
+    {(sets.loading || (view === 'types' ? typeLoading : false) || families.loading) && <Text>{t('busy')}</Text>}
     <Grid><Grid.Col span={{ base: 12, md: 7 }}>
-      <Table.ScrollContainer minWidth={400}><Table><Table.Thead><Table.Tr><Table.Th>{t('configuration.deviceType')}</Table.Th><Table.Th>{t('configuration.deviceFamily')}</Table.Th></Table.Tr></Table.Thead><Table.Tbody>
-        {typeData?.filter((d) => d.id != null).map((d) => <Table.Tr key={d.id} aria-selected={String(d.id) === selected}><Table.Td><Button variant="subtle" onClick={() => updateParam('deviceType', String(d.id))}>{d.displayName || d.id}</Button></Table.Td><Table.Td>{d.deviceFamily?.displayName ?? '—'}</Table.Td></Table.Tr>)}
-      </Table.Tbody></Table></Table.ScrollContainer>
-      {!typeLoading && typeData?.length === 0 && <Text>{t('configuration.emptyDevices')}</Text>}
+      {view === 'types' ? (
+        <>
+          <Table.ScrollContainer minWidth={400}><Table><Table.Thead><Table.Tr><Table.Th>{t('configuration.deviceType')}</Table.Th><Table.Th>{t('configuration.deviceFamily')}</Table.Th></Table.Tr></Table.Thead><Table.Tbody>
+            {typeData?.filter((d) => d.id != null).map((d) => <Table.Tr key={d.id} aria-selected={String(d.id) === selected}><Table.Td><Button variant="subtle" onClick={() => updateParam('deviceType', String(d.id))}>{d.displayName || d.id}</Button></Table.Td><Table.Td>{d.deviceFamily?.displayName ?? '—'}</Table.Td></Table.Tr>)}
+          </Table.Tbody></Table></Table.ScrollContainer>
+          {!typeLoading && typeData?.length === 0 && <Text>{t('configuration.emptyDevices')}</Text>}
+        </>
+      ) : (
+        <>
+          <Table.ScrollContainer minWidth={400}><Table><Table.Thead><Table.Tr><Table.Th>{t('configuration.deviceFamily')}</Table.Th><Table.Th>{t('configuration.categoryEu6', 'EU6 Category')}</Table.Th></Table.Tr></Table.Thead><Table.Tbody>
+            {filteredFamilies.map((f) => <Table.Tr key={f.id} aria-selected={String(f.id) === selectedFamily}><Table.Td><Button variant="subtle" onClick={() => updateParam('deviceFamily', String(f.id))}>{f.displayName || f.id}</Button></Table.Td><Table.Td>{f.categoryEu6 ?? f.categoryEu10 ?? '—'}</Table.Td></Table.Tr>)}
+          </Table.Tbody></Table></Table.ScrollContainer>
+          {!families.loading && filteredFamilies.length === 0 && <Text>{t('configuration.emptyFamilies')}</Text>}
+        </>
+      )}
     </Grid.Col><Grid.Col span={{ base: 12, md: 5 }}><Stack>
       <Title order={2}>{t('configuration.assignedSets')}</Title>
-      {!selected && <Text>{t('configuration.selectDevice')}</Text>}
-      {selected && filtered?.length === 0 && <Text>{t('configuration.emptySets')}</Text>}
+      {view === 'types' ? (!selected && <Text>{t('configuration.selectDevice')}</Text>) : (!selectedFamily && <Text>{t('configuration.selectFamily')}</Text>)}
+      {((view === 'types' && selected) || (view === 'families' && selectedFamily)) && filtered?.length === 0 && <Text>{t('configuration.emptySets')}</Text>}
       {filtered?.map((set) => <Link key={set.id} to={`/configurations/sets/${set.id}${params.toString() ? `?${params}` : ''}`}>{set.displayName} — {set.scopeType}{set.organizationId != null ? ` — ${t('configuration.organization')}: ${set.organizationId}` : ''}</Link>)}
-      {(capabilities.admin || capabilities.organizationId != null) && <Group align="end">{capabilities.admin && <><Select label={t('configuration.scope')} value={scope} onChange={(v) => setScope(v ?? 'GLOBAL')} data={['GLOBAL', 'ORGANIZATION']} />{scope === 'ORGANIZATION' && <TextInput type="number" label={t('configuration.organization')} value={organization} onChange={(e) => setOrganization(e.currentTarget.value)} />}</>}<TextInput label={t(capabilities.admin && scope === 'GLOBAL' ? 'configuration.newGlobal' : 'configuration.newOrganization')} value={name} onChange={(e) => setName(e.currentTarget.value)} /><Button disabled={!selected || !name.trim() || (capabilities.admin && scope === 'ORGANIZATION' && (!Number.isInteger(Number(organization)) || Number(organization) <= 0))} loading={saving} onClick={() => void create()}>{t('configuration.create')}</Button></Group>}
+      {familySetExists && <Alert color="yellow">{t('configuration.familySetExists')}</Alert>}
+      {(capabilities.admin || capabilities.organizationId != null) && <Group align="end">{capabilities.admin && <><Select label={t('configuration.scope')} value={scope} onChange={(v) => setScope(v ?? 'GLOBAL')} data={['GLOBAL', 'ORGANIZATION']} />{scope === 'ORGANIZATION' && <TextInput type="number" label={t('configuration.organization')} value={organization} onChange={(e) => setOrganization(e.currentTarget.value)} />}</>}<TextInput label={t(capabilities.admin && scope === 'GLOBAL' ? 'configuration.newGlobal' : 'configuration.newOrganization')} value={name} onChange={(e) => setName(e.currentTarget.value)} /><Button disabled={(view === 'types' ? !selected : (!selectedFamily || familySetExists)) || !name.trim() || (capabilities.admin && scope === 'ORGANIZATION' && (!Number.isInteger(Number(organization)) || Number(organization) <= 0))} loading={saving} onClick={() => void create()}>{t('configuration.create')}</Button></Group>}
     </Stack></Grid.Col></Grid>
     <Message error={capabilities.identity.error} retry={() => void capabilities.identity.reload()} />
   </Stack></Gate></Container>;
@@ -200,7 +286,14 @@ export function VersionsPage() {
   }
   return <Container size="md" py="xl"><Gate><Stack>
     <Breadcrumbs><Link to={`/configurations${params.toString() ? `?${params}` : ''}`}>{t('configuration.title')}</Link>{result.data && <Text>{result.data.set.displayName}</Text>}</Breadcrumbs>
-    <Title>{result.data?.set.displayName ?? t('configuration.versions')}</Title>
+    <Group align="center">
+      <Title>{result.data?.set.displayName ?? t('configuration.versions')}</Title>
+      {result.data && (
+        result.data.set.deviceFamilyId != null
+          ? <Badge color="indigo">{t('configuration.familySet')}</Badge>
+          : <Badge color="teal">{t('configuration.typeSet')}</Badge>
+      )}
+    </Group>
     {result.loading && <Text>{t('busy')}</Text>}<Message error={result.error} retry={() => void result.reload().then((ok) => { if (ok && renameConflict) setRenameReview(true); })} />
     {renameConflict && renameReview && <Alert color="yellow"><Text>{t('configuration.latestName')}: {result.data?.set.displayName}</Text><Button onClick={() => setRenameConflict(false)}>{t('configuration.confirmOverwrite')}</Button></Alert>}
     {result.data && <><Text>{result.data.set.scopeType}</Text>
@@ -256,7 +349,14 @@ export function VersionPage() {
   return <Container size="xl" py="xl"><Gate><Stack>
     <Breadcrumbs><Link to={`/configurations${query}`}>{t('configuration.title')}</Link>{result.data?.set && <Link to={`/configurations/sets/${result.data.set.id}${query}`}>{result.data.set.displayName}</Link>}{result.data && <Text>{t('configuration.version')} {result.data.version.versionNumber}</Text>}</Breadcrumbs>
     {result.data && <Link to={`/configurations/sets/${result.data.version.configurationSetId}${query}`}>{t('configuration.backVersions')}</Link>}
-    <Title>{t('configuration.version')} {result.data?.version.versionNumber}</Title>
+    <Group align="center">
+      <Title>{t('configuration.version')} {result.data?.version.versionNumber}</Title>
+      {result.data?.set && (
+        result.data.set.deviceFamilyId != null
+          ? <Badge color="indigo">{t('configuration.familySet')}</Badge>
+          : <Badge color="teal">{t('configuration.typeSet')}</Badge>
+      )}
+    </Group>
     {result.loading && <Text>{t('busy')}</Text>}<Message error={result.error} retry={() => void result.reload()} />
     {result.data && <><Group><Badge>{result.data.version.status}</Badge><Text>{t('configuration.readOnly')}</Text>{writable && <Button component={Link} to={`/configurations/versions/${versionId}/edit${query}`}>{t('configuration.editable')}</Button>}</Group>
       {writable && <PublicationReview key={result.data.version.id} setId={result.data.version.configurationSetId} versionId={result.data.version.id} onPublished={() => void result.reload()} />}
@@ -267,6 +367,14 @@ export function VersionPage() {
             <Text key={st}><Text span fw={600}>{st}:</Text> {text}</Text>
           ))}
         </Stack>
+      )}
+      {result.data.set && (
+        <VersionSettingsCard
+          version={result.data.version}
+          set={result.data.set}
+          writable={writable}
+          onUpdated={() => void result.reload()}
+        />
       )}
       {result.data.version.sections.length === 0 ? <Text>{t('configuration.emptySections')}</Text> : <Grid><Grid.Col span={{ base: 12, md: 4 }}><Stack><Title order={2}>{t('configuration.sections')}</Title>
         {[...result.data.version.sections].sort((a, b) => a.sortOrder - b.sortOrder).map((section) => <Button key={section.id} variant={selected?.id === section.id ? 'filled' : 'light'} aria-pressed={selected?.id === section.id} onClick={() => selectSection(section.id)}>{section.sortOrder}. {section.sectionDefinitionKey}</Button>)}
@@ -363,6 +471,77 @@ function ruleTypeForPhase(phaseType: string | undefined): RuleType | undefined {
   }
 }
 
+function VersionSettingsCard({
+  version,
+  set,
+  writable,
+  onUpdated,
+}: {
+  version: ConfigurationVersionRead;
+  set: ConfigurationSetRead;
+  writable: boolean;
+  onUpdated: () => Promise<void> | void;
+}) {
+  const { t } = useTranslation();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>();
+  const isFamily = set.deviceFamilyId != null;
+
+  async function updateSetting(val: boolean) {
+    setBusy(true);
+    setError(undefined);
+    try {
+      await updateVersionSettings(version.id, {
+        recordVersion: version.recordVersion,
+        ...(isFamily ? { familyOnlyStart: val } : { typeUsesFamily: val }),
+      });
+      await onUpdated();
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Stack gap="xs" p="sm" style={{ border: '1px solid var(--mantine-color-gray-3)', borderRadius: 'var(--mantine-radius-md)' }}>
+      <Title order={3}>{t('configuration.versionSettings')}</Title>
+      {isFamily ? (
+        writable ? (
+          <Checkbox
+            label={t('configuration.familyOnlyStart')}
+            description={t('configuration.familyOnlyStartDesc')}
+            checked={version.familyOnlyStart !== false}
+            disabled={busy}
+            onChange={(e) => void updateSetting(e.currentTarget.checked)}
+          />
+        ) : (
+          <Text>
+            <Text span fw={600}>{t('configuration.familyOnlyStart')}:</Text>{' '}
+            {t(version.familyOnlyStart !== false ? 'configuration.yes' : 'configuration.no')}
+          </Text>
+        )
+      ) : (
+        writable ? (
+          <Checkbox
+            label={t('configuration.typeUsesFamily')}
+            description={t('configuration.typeUsesFamilyDesc')}
+            checked={version.typeUsesFamily !== false}
+            disabled={busy}
+            onChange={(e) => void updateSetting(e.currentTarget.checked)}
+          />
+        ) : (
+          <Text>
+            <Text span fw={600}>{t('configuration.typeUsesFamily')}:</Text>{' '}
+            {t(version.typeUsesFamily !== false ? 'configuration.yes' : 'configuration.no')}
+          </Text>
+        )
+      )}
+      <Message error={error} retry={() => void onUpdated()} />
+    </Stack>
+  );
+}
+
 export function DraftEditor() {
   const { user } = useAuth();
   const capabilities = useCapabilities();
@@ -375,12 +554,16 @@ export function DraftEditor() {
     return { version, set: sets.find((s) => s.id === version.configurationSetId) };
   }, [versionId]);
   const result = useRequest(load, !!user && !!versionId);
+  const isFamilySet = result.data?.set?.deviceFamilyId != null;
   const loadDefinitions = useCallback(() => sectionDefinitions(Number(versionId)), [versionId]);
   const definitions = useRequest(loadDefinitions, !!user && !!versionId && result.data?.version.status === 'DRAFT');
   const loadRules = useCallback(async () => (await rulesCatalog.listRules()).data, []);
   const catalog = useRequest(loadRules, !!user && !!versionId && result.data?.version.status === 'DRAFT');
   const loadDevice = useCallback(() => deviceTypesService.getDeviceType(result.data!.set!.deviceTypeId!), [result.data?.set?.deviceTypeId]);
-  const device = useRequest(loadDevice, !!result.data?.set?.deviceTypeId && result.data.version.status === 'DRAFT');
+  const device = useRequest(loadDevice, !isFamilySet && !!result.data?.set?.deviceTypeId && result.data?.version.status === 'DRAFT');
+  const loadFamily = useCallback(() => deviceFamiliesService.getDeviceFamily(result.data!.set!.deviceFamilyId!), [result.data?.set?.deviceFamilyId]);
+  const familyInfo = useRequest(loadFamily, isFamilySet && !!result.data?.set?.deviceFamilyId && result.data?.version.status === 'DRAFT');
+  const effectiveFamilyId = result.data?.set?.deviceFamilyId ?? device.data?.deviceFamily?.id;
   const [editing, setEditing] = useState<number | null>(null);
   const [order, setOrder] = useState('0');
   const [required, setRequired] = useState(false);
@@ -453,7 +636,7 @@ export function DraftEditor() {
     setRuleKey(selected === 'new' ? '' : selected.ruleKey);
     setRuleName(selected === 'new' ? '' : selected.displayName);
     setDescription(selected === 'new' ? '' : selected.description ?? '');
-    setFamily(selected === 'new' ? '' : String(selected.deviceFamilyId ?? ''));
+    setFamily(selected === 'new' ? (result.data?.set?.deviceFamilyId != null ? String(result.data.set.deviceFamilyId) : '') : String(selected.deviceFamilyId ?? ''));
     setSafetyRelated(selected === 'new' ? false : !!selected.safetyRelated);
     setScrapOnFailure(selected === 'new' ? false : !!selected.scrapOnFailure);
     setHandlingInstructions(selected === 'new' ? '' : selected.handlingInstructions ?? '');
@@ -471,12 +654,13 @@ export function DraftEditor() {
     const section = result.data?.version.sections.find((s) => s.id === editing);
     if (!writable || !section || !rule || (rule !== 'new' && !capabilities.canWriteRule(rule.organizationId)) || !ruleName.trim() || (rule === 'new' && !ruleKey.trim())) return;
     if (family && (!Number.isInteger(Number(family)) || Number(family) <= 0)) { result.setError({ response: { status: 400 }, isAxiosError: true }); return; }
+    const targetFamilyId = family ? Number(family) : (result.data?.set?.deviceFamilyId ?? undefined);
     const fields = {
       ruleType,
       displayName: ruleName.trim(),
       description,
-      global: rule === 'new' ? !family : rule.global,
-      deviceFamilyId: family ? Number(family) : undefined,
+      global: rule === 'new' ? (!family && result.data?.set?.deviceFamilyId == null) : rule.global,
+      deviceFamilyId: targetFamilyId,
       safetyRelated,
       ...(scrapOnFailure ? { scrapOnFailure: true } : {}),
       ...(handlingInstructions.trim() ? { handlingInstructions: handlingInstructions.trim() } : {}),
@@ -541,10 +725,25 @@ export function DraftEditor() {
   }
   return <Container size="md" py="xl"><Gate><Stack>
     {result.data && <Link to={`/configurations/sets/${result.data.version.configurationSetId}${params.toString() ? `?${params}` : ''}`}>{t('configuration.backVersions')}</Link>}
-    <Title>{t('configuration.version')} {result.data?.version.versionNumber}</Title>
+    <Group align="center">
+      <Title>{t('configuration.version')} {result.data?.version.versionNumber}</Title>
+      {result.data?.set && (
+        result.data.set.deviceFamilyId != null
+          ? <Badge color="indigo">{t('configuration.familySet')}</Badge>
+          : <Badge color="teal">{t('configuration.typeSet')}</Badge>
+      )}
+    </Group>
     {result.loading && <Text>{t('busy')}</Text>}<Message error={result.error} retry={() => { if (!dirty || window.confirm(t('configuration.reconcile'))) void result.reload().then((ok) => { if (ok && conflicted) setReviewing(true); }); }} />
     {conflicted && reviewing && <Alert color="yellow"><Text>{t('configuration.reviewLatest')}</Text><pre style={{ whiteSpace: 'pre-wrap' }}>{JSON.stringify(result.data?.version.sections.find((s) => s.id === editing) ?? null, null, 2)}</pre><Button onClick={() => setConflicted(false)}>{t('configuration.confirmOverwrite')}</Button></Alert>}
     {result.data && <><Text fw={700}>{result.data.version.status} — {writable ? t('configuration.editable') : t('configuration.readOnly')}</Text>
+      {result.data.set && (
+        <VersionSettingsCard
+          version={result.data.version}
+          set={result.data.set}
+          writable={writable}
+          onUpdated={() => void result.reload()}
+        />
+      )}
       {writable && <Group align="end"><Select label={t('configuration.definition')} value={definition} onChange={setDefinition} data={(definitions.data ?? []).filter((d) => (d.organizationId == null || (result.data!.set?.scopeType === 'ORGANIZATION' && d.organizationId === result.data!.set.organizationId)) && !result.data!.version.sections.some((s) => s.sectionDefinitionKey === d.key)).map((d) => ({ value: d.key, label: d.displayName }))} /><Button disabled={!definition || dirty} loading={saving} onClick={() => void createSection()}>{t('configuration.addSection')}</Button><Message error={definitions.error} retry={() => void definitions.reload()} /></Group>}
       {result.data.version.sections.length === 0 && <Text>{t('configuration.emptySections')}</Text>}
       <Grid><Grid.Col span={{ base: 12, md: 4 }}><Stack><Title order={2}>{t('configuration.sections')}</Title>{[...result.data.version.sections].sort((a, b) => a.sortOrder - b.sortOrder).map((section) => <Button key={section.id} variant={editing === section.id ? 'filled' : 'light'} aria-pressed={editing === section.id} disabled={!writable || saving} onClick={() => choose(section)}>{section.sortOrder}. {section.sectionDefinitionKey}</Button>)}</Stack></Grid.Col><Grid.Col span={{ base: 12, md: 8 }}>
@@ -553,7 +752,11 @@ export function DraftEditor() {
         {section.rules.map(({ rule: item, scoreWeight }) => <Group key={item.id}><Text>• {item.displayName} ({item.ruleKey}, {item.ruleType}{scoreWeight != null ? `, ${t('configuration.ruleWeight', { weight: scoreWeight })}` : ''})</Text>{writable && capabilities.canWriteRule(item.organizationId) && <Button size="xs" onClick={() => chooseRule(item)}>{t('configuration.editRule')}</Button>}</Group>)}
         {editing === section.id && !rule && <Stack><TextInput type="number" label={t('configuration.order')} value={order} onChange={(e) => { setOrder(e.currentTarget.value); setDirty(true); }} />
           <Checkbox label={t('configuration.required')} checked={required} onChange={(e) => { setRequired(e.currentTarget.checked); setDirty(true); }} />
-          <Select label={t('configuration.mode')} value={mode} data={['REPLACE', 'MERGE']} onChange={(v) => { if (v) { setMode(v as OverrideMode); setDirty(true); } }} />
+          {isFamilySet ? (
+            <Text size="sm" c="dimmed">{t('configuration.baseSection')}</Text>
+          ) : (
+            <Select label={t('configuration.mode')} value={mode} data={['REPLACE', 'MERGE']} onChange={(v) => { if (v) { setMode(v as OverrideMode); setDirty(true); } }} />
+          )}
           <Group grow>
             <TextInput type="number" min={0} max={10} step={0.1} label={t('configuration.scoreLowerCutoff')} value={lowerCutoff} disabled={resetCutoffs} onChange={(e) => { setLowerCutoff(e.currentTarget.value); setDirty(true); }} />
             <TextInput type="number" min={0} max={10} step={0.1} label={t('configuration.scoreUpperCutoff')} value={upperCutoff} disabled={resetCutoffs} onChange={(e) => { setUpperCutoff(e.currentTarget.value); setDirty(true); }} />
@@ -567,7 +770,7 @@ export function DraftEditor() {
             <Button size="xs" disabled={index === ruleIds.length - 1} onClick={() => move(index, 1)}>{t('configuration.down')}</Button>
             <Button size="xs" onClick={() => { setRuleIds(ruleIds.filter((item) => item !== id)); setDirty(true); }}>{t('configuration.removeRule')}</Button>
           </Group>)}
-          <Group align="end"><Select label={t('configuration.existingRule')} value={selectedRule} onChange={setSelectedRule} data={(catalog.data ?? []).filter((item) => (item.global || (device.data?.deviceFamily?.id != null && item.deviceFamilyId === device.data.deviceFamily.id)) && (item.organizationId == null || (result.data!.set?.scopeType === 'ORGANIZATION' && item.organizationId === result.data!.set.organizationId)) && item.ruleType === ruleTypeForPhase(definitions.data?.find((d) => d.key === section.sectionDefinitionKey)?.phaseType) && !ruleIds.includes(item.id)).map((item) => ({ value: String(item.id), label: `${item.displayName} (${item.ruleKey})` }))} /><Button disabled={!selectedRule} onClick={() => { if (selectedRule && !ruleIds.includes(Number(selectedRule))) { setRuleIds([...ruleIds, Number(selectedRule)]); setDirty(true); } setSelectedRule(null); }}>{t('configuration.linkRule')}</Button></Group><Message error={catalog.error} retry={() => void catalog.reload()} /><Message error={device.error} retry={() => void device.reload()} />
+          <Group align="end"><Select label={t('configuration.existingRule')} value={selectedRule} onChange={setSelectedRule} data={(catalog.data ?? []).filter((item) => (item.global || (effectiveFamilyId != null && item.deviceFamilyId === effectiveFamilyId)) && (item.organizationId == null || (result.data!.set?.scopeType === 'ORGANIZATION' && item.organizationId === result.data!.set.organizationId)) && item.ruleType === ruleTypeForPhase(definitions.data?.find((d) => d.key === section.sectionDefinitionKey)?.phaseType) && !ruleIds.includes(item.id)).map((item) => ({ value: String(item.id), label: `${item.displayName} (${item.ruleKey})` }))} /><Button disabled={!selectedRule} onClick={() => { if (selectedRule && !ruleIds.includes(Number(selectedRule))) { setRuleIds([...ruleIds, Number(selectedRule)]); setDirty(true); } setSelectedRule(null); }}>{t('configuration.linkRule')}</Button></Group><Message error={catalog.error} retry={() => void catalog.reload()} /><Message error={isFamilySet ? familyInfo.error : device.error} retry={() => void (isFamilySet ? familyInfo.reload() : device.reload())} />
           <Button disabled={conflicted || !dirty || !order.trim() || !Number.isInteger(Number(order))} loading={saving} onClick={() => void save()}>{t('configuration.save')}</Button></Stack>}
         {editing === section.id && <><Button size="xs" onClick={() => chooseRule('new')}>{t('configuration.addRule')}</Button>{rule && <Stack>
           {createdRuleId && <Alert color="yellow">{t('configuration.linkPending', { id: createdRuleId })}</Alert>}
