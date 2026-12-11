@@ -1,6 +1,5 @@
-import { Badge, Card, Group } from '@mantine/core';
+import { Badge, Button, Card, Group, Stack, Text } from '@mantine/core';
 import type { WorkflowJobState } from '@api/model';
-import { Button } from './WorkflowButton';
 
 export interface WorkflowHeaderProps {
   jobId: number;
@@ -32,30 +31,30 @@ export function WorkflowHeader({ jobId, state, busy, onReload }: WorkflowHeaderP
   return (
     <Card withBorder shadow="sm" radius="md" p="md" mb="md">
       <Group justify="space-between" align="center" wrap="wrap">
-        <div>
-          <p className="text-lg font-bold text-slate-900">Job {jobId}</p>
+        <Stack gap={4}>
+          <Text size="lg" fw={700} c="slate.9">Job {jobId}</Text>
           {state && (
-            <Group gap="xs" align="center" mt={4}>
-              <p className="text-sm text-slate-600 font-medium">Status: {state.lifecycle}</p>
+            <Group gap="xs" align="center">
+              <Text size="sm" fw={500} c="slate.6">Status: {state.lifecycle}</Text>
               <Badge color={getStatusColor(state.lifecycle)} variant="light" size="sm">
                 {state.lifecycle}
               </Badge>
             </Group>
           )}
-        </div>
+        </Stack>
 
         <Button
           type="button"
           variant="light"
           size="sm"
-          className="min-h-[44px]"
+          mih={44}
           disabled={busy}
           onClick={onReload}
         >
           Reload workflow
         </Button>
       </Group>
-      {busy && <p role="status" className="mt-2 text-sm text-slate-500">Loading…</p>}
+      {busy && <Text role="status" size="sm" c="dimmed" mt="xs">Loading…</Text>}
     </Card>
   );
 }

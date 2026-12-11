@@ -1,9 +1,27 @@
-import { NavLink } from 'react-router-dom';
+import { NavLink, useMatch } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import { Avatar, Box, Button, Group, Menu, Text, Title, UnstyledButton } from '@mantine/core';
 import Logo from '../../logo/Logo';
 import useAuth from '../../../context/useAuth';
-import { useTranslation } from 'react-i18next';
 import LanguageSwitcher from '../../languageSwitcher/LanguageSwitcher';
-import { Menu, UnstyledButton } from '@mantine/core';
+
+function HeaderNavLink({ to, end, children }: { to: string; end?: boolean; children: React.ReactNode }) {
+  const active = useMatch({ path: to, end: end ?? false }) !== null;
+  return (
+    <Button
+      component={NavLink}
+      to={to}
+      end={end}
+      variant={active ? 'light' : 'subtle'}
+      color={active ? 'brand' : 'slate'}
+      size="md"
+      px={{ base: 'xs', sm: 'md' }}
+      fw={active ? 700 : 600}
+    >
+      {children}
+    </Button>
+  );
+}
 
 function Header() {
   const { t } = useTranslation();
@@ -16,76 +34,66 @@ function Header() {
   const initial = user?.name?.charAt(0).toUpperCase() ?? '?';
 
   return (
-    <header className="sticky top-0 z-50 flex items-center justify-between px-6 py-2 bg-white border-b border-slate-200 sm:px-3 sm:py-1.5">
-      <div className="flex items-center gap-4 sm:gap-2">
-        <Logo />
-        <h1 className="m-0 font-sans text-2xl font-bold text-brand-500 sm:text-xl">{t('applicationName')}</h1>
-      </div>
-
-      {user && (
-        <nav className="flex items-center gap-2">
-          <NavLink
-            to="/"
-            className={({ isActive }) =>
-              `no-underline font-semibold text-base px-4 py-2 rounded-md transition-colors duration-200 sm:px-2 sm:py-1 sm:text-sm ${
-                isActive
-                  ? 'text-brand-500 bg-brand-500/15 font-bold'
-                  : 'text-slate-600 hover:text-brand-500 hover:bg-brand-500/10'
-              }`
-            }
-            end
-          >
-            {t('menuHome')}
-          </NavLink>
-          <NavLink to="/configurations" className={({ isActive }) =>
-            `no-underline font-semibold text-base px-4 py-2 rounded-md transition-colors duration-200 sm:px-2 sm:py-1 sm:text-sm ${
-              isActive ? 'text-brand-500 bg-brand-500/15 font-bold' : 'text-slate-600 hover:text-brand-500 hover:bg-brand-500/10'
-            }`
-          }>
-            {t('configuration.title')}
-          </NavLink>
-        </nav>
-      )}
-
-      <div className="flex items-center gap-4">
-        <LanguageSwitcher />
-
-        {!user && (
-          <button
-            type="button"
-            className="w-full px-3 py-2 text-left bg-slate-50 text-slate-900 rounded-lg text-[15px] cursor-pointer transition-colors duration-200 hover:bg-brand-500/10 hover:text-brand-500"
-            onClick={() => login()}
-          >
-            {t('logIn')}
-          </button>
-        )}
+    <Box
+      component="header"
+      pos="sticky"
+      top={0}
+      px={{ base: 'sm', sm: 'lg' }}
+      py={{ base: 6, sm: 'xs' }}
+      bg="white"
+      style={{ zIndex: 50, borderBottom: '1px solid var(--mantine-color-slate-2)' }}
+    >
+      <Group justify="space-between" wrap="nowrap">
+        <Group gap="md" wrap="nowrap">
+          <Logo />
+          <Title order={1} size="h2" fw={700} c="brand.5" m={0}>
+            {t('applicationName')}
+          </Title>
+        </Group>
 
         {user && (
-          <Menu position="bottom-end" shadow="md" width={230} radius="lg">
-            <Menu.Target>
-              <UnstyledButton
-                className="flex items-center justify-center w-10 h-10 font-bold text-base transition-transform duration-200 rounded-full cursor-pointer bg-slate-200 text-slate-900 hover:scale-105"
-                aria-label={t('openUserMenu')}
-              >
-                {initial}
-              </UnstyledButton>
-            </Menu.Target>
-
-            <Menu.Dropdown className="p-4 bg-white border border-slate-200 rounded-[18px] shadow-xl">
-              <p className="m-0 font-bold text-slate-900">{user.name}</p>
-              <p className="mt-1.5 mb-3.5 text-sm text-slate-600 break-words">{user.email}</p>
-              <button
-                type="button"
-                className="w-full p-2.5 text-left border-none rounded-lg bg-slate-50 text-slate-900 cursor-pointer text-[15px] transition-colors duration-200 hover:bg-red-50 hover:text-danger-500"
-                onClick={handleLogout}
-              >
-                {t('logOut')}
-              </button>
-            </Menu.Dropdown>
-          </Menu>
+          <Group component="nav" gap="xs" wrap="nowrap">
+            <HeaderNavLink to="/" end>
+              {t('menuHome')}
+            </HeaderNavLink>
+            <HeaderNavLink to="/configurations">{t('configuration.title')}</HeaderNavLink>
+          </Group>
         )}
-      </div>
-    </header>
+
+        <Group gap="md" wrap="nowrap">
+          <LanguageSwitcher />
+
+          {!user && (
+            <Button type="button" variant="default" onClick={() => login()}>
+              {t('logIn')}
+            </Button>
+          )}
+
+          {user && (
+            <Menu position="bottom-end" shadow="md" width={230} radius="lg">
+              <Menu.Target>
+                <UnstyledButton aria-label={t('openUserMenu')} style={{ borderRadius: '50%' }}>
+                  <Avatar radius="xl" size={40} color="slate" variant="light" fw={700}>
+                    {initial}
+                  </Avatar>
+                </UnstyledButton>
+              </Menu.Target>
+
+              <Menu.Dropdown p="sm">
+                <Box px="xs" pb="xs">
+                  <Text fw={700} c="slate.9">{user.name}</Text>
+                  <Text size="sm" c="slate.6" style={{ overflowWrap: 'anywhere' }}>{user.email}</Text>
+                </Box>
+                <Menu.Divider />
+                <Menu.Item color="danger" onClick={() => void handleLogout()}>
+                  {t('logOut')}
+                </Menu.Item>
+              </Menu.Dropdown>
+            </Menu>
+          )}
+        </Group>
+      </Group>
+    </Box>
   );
 }
 

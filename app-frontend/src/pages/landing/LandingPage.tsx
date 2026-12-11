@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { Container, Stack, Alert, LoadingOverlay, Button } from '@mantine/core';
+import { Alert, Box, Button, Container, LoadingOverlay, Stack, Text } from '@mantine/core';
 import { ExclamationCircleIcon } from '@heroicons/react/24/outline';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
@@ -192,7 +192,7 @@ export const LandingPage: React.FC = () => {
 
         {/* 4. Tabbed Work Queues */}
         {!dataError && (
-          <div id="work-queues-section">
+          <Box id="work-queues-section">
             <JobQueueSection
               activeJobs={activeJobs}
               escalations={escalations}
@@ -204,14 +204,14 @@ export const LandingPage: React.FC = () => {
               activeTab={activeQueueTab}
               onTabChange={setActiveQueueTab}
             />
-          </div>
+          </Box>
         )}
         <Alert color="blue" title="Demo features — not live">
           Historical escalation count: {MOCK_KPI_STATS.escalationsPendingCount} (sample). Cycle time
           and first-pass yield are samples. The technical diagnostics queue is not supported; its
           shortcut opens the active workflow queue.
-          <div>Sample escalation review is simulated locally and never changes a workflow.</div>
-          <div className="mt-2">
+          <Text size="sm">Sample escalation review is simulated locally and never changes a workflow.</Text>
+          <Box mt="xs">
             <Button
               type="button"
               variant="light"
@@ -224,7 +224,7 @@ export const LandingPage: React.FC = () => {
             >
               Open sample escalation
             </Button>
-          </div>
+          </Box>
         </Alert>
       </Stack>
 

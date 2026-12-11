@@ -1,5 +1,5 @@
 import { Link, useParams } from 'react-router-dom';
-import { Anchor, Container, MantineProvider, Stack } from '@mantine/core';
+import { Alert, Anchor, Box, Container, Fieldset, MantineProvider, Stack, Title } from '@mantine/core';
 import { theme } from '../../theme/theme';
 import { useAuth } from '../../context/useAuth';
 import { parseJobId, readPendingStart, START_PENDING } from './workflowStorage';
@@ -34,20 +34,20 @@ export default function WorkflowPage() {
     <MantineProvider theme={theme}>
       <Container size="xl" p="lg" fluid>
         <Stack gap="md">
-          <div>
+          <Box>
             <Anchor component={Link} to="/" size="sm" fw={500}>
               Back to jobs
             </Anchor>
-          </div>
-          <h1 className="text-2xl font-bold">Workflow</h1>
-          {job.error && <p role="alert">{job.error}</p>}
+          </Box>
+          <Title order={1} size="h2">Workflow</Title>
+          {job.error && <Alert color="danger" variant="light">{job.error}</Alert>}
 
           {routeJobId !== undefined && jobId === undefined ? (
-            <p role="alert">Invalid job ID.</p>
+            <Alert color="danger" variant="light">Invalid job ID.</Alert>
           ) : !jobId ? (
             <WorkflowStartSection />
           ) : (
-            <section className="space-y-4">
+            <Stack component="section" gap="md">
               <WorkflowHeader
                 jobId={jobId}
                 state={job.state}
@@ -77,7 +77,8 @@ export default function WorkflowPage() {
                     onReload={() => void job.reload()}
                   />
 
-                  <fieldset
+                  <Fieldset
+                    variant="unstyled"
                     disabled={!!job.pendingJob || job.pendingResolution || job.pendingCorrection}
                   >
                     <SafetyHandlingBanner
@@ -149,10 +150,10 @@ export default function WorkflowPage() {
                       onTerminationJustificationChange={job.setTerminationJustification}
                       onCommand={job.executeCommand}
                     />
-                  </fieldset>
+                  </Fieldset>
                 </>
               )}
-            </section>
+            </Stack>
           )}
         </Stack>
       </Container>

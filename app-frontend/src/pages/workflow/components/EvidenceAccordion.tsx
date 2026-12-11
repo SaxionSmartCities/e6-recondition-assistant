@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { Card, Stack } from '@mantine/core';
+import { Card, List, Stack, Title } from '@mantine/core';
 import type { WorkflowJobState } from '@api/model';
 import { EvidenceRequirements } from '../EvidenceRequirements';
 import { EvidenceLinks } from '../EvidenceLinks';
@@ -47,21 +47,21 @@ export function EvidenceAccordion({
         />
 
         {hasRepairHistory && (
-          <div>
-            <h2 className="text-lg font-semibold text-slate-800 mb-2">{t('repair.history')}</h2>
-            <ul className="list-disc pl-5 space-y-1">
+          <Stack gap="xs">
+            <Title order={2} size="h4" c="slate.8">{t('repair.history')}</Title>
+            <List spacing={4} withPadding>
               {state.history.map(
                 (event) =>
                   event.repair && (
-                    <li key={event.id}>
+                    <List.Item key={event.id}>
                       {t(`repair.values.${event.repair.decision}`)} — {event.repair.cursor.occurrenceId} /{' '}
                       {event.repair.cursor.ruleId} — {event.repair.issuer} / {event.repair.subject}:{' '}
                       {event.repair.justification}
-                    </li>
+                    </List.Item>
                   )
               )}
-            </ul>
-          </div>
+            </List>
+          </Stack>
         )}
       </Stack>
     </Card>

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Container, Paper, Title, Text, Button, Group, Stack, SimpleGrid, ThemeIcon } from '@mantine/core';
+import { Badge, Button, Container, Group, Paper, SimpleGrid, Stack, Text, ThemeIcon, Title } from '@mantine/core';
 import {
   ArrowRightIcon,
   ShieldCheckIcon,
@@ -61,9 +61,9 @@ export const LandingHero: React.FC<LandingHeroProps> = ({ onLogin, loading = fal
           className="w-full bg-gradient-to-b from-white to-slate-50 dark:from-slate-900 dark:to-slate-950 border-slate-200 dark:border-slate-800"
         >
           <Stack gap="md" align="center" maw={760} mx="auto">
-            <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-brand-50 text-brand-700 dark:bg-brand-950 dark:text-brand-300 border border-brand-200 dark:border-brand-800">
+            <Badge color="brand" variant="light" size="lg" radius="xl" tt="none" fw={600}>
               {t('applicationName', 'Reconditioning Assistant')} • Circular Economy Workflows
-            </span>
+            </Badge>
 
             <Title
               order={1}

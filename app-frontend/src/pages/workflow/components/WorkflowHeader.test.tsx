@@ -28,7 +28,7 @@ describe('WorkflowHeader', () => {
     expect(screen.getByText('Job 42')).toBeInTheDocument();
     expect(screen.getByText('Status: IN_PROGRESS')).toBeInTheDocument();
 
-    const reloadBtn = screen.getByText('Reload workflow');
+    const reloadBtn = screen.getByRole('button', { name: 'Reload workflow' });
     expect(reloadBtn).toBeEnabled();
     fireEvent.click(reloadBtn);
     expect(onReload).toHaveBeenCalledTimes(1);
@@ -44,6 +44,6 @@ describe('WorkflowHeader', () => {
     );
 
     expect(screen.getByRole('status')).toHaveTextContent('Loading…');
-    expect(screen.getByText('Reload workflow')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Reload workflow' })).toBeDisabled();
   });
 });

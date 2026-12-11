@@ -1,7 +1,7 @@
 import React from 'react';
 import Button, { ButtonProps } from '../button/Button';
 import { useTranslation } from 'react-i18next';
-import { Modal, Text, Group } from '@mantine/core';
+import { Button as MantineButton, Group, Modal, Text } from '@mantine/core';
 
 export interface ConfirmModalProps {
   open: boolean;
@@ -56,14 +56,9 @@ const ConfirmModal: React.FC<ConfirmModalProps> = ({
       )}
 
       <Group justify="flex-end" gap="sm" mt="md">
-        <button
-          type="button"
-          className="h-10 px-5 border border-slate-200 rounded-md bg-white text-slate-900 text-[15px] font-bold cursor-pointer hover:bg-slate-50 disabled:opacity-60 disabled:cursor-not-allowed transition-colors duration-200"
-          onClick={onCancel}
-          disabled={busy}
-        >
+        <MantineButton type="button" variant="default" fw={700} onClick={onCancel} disabled={busy}>
           {displayCancelLabel}
-        </button>
+        </MantineButton>
         <Button variant={confirmVariant} onClick={onConfirm} disabled={busy}>
           {busy ? displayBusyText : displayConfirmLabel}
         </Button>

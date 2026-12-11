@@ -1,23 +1,28 @@
 import { describe, it, expect } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
+import { MantineProvider } from '@mantine/core';
 import LanguageSwitcher from './LanguageSwitcher';
+import { theme } from '../../theme/theme';
+
+const renderSwitcher = () => render(<MantineProvider theme={theme}><LanguageSwitcher /></MantineProvider>);
 
 describe('LanguageSwitcher', () => {
-  it('renders language switch buttons', () => {
-    render(<LanguageSwitcher />);
-    expect(screen.getByRole('button', { name: /nederlands/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /english/i })).toBeInTheDocument();
+  it('renders a language option per supported language', () => {
+    renderSwitcher();
+    expect(screen.getByRole('radio', { name: /nederlands/i })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /english/i })).toBeInTheDocument();
   });
 
-  it('switches language on button click', () => {
-    render(<LanguageSwitcher />);
-    const nlButton = screen.getByRole('button', { name: /nederlands/i });
-    fireEvent.click(nlButton);
-    expect(nlButton).toBeDisabled();
+  it('switches language on selection', () => {
+    renderSwitcher();
+    const nlOption = screen.getByRole('radio', { name: /nederlands/i });
+    fireEvent.click(nlOption);
+    expect(nlOption).toBeChecked();
 
-    const enButton = screen.getByRole('button', { name: /english/i });
-    expect(enButton).not.toBeDisabled();
-    fireEvent.click(enButton);
-    expect(enButton).toBeDisabled();
+    const enOption = screen.getByRole('radio', { name: /english/i });
+    expect(enOption).not.toBeChecked();
+    fireEvent.click(enOption);
+    expect(enOption).toBeChecked();
+    expect(nlOption).not.toBeChecked();
   });
 });

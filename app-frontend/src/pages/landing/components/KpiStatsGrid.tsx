@@ -56,9 +56,9 @@ export const KpiStatsGrid: React.FC<KpiStatsGridProps> = ({ stats, loading = fal
         </Group>
         <Text size="xs" c="dimmed" mt="xs">
           Demo average cycle time:{' '}
-          <span className="font-semibold text-slate-700 dark:text-slate-300">
+          <Text span fw={600} c="bright">
             {stats.averageCycleTimeMinutes}m
-          </span>
+          </Text>
         </Text>
       </Paper>
 

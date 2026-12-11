@@ -1,0 +1,40 @@
+.answerTile {
+  --tile-accent: var(--mantine-color-teal-6);
+  --tile-hover-bg: var(--mantine-color-teal-0);
+  --tile-selected-bg: var(--mantine-color-teal-1);
+  --tile-selected-text: var(--mantine-color-teal-9);
+
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-sm);
+  min-height: 64px;
+  padding: var(--mantine-spacing-md);
+  border: 2px solid var(--tile-accent);
+  border-radius: var(--mantine-radius-md);
+  background-color: var(--mantine-color-white);
+  color: var(--mantine-color-slate-8);
+  text-align: left;
+  transition: background-color 150ms ease, box-shadow 150ms ease;
+
+  &[data-tone='fail'] {
+    --tile-accent: var(--mantine-color-danger-6);
+    --tile-hover-bg: var(--mantine-color-danger-0);
+    --tile-selected-bg: var(--mantine-color-danger-1);
+    --tile-selected-text: var(--mantine-color-danger-9);
+  }
+
+  &:hover:not(:disabled):not([data-selected]) {
+    background-color: var(--tile-hover-bg);
+  }
+
+  &[data-selected] {
+    background-color: var(--tile-selected-bg);
+    color: var(--tile-selected-text);
+    box-shadow: var(--mantine-shadow-sm);
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}

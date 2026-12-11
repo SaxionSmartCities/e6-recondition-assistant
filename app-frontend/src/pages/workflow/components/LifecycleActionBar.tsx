@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Card, Group, Paper, Stack, Text, Textarea } from '@mantine/core';
-import { Button } from './WorkflowButton';
+import { Card, Group, Paper, Stack, Text, Textarea, Button } from '@mantine/core';
 import type { WorkflowJobState } from '@api/model';
 import type { WorkflowCommand } from '../../../services/workflow.service';
 

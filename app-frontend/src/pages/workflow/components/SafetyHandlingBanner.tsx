@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { Alert, List, Paper, Stack, Text } from '@mantine/core';
 import type { WorkflowJobState } from '@api/model';
 import { hasInstruction } from '../workflowStorage';
 
@@ -20,59 +21,59 @@ export function SafetyHandlingBanner({ jobId, state, urgent, technicians }: Safe
     : null;
 
   return (
-    <div className="space-y-3 mb-4">
-      {isStopped && <p role="status">Workflow stopped: {state.lifecycle}.</p>}
+    <Stack gap="sm" mb="md">
+      {isStopped && <Text role="status">Workflow stopped: {state.lifecycle}.</Text>}
 
-      {instruction && <p>{instruction}</p>}
+      {instruction && <Text>{instruction}</Text>}
 
       {state.handlingInstructions && (
-        <div role="alert" className="p-4 rounded-md bg-red-50 border border-red-300 text-red-900 font-medium">
-          <p>
-            <strong>{t('workflow.handlingInstructions', 'Handling Instructions')}:</strong> {state.handlingInstructions}
-          </p>
-        </div>
+        <Alert color="danger" variant="light" title={`${t('workflow.handlingInstructions', 'Handling Instructions')}:`}>
+          <Text fw={500} c="danger.9">{state.handlingInstructions}</Text>
+        </Alert>
       )}
 
       {state.lifecycle === 'ESCALATED' && state.safetyEscalationPriority && (
-        <p className="text-amber-800 font-medium">
+        <Text fw={500} c="warning.8">
           {t('workflow.safetyPriority')}: {t(`workflow.priority.${state.safetyEscalationPriority}`)}
-        </p>
+        </Text>
       )}
 
       {state.lifecycle === 'ESCALATED' && state.escalationPriority && (
-        <div className="p-3 rounded-md bg-amber-50 border border-amber-200">
-          <p className="font-semibold text-amber-900">
+        <Paper withBorder p="sm" bg="warning.0" style={{ borderColor: 'var(--mantine-color-warning-2)' }}>
+          <Text fw={600} c="warning.9">
             {t('workflow.escalationPriority')}: {t(`workflow.priority.${state.escalationPriority}`)}
-          </p>
-          <p className="text-amber-800 text-sm">
+          </Text>
+          <Text size="sm" c="warning.8">
             {t(state.escalationPriority === 'URGENT' ? 'workflow.urgentGuidance' : 'workflow.reviewGuidance')}
-          </p>
-        </div>
+          </Text>
+        </Paper>
       )}
 
       {urgent && (
-        <div className="p-3 rounded-md bg-red-50 border border-red-200 space-y-1">
-          <p className="font-semibold text-red-900">{t('workflowPresentation.technicians')}</p>
-          {(!technicians || technicians.jobId !== jobId || technicians.status === 'loading') && (
-            <p role="status">{t('workflowPresentation.techniciansLoading')}</p>
-          )}
-          {technicians?.jobId === jobId && technicians.status === 'error' && (
-            <p role="alert">{t('workflowPresentation.techniciansError')}</p>
-          )}
-          {technicians?.jobId === jobId && technicians.status === 'loaded' && (
-            technicians.names.length ? (
-              <ul className="list-disc pl-5">
-                {technicians.names.map((name) => (
-                  <li key={name}>{name}</li>
-                ))}
-              </ul>
-            ) : (
-              <p>{t('workflowPresentation.techniciansEmpty')}</p>
-            )
-          )}
-        </div>
+        <Paper withBorder p="sm" bg="danger.0" style={{ borderColor: 'var(--mantine-color-danger-2)' }}>
+          <Stack gap={4}>
+            <Text fw={600} c="danger.9">{t('workflowPresentation.technicians')}</Text>
+            {(!technicians || technicians.jobId !== jobId || technicians.status === 'loading') && (
+              <Text role="status">{t('workflowPresentation.techniciansLoading')}</Text>
+            )}
+            {technicians?.jobId === jobId && technicians.status === 'error' && (
+              <Text role="alert">{t('workflowPresentation.techniciansError')}</Text>
+            )}
+            {technicians?.jobId === jobId && technicians.status === 'loaded' && (
+              technicians.names.length ? (
+                <List withPadding>
+                  {technicians.names.map((name) => (
+                    <List.Item key={name}>{name}</List.Item>
+                  ))}
+                </List>
+              ) : (
+                <Text>{t('workflowPresentation.techniciansEmpty')}</Text>
+              )
+            )}
+          </Stack>
+        </Paper>
       )}
-    </div>
+    </Stack>
   );
 }
 

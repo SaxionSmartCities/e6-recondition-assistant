@@ -1,6 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { Card, NativeSelect, Stack, Textarea, Title } from '@mantine/core';
-import { Button } from './WorkflowButton';
+import { Button, Card, Group, NativeSelect, Stack, Textarea, Title } from '@mantine/core';
 import type { WorkflowRepairRequest } from '@api/model';
 import { PhotoCapture, type Photo } from '../PhotoCapture';
 
@@ -70,7 +69,7 @@ export function RepairResolutionCard({
             />
           )}
 
-          <div>
+          <Group>
             <Button
               type="button"
               color="brand"
@@ -81,7 +80,7 @@ export function RepairResolutionCard({
             >
               {t('repair.apply')}
             </Button>
-          </div>
+          </Group>
         </Stack>
       </Stack>
     </Card>

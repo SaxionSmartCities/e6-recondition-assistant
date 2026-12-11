@@ -1,13 +1,21 @@
 import { Outlet } from 'react-router-dom';
+import { Flex } from '@mantine/core';
 import Header from './header/Header';
 
 export default function AppLayout() {
   return (
-    <div className="min-h-screen flex flex-col bg-[#fbfbff]">
+    <Flex direction="column" mih="100vh" bg="#fbfbff">
       <Header />
-      <main className="flex-1 flex flex-col min-h-0 h-full bg-[radial-gradient(circle_at_20%_8%,rgba(70,127,247,0.05),transparent_28%)]">
+      <Flex
+        component="main"
+        direction="column"
+        flex={1}
+        mih={0}
+        h="100%"
+        style={{ backgroundImage: 'radial-gradient(circle at 20% 8%, rgba(70, 127, 247, 0.05), transparent 28%)' }}
+      >
         <Outlet />
-      </main>
-    </div>
+      </Flex>
+    </Flex>
   );
 }

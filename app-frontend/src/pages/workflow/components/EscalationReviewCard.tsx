@@ -1,6 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { Card, NativeSelect, Stack, Textarea, Title } from '@mantine/core';
-import { Button } from './WorkflowButton';
+import { Button, Card, Group, NativeSelect, Stack, Textarea, Title } from '@mantine/core';
 import type { WorkflowReviewRequest } from '@api/model';
 import { PhotoCapture, type Photo } from '../PhotoCapture';
 
@@ -68,7 +67,7 @@ export function EscalationReviewCard({
             />
           )}
 
-          <div>
+          <Group>
             <Button
               type="button"
               color="brand"
@@ -79,7 +78,7 @@ export function EscalationReviewCard({
             >
               Apply review decision
             </Button>
-          </div>
+          </Group>
         </Stack>
       </Stack>
     </Card>

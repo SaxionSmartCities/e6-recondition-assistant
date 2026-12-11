@@ -1,10 +1,10 @@
 import { useTranslation } from 'react-i18next';
-import { Card, Stack } from '@mantine/core';
-import { Button } from './WorkflowButton';
+import { Alert, Button, Card, Group, Paper, Radio, SimpleGrid, Stack, Text, ThemeIcon, Title, UnstyledButton, VisuallyHidden } from '@mantine/core';
 import type { WorkflowJobState } from '@api/model';
 import type { WorkflowPayload } from '../../../services/workflow.service';
 import { PhotoCapture, type Photo } from '../PhotoCapture';
 import type { Rule, Section } from '../workflowStorage';
+import classes from './RuleExecutionCard.module.css';
 
 export interface RuleExecutionCardProps {
   state: WorkflowJobState;
@@ -94,169 +94,160 @@ export function RuleExecutionCard({
       <Stack gap="md">
         {payloadId !== undefined && !payload && (
           payloadResult?.identity === identity && payloadResult.id === payloadId && payloadResult.error ? (
-            <p role="alert">
-              Could not load workflow configuration.{' '}
-              <Button type="button" variant="light" size="xs" color="brand" onClick={onRetryPayload}>
-                Retry configuration
-              </Button>
-            </p>
+            <Alert color="danger" variant="light">
+              <Group gap="xs">
+                <Text size="sm">Could not load workflow configuration.</Text>
+                <Button type="button" variant="light" size="xs" color="brand" onClick={onRetryPayload}>
+                  Retry configuration
+                </Button>
+              </Group>
+            </Alert>
           ) : (
-            <p role="status">Loading workflow configuration…</p>
+            <Text role="status" c="dimmed">Loading workflow configuration…</Text>
           )
         )}
 
         {payload && !supported && (
-          <p role="alert">Unsupported or invalid pinned workflow rule; answering is unavailable.</p>
+          <Alert color="danger" variant="light">Unsupported or invalid pinned workflow rule; answering is unavailable.</Alert>
         )}
 
         {supported && current && (
           <>
-            <div>
-              <h2 className="text-sm font-bold uppercase tracking-wider text-blue-600 mb-1">
+            <Stack gap={4}>
+              <Title order={2} size="sm" fw={700} tt="uppercase" c="brand.6" style={{ letterSpacing: '0.05em' }}>
                 {current.section.displayName}
-              </h2>
-              <h3 className="text-xl font-semibold text-slate-800 mb-2">
+              </Title>
+              <Title order={3} size="h3" fw={600} c="slate.8">
                 {current.rule.displayName}
-              </h3>
+              </Title>
               {current.rule.instructions && (
-                <p className="text-slate-600 mb-4">
+                <Text c="slate.6" mt="xs">
                   {current.rule.instructions}
-                </p>
+                </Text>
               )}
-            </div>
+            </Stack>
 
             {/* Accessible radio controls for screen readers and keyboard navigation */}
-            <fieldset disabled={busy || blocked} className="sr-only">
-              <legend>Answer</legend>
-              <div>
+            <VisuallyHidden>
+              <Radio.Group
+                name="answer"
+                label="Answer"
+                value={answer}
+                onChange={(value) => {
+                  onAnswerChange(value);
+                  onFinalPhotosChange([]);
+                }}
+              >
                 {labels.map(([value, label]) => (
-                  <label key={value}>
-                    <input
-                      type="radio"
-                      name="answer"
-                      value={value}
-                      checked={answer === value}
-                      onChange={() => {
-                        onAnswerChange(value);
-                        onFinalPhotosChange([]);
-                      }}
-                    />{' '}
-                    <span>{label}</span>
-                  </label>
+                  <Radio key={value} value={value} label={label} disabled={busy || blocked} />
                 ))}
-              </div>
-            </fieldset>
+              </Radio.Group>
+            </VisuallyHidden>
 
             {/* Alternative 1: Split Direct Action Touch Cards */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-2">
-              <button
+            <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md" mt="xs">
+              <UnstyledButton
                 type="button"
                 disabled={busy || blocked}
                 onClick={handlePassClick}
-                className={`p-4 rounded-lg border-2 text-left transition-all min-h-[64px] flex items-center gap-3 cursor-pointer ${
-                  isPassSelected
-                    ? 'border-teal-600 bg-teal-50 text-teal-900 shadow-sm'
-                    : 'border-slate-200 hover:border-teal-400 hover:bg-slate-50 text-slate-800'
-                } ${busy || blocked ? 'opacity-50 cursor-not-allowed' : ''}`}
+                className={classes.answerTile}
+                mod={{ tone: 'pass', selected: isPassSelected }}
               >
-                <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-lg shrink-0 ${
-                  isPassSelected ? 'bg-teal-600 text-white' : 'bg-slate-100 text-teal-600'
-                }`}>
+                <ThemeIcon size={32} radius="xl" color="teal" variant={isPassSelected ? 'filled' : 'light'} fw={700} fz="lg">
                   ✓
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="font-semibold text-base leading-snug">{passLabel}</div>
-                  <div className="text-xs text-slate-500 font-normal">
+                </ThemeIcon>
+                <Stack gap={0} flex={1} miw={0}>
+                  <Text fw={600} lh={1.3}>{passLabel}</Text>
+                  <Text size="xs" c="dimmed">
                     {activePreview?.final ? 'Requires final photo' : 'Advances to next rule'}
-                  </div>
-                </div>
-              </button>
+                  </Text>
+                </Stack>
+              </UnstyledButton>
 
-              <button
+              <UnstyledButton
                 type="button"
                 disabled={busy || blocked}
                 onClick={handleFailClick}
-                className={`p-4 rounded-lg border-2 text-left transition-all min-h-[64px] flex items-center gap-3 cursor-pointer ${
-                  isFailSelected
-                    ? 'border-red-600 bg-red-50 text-red-900 shadow-sm'
-                    : 'border-slate-200 hover:border-red-400 hover:bg-slate-50 text-slate-800'
-                } ${busy || blocked ? 'opacity-50 cursor-not-allowed' : ''}`}
+                className={classes.answerTile}
+                mod={{ tone: 'fail', selected: isFailSelected }}
               >
-                <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-lg shrink-0 ${
-                  isFailSelected ? 'bg-red-600 text-white' : 'bg-slate-100 text-red-600'
-                }`}>
+                <ThemeIcon size={32} radius="xl" color="danger" variant={isFailSelected ? 'filled' : 'light'} fw={700} fz="lg">
                   ⚠
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="font-semibold text-base leading-snug">{failLabel}</div>
-                  <div className="text-xs text-slate-500 font-normal">
+                </ThemeIcon>
+                <Stack gap={0} flex={1} miw={0}>
+                  <Text fw={600} lh={1.3}>{failLabel}</Text>
+                  <Text size="xs" c="dimmed">
                     {current.rule.type === 'INSPECTION_POINT'
                       ? 'Requires defect photo'
                       : isSafetyGate
                         ? 'Escalates to technician'
                         : 'Record exception'}
-                  </div>
-                </div>
-              </button>
-            </div>
+                  </Text>
+                </Stack>
+              </UnstyledButton>
+            </SimpleGrid>
 
             {/* Expandable Exception Panel (Alternative 1) */}
             {isFailSelected && (
-              <div className="p-4 border border-red-200 bg-red-50/50 rounded-lg space-y-4">
-                <div className="text-sm font-semibold text-red-800 flex items-center gap-2">
-                  <span className="text-base font-bold">⚠</span>
-                  <span>
-                    {isSafetyGate
-                      ? 'Hazard identified — submitting will escalate this job for technician review.'
-                      : 'Defect identified — stage required evidence before proceeding.'}
-                  </span>
-                </div>
+              <Paper withBorder p="md" bg="danger.0" style={{ borderColor: 'var(--mantine-color-danger-2)' }}>
+                <Stack gap="md">
+                  <Group gap="xs" wrap="nowrap">
+                    <Text fw={700} c="danger.8" aria-hidden>⚠</Text>
+                    <Text size="sm" fw={600} c="danger.8">
+                      {isSafetyGate
+                        ? 'Hazard identified — submitting will escalate this job for technician review.'
+                        : 'Defect identified — stage required evidence before proceeding.'}
+                    </Text>
+                  </Group>
 
-                {current.rule.type === 'INSPECTION_POINT' && (
-                  <PhotoCapture
-                    label={t('photo.defect')}
-                    photos={defectPhotos}
-                    onChange={onDefectPhotosChange}
-                    disabled={busy || blocked}
-                  />
-                )}
-              </div>
+                  {current.rule.type === 'INSPECTION_POINT' && (
+                    <PhotoCapture
+                      label={t('photo.defect')}
+                      photos={defectPhotos}
+                      onChange={onDefectPhotosChange}
+                      disabled={busy || blocked}
+                    />
+                  )}
+                </Stack>
+              </Paper>
             )}
 
-            {previewKey && !activePreview && <p role="status">{t('photo.previewLoading')}</p>}
+            {previewKey && !activePreview && <Text role="status" size="sm" c="dimmed">{t('photo.previewLoading')}</Text>}
 
             {activePreview?.status === 'error' && (
-              <p role="alert">
-                {t('photo.previewError')}{' '}
-                <Button type="button" variant="light" size="xs" color="brand" onClick={onRetryPreview}>
-                  {t('photo.previewRetry')}
-                </Button>
-              </p>
+              <Alert color="danger" variant="light">
+                <Group gap="xs">
+                  <Text size="sm">{t('photo.previewError')}</Text>
+                  <Button type="button" variant="light" size="xs" color="brand" onClick={onRetryPreview}>
+                    {t('photo.previewRetry')}
+                  </Button>
+                </Group>
+              </Alert>
             )}
 
             {activePreview?.final && !isHazardous && (
-              <div className="p-4 border border-blue-200 bg-blue-50/40 rounded-lg">
+              <Paper withBorder p="md" bg="brand.0" style={{ borderColor: 'var(--mantine-color-brand-2)' }}>
                 <PhotoCapture
                   label={t('photo.final')}
                   photos={finalPhotos}
                   onChange={onFinalPhotosChange}
                   disabled={busy || blocked}
                 />
-              </div>
+              </Paper>
             )}
 
-            <div>
+            <Group mt="md">
               <Button
                 type="button"
                 size="lg"
                 color={isFailSelected ? 'danger' : 'brand'}
-                className="mt-4 min-h-[48px]"
+                mih={48}
                 disabled={busy || blocked || !answer}
                 onClick={() => onSubmit()}
               >
                 Submit
               </Button>
-            </div>
+            </Group>
           </>
         )}
       </Stack>

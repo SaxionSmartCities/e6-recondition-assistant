@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import axios from 'axios';
+import { Alert, Group, Paper, Stack, Text, Textarea, Title, Button } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import type { WorkflowEvidenceRequirement, WorkflowEvidenceRequirements, WorkflowEvidenceResolution, WorkflowJobState } from '@api/model';
 import { workflowService } from '../../services/workflow.service';
-import { Button } from './components/WorkflowButton';
 import { PhotoCapture, type Photo } from './PhotoCapture';
 import { deletePhoto, getPhoto, putPhoto } from './photoStore';
 
@@ -100,21 +100,53 @@ export function EvidenceRequirements({ state, disabled, onState, onPending, onRe
       await run({ requirementId: requirement.id, request: { revision: data.revision, idempotencyToken: crypto.randomUUID(), evidenceId: photo.id }, photo: { id: photo.id, name: photo.file.name, type: photo.file.type, context: requirement.context, revision: data.revision } });
     } catch { setError(t('evidenceRequirements.retryError')); }
   };
-  return <section>
-    <h2>{t('evidenceRequirements.title')}</h2>
-    {error && <p role="alert">{error}</p>}
-    {pending && <><p role="status">{t('evidenceRequirements.pending')}</p><Button type="button" size="xs" variant="light" color="brand" disabled={busy || disabled} onClick={() => void run()}>{t('evidenceRequirements.retry')}</Button>{conflicted && <Button type="button" size="xs" variant="light" color="warning" className="ml-2" disabled={busy || disabled} onClick={() => void clearConflict()}>{t('evidenceClearConflict')}</Button>}</>}
-    {!data && !pending && <Button type="button" size="xs" variant="light" color="brand" onClick={() => { onReload(); setRetry((n) => n + 1); }}>{t('evidenceRequirements.reload')}</Button>}
-    {data && <>
-      {data.pendingDisposition && <p>{t('evidenceRequirements.disposition', { value: data.pendingDisposition })}</p>}
-      {data.pendingDecision && <p>{t('evidenceRequirements.decision', { value: data.pendingDecision })}</p>}
-      {data.requirements.map((requirement) => <div key={requirement.id}>
-        <p>{t('evidenceRequirements.requirement', { id: requirement.id, event: requirement.eventId, category: t(`photo.context.${requirement.context}`) })}</p>
-        {requirement.cursor && <p>{requirement.cursor.occurrenceId} / {requirement.cursor.ruleId}</p>}
-        {requirement.disposition && <p>{requirement.disposition}</p>}
-        {data.canAttach && <><PhotoCapture label={t('evidenceRequirements.photo')} photos={photos[requirement.id] ?? []} onChange={(value) => setPhotos({ ...photos, [requirement.id]: value.slice(-1) })} disabled={disabled || busy || pending} /><Button type="button" size="sm" color="brand" disabled={disabled || busy || pending || !photos[requirement.id]?.length} onClick={() => void attach(requirement)}>{t('evidenceRequirements.attach')}</Button></>}
-        {data.canWaive && <><label>{t('evidenceRequirements.reason')} <textarea disabled={disabled || busy || pending} value={reasons[requirement.id] ?? ''} onChange={(e) => setReasons({ ...reasons, [requirement.id]: e.target.value })} /></label><Button type="button" size="sm" color="brand" disabled={disabled || busy || pending || !reasons[requirement.id]?.trim()} onClick={() => void run({ requirementId: requirement.id, request: { revision: data.revision, idempotencyToken: crypto.randomUUID(), reason: reasons[requirement.id].trim() } })}>{t('evidenceRequirements.waive')}</Button></>}
-      </div>)}
-    </>}
-  </section>;
+  return (
+    <Stack component="section" gap="sm">
+      <Title order={2} size="h4">{t('evidenceRequirements.title')}</Title>
+      {error && <Alert color="danger" variant="light">{error}</Alert>}
+      {pending && (
+        <Group gap="xs">
+          <Text role="status" size="sm">{t('evidenceRequirements.pending')}</Text>
+          <Button type="button" size="xs" variant="light" color="brand" disabled={busy || disabled} onClick={() => void run()}>{t('evidenceRequirements.retry')}</Button>
+          {conflicted && <Button type="button" size="xs" variant="light" color="warning" disabled={busy || disabled} onClick={() => void clearConflict()}>{t('evidenceClearConflict')}</Button>}
+        </Group>
+      )}
+      {!data && !pending && (
+        <Group>
+          <Button type="button" size="xs" variant="light" color="brand" onClick={() => { onReload(); setRetry((n) => n + 1); }}>{t('evidenceRequirements.reload')}</Button>
+        </Group>
+      )}
+      {data && (
+        <>
+          {data.pendingDisposition && <Text>{t('evidenceRequirements.disposition', { value: data.pendingDisposition })}</Text>}
+          {data.pendingDecision && <Text>{t('evidenceRequirements.decision', { value: data.pendingDecision })}</Text>}
+          {data.requirements.map((requirement) => (
+            <Paper key={requirement.id} withBorder p="sm">
+              <Stack gap="xs">
+                <Text fw={500}>{t('evidenceRequirements.requirement', { id: requirement.id, event: requirement.eventId, category: t(`photo.context.${requirement.context}`) })}</Text>
+                {requirement.cursor && <Text size="sm" c="dimmed">{requirement.cursor.occurrenceId} / {requirement.cursor.ruleId}</Text>}
+                {requirement.disposition && <Text size="sm">{requirement.disposition}</Text>}
+                {data.canAttach && (
+                  <>
+                    <PhotoCapture label={t('evidenceRequirements.photo')} photos={photos[requirement.id] ?? []} onChange={(value) => setPhotos({ ...photos, [requirement.id]: value.slice(-1) })} disabled={disabled || busy || pending} />
+                    <Group>
+                      <Button type="button" size="sm" color="brand" disabled={disabled || busy || pending || !photos[requirement.id]?.length} onClick={() => void attach(requirement)}>{t('evidenceRequirements.attach')}</Button>
+                    </Group>
+                  </>
+                )}
+                {data.canWaive && (
+                  <>
+                    <Textarea label={t('evidenceRequirements.reason')} autosize minRows={2} disabled={disabled || busy || pending} value={reasons[requirement.id] ?? ''} onChange={(e) => setReasons({ ...reasons, [requirement.id]: e.currentTarget.value })} />
+                    <Group>
+                      <Button type="button" size="sm" color="brand" disabled={disabled || busy || pending || !reasons[requirement.id]?.trim()} onClick={() => void run({ requirementId: requirement.id, request: { revision: data.revision, idempotencyToken: crypto.randomUUID(), reason: reasons[requirement.id].trim() } })}>{t('evidenceRequirements.waive')}</Button>
+                    </Group>
+                  </>
+                )}
+              </Stack>
+            </Paper>
+          ))}
+        </>
+      )}
+    </Stack>
+  );
 }

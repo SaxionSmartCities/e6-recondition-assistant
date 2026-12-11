@@ -1,6 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { Card, Group, NativeSelect, Stack, Text, TextInput, Title } from '@mantine/core';
-import { Button } from './WorkflowButton';
+import { Alert, Button, Card, Group, NativeSelect, Paper, Stack, Text, TextInput, Title } from '@mantine/core';
 import { PhotoCapture } from '../PhotoCapture';
 import { parseJobId } from '../workflowStorage';
 import { useWorkflowStart } from '../hooks/useWorkflowStart';
@@ -34,22 +33,22 @@ export function WorkflowStartSection() {
     <Stack gap="md">
       <Card withBorder shadow="sm" radius="md" p="xl">
         <Stack gap="md">
-          <div>
-            <Title order={2} size="h3" mb={4}>
+          <Stack gap={4}>
+            <Title order={2} size="h3">
               Start New Workflow
             </Title>
             <Text size="sm" c="dimmed">
               Search for device types, verify workflow availability, and enter the device identifier to begin.
             </Text>
-          </div>
+          </Stack>
 
           {error && (
-            <p role="alert" className="text-sm font-medium text-red-700 bg-red-50 p-3 rounded-md border border-red-200">
+            <Alert color="danger" variant="light">
               {error}
-            </p>
+            </Alert>
           )}
 
-          <div>
+          <Stack gap="xs">
             <Group align="flex-end" gap="sm">
               <TextInput
                 label="Search device types"
@@ -72,11 +71,11 @@ export function WorkflowStartSection() {
               </Button>
             </Group>
             {searchError && (
-              <p role="alert" className="text-sm font-medium text-red-600 mt-2">
+              <Text role="alert" size="sm" fw={500} c="danger.6">
                 {searchError}
-              </p>
+              </Text>
             )}
-          </div>
+          </Stack>
 
           <NativeSelect
             label="Device type"
@@ -101,26 +100,26 @@ export function WorkflowStartSection() {
           {!pendingStart && deviceTypeId && availability?.id === deviceTypeId && (
             <Stack gap="xs">
               {availability.status === 'pending' && (
-                <p role="status" className="text-sm text-slate-500">
+                <Text role="status" size="sm" c="dimmed">
                   Checking workflow availability…
-                </p>
+                </Text>
               )}
               {availability.status === 'unavailable' && (
-                <p role="status" className="text-sm text-amber-700">
+                <Text role="status" size="sm" c="warning.7">
                   No workflow is available for this device type.
-                </p>
+                </Text>
               )}
               {availability.status === 'error' && (
-                <p role="alert" className="text-sm font-medium text-red-600">
+                <Text role="alert" size="sm" fw={500} c="danger.6">
                   Could not check workflow availability. Check your connection and try again.
-                </p>
+                </Text>
               )}
               {(availability.status === 'error' || availability.status === 'unavailable') && (
-                <div>
-                  <Button type="button" variant="light" size="sm" color="brand" className="min-h-[38px]" onClick={retryAvailability}>
+                <Group>
+                  <Button type="button" variant="light" size="sm" color="brand" mih={38} onClick={retryAvailability}>
                     Retry availability
                   </Button>
-                </div>
+                </Group>
               )}
             </Stack>
           )}
@@ -138,18 +137,20 @@ export function WorkflowStartSection() {
           <PhotoCapture label={t('photoIntake')} photos={intakePhotos} onChange={setIntakePhotos} disabled={busy || !!pendingStart} />
 
           {pendingStart === 'unrecoverable' ? (
-            <p role="alert" className="text-sm font-medium text-red-700 bg-red-50 p-3 rounded-md border border-red-200">
+            <Alert color="danger" variant="light">
               {t('photo.startUnreadable')}
-            </p>
+            </Alert>
           ) : (
             pendingStart && (
-              <p className="text-sm font-medium text-amber-800 bg-amber-50 p-3 rounded-md border border-amber-200">
-                {t('photo.startPending', { device: pendingStart.deviceIdentifier, type: pendingStart.deviceTypeId })}
-              </p>
+              <Paper withBorder p="sm" bg="warning.0" style={{ borderColor: 'var(--mantine-color-warning-2)' }}>
+                <Text size="sm" fw={500} c="warning.8">
+                  {t('photo.startPending', { device: pendingStart.deviceIdentifier, type: pendingStart.deviceTypeId })}
+                </Text>
+              </Paper>
             )
           )}
 
-          <div>
+          <Group>
             <Button
               type="button"
               size="lg"
@@ -168,20 +169,20 @@ export function WorkflowStartSection() {
             >
               {pendingStart && pendingStart !== 'unrecoverable' ? t('photo.retryStart') : 'Start workflow'}
             </Button>
-          </div>
+          </Group>
         </Stack>
       </Card>
 
       <Card withBorder shadow="sm" radius="md" p="xl">
         <Stack gap="sm">
-          <div>
-            <Title order={3} size="h4" mb={2}>
+          <Stack gap={2}>
+            <Title order={3} size="h4">
               Resume Existing Job
             </Title>
             <Text size="sm" c="dimmed">
               Already working on a device? Enter the numeric Job ID to jump directly to its workbench.
             </Text>
-          </div>
+          </Stack>
           <Group align="flex-end" gap="sm">
             <TextInput
               label="Resume job ID"

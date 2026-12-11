@@ -1,3 +1,4 @@
+import { Flex } from '@mantine/core';
 import { createBrowserRouter, RouterProvider } from 'react-router-dom';
 import LandingPage from './pages/landing/LandingPage';
 import AppLayout from './components/layout/AppLayout';
@@ -41,10 +42,10 @@ const router = createBrowserRouter([
 function App() {
   return (
     <AuthProvider>
-      <div className="min-h-screen flex flex-col">
+      <Flex direction="column" mih="100vh">
         <ToastContainer />
         <RouterProvider router={router} />
-      </div>
+      </Flex>
     </AuthProvider>
   );
 }

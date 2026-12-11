@@ -1,5 +1,5 @@
 import React from 'react';
-import { SimpleGrid, Paper, Stack, Group, Title, Text, Button, ThemeIcon, Badge } from '@mantine/core';
+import { Badge, Box, Button, Group, Paper, SimpleGrid, Stack, Text, ThemeIcon, Title } from '@mantine/core';
 import {
   QrCodeIcon,
   PlayIcon,
@@ -149,14 +149,14 @@ export const QuickActionGrid: React.FC<QuickActionGridProps> = ({
               )}
             </Group>
 
-            <div>
+            <Box>
               <Title order={4} className="text-base font-bold text-slate-900 dark:text-white">
                 {act.title}
               </Title>
               <Text size="xs" c="dimmed" mt={4} className="line-clamp-2">
                 {act.desc}
               </Text>
-            </div>
+            </Box>
           </Stack>
 
           <Button

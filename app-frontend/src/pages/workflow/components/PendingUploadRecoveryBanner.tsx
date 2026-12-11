@@ -1,6 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { Group, Stack, Text } from '@mantine/core';
-import { Button } from './WorkflowButton';
+import { Button, Group, Paper, Stack, Text } from '@mantine/core';
 import type { PendingJob } from '../workflowStorage';
 
 export interface PendingUploadRecoveryBannerProps {
@@ -32,7 +31,7 @@ export function PendingUploadRecoveryBanner({
           : 'photo.uploadPending';
 
   return (
-    <div role="status" className="p-4 rounded-md bg-amber-50 border border-amber-300 text-amber-900 mb-4">
+    <Paper role="status" withBorder p="md" mb="md" bg="warning.0" c="warning.9" style={{ borderColor: 'var(--mantine-color-warning-3)' }}>
       <Stack gap="xs">
         <Text fw={500}>{t(messageKey)}</Text>
         <Group gap="sm">
@@ -41,7 +40,7 @@ export function PendingUploadRecoveryBanner({
               type="button"
               color="brand"
               size="sm"
-              className="min-h-[44px]"
+              mih={44}
               disabled={busy}
               onClick={onRetry}
             >
@@ -54,7 +53,7 @@ export function PendingUploadRecoveryBanner({
               color="danger"
               variant="light"
               size="sm"
-              className="min-h-[44px]"
+              mih={44}
               disabled={busy}
               onClick={() => onRecover('abandon')}
             >
@@ -67,7 +66,7 @@ export function PendingUploadRecoveryBanner({
                 type="button"
                 color="brand"
                 size="sm"
-                className="min-h-[44px]"
+                mih={44}
                 disabled={busy}
                 onClick={() => onRecover('investigate')}
               >
@@ -79,7 +78,7 @@ export function PendingUploadRecoveryBanner({
                   variant="outline"
                   color="brand"
                   size="sm"
-                  className="min-h-[44px]"
+                  mih={44}
                   disabled={busy}
                   onClick={() => onRecover('acknowledge')}
                 >
@@ -90,7 +89,7 @@ export function PendingUploadRecoveryBanner({
           )}
         </Group>
       </Stack>
-    </div>
+    </Paper>
   );
 }
 

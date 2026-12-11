@@ -63,7 +63,7 @@ describe('workflow', () => {
     fetchPayload.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(JSON.parse(state.snapshot));
     renderPage();
     expect(await screen.findByText(/Could not load workflow configuration/)).toBeInTheDocument();
-    expect(screen.getByText('Go back')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Go back' })).toBeDisabled();
     fireEvent.click(screen.getByText('Retry configuration'));
     expect(await screen.findByText('Hazard?')).toBeInTheDocument();
     fireEvent.click(screen.getByText('Reload workflow'));
@@ -93,7 +93,7 @@ describe('workflow', () => {
     fetchPayload.mockImplementationOnce(() => new Promise((resolve) => { resolveOld = resolve; })).mockResolvedValueOnce(fresh);
     renderPage();
     await screen.findByText('Loading workflow configuration…');
-    expect(screen.getByText('Go back')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Go back' })).toBeDisabled();
     fireEvent.click(screen.getByText('Reload workflow'));
     expect(await screen.findByText('New configuration')).toBeInTheDocument();
     await act(async () => resolveOld(JSON.parse(state.snapshot)));
@@ -187,7 +187,7 @@ describe('workflow', () => {
     const repair = vi.spyOn(workflowService, 'repair').mockResolvedValue({ ...state, revision: 2, lifecycle: 'REPAIRED' });
     renderPage();
     fireEvent.change(await screen.findByLabelText('Repair decision'), { target: { value: decision } });
-    expect(screen.getByText('Apply repair decision')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Apply repair decision' })).toBeDisabled();
     fireEvent.change(screen.getByLabelText('Repair justification'), { target: { value: ' reason ' } });
     fireEvent.click(screen.getByText('Apply repair decision'));
     await waitFor(() => expect(repair).toHaveBeenCalledWith(1, { revision: 1, decision, justification: 'reason' }));
@@ -243,7 +243,7 @@ describe('workflow', () => {
     vi.spyOn(workflowService, 'get').mockResolvedValue(repaired);
     const command = vi.spyOn(workflowService, 'command').mockResolvedValue({ ...state, revision: 8 });
     renderPage();
-    const resume = await screen.findByText('Resume workflow');
+    const resume = await screen.findByRole('button', { name: 'Resume workflow' });
     expect(resume).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Terminate job' })).toBeEnabled();
     expect(screen.queryByLabelText('Repair decision')).not.toBeInTheDocument();
@@ -294,7 +294,7 @@ describe('workflow', () => {
     renderPage();
     fireEvent.click(await screen.findByText('Resume workflow'));
     expect(await screen.findByRole('alert')).toHaveTextContent('Stale workflow state');
-    expect(screen.getByText('Resume workflow')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Resume workflow' })).toBeDisabled();
     fireEvent.click(screen.getByText('Reload workflow'));
     expect(await screen.findByText('Status: IN_PROGRESS')).toBeInTheDocument();
     expect(get).toHaveBeenCalledTimes(2);
@@ -319,7 +319,7 @@ describe('workflow', () => {
     renderPage(); fireEvent.change(await screen.findByLabelText('Repair justification'), { target: { value: 'done' } });
     fireEvent.click(screen.getByText('Apply repair decision')); await screen.findByText(en.photo.networkError);
     fireEvent.click(screen.getByText('Reload workflow')); await screen.findByText(en.workflow.uncertain);
-    expect(screen.getByText('Apply repair decision')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Apply repair decision' })).toBeDisabled();
     get.mockResolvedValue({ ...current, revision: 2, lifecycle: 'REPAIRED' });
     fireEvent.click(screen.getByText('Reload workflow')); await screen.findByText('Status: REPAIRED');
     expect(repair).toHaveBeenCalledTimes(1);
@@ -328,8 +328,8 @@ describe('workflow', () => {
     localStorage.setItem('restricted-workflow-correction:1', JSON.stringify({ request: { revision: 1 }, photo: { id: 'p' }, staged: true }));
     vi.spyOn(workflowService, 'get').mockResolvedValue(state);
     renderPage();
-    expect(await screen.findByText('Retry photo correction')).toBeEnabled();
-    expect(await screen.findByText('Submit')).toBeDisabled();
+    expect(await screen.findByRole('button', { name: 'Retry photo correction' })).toBeEnabled();
+    expect(await screen.findByRole('button', { name: 'Submit' })).toBeDisabled();
   });
   it('allows explicit recovery after a saved resolution conflicts', async () => {
     localStorage.setItem('restricted-workflow-resolution:1', JSON.stringify({ requirementId: 5, request: { revision: 1, idempotencyToken: 'token', reason: 'unsafe' } }));
@@ -364,8 +364,8 @@ describe('workflow', () => {
     const resolve = vi.spyOn(workflowService, 'resolveEvidence').mockResolvedValue({ ...state, revision: 2 });
     renderPage();
     expect(await screen.findByText('Pending decision: SCRAP_DEVICE')).toBeInTheDocument();
-    expect(screen.getByText('Attach evidence')).toBeDisabled();
-    expect(screen.getByText('Waive requirement')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Attach evidence' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Waive requirement' })).toBeDisabled();
     fireEvent.change(screen.getByLabelText('Waiver reason'), { target: { value: '  justified  ' } });
     fireEvent.click(screen.getByText('Waive requirement'));
     await waitFor(() => expect(resolve).toHaveBeenCalledWith(1, 5, { revision: 1, idempotencyToken: 'test-token', reason: 'justified' }));
@@ -681,7 +681,7 @@ describe('workflow', () => {
     fireEvent.change(screen.getByLabelText('Device type'), { target: { value: '12' } });
     fireEvent.change(screen.getByLabelText('Device identifier'), { target: { value: 'device' } });
     fireEvent.change(screen.getByLabelText('Choose or capture photos'), { target: { files: [new File(['image'], 'intake.png', { type: 'image/png' })] } });
-    await waitFor(() => expect(screen.getByText('Start workflow')).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Start workflow' })).toBeEnabled());
     fireEvent.click(screen.getByText('Start workflow'));
     await screen.findByRole('alert');
     expect(start).not.toHaveBeenCalled();
@@ -707,7 +707,7 @@ describe('workflow', () => {
     fireEvent.change(screen.getByLabelText('Device type'), { target: { value: '12' } });
     fireEvent.change(screen.getByLabelText('Device identifier'), { target: { value: 'device' } });
     fireEvent.change(screen.getByLabelText('Choose or capture photos'), { target: { files: [new File(['image'], 'intake.png', { type: 'image/png' })] } });
-    await waitFor(() => expect(screen.getByText('Start workflow')).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Start workflow' })).toBeEnabled());
     fireEvent.click(screen.getByText('Start workflow'));
     await screen.findByRole('alert');
     cleanup(); renderPage('/workflow-jobs');
@@ -767,15 +767,15 @@ describe('workflow', () => {
     vi.spyOn(workflowService, 'answer').mockResolvedValue(second);
     const command = vi.spyOn(workflowService, 'command').mockResolvedValue({ ...first, revision: 3 });
     renderPage(); await screen.findByText('Hazard?');
-    expect(screen.getByText('Go back')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Go back' })).toBeDisabled();
     fireEvent.click(screen.getByLabelText('Yes'));
     fireEvent.click(screen.getByText('Submit'));
     await screen.findByText('Inspect');
-    expect(screen.getByText('Go back')).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Go back' })).toBeEnabled();
     fireEvent.click(screen.getByText('Go back'));
     await screen.findByText('Hazard?');
     expect(command).toHaveBeenCalledWith(1, { command: 'GO_BACK', revision: 2, cursor: second.cursor });
-    expect(screen.getByText('Go back')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Go back' })).toBeDisabled();
   });
   it('allows going back within a section and prevents duplicate in-flight commands', async () => {
     const snapshot = JSON.parse(state.snapshot);
@@ -786,11 +786,11 @@ describe('workflow', () => {
     const command = vi.spyOn(workflowService, 'command').mockImplementation(() => new Promise((done) => { resolve = done; }));
     renderPage(); await screen.findByText('Second');
     fireEvent.click(screen.getByText('Go back'));
-    expect(screen.getByText('Go back')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Go back' })).toBeDisabled();
     fireEvent.click(screen.getByText('Go back'));
     expect(command).toHaveBeenCalledTimes(1);
     await act(async () => resolve({ ...second, revision: 2, cursor: state.cursor }));
-    expect(screen.getByText('Go back')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Go back' })).toBeDisabled();
   });
   it.each([
     'invalid', JSON.stringify({ formatVersion: 2, sections: [] }),
@@ -803,7 +803,7 @@ describe('workflow', () => {
     vi.spyOn(workflowService, 'get').mockResolvedValue(invalid);
     const command = vi.spyOn(workflowService, 'command');
     renderPage();
-    expect(await screen.findByText('Go back')).toBeDisabled();
+    expect(await screen.findByRole('button', { name: 'Go back' })).toBeDisabled();
     fireEvent.click(screen.getByText('Go back'));
     expect(command).not.toHaveBeenCalled();
   });
@@ -816,11 +816,11 @@ describe('workflow', () => {
     fireEvent.click(screen.getByText('Ga terug'));
     expect(await screen.findByRole('alert')).toHaveTextContent(nl.photo.networkError);
     fireEvent.click(screen.getByText('Reload workflow'));
-    await waitFor(() => expect(screen.getByText('Ga terug')).toBeDisabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Ga terug' })).toBeDisabled());
     expect(command).toHaveBeenCalledTimes(1);
     get.mockResolvedValue({ ...second, revision: 2 });
     fireEvent.click(screen.getByText('Reload workflow'));
-    await waitFor(() => expect(screen.getByText('Ga terug')).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Ga terug' })).toBeEnabled());
   });
   it('blocks stale go-back commands until reload', async () => {
     const second = { ...state, cursor: { occurrenceId: 's2', ruleId: 'r2' } };
@@ -829,9 +829,9 @@ describe('workflow', () => {
     renderPage(); await screen.findByText('Inspect');
     fireEvent.click(screen.getByText('Go back'));
     expect(await screen.findByRole('alert')).toHaveTextContent('Stale workflow state');
-    expect(screen.getByText('Go back')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Go back' })).toBeDisabled();
     fireEvent.click(screen.getByText('Reload workflow'));
-    await waitFor(() => expect(screen.getByText('Go back')).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Go back' })).toBeEnabled());
   });
   it('holds and resumes with the server cursor and revision, preventing duplicate submissions', async () => {
     const held = { ...state, revision: 2, lifecycle: 'ON_HOLD', statusInstruction: 'Held guidance' };
@@ -855,9 +855,9 @@ describe('workflow', () => {
     renderPage(); await screen.findByText('Hazard?');
     fireEvent.click(screen.getByText('Put on hold'));
     expect(await screen.findByRole('alert')).toHaveTextContent('Request rejected');
-    expect(screen.getByText('Put on hold')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Put on hold' })).toBeDisabled();
     fireEvent.click(screen.getByText('Reload workflow'));
-    await waitFor(() => expect(screen.getByText('Put on hold')).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Put on hold' })).toBeEnabled());
     cleanup(); roles.value = []; renderPage(); await screen.findByText('Hazard?');
     expect(screen.queryByText('Put on hold')).not.toBeInTheDocument();
   });
@@ -875,12 +875,12 @@ describe('workflow', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('uncertain');
     fireEvent.click(screen.getByText('Reload workflow'));
     expect(await screen.findByText(/previous action may still be processing/)).toBeInTheDocument();
-    expect(screen.getByText('Resume workflow')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Resume workflow' })).toBeDisabled();
     expect(command).toHaveBeenCalledTimes(1);
     get.mockResolvedValue({ ...state, revision: 2 });
     fireEvent.click(screen.getByText('Reload workflow'));
     expect(await screen.findByText('Hazard?')).toBeInTheDocument();
-    expect(screen.getByText('Put on hold')).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Put on hold' })).toBeEnabled();
   });
   it.each([
     ['ON_HOLD', 'This job is on hold.'], ['ESCALATED', 'This job is awaiting review.'],
@@ -967,7 +967,7 @@ describe('workflow', () => {
     await screen.findByText('Vacuum');
     fireEvent.change(screen.getByLabelText('Device type'), { target: { value: '12' } });
     fireEvent.change(screen.getByLabelText('Device identifier'), { target: { value: ' device ' } });
-    await waitFor(() => expect(screen.getByText('Start workflow')).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Start workflow' })).toBeEnabled());
     fireEvent.click(screen.getByText('Start workflow'));
     await screen.findByText('Hazard?');
     expect(workflowService.start).toHaveBeenCalledWith({ deviceTypeId: 12, deviceIdentifier: 'device', idempotencyToken: 'test-token' });
@@ -1047,7 +1047,7 @@ describe('workflow', () => {
     const send = vi.spyOn(workflowService, 'command').mockResolvedValue({ ...state, revision: 2, lifecycle: 'ESCALATED', escalationPriority: priority });
     const answer = vi.spyOn(workflowService, 'answer');
     renderPage(); await screen.findByText('Hazard?');
-    expect(screen.getByText('Submit')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Submit' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: label }));
     await waitFor(() => expect(send).toHaveBeenCalledWith(1, { revision: 1, cursor: state.cursor, command }));
     expect(answer).not.toHaveBeenCalled();
@@ -1090,7 +1090,7 @@ describe('workflow', () => {
     renderPage(); await screen.findByText('Hazard?');
     fireEvent.click(screen.getByLabelText('Yes'));
     fireEvent.click(screen.getByRole('button', { name: first === 'answer' ? 'Submit' : 'Request technician review' }));
-    expect(screen.getByText('Submit')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Submit' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Request technician review' })).toBeDisabled();
     fireEvent.click(screen.getByText('Submit'));
     fireEvent.click(screen.getByRole('button', { name: 'Request technician review' }));
@@ -1120,7 +1120,7 @@ describe('workflow', () => {
     fireEvent.click(screen.getByText('Reload workflow'));
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('still be processing'));
     expect(screen.getByRole('button', { name: 'Request technician review' })).toBeDisabled();
-    expect(screen.getByText('Submit')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Submit' })).toBeDisabled();
     fireEvent.click(screen.getByText('Reload workflow'));
     expect(await screen.findByText('Escalation priority: Normal')).toBeInTheDocument();
     expect(screen.getByText('Wait for technician or supervisor review; you may work on another job.')).toBeInTheDocument();
@@ -1141,7 +1141,7 @@ describe('workflow', () => {
     renderPage(); await screen.findByText('Hazard?');
     fireEvent.click(screen.getByLabelText('Yes')); fireEvent.click(screen.getByText('Submit'));
     expect(await screen.findByRole('alert')).toHaveTextContent('Stale');
-    expect(screen.getByText('Submit')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Submit' })).toBeDisabled();
     fireEvent.click(screen.getByText('Reload workflow'));
     await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
     expect(await screen.findByRole('status')).toHaveTextContent('ESCALATED');
@@ -1170,7 +1170,7 @@ describe('workflow', () => {
     fireEvent.click(screen.getByLabelText('Yes')); fireEvent.click(screen.getByText('Submit'));
     await screen.findByRole('alert'); fireEvent.click(screen.getByText('Reload workflow'));
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('still be processing'));
-    expect(screen.getByText('Submit')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Submit' })).toBeDisabled();
   });
   it('reports a missing workflow without fake state', async () => {
     vi.spyOn(workflowService, 'get').mockRejectedValue(httpError(404));
@@ -1189,7 +1189,7 @@ describe('workflow', () => {
     await screen.findByText('Vacuum');
     fireEvent.change(screen.getByLabelText('Device type'), { target: { value: '12' } });
     fireEvent.change(screen.getByLabelText('Device identifier'), { target: { value: 'device' } });
-    await waitFor(() => expect(screen.getByText('Start workflow')).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Start workflow' })).toBeEnabled());
     fireEvent.click(screen.getByText('Start workflow'));
     expect(await screen.findByText(/start result may be unknown/)).toBeInTheDocument();
     const saved = localStorage.getItem('restricted-workflow-start-pending');
@@ -1210,7 +1210,7 @@ describe('workflow', () => {
     fireEvent.click(screen.getByText('Retry saved start'));
     expect(await screen.findByRole('alert')).toHaveTextContent('token conflict');
     expect(JSON.parse(localStorage.getItem('restricted-workflow-start-pending')!)).toEqual(request);
-    expect(screen.getByText('Retry saved start')).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Retry saved start' })).toBeEnabled();
   });
   it('does not send a start while another tab holds the lock', async () => {
     Object.defineProperty(navigator, 'locks', { configurable: true, value: { request: async (_name: string, _options: unknown, callback: (lock: null) => unknown) => callback(null) } });
@@ -1225,7 +1225,7 @@ describe('workflow', () => {
     localStorage.setItem('restricted-workflow-start-pending', 'pending');
     renderPage('/workflow-jobs');
     expect(screen.getByRole('alert')).toHaveTextContent(en.photo.startUnreadable);
-    expect(screen.getByText('Start workflow')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Start workflow' })).toBeDisabled();
   });
   it('opens a job by ID using server state', async () => {
     vi.spyOn(workflowService, 'get').mockResolvedValue(state);
@@ -1240,7 +1240,7 @@ describe('workflow', () => {
     renderPage('/workflow-jobs');
     fireEvent.click(screen.getByText('Search'));
     expect(await screen.findByText(/Device type search is unavailable/)).toBeInTheDocument();
-    expect(screen.getByText('Start workflow')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Start workflow' })).toBeDisabled();
   });
   it('ignores stale availability responses and blocks starts while checking', async () => {
     let resolveFirst!: (result: { available: boolean }) => void;
@@ -1253,16 +1253,16 @@ describe('workflow', () => {
     fireEvent.click(screen.getByText('Search')); await screen.findByText('Phone');
     fireEvent.change(screen.getByLabelText('Device identifier'), { target: { value: 'device' } });
     fireEvent.change(screen.getByLabelText('Device type'), { target: { value: '12' } });
-    expect(screen.getByText('Start workflow')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Start workflow' })).toBeDisabled();
     fireEvent.change(screen.getByLabelText('Device type'), { target: { value: '13' } });
     await act(async () => resolveFirst({ available: true }));
-    expect(screen.getByText('Start workflow')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Start workflow' })).toBeDisabled();
     expect(start).not.toHaveBeenCalled();
     await act(async () => resolveSecond({ available: false }));
     expect(screen.getByText(/No workflow is available/)).toBeInTheDocument();
     expect(screen.getByText('Vacuum')).toBeInTheDocument();
     expect(screen.getByText('Phone')).toBeInTheDocument();
-    expect(screen.getByText('Start workflow')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Start workflow' })).toBeDisabled();
   });
   it('distinguishes availability errors and permits retry', async () => {
     vi.mocked(workflowService.availability).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ available: true });
@@ -1272,9 +1272,9 @@ describe('workflow', () => {
     fireEvent.change(screen.getByLabelText('Device identifier'), { target: { value: 'device' } });
     fireEvent.change(screen.getByLabelText('Device type'), { target: { value: '12' } });
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not check');
-    expect(screen.getByText('Start workflow')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Start workflow' })).toBeDisabled();
     fireEvent.click(screen.getByText('Retry availability'));
-    await waitFor(() => expect(screen.getByText('Start workflow')).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Start workflow' })).toBeEnabled());
     expect(workflowService.availability).toHaveBeenCalledTimes(2);
   });
 });

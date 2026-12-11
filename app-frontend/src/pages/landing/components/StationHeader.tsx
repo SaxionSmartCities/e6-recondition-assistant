@@ -86,18 +86,18 @@ export const StationHeader: React.FC<StationHeaderProps> = ({
             </Group>
             <Group gap="xs" align="center">
               <Text size="xs" c="dimmed">
-                <span className="font-semibold text-slate-700 dark:text-slate-300">
+                <Text span fw={600} c="bright">
                   {t('landing.stationHeader.facility')}:
-                </span>{' '}
+                </Text>{' '}
                 {orgName}
               </Text>
               <Text size="xs" c="dimmed">
                 •
               </Text>
               <Text size="xs" c="dimmed">
-                <span className="font-semibold text-slate-700 dark:text-slate-300">
+                <Text span fw={600} c="bright">
                   {t('landing.stationHeader.station')}:
-                </span>{' '}
+                </Text>{' '}
                 {stationId}
               </Text>
             </Group>

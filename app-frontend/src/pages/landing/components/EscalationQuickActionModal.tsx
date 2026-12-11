@@ -149,13 +149,13 @@ export const EscalationQuickActionModal: React.FC<EscalationQuickActionModalProp
             </Group>
             <Group gap="md">
               <Text size="xs" c="dimmed">
-                Device: <span className="font-semibold text-slate-800 dark:text-slate-200">{item.deviceId}</span>
+                Device: <Text span fw={600} c="bright">{item.deviceId}</Text>
               </Text>
               <Text size="xs" c="dimmed">
-                Category: <span className="font-semibold text-slate-800 dark:text-slate-200">{item.unuCategoryName}</span>
+                Category: <Text span fw={600} c="bright">{item.unuCategoryName}</Text>
               </Text>
               <Text size="xs" c="dimmed">
-                Operator: <span className="font-semibold text-slate-800 dark:text-slate-200">{item.assignedOperator}</span>
+                Operator: <Text span fw={600} c="bright">{item.assignedOperator}</Text>
               </Text>
             </Group>
           </Paper>

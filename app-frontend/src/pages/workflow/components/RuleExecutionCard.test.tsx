@@ -75,7 +75,7 @@ describe('RuleExecutionCard', () => {
     expect(yesRadio).toBeInTheDocument();
     expect(noRadio).toBeInTheDocument();
 
-    const submitBtn = screen.getByText('Submit');
+    const submitBtn = screen.getByRole('button', { name: 'Submit' });
     expect(submitBtn).toBeDisabled();
 
     fireEvent.click(yesRadio);
@@ -112,7 +112,7 @@ describe('RuleExecutionCard', () => {
       </MantineProvider>
     );
 
-    const submitBtn = screen.getByText('Submit');
+    const submitBtn = screen.getByRole('button', { name: 'Submit' });
     expect(submitBtn).toBeEnabled();
     fireEvent.click(submitBtn);
     expect(onSubmit).toHaveBeenCalledTimes(1);
