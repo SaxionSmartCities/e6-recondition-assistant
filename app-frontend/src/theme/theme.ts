@@ -80,7 +80,7 @@ export const warning: MantineColorsTuple = [
 
 export const theme = createTheme({
   primaryColor: 'brand',
-  fontFamily: "'Poppins', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif",
+  fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
   colors: {
     brand,
     secondary,
