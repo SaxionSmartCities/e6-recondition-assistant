@@ -62,8 +62,8 @@ export function SafetyHandlingBanner({ jobId, state, urgent, technicians }: Safe
           {technicians?.jobId === jobId && technicians.status === 'loaded' && (
             technicians.names.length ? (
               <ul className="list-disc pl-5">
-                {technicians.names.map((name, index) => (
-                  <li key={index}>{name}</li>
+                {technicians.names.map((name) => (
+                  <li key={name}>{name}</li>
                 ))}
               </ul>
             ) : (

@@ -14,18 +14,32 @@ export function EvidenceLinks({ jobId, revision, disabled = false, onPending, on
   const { t } = useTranslation();
   const [history, setHistory] = useState<WorkflowEvidenceHistory | null>(null);
   const [failed, setFailed] = useState(false);
+  const [prevParams, setPrevParams] = useState({ jobId, revision });
+  if (prevParams.jobId !== jobId || prevParams.revision !== revision) {
+    setPrevParams({ jobId, revision });
+    setHistory(null);
+    setFailed(false);
+  }
   const [pending, setPending] = useState(() => localStorage.getItem(correctionKey(jobId)) !== null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [conflicted, setConflicted] = useState<string | null>(null);
   const [photos, setPhotos] = useState<Record<string, Photo[]>>({});
   const [reasons, setReasons] = useState<Record<string, string>>({});
+
   useEffect(() => {
-    const sync = () => { const saved = localStorage.getItem(correctionKey(jobId)) !== null; setPending(saved); onPending?.(saved); };
-    const listener = (event: StorageEvent) => { if (event.key === correctionKey(jobId) || event.key === null) sync(); };
-    sync(); window.addEventListener('storage', listener);
+    onPending?.(pending);
+  }, [pending, onPending]);
+
+  useEffect(() => {
+    const listener = (event: StorageEvent) => {
+      if (event.key === correctionKey(jobId) || event.key === null) {
+        setPending(localStorage.getItem(correctionKey(jobId)) !== null);
+      }
+    };
+    window.addEventListener('storage', listener);
     return () => window.removeEventListener('storage', listener);
-  }, [jobId, onPending]);
+  }, [jobId]);
   const run = async (initial?: Pending, photo?: File) => {
     if (busy || !navigator.locks) { setError(t('evidenceRequirements.lockError')); return; }
     setBusy(true); setError('');
@@ -78,7 +92,6 @@ export function EvidenceLinks({ jobId, revision, disabled = false, onPending, on
   };
   useEffect(() => {
     let active = true;
-    setHistory(null); setFailed(false);
     void workflowService.evidenceHistory(jobId).then((result) => { if (active) { if (result.revision === revision) setHistory(result); else setFailed(true); } })
       .catch(() => { if (active) setFailed(true); });
     return () => { active = false; };

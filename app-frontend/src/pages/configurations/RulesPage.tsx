@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useCallback } from 'react';
 import { Alert, Button, Container, Grid, Group, Select, Stack, Text, TextInput, Title } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 import axios from 'axios';
-import type { ConfigurationRuleRead } from '@api/model';
 import { useAuth } from '../../context/useAuth';
 import { rulesCatalog } from '../../services/configurations.service';
+import { useRequest } from './useRequest';
 
 export default function RulesPage() {
   const { user, loading: authLoading, initialized, login } = useAuth();
@@ -17,26 +17,21 @@ export default function RulesPage() {
   const family = params.get('family') ?? '';
   const type = params.get('type') ?? '';
   const selected = params.get('rule') ?? '';
-  const [rules, setRules] = useState<ConfigurationRuleRead[]>();
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<unknown>();
-  const [retry, setRetry] = useState(0);
   const authenticated = !!user;
 
-  useEffect(() => {
-    if (!authenticated) return;
-    let active = true;
-    setLoading(true); setError(undefined); setRules(undefined);
-    rulesCatalog.listRules(
-      (scope || undefined) as 'GLOBAL' | 'ORGANIZATION' | undefined,
-      organization ? Number(organization) : undefined,
-      family ? Number(family) : undefined,
-      (type || undefined) as 'SAFETY_GATE' | 'INSPECTION_POINT' | 'APPROVED_ACTION' | undefined,
-    ).then(({ data }) => { if (active) setRules(data); })
-      .catch((e: unknown) => { if (active) setError(e); })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, [authenticated, scope, organization, family, type, retry]);
+  const loadRules = useCallback(
+    () =>
+      rulesCatalog
+        .listRules(
+          (scope || undefined) as 'GLOBAL' | 'ORGANIZATION' | undefined,
+          organization ? Number(organization) : undefined,
+          family ? Number(family) : undefined,
+          (type || undefined) as 'SAFETY_GATE' | 'INSPECTION_POINT' | 'APPROVED_ACTION' | undefined,
+        )
+        .then(({ data }) => data),
+    [scope, organization, family, type],
+  );
+  const { data: rules, loading, error, reload } = useRequest(loadRules, authenticated);
 
   function update(key: string, value: string | null) {
     setParams((current) => {
@@ -64,7 +59,7 @@ export default function RulesPage() {
       <Select label={t('configuration.ruleType')} clearable value={type || null} onChange={(value) => update('type', value)} data={['SAFETY_GATE', 'INSPECTION_POINT', 'APPROVED_ACTION']} />
     </Group>
     {loading && <Text role="status">{t('busy')}</Text>}
-    {!!error && <Alert color="red" role="alert">{t(errorMessage)} <Button size="xs" onClick={() => setRetry((n) => n + 1)}>{t('configuration.retry')}</Button></Alert>}
+    {!!error && <Alert color="red" role="alert">{t(errorMessage)} <Button size="xs" onClick={() => void reload()}>{t('configuration.retry')}</Button></Alert>}
     {filtered && <Grid>
       <Grid.Col span={{ base: 12, md: 5 }}><Stack>
         {filtered.length === 0 && <Text>{t('ruleCatalog.empty')}</Text>}

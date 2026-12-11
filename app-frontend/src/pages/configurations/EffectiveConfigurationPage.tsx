@@ -1,13 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useCallback } from 'react';
 import { Alert, Button, Container, Group, Select, Stack, Text, Title } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 import axios from 'axios';
-import type { ResolvedWorkflowSnapshot, DeviceType, Organization, User } from '@api/model';
 import { useAuth } from '../../context/useAuth';
 import { appServerApi } from '../../services/api';
 import { deviceTypesService } from '../../services/device-types.service';
 import { usersService } from '../../services/users.service';
+import { useRequest } from './useRequest';
 
 export default function EffectiveConfigurationPage() {
   const { user, loading: authLoading, initialized, login } = useAuth();
@@ -17,44 +17,22 @@ export default function EffectiveConfigurationPage() {
   const organizationId = params.get('organization') ?? '';
   const admin = !!user?.hasRole('administrator');
   const supervisor = !!user?.hasRole('supervisor');
-  const [references, setReferences] = useState<{
-    types: DeviceType[];
-    organizations: Organization[];
-    identity?: User;
-  }>();
-  const [result, setResult] = useState<{ key: string; value: ResolvedWorkflowSnapshot }>();
-  const [loadingReferences, setLoadingReferences] = useState(false);
-  const [loadingResult, setLoadingResult] = useState(false);
-  const [referenceError, setReferenceError] = useState<unknown>();
-  const [resultError, setResultError] = useState<unknown>();
-  const [retry, setRetry] = useState(0);
 
-  useEffect(() => {
-    if (!user || (!admin && !supervisor)) return;
-    let active = true;
-    setLoadingReferences(true);
-    setReferenceError(undefined);
-    setReferences(undefined);
-    Promise.all([
-      deviceTypesService.searchDeviceTypes(),
-      admin
-        ? appServerApi.organizations.listOrganizations().then((response) => response.data)
-        : Promise.resolve([]),
-      admin ? Promise.resolve(undefined) : usersService.whoAmI(),
-    ])
-      .then(([types, organizations, identity]) => {
-        if (active) setReferences({ types, organizations, identity });
-      })
-      .catch((error: unknown) => {
-        if (active) setReferenceError(error);
-      })
-      .finally(() => {
-        if (active) setLoadingReferences(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [user, admin, supervisor, retry]);
+  const loadReferences = useCallback(
+    () =>
+      Promise.all([
+        deviceTypesService.searchDeviceTypes(),
+        admin
+          ? appServerApi.organizations.listOrganizations().then((response) => response.data)
+          : Promise.resolve([]),
+        admin ? Promise.resolve(undefined) : usersService.whoAmI(),
+      ]).then(([types, organizations, identity]) => ({ types, organizations, identity })),
+    [admin],
+  );
+  const referencesReq = useRequest(loadReferences, !!user && (admin || supervisor));
+  const references = referencesReq.data;
+  const loadingReferences = referencesReq.loading;
+  const referenceError = referencesReq.error;
 
   const selectedType = references?.types.find(
     (type) => type.id != null && String(type.id) === typeId,
@@ -67,27 +45,20 @@ export default function EffectiveConfigurationPage() {
   const ready = !!selectedType && (admin ? !!selectedOrganization : !!ownOrganization?.id);
   const key = `${typeId}:${admin ? organizationId : (ownOrganization?.id ?? '')}`;
 
-  useEffect(() => {
-    if (!ready || !selectedType?.id) return;
-    let active = true;
-    setLoadingResult(true);
-    setResultError(undefined);
-    setResult(undefined);
-    deviceTypesService
-      .getEffectiveConfiguration(selectedType.id, admin ? selectedOrganization?.id : undefined)
-      .then((value) => {
-        if (active) setResult({ key, value });
-      })
-      .catch((error: unknown) => {
-        if (active) setResultError(error);
-      })
-      .finally(() => {
-        if (active) setLoadingResult(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [ready, selectedType?.id, selectedOrganization?.id, admin, key, retry]);
+  const selectedTypeId = selectedType?.id;
+  const selectedOrgId = admin ? selectedOrganization?.id : undefined;
+
+  const loadResult = useCallback(
+    () =>
+      deviceTypesService
+        .getEffectiveConfiguration(selectedTypeId!, selectedOrgId)
+        .then((value) => ({ key, value })),
+    [selectedTypeId, selectedOrgId, key],
+  );
+  const resultReq = useRequest(loadResult, ready && !!selectedTypeId);
+  const result = resultReq.data;
+  const loadingResult = resultReq.loading;
+  const resultError = resultReq.error;
 
   function update(name: string, value: string | null) {
     setParams((current) => {
@@ -163,7 +134,7 @@ export default function EffectiveConfigurationPage() {
         {!!error && (
           <Alert color="red" role="alert">
             {t(errorMessage)}{' '}
-            <Button size="xs" onClick={() => setRetry((n) => n + 1)}>
+            <Button size="xs" onClick={() => { void referencesReq.reload(); void resultReq.reload(); }}>
               {t('configuration.retry')}
             </Button>
           </Alert>

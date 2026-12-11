@@ -17,8 +17,6 @@ export default function AssignedWorkflowJobs() {
 
   useEffect(() => {
     let active = true;
-    setJobs(null);
-    setError(null);
     workflowService.list(offset, PAGE_SIZE).then((result) => {
       if (active) setJobs(result);
     }).catch((err: unknown) => {
@@ -34,7 +32,7 @@ export default function AssignedWorkflowJobs() {
       <Stack>
         <Title order={3}>{t('assignedWorkflows.title')}</Title>
         {error && <Alert color="red" role="alert">{t(`assignedWorkflows.${error}`)}{' '}
-          <Button size="xs" onClick={() => setAttempt((value) => value + 1)}>{t('assignedWorkflows.retry')}</Button>
+          <Button size="xs" onClick={() => { setJobs(null); setError(null); setAttempt((value) => value + 1); }}>{t('assignedWorkflows.retry')}</Button>
         </Alert>}
         {!error && !jobs && <Text>{t('assignedWorkflows.loading')}</Text>}
         {jobs && jobs.length === 0 && <Text>{t('assignedWorkflows.empty')}</Text>}
@@ -46,8 +44,8 @@ export default function AssignedWorkflowJobs() {
           </Group>
         ))}
         <Group>
-          <Button variant="default" disabled={offset === 0} onClick={() => setOffset((value) => Math.max(0, value - PAGE_SIZE))}>{t('assignedWorkflows.previous')}</Button>
-          <Button variant="default" disabled={!jobs || jobs.length < PAGE_SIZE} onClick={() => setOffset((value) => value + PAGE_SIZE)}>{t('assignedWorkflows.next')}</Button>
+          <Button variant="default" disabled={offset === 0} onClick={() => { setJobs(null); setError(null); setOffset((value) => Math.max(0, value - PAGE_SIZE)); }}>{t('assignedWorkflows.previous')}</Button>
+          <Button variant="default" disabled={!jobs || jobs.length < PAGE_SIZE} onClick={() => { setJobs(null); setError(null); setOffset((value) => value + PAGE_SIZE); }}>{t('assignedWorkflows.next')}</Button>
         </Group>
       </Stack>
     </Paper>

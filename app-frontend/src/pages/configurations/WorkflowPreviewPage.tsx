@@ -25,8 +25,6 @@ export default function WorkflowPreviewPage() {
   useEffect(() => {
     if (!allowed) return;
     let active = true;
-    setIdentity(undefined);
-    setError('');
     Promise.all([usersService.whoAmI(), deviceTypesService.searchDeviceTypes()])
       .then(([me, list]) => { if (active) { setIdentity(me); setTypes(list); } })
       .catch(() => { if (active) setError('loadError'); });
@@ -66,7 +64,7 @@ export default function WorkflowPreviewPage() {
   return <Container size="lg" py="lg"><Stack>
     <Title order={1}>{t('preview.title')}</Title>
     <Text>{t('preview.description')}</Text>
-    {error && <Alert color="red" role="alert">{t(`preview.${error}`)} {!identity && <Button onClick={() => setReload((n) => n + 1)}>{t('preview.retry')}</Button>}</Alert>}
+    {error && <Alert color="red" role="alert">{t(`preview.${error}`)} {!identity && <Button onClick={() => { setError(''); setIdentity(undefined); setReload((n) => n + 1); }}>{t('preview.retry')}</Button>}</Alert>}
     {identity && !ownOrg && <Alert role="alert">{t('preview.organizationRequired')}</Alert>}
     {ownOrg && <>
       <Text>{t('preview.ownOrganization')}: {identity.organization?.displayName ?? identity.organization?.id}</Text>

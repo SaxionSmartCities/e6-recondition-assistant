@@ -3,12 +3,13 @@ import { Link, useBlocker, useNavigate, useParams, useSearchParams } from 'react
 import { Alert, Badge, Breadcrumbs, Button, Checkbox, Container, Grid, Group, SegmentedControl, Select, Stack, Table, Text, TextInput, Title } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import axios from 'axios';
-import type { ConfigurationSetRead, ConfigurationVersionRead, DeviceType, OverrideMode, ConfigurationRuleRead, RuleType, PublicationImpactReport, PublicationConflict, PublicationAssignment } from '@api/model';
+import type { ConfigurationSetRead, ConfigurationVersionRead, OverrideMode, ConfigurationRuleRead, RuleType, PublicationImpactReport, PublicationConflict, PublicationAssignment } from '@api/model';
 import { useAuth } from '../../context/useAuth';
 import { deviceTypesService } from '../../services/device-types.service';
 import { deviceFamiliesService } from '../../services/device-families.service';
 import { configurationSets, configurationVersions, configurationSections, configurationRules, rulesCatalog, sectionDefinitions, publicationImpact, publishVersion, updateVersionSettings } from '../../services/configurations.service';
 import { usersService } from '../../services/users.service';
+import { useRequest } from './useRequest';
 
 function useCapabilities() {
   const { user } = useAuth();
@@ -34,19 +35,6 @@ function errorKey(error: unknown): 'validation' | 'denied' | 'missing' | 'confli
     }
   }
   return 'network';
-}
-
-function useRequest<T>(load: () => Promise<T>, enabled: boolean) {
-  const [data, setData] = useState<T>();
-  const [error, setError] = useState<unknown>();
-  const [loading, setLoading] = useState(false);
-  const reload = useCallback(async () => {
-    setLoading(true);
-    setError(undefined);
-    try { setData(await load()); return true; } catch (e) { setError(e); return false; } finally { setLoading(false); }
-  }, [load]);
-  useEffect(() => { if (enabled) void reload(); }, [enabled, reload]);
-  return { data, error, setError, loading, reload };
 }
 
 function Message({ error, retry }: { error: unknown; retry?: () => void }) {
@@ -84,10 +72,6 @@ export function SetsPage() {
   const selected = params.get('deviceType') ?? '';
   const selectedFamily = params.get('deviceFamily') ?? '';
   const authenticated = !!user;
-  const [typeData, setTypeData] = useState<DeviceType[]>();
-  const [typeError, setTypeError] = useState<unknown>();
-  const [typeLoading, setTypeLoading] = useState(false);
-  const [typeRetry, setTypeRetry] = useState(0);
   const [name, setName] = useState('');
   const [scope, setScope] = useState('GLOBAL');
   const [organization, setOrganization] = useState('');
@@ -95,18 +79,10 @@ export function SetsPage() {
   useUnsavedChanges(!!name.trim());
   const loadSets = useCallback(async () => (await configurationSets.listConfigurationSets()).data, []);
   const loadFamilies = useCallback(() => deviceFamiliesService.searchDeviceFamilies(), []);
+  const loadTypes = useCallback(() => deviceTypesService.searchDeviceTypes(search, family ? Number(family) : undefined), [search, family]);
   const sets = useRequest(loadSets, !!user);
   const families = useRequest(loadFamilies, !!user);
-  useEffect(() => {
-    if (!authenticated) return;
-    let active = true;
-    setTypeLoading(true); setTypeError(undefined);
-    deviceTypesService.searchDeviceTypes(search, family ? Number(family) : undefined)
-      .then((data) => { if (active) setTypeData(data); })
-      .catch((error) => { if (active) setTypeError(error); })
-      .finally(() => { if (active) setTypeLoading(false); });
-    return () => { active = false; };
-  }, [authenticated, search, family, typeRetry]);
+  const types = useRequest(loadTypes, authenticated);
   const filtered = sets.data?.filter((s) =>
     view === 'families'
       ? selectedFamily && s.deviceFamilyId === Number(selectedFamily)
@@ -201,15 +177,15 @@ export function SetsPage() {
     ) : (
       <TextInput label={t('configuration.searchFamilies')} value={search} onChange={(e) => updateParam('search', e.currentTarget.value)} />
     )}
-    <Message error={typeError} retry={() => setTypeRetry((n) => n + 1)} /><Message error={families.error} retry={() => void families.reload()} /><Message error={sets.error} retry={() => void sets.reload()} />
-    {(sets.loading || (view === 'types' ? typeLoading : false) || families.loading) && <Text>{t('busy')}</Text>}
+    <Message error={types.error} retry={() => void types.reload()} /><Message error={families.error} retry={() => void families.reload()} /><Message error={sets.error} retry={() => void sets.reload()} />
+    {(sets.loading || (view === 'types' ? types.loading : false) || families.loading) && <Text>{t('busy')}</Text>}
     <Grid><Grid.Col span={{ base: 12, md: 7 }}>
       {view === 'types' ? (
         <>
           <Table.ScrollContainer minWidth={400}><Table><Table.Thead><Table.Tr><Table.Th>{t('configuration.deviceType')}</Table.Th><Table.Th>{t('configuration.deviceFamily')}</Table.Th></Table.Tr></Table.Thead><Table.Tbody>
-            {typeData?.filter((d) => d.id != null).map((d) => <Table.Tr key={d.id} aria-selected={String(d.id) === selected}><Table.Td><Button variant="subtle" onClick={() => updateParam('deviceType', String(d.id))}>{d.displayName || d.id}</Button></Table.Td><Table.Td>{d.deviceFamily?.displayName ?? '—'}</Table.Td></Table.Tr>)}
+            {types.data?.filter((d) => d.id != null).map((d) => <Table.Tr key={d.id} aria-selected={String(d.id) === selected}><Table.Td><Button variant="subtle" onClick={() => updateParam('deviceType', String(d.id))}>{d.displayName || d.id}</Button></Table.Td><Table.Td>{d.deviceFamily?.displayName ?? '—'}</Table.Td></Table.Tr>)}
           </Table.Tbody></Table></Table.ScrollContainer>
-          {!typeLoading && typeData?.length === 0 && <Text>{t('configuration.emptyDevices')}</Text>}
+          {!types.loading && types.data?.length === 0 && <Text>{t('configuration.emptyDevices')}</Text>}
         </>
       ) : (
         <>
@@ -440,7 +416,7 @@ function PublicationReview({ setId, versionId, onPublished }: { setId: number; v
     } finally { setBusy(false); }
   }
   const assignment = (value: PublicationAssignment) => value.conflictingSetIds.length ? t('publication.sets', { ids: value.conflictingSetIds.join(', ') }) : value.setId == null ? t('publication.none') : t('publication.assignment', { set: value.setId, version: value.versionId });
-  const conflictList = (items: PublicationConflict[]) => items.map((item, index) => <Text key={index}>{t('publication.context', { type: item.typeId, layer: t(`publication.${item.layer}`), organization: item.organizationId ?? '—' })} — {t('publication.sets', { ids: item.setIds.join(', ') })}</Text>);
+  const conflictList = (items: PublicationConflict[]) => items.map((item) => <Text key={`${item.layer}-${item.typeId}-${item.organizationId ?? 'none'}-${item.setIds.join(',')}`}>{t('publication.context', { type: item.typeId, layer: t(`publication.${item.layer}`), organization: item.organizationId ?? '—' })} — {t('publication.sets', { ids: item.setIds.join(', ') })}</Text>);
   return <Stack>
     <Button onClick={() => void review()} loading={busy} disabled={busy}>{t('publication.review')}</Button>
     {notice && <Alert color="yellow" role="alert">{t(`publication.${notice}`)}</Alert>}
@@ -450,11 +426,11 @@ function PublicationReview({ setId, versionId, onPublished }: { setId: number; v
       <Title order={2}>{t('publication.title')}</Title><Text>{t('publication.scopeNote')}</Text>
       <Title order={3}>{t('publication.changes')}</Title>
       {report.changes.length === 0 && <Text>{t('publication.noChanges')}</Text>}
-      {report.changes.map((change, index) => <Text key={index}>{t('publication.context', { type: change.typeId, layer: t(`publication.${change.layer}`), organization: change.organizationId ?? '—' })}: {assignment(change.before)} → {assignment(change.after)} {change.lost && t('publication.lost')}</Text>)}
+      {report.changes.map((change) => <Text key={`${change.layer}-${change.typeId}-${change.organizationId ?? 'none'}`}>{t('publication.context', { type: change.typeId, layer: t(`publication.${change.layer}`), organization: change.organizationId ?? '—' })}: {assignment(change.before)} → {assignment(change.after)} {change.lost && t('publication.lost')}</Text>)}
       <Title order={3}>{t('publication.availability')}</Title>
       {report.availability.map((item) => <Text key={`${item.organizationId}-${item.typeId}`}>{t('publication.unavailableContext', { type: item.typeId, organization: item.organizationId })}: {t(item.available ? 'publication.available' : 'publication.notAvailable')}</Text>)}
       <Title order={3}>{t('publication.unavailable')}</Title>
-      {report.newlyUnavailable.length === 0 ? <Text>{t('publication.noUnavailable')}</Text> : report.newlyUnavailable.map((context, index) => <Text key={index}>{t('publication.unavailableContext', { type: context.typeId, organization: context.organizationId })}</Text>)}
+      {report.newlyUnavailable.length === 0 ? <Text>{t('publication.noUnavailable')}</Text> : report.newlyUnavailable.map((context) => <Text key={`${context.organizationId ?? 'none'}-${context.typeId}`}>{t('publication.unavailableContext', { type: context.typeId, organization: context.organizationId })}</Text>)}
       {report.conflicts.length > 0 && <Alert color="red"><Text>{t('publication.ambiguous')}</Text>{conflictList(report.conflicts)}</Alert>}
       {hasGaps && <Checkbox label={t('publication.confirmGaps')} checked={confirmed} onChange={(e) => setConfirmed(e.currentTarget.checked)} />}
       <Button disabled={busy || report.conflicts.length > 0 || (hasGaps && !confirmed)} loading={busy} onClick={() => void publish()}>{t('publication.publish')}</Button>
@@ -559,9 +535,11 @@ export function DraftEditor() {
   const definitions = useRequest(loadDefinitions, !!user && !!versionId && result.data?.version.status === 'DRAFT');
   const loadRules = useCallback(async () => (await rulesCatalog.listRules()).data, []);
   const catalog = useRequest(loadRules, !!user && !!versionId && result.data?.version.status === 'DRAFT');
-  const loadDevice = useCallback(() => deviceTypesService.getDeviceType(result.data!.set!.deviceTypeId!), [result.data?.set?.deviceTypeId]);
+  const deviceTypeId = result.data?.set?.deviceTypeId;
+  const loadDevice = useCallback(() => deviceTypesService.getDeviceType(deviceTypeId!), [deviceTypeId]);
   const device = useRequest(loadDevice, !isFamilySet && !!result.data?.set?.deviceTypeId && result.data?.version.status === 'DRAFT');
-  const loadFamily = useCallback(() => deviceFamiliesService.getDeviceFamily(result.data!.set!.deviceFamilyId!), [result.data?.set?.deviceFamilyId]);
+  const deviceFamilyId = result.data?.set?.deviceFamilyId;
+  const loadFamily = useCallback(() => deviceFamiliesService.getDeviceFamily(deviceFamilyId!), [deviceFamilyId]);
   const familyInfo = useRequest(loadFamily, isFamilySet && !!result.data?.set?.deviceFamilyId && result.data?.version.status === 'DRAFT');
   const effectiveFamilyId = result.data?.set?.deviceFamilyId ?? device.data?.deviceFamily?.id;
   const [editing, setEditing] = useState<number | null>(null);

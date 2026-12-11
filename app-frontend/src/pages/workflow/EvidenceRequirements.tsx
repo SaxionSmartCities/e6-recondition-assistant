@@ -20,18 +20,22 @@ export function EvidenceRequirements({ state, disabled, onState, onPending, onRe
   const [photos, setPhotos] = useState<Record<number, Photo[]>>({});
   const [reasons, setReasons] = useState<Record<number, string>>({});
   const [pending, setPending] = useState(() => localStorage.getItem(resolutionKey(state.jobId)) !== null);
+  const [prevParams, setPrevParams] = useState({ jobId: state.jobId, revision: state.revision });
+  if (prevParams.jobId !== state.jobId || prevParams.revision !== state.revision) {
+    setPrevParams({ jobId: state.jobId, revision: state.revision });
+    setData(null);
+  }
   const [retry, setRetry] = useState(0);
   const [conflicted, setConflicted] = useState<string | null>(null);
   useEffect(() => {
     let active = true;
-    setData(null);
     workflowService.requirements(state.jobId).then((value) => {
       if (active && value.revision === state.revision) { setData(value); setError(''); }
       else if (active) setError(t('evidenceRequirements.stale'));
     }).catch(() => { if (active) setError(t('evidenceRequirements.loadError')); });
     return () => { active = false; };
   }, [state.jobId, state.revision, retry, t]);
-  useEffect(() => { const saved = localStorage.getItem(resolutionKey(state.jobId)) !== null; setPending(saved); onPending(saved); }, [state.jobId, onPending]);
+  useEffect(() => { onPending(pending); }, [pending, onPending]);
 
   const run = async (initial?: Pending) => {
     if (busy || !navigator.locks) { setError(t('evidenceRequirements.lockError')); return; }

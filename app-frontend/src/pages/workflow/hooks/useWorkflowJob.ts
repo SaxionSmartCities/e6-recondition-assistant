@@ -91,8 +91,8 @@ export function useWorkflowJob(jobId: number | undefined): UseWorkflowJobReturn 
 
   const [state, setState] = useState<WorkflowJobState | null>(null);
   const identity = JSON.stringify([user?.managedId, user?.organization?.managedId]);
-  const cache = useRef<{ identity: string; values: Map<number, WorkflowPayload> }>({ identity, values: new Map() });
-  if (cache.current.identity !== identity) cache.current = { identity, values: new Map() };
+  const cacheRef = useRef<{ identity: string; values: Map<number, WorkflowPayload> }>({ identity, values: new Map() });
+  if (cacheRef.current.identity !== identity) cacheRef.current = { identity, values: new Map() };
 
   const [payloadResult, setPayloadResult] = useState<{ identity: string; id: number; payload?: WorkflowPayload; error?: boolean } | null>(null);
   const [_payloadRetry, setPayloadRetry] = useState(0);
@@ -102,14 +102,14 @@ export function useWorkflowJob(jobId: number | undefined): UseWorkflowJobReturn 
   useEffect(() => {
     if (payloadId === undefined) return;
     let active = true;
-    const store = cache.current;
+    const store = cacheRef.current;
     const saved = store.values.get(payloadId);
     if (saved) setPayloadResult({ identity, id: payloadId, payload: saved });
     else {
       setPayloadResult(null);
       void workflowService.payload(payloadId).then((value) => {
-        if (active && cache.current === store) { store.values.set(payloadId, value); setPayloadResult({ identity, id: payloadId, payload: value }); }
-      }).catch(() => { if (active && cache.current === store) setPayloadResult({ identity, id: payloadId, error: true }); });
+        if (active && cacheRef.current === store) { store.values.set(payloadId, value); setPayloadResult({ identity, id: payloadId, payload: value }); }
+      }).catch(() => { if (active && cacheRef.current === store) setPayloadResult({ identity, id: payloadId, error: true }); });
     }
     return () => { active = false; };
   }, [identity, payloadId, _payloadRetry]);
@@ -131,14 +131,19 @@ export function useWorkflowJob(jobId: number | undefined): UseWorkflowJobReturn 
   const [finalPhotos, setFinalPhotos] = useState<Photo[]>([]);
 
   const [pendingJob, setPendingJob] = useState<PendingJob | 'unrecoverable' | null>(() => jobId ? readPendingJob(jobId) : null);
+  const [prevJobId, setPrevJobId] = useState(jobId);
+  if (prevJobId !== jobId) {
+    setPrevJobId(jobId);
+    setPendingJob(jobId ? readPendingJob(jobId) : null);
+  }
   const [pendingResolution, setPendingResolution] = useState(() => !!jobId && localStorage.getItem(resolutionKey(jobId)) !== null);
   const [pendingCorrection, setPendingCorrection] = useState(() => !!jobId && localStorage.getItem(correctionKey(jobId)) !== null);
   const [investigatedPending, setInvestigatedPending] = useState<string | null>(null);
 
-  const [technicians, setTechnicians] = useState<{ jobId: number; status: 'loading' | 'loaded' | 'error'; names: string[] } | null>(null);
+  const [techniciansResponse, setTechniciansResponse] = useState<{ jobId: number; status: 'loaded' | 'error'; names: string[] } | null>(null);
 
-  const flight = useRef(false);
-  const loadGeneration = useRef(0);
+  const flightRef = useRef(false);
+  const loadGenerationRef = useRef(0);
 
   const current = state && state.lifecycle === 'IN_PROGRESS' ? currentRule(state, payload) : null;
   const hazardous = current?.rule.type === 'SAFETY_GATE' && answer === current.rule.hazardousAnswer;
@@ -161,11 +166,11 @@ export function useWorkflowJob(jobId: number | undefined): UseWorkflowJobReturn 
 
   const load = useCallback(async () => {
     if (!jobId) return;
-    const generation = ++loadGeneration.current;
+    const generation = ++loadGenerationRef.current;
     setBusy(true);
     try {
       const next = await workflowService.get(jobId);
-      if (generation !== loadGeneration.current) return;
+      if (generation !== loadGenerationRef.current) return;
       const saved = sessionStorage.getItem(uncertainKey);
       const uncertain = saved !== null && next.revision <= Number(saved);
       if (!uncertain) sessionStorage.removeItem(uncertainKey);
@@ -175,25 +180,22 @@ export function useWorkflowJob(jobId: number | undefined): UseWorkflowJobReturn 
       if (uncertain) setError(t('workflow.uncertain'));
     }
     catch (e) {
-      if (generation === loadGeneration.current) {
+      if (generation === loadGenerationRef.current) {
         setState(null);
         setError(errorText(e));
         setBlocked(true);
       }
     }
     finally {
-      if (generation === loadGeneration.current) setBusy(false);
+      if (generation === loadGenerationRef.current) setBusy(false);
     }
   }, [jobId, uncertainKey, t, errorText]);
 
   useEffect(() => {
     void load();
-    return () => { loadGeneration.current++; };
+    const generationRef = loadGenerationRef;
+    return () => { generationRef.current += 1; };
   }, [load, identity]);
-
-  useEffect(() => {
-    setPendingJob(jobId ? readPendingJob(jobId) : null);
-  }, [jobId]);
 
   useEffect(() => {
     const sync = (event: StorageEvent) => {
@@ -206,14 +208,19 @@ export function useWorkflowJob(jobId: number | undefined): UseWorkflowJobReturn 
   }, [jobId]);
 
   const urgent = state?.jobId === jobId && state?.lifecycle === 'ESCALATED' && state.escalationPriority === 'URGENT';
+  const technicians = !jobId || !urgent
+    ? null
+    : techniciansResponse?.jobId === jobId
+      ? { jobId, status: techniciansResponse.status, names: techniciansResponse.names }
+      : { jobId, status: 'loading' as const, names: [] };
+
   useEffect(() => {
-    if (!jobId || !urgent) { setTechnicians(null); return; }
+    if (!jobId || !urgent) return;
     let active = true;
-    setTechnicians({ jobId, status: 'loading', names: [] });
     void workflowService.getTechnicians(jobId).then((people) => {
-      if (active) setTechnicians({ jobId, status: 'loaded', names: people.map((person) => person.displayName) });
+      if (active) setTechniciansResponse({ jobId, status: 'loaded', names: people.map((person) => person.displayName) });
     }).catch(() => {
-      if (active) setTechnicians({ jobId, status: 'error', names: [] });
+      if (active) setTechniciansResponse({ jobId, status: 'error', names: [] });
     });
     return () => { active = false; };
   }, [jobId, urgent]);
@@ -276,8 +283,8 @@ export function useWorkflowJob(jobId: number | undefined): UseWorkflowJobReturn 
   };
 
   const retryPendingJob = async () => {
-    if (!pendingJob || pendingJob === 'unrecoverable' || pendingJob.actionStarted || flight.current || busy) return;
-    flight.current = true;
+    if (!pendingJob || pendingJob === 'unrecoverable' || pendingJob.actionStarted || flightRef.current || busy) return;
+    flightRef.current = true;
     setBusy(true);
     setError('');
     try {
@@ -286,14 +293,14 @@ export function useWorkflowJob(jobId: number | undefined): UseWorkflowJobReturn 
       setError(errorText(e));
       setPendingJob(readPendingJob(pendingJob.jobId));
     } finally {
-      flight.current = false;
+      flightRef.current = false;
       setBusy(false);
     }
   };
 
   const recoverPendingJob = async (mode: 'abandon' | 'investigate' | 'acknowledge') => {
-    if (!jobId || flight.current || busy) return;
-    flight.current = true;
+    if (!jobId || flightRef.current || busy) return;
+    flightRef.current = true;
     setBusy(true);
     setError('');
     try {
@@ -331,7 +338,7 @@ export function useWorkflowJob(jobId: number | undefined): UseWorkflowJobReturn 
       setInvestigatedPending(null);
       setError(errorText(e));
     } finally {
-      flight.current = false;
+      flightRef.current = false;
       setBusy(false);
     }
   };
@@ -341,12 +348,12 @@ export function useWorkflowJob(jobId: number | undefined): UseWorkflowJobReturn 
     const effectiveDefectPhotos = defectPhotosVal ?? defectPhotos;
     const effectiveFinalPhotos = finalPhotosVal ?? finalPhotos;
 
-    if (state?.lifecycle !== 'IN_PROGRESS' || !state.cursor || !effectiveAnswer || flight.current || blocked || busy || pendingJob || readPendingJob(state.jobId)) return;
+    if (state?.lifecycle !== 'IN_PROGRESS' || !state.cursor || !effectiveAnswer || flightRef.current || blocked || busy || pendingJob || readPendingJob(state.jobId)) return;
     const currentRuleItem = currentRule(state, payload);
     if (!currentRuleItem) return;
     const result = currentRuleItem.rule.type === 'SAFETY_GATE' ? (effectiveAnswer === currentRuleItem.rule.hazardousAnswer ? 'FAIL' : 'PASS') : effectiveAnswer;
     if (result !== 'PASS' && result !== 'FAIL') return;
-    flight.current = true;
+    flightRef.current = true;
     setBusy(true);
     setError('');
     try {
@@ -380,7 +387,7 @@ export function useWorkflowJob(jobId: number | undefined): UseWorkflowJobReturn 
       setError(errorText(e));
       setBlocked(true);
     } finally {
-      flight.current = false;
+      flightRef.current = false;
       setBusy(false);
     }
   };
@@ -392,8 +399,8 @@ export function useWorkflowJob(jobId: number | undefined): UseWorkflowJobReturn 
     const eligible = state && (value === 'UNDO' ? technician && ['COMPLETED', 'SCRAPPED'].includes(state.lifecycle)
       : value === 'TERMINATE' ? !!justificationToUse.trim() && (technician && ['IN_PROGRESS', 'ON_HOLD', 'ESCALATED', 'IN_REPAIR', 'REPAIRED', 'PENDING_EVIDENCE'].includes(state.lifecycle) || operator && ['IN_PROGRESS', 'ON_HOLD', 'REPAIRED'].includes(state.lifecycle))
         : value === 'RESUME' ? operator && ['ON_HOLD', 'REPAIRED'].includes(state.lifecycle) : state.lifecycle === 'IN_PROGRESS');
-    if (!state || state.jobId !== jobId || pendingJob || pendingResolution || pendingCorrection || readPendingJob(state.jobId) || !eligible || !state.cursor?.occurrenceId || !state.cursor.ruleId || (value === 'GO_BACK' && !canGoBack(state, payload)) || flight.current || blocked || busy) return;
-    flight.current = true;
+    if (!state || state.jobId !== jobId || pendingJob || pendingResolution || pendingCorrection || readPendingJob(state.jobId) || !eligible || !state.cursor?.occurrenceId || !state.cursor.ruleId || (value === 'GO_BACK' && !canGoBack(state, payload)) || flightRef.current || blocked || busy) return;
+    flightRef.current = true;
     setBusy(true);
     setError('');
     try {
@@ -407,7 +414,7 @@ export function useWorkflowJob(jobId: number | undefined): UseWorkflowJobReturn 
       setBlocked(true);
       if (status === 409 && (value === 'TERMINATE' || value === 'UNDO')) await load();
     } finally {
-      flight.current = false;
+      flightRef.current = false;
       setBusy(false);
     }
   };
@@ -417,9 +424,9 @@ export function useWorkflowJob(jobId: number | undefined): UseWorkflowJobReturn 
     const justificationToUse = customJustification ?? justification;
     const photosToUse = customPhotos ?? finalPhotos;
 
-    if (!state || pendingJob || readPendingJob(state.jobId) || state.lifecycle !== 'ESCALATED' || !justificationToUse.trim() || flight.current || blocked || busy ||
+    if (!state || pendingJob || readPendingJob(state.jobId) || state.lifecycle !== 'ESCALATED' || !justificationToUse.trim() || flightRef.current || blocked || busy ||
         !user?.roles.some((role) => ['technician', 'supervisor', 'administrator'].includes(role))) return;
-    flight.current = true;
+    flightRef.current = true;
     setBusy(true);
     setError('');
     try {
@@ -459,7 +466,7 @@ export function useWorkflowJob(jobId: number | undefined): UseWorkflowJobReturn 
       setBlocked(true);
       if (status === 409) await load();
     } finally {
-      flight.current = false;
+      flightRef.current = false;
       setBusy(false);
     }
   };
@@ -469,9 +476,9 @@ export function useWorkflowJob(jobId: number | undefined): UseWorkflowJobReturn 
     const justificationToUse = customJustification ?? justification;
     const photosToUse = customPhotos ?? finalPhotos;
 
-    if (!state || state.jobId !== jobId || pendingJob || pendingResolution || pendingCorrection || readPendingJob(state.jobId) || state.lifecycle !== 'IN_REPAIR' || !justificationToUse.trim() || flight.current || blocked || busy ||
+    if (!state || state.jobId !== jobId || pendingJob || pendingResolution || pendingCorrection || readPendingJob(state.jobId) || state.lifecycle !== 'IN_REPAIR' || !justificationToUse.trim() || flightRef.current || blocked || busy ||
         !user?.roles.some((role) => ['technician', 'supervisor', 'administrator'].includes(role))) return;
-    flight.current = true;
+    flightRef.current = true;
     setBusy(true);
     setError('');
     try {
@@ -500,7 +507,7 @@ export function useWorkflowJob(jobId: number | undefined): UseWorkflowJobReturn 
       setBlocked(true);
       if (status === 409) await load();
     } finally {
-      flight.current = false;
+      flightRef.current = false;
       setBusy(false);
     }
   };

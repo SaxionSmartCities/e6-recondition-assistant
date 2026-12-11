@@ -32,7 +32,6 @@ export interface UseWorkflowStartReturn {
   resumeId: string;
   setResumeId: (resumeId: string) => void;
   availability: { id: string; status: 'pending' | 'available' | 'unavailable' | 'error' } | null;
-  setAvailability: React.Dispatch<React.SetStateAction<{ id: string; status: 'pending' | 'available' | 'unavailable' | 'error' } | null>>;
   pendingStart: PendingStart | 'unrecoverable' | null;
   busy: boolean;
   error: string;
@@ -69,19 +68,24 @@ export function useWorkflowStart(): UseWorkflowStartReturn {
   const [searchError, setSearchError] = useState('');
   const [resumeId, setResumeId] = useState('');
   const [pendingStart, setPendingStart] = useState<PendingStart | 'unrecoverable' | null>(readPendingStart);
-  const [availability, setAvailability] = useState<{ id: string; status: 'pending' | 'available' | 'unavailable' | 'error' } | null>(null);
+  const [availabilityResult, setAvailabilityResult] = useState<{ id: string; status: 'available' | 'unavailable' | 'error'; retry: number } | null>(null);
   const [availabilityRetry, setAvailabilityRetry] = useState(0);
 
-  const flight = useRef(false);
+  const flightRef = useRef(false);
+
+  const availability = !deviceTypeId || pendingStart
+    ? null
+    : availabilityResult?.id === deviceTypeId && availabilityResult.retry === availabilityRetry
+      ? { id: deviceTypeId, status: availabilityResult.status }
+      : { id: deviceTypeId, status: 'pending' as const };
 
   useEffect(() => {
     if (!deviceTypeId || pendingStart) return;
     let active = true;
-    setAvailability({ id: deviceTypeId, status: 'pending' });
     void workflowService.availability(Number(deviceTypeId)).then((result) => {
-      if (active) setAvailability({ id: deviceTypeId, status: result.available ? 'available' : 'unavailable' });
+      if (active) setAvailabilityResult({ id: deviceTypeId, status: result.available ? 'available' : 'unavailable', retry: availabilityRetry });
     }).catch(() => {
-      if (active) setAvailability({ id: deviceTypeId, status: 'error' });
+      if (active) setAvailabilityResult({ id: deviceTypeId, status: 'error', retry: availabilityRetry });
     });
     return () => { active = false; };
   }, [deviceTypeId, pendingStart, availabilityRetry]);
@@ -98,7 +102,7 @@ export function useWorkflowStart(): UseWorkflowStartReturn {
 
   const searchDevices = async () => {
     setDeviceTypeId('');
-    setAvailability(null);
+    setAvailabilityResult(null);
     setSearchError('');
     setBusy(true);
     try {
@@ -113,13 +117,12 @@ export function useWorkflowStart(): UseWorkflowStartReturn {
   };
 
   const retryAvailability = () => {
-    setAvailability({ id: deviceTypeId, status: 'pending' });
     setAvailabilityRetry((value) => value + 1);
   };
 
   const start = async () => {
-    if (flight.current) return;
-    flight.current = true;
+    if (flightRef.current) return;
+    flightRef.current = true;
     setBusy(true);
     setError('');
     try {
@@ -178,7 +181,7 @@ export function useWorkflowStart(): UseWorkflowStartReturn {
     } catch (e) {
       setError(e instanceof PhotoError ? t(e.key) : t('photo.startStorageError'));
     } finally {
-      flight.current = false;
+      flightRef.current = false;
       setBusy(false);
     }
   };
@@ -205,7 +208,6 @@ export function useWorkflowStart(): UseWorkflowStartReturn {
     resumeId,
     setResumeId,
     availability,
-    setAvailability,
     pendingStart,
     busy,
     error,

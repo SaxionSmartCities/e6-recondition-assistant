@@ -51,9 +51,9 @@ export function EvidenceAccordion({
             <h2 className="text-lg font-semibold text-slate-800 mb-2">{t('repair.history')}</h2>
             <ul className="list-disc pl-5 space-y-1">
               {state.history.map(
-                (event, index) =>
+                (event) =>
                   event.repair && (
-                    <li key={index}>
+                    <li key={event.id}>
                       {t(`repair.values.${event.repair.decision}`)} — {event.repair.cursor.occurrenceId} /{' '}
                       {event.repair.cursor.ruleId} — {event.repair.issuer} / {event.repair.subject}:{' '}
                       {event.repair.justification}
