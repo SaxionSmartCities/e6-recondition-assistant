@@ -1,7 +1,7 @@
 import React from 'react';
 import { SegmentedControl, Group, Text, Badge } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
-import type { RolePerspective } from '../../../models/landing';
+import type { RolePerspective } from '../role-perspective';
 
 export interface RolePerspectiveSelectorProps {
   value: RolePerspective;

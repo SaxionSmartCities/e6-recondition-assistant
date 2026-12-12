@@ -102,10 +102,10 @@
     },
     "kpi": {
       "activeJobs": "Actieve Werkorders",
-      "completedToday": "Vandaag Voltooid",
+      "activeJobsHint": "Open werkorders, inclusief geëscaleerde",
+      "closedJobs": "Afgesloten werkorders (alle uitkomsten)",
       "escalationsPending": "Openstaande Escalaties",
-      "firstPassYield": "First-Pass Rendement",
-      "avgCycleTime": "Gem. Doorlooptijd"
+      "escalationsHint": "Momenteel geëscaleerde werkorders"
     },
     "actions": {
       "scanIntake": "Apparaat Scannen / Innemen",
@@ -124,16 +124,24 @@
       "tabEscalations": "Escalaties & Veiligheidsstops",
       "tabCompleted": "Voltooid",
       "searchPlaceholder": "Zoek op Werkorder ID, Barcode of UNU-categorie...",
+      "firstPageNotice": "Eerste 25 werkorders in deze live wachtrij; zoeken filtert alleen deze werkorders.",
       "jobId": "Werkorder ID",
       "device": "Apparaat / Barcode",
+      "deviceType": "Type {{id}}",
       "category": "UNU-categorie",
+      "categoryKey": "UNU-sleutel",
       "section": "Huidige Sectie",
       "status": "Status",
       "operator": "Operator",
       "elapsed": "Verstreken",
       "actions": "Acties",
       "reason": "Escalatiereden",
-      "severity": "Ernst",
+      "escalatedAt": "Geëscaleerd op",
+      "cause": {
+        "RULE_FAILURE": "Veiligheidspoort afgekeurd",
+        "SECTION_SCORE": "Sectiescore onder de grens",
+        "TECH_REVIEW": "Technische beoordeling aangevraagd"
+      },
       "actionResume": "Hervatten",
       "actionDiagnose": "Diagnose",
       "actionReview": "Beoordelen & Oplossen",
@@ -156,18 +164,35 @@
       "successNotification": "Werkorder {{jobId}}: {{action}}"
     },
     "escalationModal": {
-      "title": "Supervisor Escalatiebeoordeling",
-      "jobDetails": "Werkorderdetails",
-      "failureReason": "Geactiveerde Veiligheidsstop / Defectreden",
-      "decisionLabel": "Besluit tot Oplossing",
-      "unlockResume": "Ontgrendelen & Werkstroom Hervatten (Override Veiligheidsstop)",
-      "routeTech": "Doorsturen naar Technische Reparatiewerkbank",
-      "scrap": "Afkeuren & Doorsturen naar Materiaalrecycling",
-      "justificationLabel": "Verplichte Verantwoording / Veiligheidsoverride Motivatie",
-      "justificationPlaceholder": "Documenteer technische onderbouwing, verificatie van vervangende onderdelen of veiligheidsrisico-akkoord...",
+      "title": "Escalatiebeoordeling",
+      "device": "Apparaat",
+      "causeUnavailable": "Oorzaak onbekend",
+      "failureReason": "Escalatiereden",
+      "ruleId": "Regel-ID",
+      "decisionLabel": "Beoordelingsbesluit",
+      "decisions": {
+        "RESUME": "Hervatten (werkorder in de wacht voor de operator)",
+        "REPAIR": "Repareren",
+        "SCRAP_DEVICE": "Apparaat afkeuren",
+        "TERMINATE": "Werkorder beëindigen"
+      },
+      "finalEvidenceNote": "Eindfoto's voeg je toe op de werkorderpagina. Als de configuratie ze vereist, wacht de werkorder na dit besluit op bewijs.",
+      "justificationLabel": "Verantwoording",
+      "justificationPlaceholder": "Geef de reden of bevindingen voor dit besluit",
       "justificationRequired": "Een schriftelijke verantwoording is verplicht voor audit en compliance.",
-      "submit": "Bevestigen & Besluit Toepassen",
-      "successNotification": "Escalatie voor {{jobId}}: {{action}}"
+      "justificationMissing": "Vul een verantwoording in voordat je het besluit toepast.",
+      "notAllowed": "Alleen een technicus, supervisor of beheerder kan deze escalatie oplossen.",
+      "notApplied": "Besluit niet toegepast",
+      "openJob": "Werkorder openen",
+      "submit": "Besluit toepassen",
+      "successNotification": "Escalatie voor werkorder {{jobId}}: {{action}}",
+      "errors": {
+        "sessionExpired": "Je sessie is verlopen. Log opnieuw in voordat je deze escalatie oplost.",
+        "forbidden": "Je kunt deze escalatie niet oplossen. Controleer je rol en organisatie bij een beheerder.",
+        "notFound": "Deze werkorder is niet gevonden. Vernieuw het dashboard en controleer de status.",
+        "rejected": "Dit besluit is afgewezen of niet meer actueel. Vernieuw het dashboard en beoordeel de werkorder opnieuw.",
+        "unconfirmed": "Het besluit kon niet worden bevestigd. Vernieuw en controleer de status van de werkorder voordat je het opnieuw probeert."
+      }
     }
   }
 }

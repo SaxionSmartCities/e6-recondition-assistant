@@ -1,14 +1,22 @@
 import React from 'react';
-import { Table, Badge, Button, Code, Group, Text, Paper, Tooltip } from '@mantine/core';
-import { PlayIcon, ArrowTopRightOnSquareIcon, ClockIcon } from '@heroicons/react/24/outline';
+import { Badge, Button, Code, Group, Paper, Table, Text, Tooltip } from '@mantine/core';
+import { ArrowTopRightOnSquareIcon, ClockIcon, PlayIcon } from '@heroicons/react/24/outline';
 import { useTranslation } from 'react-i18next';
-import type { JobQueueItem, JobStatus } from '../../../models/landing';
-import { sectionLabel, statusLabel } from '../../../models/job-display';
+import type { WorkflowDashboardJob } from '@api/model';
+import {
+  elapsedMinutes,
+  familyLabel,
+  formatElapsed,
+  isClosed,
+  sectionLabel,
+  statusColor,
+  statusLabel,
+} from '../dashboard-job';
 
 export interface ActiveJobsTableProps {
-  jobs: JobQueueItem[];
-  onResume: (job: JobQueueItem) => void;
-  onViewDetails?: (job: JobQueueItem) => void;
+  jobs: WorkflowDashboardJob[];
+  onResume: (job: WorkflowDashboardJob) => void;
+  onViewDetails?: (job: WorkflowDashboardJob) => void;
   emptyMessage?: string;
 }
 
@@ -19,18 +27,6 @@ export const ActiveJobsTable: React.FC<ActiveJobsTableProps> = ({
   emptyMessage,
 }) => {
   const { t } = useTranslation();
-
-  const statusColorMap: Record<JobStatus, string> = {
-    IN_PROGRESS: 'brand',
-    SAFETY_STOP: 'warning',
-    ON_HOLD: 'secondary',
-    ESCALATED: 'danger',
-    COMPLETED: 'teal',
-    SCRAPPED: 'gray',
-    REJECTED: 'gray',
-    FAILED: 'danger',
-    AWAITING_SUPERVISOR: 'secondary'
-  };
 
   if (jobs.length === 0) {
     return (
@@ -55,7 +51,9 @@ export const ActiveJobsTable: React.FC<ActiveJobsTableProps> = ({
               <Table.Th>{t('landing.queues.status', 'Status')}</Table.Th>
               <Table.Th>{t('landing.queues.operator', 'Operator')}</Table.Th>
               <Table.Th>{t('landing.queues.elapsed', 'Elapsed')}</Table.Th>
-              <Table.Th style={{ textAlign: 'right' }}>{t('landing.queues.actions', 'Actions')}</Table.Th>
+              <Table.Th style={{ textAlign: 'right' }}>
+                {t('landing.queues.actions', 'Actions')}
+              </Table.Th>
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
@@ -68,16 +66,16 @@ export const ActiveJobsTable: React.FC<ActiveJobsTableProps> = ({
                 </Table.Td>
                 <Table.Td>
                   <Text size="sm" fw={500}>
-                    {job.deviceId}
+                    {job.deviceIdentifier}
                   </Text>
-                  {(job.deviceTypeName || job.deviceTypeId != null) && (
-                    <Text size="xs" c="dimmed">{job.deviceTypeName || String(job.deviceTypeId)}</Text>
-                  )}
+                  <Text size="xs" c="dimmed">
+                    {t('landing.queues.deviceType', 'Type {{id}}', { id: job.deviceTypeId })}
+                  </Text>
                 </Table.Td>
                 <Table.Td>
-                  <Tooltip label={job.unuCategory || 'Unavailable'} withArrow>
+                  <Tooltip label={t('landing.queues.categoryKey', 'UNU key')} withArrow>
                     <Badge variant="outline" color="gray" size="sm">
-                      {job.unuCategoryName || job.deviceTypeName || '—'}
+                      {familyLabel(job.deviceFamilyId)}
                     </Badge>
                   </Tooltip>
                 </Table.Td>
@@ -87,26 +85,30 @@ export const ActiveJobsTable: React.FC<ActiveJobsTableProps> = ({
                   </Code>
                 </Table.Td>
                 <Table.Td>
-                  <Badge color={statusColorMap[job.status] || 'gray'} variant="light" size="sm">
+                  <Badge color={statusColor(job.status)} variant="light" size="sm">
                     {statusLabel(job.status)}
                   </Badge>
                 </Table.Td>
                 <Table.Td>
                   <Text size="xs" c="dimmed">
-                    {job.assignedOperator}
+                    {job.operatorDisplayName || '—'}
                   </Text>
                 </Table.Td>
                 <Table.Td>
                   <Group gap={4} wrap="nowrap">
-                    <ClockIcon width={14} height={14} style={{ color: 'var(--mantine-color-dimmed)' }} />
+                    <ClockIcon
+                      width={14}
+                      height={14}
+                      style={{ color: 'var(--mantine-color-dimmed)' }}
+                    />
                     <Text size="xs" c="dimmed">
-                      {job.elapsedMinutes != null ? `${job.elapsedMinutes}m` : '—'}
+                      {formatElapsed(elapsedMinutes(job))}
                     </Text>
                   </Group>
                 </Table.Td>
                 <Table.Td style={{ textAlign: 'right' }}>
                   <Group justify="flex-end" gap="xs">
-                    {job.status === 'COMPLETED' || job.status === 'SCRAPPED' || job.status === 'REJECTED' ? (
+                    {isClosed(job.status) ? (
                       <Button
                         variant="subtle"
                         size="sm"

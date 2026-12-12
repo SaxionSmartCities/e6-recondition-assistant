@@ -3,7 +3,9 @@ package nl.saxion.e6.recondition.repository;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
+import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Optional;
 import nl.saxion.e6.recondition.domain.entity.Job;
 import nl.saxion.e6.recondition.domain.entity.JobWorkflowEvent;
 import nl.saxion.e6.recondition.domain.projection.WorkflowRuntimeEventSummary;
@@ -18,6 +20,13 @@ public class JobWorkflowEventDao {
             + "e.outstandingDispositionEvidence, e.resolvedDisposition) "
             + "from JobWorkflowEvent e where e.job.id = :job order by e.id", WorkflowRuntimeEventSummary.class)
         .setParameter("job", jobId).getResultList();
+  }
+
+  /** Time of the latest event that can change the workflow state; evidence progress is excluded. */
+  public Optional<OffsetDateTime> lastTransitionAt(long jobId) {
+    return Optional.ofNullable(em.createQuery("select max(e.recordedAt) from JobWorkflowEvent e "
+            + "where e.job.id = :job and e.eventType <> 'EVIDENCE_PROGRESS'", OffsetDateTime.class)
+        .setParameter("job", jobId).getSingleResult());
   }
 
   public long append(long jobId, String type) {

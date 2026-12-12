@@ -8,7 +8,7 @@ import {
   AdjustmentsHorizontalIcon,
 } from '@heroicons/react/24/outline';
 import { useTranslation } from 'react-i18next';
-import type { RolePerspective } from '../../../models/landing';
+import type { RolePerspective } from '../role-perspective';
 import classes from '../landing.module.css';
 
 export interface QuickActionGridProps {

@@ -12,6 +12,7 @@ import nl.saxion.e6.recondition.filter.JobFilter;
 import nl.saxion.e6.recondition.utils.Cursor;
 import nl.saxion.e6.recondition.domain.JobStatus;
 import nl.saxion.e6.recondition.domain.entity.Job;
+import nl.saxion.e6.recondition.domain.projection.WorkflowDashboardRow;
 
 @ApplicationScoped
 public class JobDao {
@@ -129,9 +130,12 @@ public class JobDao {
     else query.setParameter("closed", WORKFLOW_CLOSED);
   }
 
-  public List<Object[]> dashboardQueue(Long organizationId, Long operatorId, String view, int offset, int limit) {
-    var query = em.createQuery("select j, d" + dashboardWhere(organizationId, operatorId, view)
-        + " order by j.createdAt desc, j.id desc", Object[].class);
+  public List<WorkflowDashboardRow> dashboardQueue(Long organizationId, Long operatorId, String view, int offset, int limit) {
+    var query = em.createQuery("select new " + WorkflowDashboardRow.class.getName() + "(j, d, "
+        + "(select t.deviceFamily.id from DeviceType t where t.id = d.deviceTypeId), j.operator.displayName, "
+        + "(select max(e.recordedAt) from JobWorkflowEvent e where e.job.id = j.id))"
+        + dashboardWhere(organizationId, operatorId, view)
+        + " order by j.createdAt desc, j.id desc", WorkflowDashboardRow.class);
     bindDashboard(query, organizationId, operatorId, view);
     return query.setFirstResult(offset).setMaxResults(limit).getResultList();
   }

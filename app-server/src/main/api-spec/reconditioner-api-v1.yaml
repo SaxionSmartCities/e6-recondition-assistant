@@ -1513,19 +1513,6 @@ paths:
           description: Insufficient permissions, organization mismatch, or job ownership unavailable.
         '404':
           description: Job or evidence not found, or evidence belongs to another job or organization.
-  /dashboard/kpi:
-    get:
-      tags: [Dashboard]
-      summary: Get shop floor KPI statistics
-      description: Returns operational metrics for the current facility/shift.
-      operationId: getShopKpiStats
-      responses:
-        '200':
-          description: KPI statistics.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ShopKpiStats'
 components:
   securitySchemes:
     Bearer-only:
@@ -1619,16 +1606,35 @@ components:
           items: {type: integer, format: int64}
     WorkflowDashboardJob:
       type: object
-      required: [jobId, organizationId, status, createdAt, deviceIdentifier, deviceTypeId, revision]
+      required: [jobId, organizationId, status, createdAt, lastActivityAt, deviceIdentifier, deviceTypeId, revision]
       properties:
         jobId: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
         organizationId: {type: integer, format: int64}
         status: {type: string}
         createdAt: {type: string, format: date-time}
+        lastActivityAt: {type: string, format: date-time, description: 'Time of the latest workflow event, or the creation time when none was recorded.'}
         deviceIdentifier: {type: string}
         deviceTypeId: {type: integer, format: int64}
-        revision: {type: integer, format: int64}
-        escalationPriority: {type: string, nullable: true, description: Current escalation priority when available.}
+        deviceFamilyId: {type: integer, format: int64, nullable: true, description: 'UNU key of the device type''s family.'}
+        operatorDisplayName: {type: string, nullable: true, description: 'Display name of the operator assigned to the job.'}
+        currentSectionKey: {type: string, nullable: true, description: 'Key of the current pinned section, or null when no section remains.'}
+        currentSectionName: {type: string, nullable: true, description: 'Display name of the current pinned section, or null when no section remains.'}
+        revision: {type: integer, format: int64, description: 'Current job revision, required by review decisions.'}
+        escalation:
+          allOf: [{$ref: '#/components/schemas/WorkflowDashboardEscalation'}]
+          nullable: true
+          description: Details of the active escalation; null or absent unless the job is ESCALATED.
+    WorkflowDashboardEscalation:
+      type: object
+      required: [escalatedAt, cause]
+      properties:
+        escalatedAt: {type: string, format: date-time, description: 'Time of the workflow event that escalated the job.'}
+        cause:
+          type: string
+          enum: [RULE_FAILURE, SECTION_SCORE, TECH_REVIEW]
+          description: 'RULE_FAILURE is a failed safety gate, SECTION_SCORE a section score below its escalation cutoff, TECH_REVIEW an operator request for review.'
+        ruleId: {type: string, nullable: true, description: 'Rule that failed or at which review was requested; null for SECTION_SCORE.'}
+        ruleDisplayName: {type: string, nullable: true, description: 'Display name of that rule in the pinned snapshot.'}
     WorkflowDashboardStats:
       type: object
       required: [active, escalated, completed]
@@ -2716,14 +2722,6 @@ components:
         photoRequired: {type: boolean, default: false, description: Whether a defect requires a photo.}
         scrapOnFailure: {type: boolean, default: false}
         handlingInstructions: {type: string, nullable: true}
-    RiskLevel:
-      title: Risk severity level
-      type: string
-      enum:
-        - LOW
-        - MEDIUM
-        - HIGH
-        - CRITICAL
     EscalationDecision:
       title: Decision taken on an escalated job
       type: string
@@ -2731,106 +2729,6 @@ components:
         - UNLOCK_AND_PROCEED
         - RETRY_STEP
         - SCRAP_DEVICE
-    JobQueueItem:
-      title: Summary of a job for dashboard queues
-      type: object
-      required:
-        - jobId
-        - deviceIdentifier
-        - status
-        - startedAt
-        - lastUpdated
-      properties:
-        jobId:
-          type: integer
-          format: int64
-          minimum: 1
-          maximum: 9007199254740991
-        deviceId:
-          type: string
-          description: Unique device identifier/serial number.
-        deviceTypeId:
-          format: int64
-          type: integer
-        deviceTypeName:
-          type: string
-          description: Not supplied by queue endpoints; clients resolve the name using deviceTypeId.
-        unuCategory:
-          type: string
-          description: Device family ID (zero-padded UNU key), if available.
-        unuCategoryName:
-          type: string
-          description: Not supplied by queue endpoints; clients resolve the name using unuCategory.
-        currentSection:
-          type: string
-          nullable: true
-          description: Display name of the current pinned section, or null when no section remains.
-        currentSectionKey:
-          type: string
-          nullable: true
-          description: Key of the current pinned section, or null when no section remains.
-        status:
-          $ref: '#/components/schemas/JobStatus'
-        assignedOperator:
-          type: string
-        startedAt:
-          format: date-time
-          type: string
-        lastUpdated:
-          format: date-time
-          type: string
-        thumbnailUrl:
-          type: string
-        elapsedMinutes:
-          type: integer
-
-    EscalationQueueItem:
-      title: Escalated job requiring review
-      allOf:
-        - $ref: '#/components/schemas/JobQueueItem'
-        - $ref: '#/components/schemas/EscalationDetails'
-
-    EscalationDetails:
-      title: Escalation details. Details of a job that has been escalated for review. Note - Do no specify as anonymous type.
-      type: object
-      required:
-        - escalationReason
-        - escalatedAt
-      properties:
-        escalationReason:
-          type: string
-        escalatedAt:
-          format: date-time
-          type: string
-        failedRuleId:
-          type: string
-        severity:
-          $ref: '#/components/schemas/RiskLevel'
-        evidencePhotoUrl:
-          type: string
-
-    ShopKpiStats:
-      title: Shop floor operational KPI statistics
-      type: object
-      required:
-        - activeJobsCount
-        - completedTodayCount
-        - escalationsPendingCount
-        - firstPassYieldPercentage
-        - averageCycleTimeMinutes
-      properties:
-        activeJobsCount:
-          type: integer
-        completedTodayCount:
-          type: integer
-        escalationsPendingCount:
-          type: integer
-        firstPassYieldPercentage:
-          type: number
-          format: float
-        averageCycleTimeMinutes:
-          type: number
-          format: float
     StartJobRequest:
       title: Request to start a new reconditioning job
       type: object

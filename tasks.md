@@ -37,6 +37,8 @@ This document outlines the technical tasks required to implement the Guided Reco
 - [x] **Current 1.4a: React shell and generated client** — Provide the React application shell and generate the frontend client from the backend OpenAPI contract. *Link: [DP 1.5], [US-1.1], [US-2.1]*
 - [x] **Current 1.4b: Dashboard failures** — Remove misleading mock fallback results and verify error handling for dashboard queries. *Link: [DP 1.5], [US-1.1], [US-2.1]*
   - Evidence: live dashboard queue and statistics reads surface failures; unsupported metrics remain labeled demonstrations. Dashboard resource, service and PostgreSQL tests, frontend tests, build and lint passed. Live queues display the first 25 records; historical escalation counts require further specification. *Link: [DP 1.5], [US-1.1], [US-2.1]*
+- [x] **Current 1.4c: Landing page generated contract and live queues** — Retire legacy landing models and migrate dashboard queues and KPI statistics to generated API types (`WorkflowDashboardJob`, `WorkflowDashboardStats`). Enforce genuine review decisions on escalations, provide enriched job metadata (family, operator, section, last activity, escalation cause/rule), and remove obsolete schemas from the OpenAPI specification. *Link: [DP 1.5], [US-1.1], [US-2.1]*
+  - Evidence: Backend OpenAPI contract updated; WorkflowDashboardJob extended with section, operator, family, lastActivityAt, and escalation details; unused schemas purged. Frontend LandingPage, ActiveJobsTable, EscalationsTable, KpiStatsGrid, and QuickActionModal migrated to generated API types and genuine review endpoint. All 733+ backend unit/integration tests and 346 frontend Vitest tests pass. *Link: [DP 1.5], [US-1.1], [US-2.1]*
 
 ### Iteration 2: Workflow Configuration
 The [configuration model](docs/requirements/Functional_Requirements.md#174-layered-configuration--inheritance) is accepted but not yet implemented. Completed selection and publication evidence under 2.1a–c, 2.4a–c and 3.1a describes the previous global/organization model, not completion of the accepted model. Old ambiguity and guided-move work is superseded.
@@ -687,7 +689,7 @@ Decision 5's references to current membership and loss of access follow function
 - [ ] **Task 7.1.2: Visual Reference Library**
     - Side-by-side comparison UI for component condition examples.
     - *Link: [DP 7.1], [US-7.3]*
-- [x] **Task 7.1.3: Queue Reference Names**
+- [ ] **Task 7.1.3: Queue Reference Names**
     - Resolve device type and family names in dashboard queues using session-cached reference data.
     - *Link: [DP 7.1], [US-LP-6], [US-LP-7], [US-LP-8]*
 

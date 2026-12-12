@@ -102,10 +102,10 @@
     },
     "kpi": {
       "activeJobs": "Active Jobs",
-      "completedToday": "Completed Today",
+      "activeJobsHint": "Open jobs, including escalated jobs",
+      "closedJobs": "Closed jobs (all outcomes)",
       "escalationsPending": "Escalations Pending",
-      "firstPassYield": "First-Pass Yield",
-      "avgCycleTime": "Avg Cycle Time"
+      "escalationsHint": "Currently escalated jobs"
     },
     "actions": {
       "scanIntake": "Scan / Intake Device",
@@ -124,16 +124,24 @@
       "tabEscalations": "Escalations & Hard-Stops",
       "tabCompleted": "Completed",
       "searchPlaceholder": "Search by Job ID, Device Barcode, or UNU Category...",
+      "firstPageNotice": "First 25 jobs in this live queue; search filters only these jobs.",
       "jobId": "Job ID",
       "device": "Device / Barcode",
+      "deviceType": "Type {{id}}",
       "category": "UNU Category",
+      "categoryKey": "UNU key",
       "section": "Current Section",
       "status": "Status",
       "operator": "Operator",
       "elapsed": "Elapsed",
       "actions": "Actions",
       "reason": "Escalation Reason",
-      "severity": "Severity",
+      "escalatedAt": "Escalated at",
+      "cause": {
+        "RULE_FAILURE": "Safety gate failed",
+        "SECTION_SCORE": "Section score below cutoff",
+        "TECH_REVIEW": "Technical review requested"
+      },
       "actionResume": "Resume",
       "actionDiagnose": "Diagnose",
       "actionReview": "Review & Resolve",
@@ -156,18 +164,35 @@
       "successNotification": "Intake Job {{jobId}}: {{action}}"
     },
     "escalationModal": {
-      "title": "Supervisor Escalation Review",
-      "jobDetails": "Job Details",
-      "failureReason": "Triggered Hard-Stop / Defect Reason",
-      "decisionLabel": "Resolution Decision",
-      "unlockResume": "Unlock & Resume Workflow (Override Hard-Stop)",
-      "routeTech": "Route to Technical Repair Workbench",
-      "scrap": "Scrap & Route to Material Recycling",
-      "justificationLabel": "Mandatory Justification / Safety Override Rationale",
-      "justificationPlaceholder": "Document technical reasoning, replacement part verification, or safety risk sign-off...",
+      "title": "Escalation Review",
+      "device": "Device",
+      "causeUnavailable": "Cause unavailable",
+      "failureReason": "Escalation reason",
+      "ruleId": "Rule ID",
+      "decisionLabel": "Review decision",
+      "decisions": {
+        "RESUME": "Resume (put the job on hold for the operator)",
+        "REPAIR": "Repair",
+        "SCRAP_DEVICE": "Scrap device",
+        "TERMINATE": "Terminate job"
+      },
+      "finalEvidenceNote": "Final photos are added on the job page. If the configuration requires them, the job waits for evidence after this decision.",
+      "justificationLabel": "Justification",
+      "justificationPlaceholder": "Enter the reason or findings for this review decision",
       "justificationRequired": "A written justification is mandatory for audit and compliance.",
-      "submit": "Confirm & Apply Resolution",
-      "successNotification": "Escalation for {{jobId}}: {{action}}"
+      "justificationMissing": "Enter a justification before applying the decision.",
+      "notAllowed": "Only a technician, supervisor or administrator can resolve this escalation.",
+      "notApplied": "Resolution not applied",
+      "openJob": "Open job",
+      "submit": "Apply review decision",
+      "successNotification": "Escalation for job {{jobId}}: {{action}}",
+      "errors": {
+        "sessionExpired": "Your session has expired. Sign in again before resolving this escalation.",
+        "forbidden": "You cannot resolve this escalation. Check your role and organization with an administrator.",
+        "notFound": "This job was not found. Refresh the dashboard and check its status.",
+        "rejected": "This decision was rejected or is no longer current. Refresh the dashboard and review the job again.",
+        "unconfirmed": "The decision could not be confirmed. Refresh and check the job status before trying again."
+      }
     }
   }
 }

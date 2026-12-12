@@ -1,7 +1,7 @@
 import React from 'react';
 import { Paper, Group, Stack, Avatar, Title, Text, Badge } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
-import type { RolePerspective } from '../../../models/landing';
+import type { RolePerspective } from '../role-perspective';
 import RolePerspectiveSelector from './RolePerspectiveSelector';
 import type OidcUser from '../../../models/oidc-user';
 import classes from '../landing.module.css';

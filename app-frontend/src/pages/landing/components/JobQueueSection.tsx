@@ -7,21 +7,20 @@ import {
   CheckBadgeIcon,
 } from '@heroicons/react/24/outline';
 import { useTranslation } from 'react-i18next';
-import type {
-  RolePerspective,
-} from '../../../models/landing';
+import type { WorkflowDashboardJob } from '@api/model';
+import type { RolePerspective } from '../role-perspective';
+import { matchesSearch } from '../dashboard-job';
 import ActiveJobsTable from './ActiveJobsTable';
 import EscalationsTable from './EscalationsTable';
-import type { EscalationQueueItem, JobQueueItem } from '../../../models/landing';
 
 export interface JobQueueSectionProps {
-  activeJobs: JobQueueItem[];
-  escalations: EscalationQueueItem[];
-  completedJobs: JobQueueItem[];
+  activeJobs: WorkflowDashboardJob[];
+  escalations: WorkflowDashboardJob[];
+  completedJobs: WorkflowDashboardJob[];
   currentPerspective: RolePerspective;
-  onResumeJob: (job: JobQueueItem) => void;
-  onReviewEscalation: (item: EscalationQueueItem) => void;
-  onViewJobDetails?: (job: JobQueueItem) => void;
+  onResumeJob: (job: WorkflowDashboardJob) => void;
+  onReviewEscalation: (item: WorkflowDashboardJob) => void;
+  onViewJobDetails?: (job: WorkflowDashboardJob) => void;
   activeTab?: string;
   onTabChange?: (tab: string) => void;
 }
@@ -61,47 +60,18 @@ export const JobQueueSection: React.FC<JobQueueSectionProps> = ({
   };
 
   // Filter queues based on search query
-  const filteredActiveJobs = useMemo(() => {
-    if (!searchQuery.trim()) return activeJobs;
-    const q = searchQuery.toLowerCase();
-    return activeJobs.filter(
-      (j) =>
-        String(j.jobId).includes(q) ||
-        j.deviceId?.toLowerCase().includes(q) ||
-        j.deviceTypeName?.toLowerCase().includes(q) ||
-        j.unuCategoryName?.toLowerCase().includes(q) ||
-        j.currentSectionKey?.toLowerCase().includes(q) ||
-        j.currentSection?.toLowerCase().includes(q) ||
-        j.assignedOperator?.toLowerCase().includes(q),
-    );
-  }, [activeJobs, searchQuery]);
-
-  const filteredEscalations = useMemo(() => {
-    if (!searchQuery.trim()) return escalations;
-    const q = searchQuery.toLowerCase();
-    return escalations.filter(
-      (e) =>
-        String(e.jobId).includes(q) ||
-        e.deviceId?.toLowerCase().includes(q) ||
-        e.deviceTypeName?.toLowerCase().includes(q) ||
-        e.unuCategoryName?.toLowerCase().includes(q) ||
-        e.escalationReason?.toLowerCase().includes(q) ||
-        e.assignedOperator?.toLowerCase().includes(q),
-    );
-  }, [escalations, searchQuery]);
-
-  const filteredCompletedJobs = useMemo(() => {
-    if (!searchQuery.trim()) return completedJobs;
-    const q = searchQuery.toLowerCase();
-    return completedJobs.filter(
-      (j) =>
-        String(j.jobId).includes(q) ||
-        j.deviceId?.toLowerCase().includes(q) ||
-        j.deviceTypeName?.toLowerCase().includes(q) ||
-        j.unuCategoryName?.toLowerCase().includes(q) ||
-        j.assignedOperator?.toLowerCase().includes(q),
-    );
-  }, [completedJobs, searchQuery]);
+  const filteredActiveJobs = useMemo(
+    () => activeJobs.filter((job) => matchesSearch(job, searchQuery)),
+    [activeJobs, searchQuery],
+  );
+  const filteredEscalations = useMemo(
+    () => escalations.filter((job) => matchesSearch(job, searchQuery)),
+    [escalations, searchQuery],
+  );
+  const filteredCompletedJobs = useMemo(
+    () => completedJobs.filter((job) => matchesSearch(job, searchQuery)),
+    [completedJobs, searchQuery],
+  );
 
   return (
     <Paper withBorder p="md" radius="md" shadow="xs">
@@ -165,7 +135,7 @@ export const JobQueueSection: React.FC<JobQueueSectionProps> = ({
           </Tabs.List>
 
           <Tabs.Panel value="active" pt="xs">
-            <Text size="xs" c="dimmed" mb="xs">First 25 jobs in this live queue; search filters only these jobs.</Text>
+            <Text size="xs" c="dimmed" mb="xs">{t('landing.queues.firstPageNotice', 'First 25 jobs in this live queue; search filters only these jobs.')}</Text>
             <ActiveJobsTable
               jobs={filteredActiveJobs}
               onResume={onResumeJob}
@@ -175,7 +145,7 @@ export const JobQueueSection: React.FC<JobQueueSectionProps> = ({
           </Tabs.Panel>
 
           <Tabs.Panel value="escalations" pt="xs">
-            <Text size="xs" c="dimmed" mb="xs">First 25 jobs in this live queue; search filters only these jobs.</Text>
+            <Text size="xs" c="dimmed" mb="xs">{t('landing.queues.firstPageNotice', 'First 25 jobs in this live queue; search filters only these jobs.')}</Text>
             <EscalationsTable
               escalations={filteredEscalations}
               onReview={onReviewEscalation}
@@ -184,7 +154,7 @@ export const JobQueueSection: React.FC<JobQueueSectionProps> = ({
           </Tabs.Panel>
 
           <Tabs.Panel value="completed" pt="xs">
-            <Text size="xs" c="dimmed" mb="xs">First 25 jobs in this live queue; search filters only these jobs.</Text>
+            <Text size="xs" c="dimmed" mb="xs">{t('landing.queues.firstPageNotice', 'First 25 jobs in this live queue; search filters only these jobs.')}</Text>
             <ActiveJobsTable
               jobs={filteredCompletedJobs}
               onResume={onResumeJob}

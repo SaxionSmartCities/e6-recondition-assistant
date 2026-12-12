@@ -1,12 +1,15 @@
 import { useCallback, useRef, useState, type ReactNode, useEffect } from 'react';
 import type Keycloak from 'keycloak-js';
-import type { KeycloakLoginOptions, KeycloakLogoutOptions, KeycloakRegisterOptions } from 'keycloak-js';
+import type {
+  KeycloakLoginOptions,
+  KeycloakLogoutOptions,
+  KeycloakRegisterOptions,
+} from 'keycloak-js';
 import { keycloak } from '../lib/keycloak';
 import { AuthContext, type AuthContextType } from './useAuth';
 import OidcUser, { OidcUserData } from '../models/oidc-user';
 import { OidcOrganizationData } from '../models/oidc-organization';
 import { authConfig } from '../config/auth.config';
-import { jobsService } from '../services/jobs.service';
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -19,8 +22,10 @@ function claimsEqual(a: unknown, b: unknown): boolean {
   }
   if (isObject(a) && isObject(b)) {
     const keys = Object.keys(a);
-    return keys.length === Object.keys(b).length &&
-      keys.every(key => Object.hasOwn(b, key) && claimsEqual(a[key], b[key]));
+    return (
+      keys.length === Object.keys(b).length &&
+      keys.every((key) => Object.hasOwn(b, key) && claimsEqual(a[key], b[key]))
+    );
   }
   return false;
 }
@@ -36,8 +41,15 @@ function extractOrganizationData(claims: Record<string, unknown>): OidcOrganizat
   const [name, details] = entries[0];
   if (!name.trim() || !isObject(details)) return null;
   const { id, domain, displayName } = details;
-  if (typeof id !== 'string' || !id.trim() || typeof domain !== 'string' || !domain.trim() ||
-      !Array.isArray(displayName) || typeof displayName[0] !== 'string' || !displayName[0].trim()) {
+  if (
+    typeof id !== 'string' ||
+    !id.trim() ||
+    typeof domain !== 'string' ||
+    !domain.trim() ||
+    !Array.isArray(displayName) ||
+    typeof displayName[0] !== 'string' ||
+    !displayName[0].trim()
+  ) {
     return null;
   }
   return { name, managedId: id, domain, displayName: displayName[0] };
@@ -48,8 +60,15 @@ const ROLES: string[] = ['operator', 'technician', 'supervisor', 'administrator'
 function extractGroupsRoles(claims: Record<string, unknown>): string[] {
   const groups = claims.groups;
   if (!Array.isArray(groups)) return [];
-  return Array.from(new Set(groups.filter((role): role is string =>
-    typeof role === 'string' && ROLES.includes(role.toLowerCase())).map(role => role.toLowerCase())));
+  return Array.from(
+    new Set(
+      groups
+        .filter(
+          (role): role is string => typeof role === 'string' && ROLES.includes(role.toLowerCase()),
+        )
+        .map((role) => role.toLowerCase()),
+    ),
+  );
 }
 
 export interface AuthProviderProps {
@@ -62,22 +81,25 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const [initialized, setInitialized] = useState<boolean>(false);
   const initPromiseRef = useRef<Promise<boolean> | null>(null);
 
-  const extractUserData = useCallback((kc: Keycloak): { userData: OidcUserData, orgData: OidcOrganizationData } | null => {
-    if (!kc.authenticated || !kc.tokenParsed) return null;
-    const claims = kc.tokenParsed as Record<string, unknown>;
+  const extractUserData = useCallback(
+    (kc: Keycloak): { userData: OidcUserData; orgData: OidcOrganizationData } | null => {
+      if (!kc.authenticated || !kc.tokenParsed) return null;
+      const claims = kc.tokenParsed as Record<string, unknown>;
 
-    const orgData = extractOrganizationData(claims);
-    if (!orgData) return null;
-    const roles = extractGroupsRoles(claims);
+      const orgData = extractOrganizationData(claims);
+      if (!orgData) return null;
+      const roles = extractGroupsRoles(claims);
 
-    const userData: OidcUserData = {
-      managedId: claims.sub as string,
-      email: (claims.email as string | null) || '',
-      name: claims.name as string | null,
-      roles,
-    };
-    return {userData, orgData };
-  }, []);
+      const userData: OidcUserData = {
+        managedId: claims.sub as string,
+        email: (claims.email as string | null) || '',
+        name: claims.name as string | null,
+        roles,
+      };
+      return { userData, orgData };
+    },
+    [],
+  );
 
   const initAuth = useCallback(async (): Promise<boolean> => {
     if (initPromiseRef.current) {
@@ -86,7 +108,6 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
     const promise = (async () => {
       setLoading(true);
-      jobsService.resetLookupCache();
       try {
         const authenticated = await keycloak.init({
           onLoad: 'check-sso',
@@ -112,13 +133,11 @@ export function AuthProvider({ children }: AuthProviderProps) {
             }
           } catch (err: unknown) {
             console.error('Keycloak refresh error:', err);
-            jobsService.resetLookupCache();
             setUser(null);
           }
         };
 
         keycloak.onAuthLogout = async () => {
-          jobsService.resetLookupCache();
           setUser(null);
         };
 
@@ -145,7 +164,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
   const login = useCallback(
     async (options?: KeycloakLoginOptions) => {
-      const authenticated = initPromiseRef.current ? await initPromiseRef.current : await initAuth();
+      const authenticated = initPromiseRef.current
+        ? await initPromiseRef.current
+        : await initAuth();
       const kcOptions = {
         ...authConfig,
         ...options,
@@ -171,7 +192,6 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
   const logout = useCallback(
     async (options?: KeycloakLogoutOptions) => {
-      jobsService.resetLookupCache();
       setUser(null);
       if (!initPromiseRef.current) {
         await initAuth();
@@ -183,18 +203,20 @@ export function AuthProvider({ children }: AuthProviderProps) {
     [initAuth],
   );
 
-  const refresh = useCallback(async (minValidity = 5) => {
-    const refreshed = await keycloak.updateToken(minValidity);
-    if (refreshed && keycloak.token) {
-      const result = extractUserData(keycloak);
-      setUser(result ? new OidcUser(result.userData, result.orgData) : null);
-    }
-  }, [extractUserData]);
+  const refresh = useCallback(
+    async (minValidity = 5) => {
+      const refreshed = await keycloak.updateToken(minValidity);
+      if (refreshed && keycloak.token) {
+        const result = extractUserData(keycloak);
+        setUser(result ? new OidcUser(result.userData, result.orgData) : null);
+      }
+    },
+    [extractUserData],
+  );
 
   const hasValidToken = useCallback((): boolean => {
     return Boolean(user && !keycloak.isTokenExpired() && keycloak.token);
   }, [user]);
-
 
   const contextValue: AuthContextType = {
     user,

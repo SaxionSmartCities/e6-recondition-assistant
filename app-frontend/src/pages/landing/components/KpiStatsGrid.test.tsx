@@ -3,44 +3,31 @@ import { render, screen } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { theme } from '../../../theme/theme';
 import KpiStatsGrid from './KpiStatsGrid';
-import type { ShopKpiStats } from '../../../models/landing';
+import { DASHBOARD_STATS } from '../test/dashboard-fixtures';
 
 const renderWithTheme = (ui: React.ReactElement) => {
   return render(<MantineProvider theme={theme}>{ui}</MantineProvider>);
 };
 
 describe('KpiStatsGrid', () => {
-  const mockStats: ShopKpiStats = {
-    activeJobsCount: 15,
-    completedTodayCount: 42,
-    escalationsPendingCount: 2,
-    firstPassYieldPercentage: 96.5,
-    averageCycleTimeMinutes: 14.2,
-  };
-
-  it('renders all 4 operational metric cards with correct values', () => {
-    renderWithTheme(<KpiStatsGrid stats={mockStats} />);
-
-    expect(screen.getByText('15')).toBeInTheDocument();
-    expect(screen.getByText('42')).toBeInTheDocument();
-    expect(screen.getByText('2')).toBeInTheDocument();
-    expect(screen.getByText('96.5%')).toBeInTheDocument();
-    expect(screen.getByText(/14.2m/i)).toBeInTheDocument();
-  });
-
-  it('labels current escalations and sample metrics', () => {
-    renderWithTheme(<KpiStatsGrid stats={mockStats} />);
+  it('renders the served counts only', () => {
+    renderWithTheme(<KpiStatsGrid stats={DASHBOARD_STATS} />);
+    expect(screen.getByText('12')).toBeInTheDocument();
+    expect(screen.getByText('28')).toBeInTheDocument();
+    expect(screen.getByText('3')).toBeInTheDocument();
+    expect(screen.getByText('Closed jobs (all outcomes)')).toBeInTheDocument();
     expect(screen.getByText(/Currently escalated jobs/i)).toBeInTheDocument();
-    expect(screen.getByText(/Demo first-pass yield/i)).toBeInTheDocument();
+    expect(screen.queryByText(/yield|cycle time|demo/i)).not.toBeInTheDocument();
   });
 
   it('shows zero current escalations', () => {
-    const zeroEscalations: ShopKpiStats = {
-      ...mockStats,
-      escalationsPendingCount: 0,
-    };
-
-    renderWithTheme(<KpiStatsGrid stats={zeroEscalations} />);
+    renderWithTheme(<KpiStatsGrid stats={{ ...DASHBOARD_STATS, escalated: 0 }} />);
     expect(screen.getByText('0')).toBeInTheDocument();
+  });
+
+  it('shows placeholders while loading', () => {
+    const { container } = renderWithTheme(<KpiStatsGrid stats={null} loading />);
+    expect(screen.queryByText('Active Jobs')).not.toBeInTheDocument();
+    expect(container.querySelectorAll('.mantine-Skeleton-root').length).toBeGreaterThan(0);
   });
 });

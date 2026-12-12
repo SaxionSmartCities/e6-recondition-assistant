@@ -22,17 +22,17 @@ afterEach(() => { delete api.defaults.adapter; });
 describe('generated authentication', () => {
   it('uses the latest refreshed token for each protected request', async () => {
     vi.mocked(auth.updateToken).mockImplementation(async () => { auth.token = 'fresh'; return true; });
-    await appServerApi.getUser('me');
+    await appServerApi.users.getUser('me');
     expect(auth.updateToken).toHaveBeenCalledWith(30);
     expect(adapter.mock.calls[0][0].headers.Authorization).toBe('Bearer fresh');
     vi.mocked(auth.updateToken).mockResolvedValue(false);
     auth.token = 'changed';
-    await appServerApi.getUser('me');
+    await appServerApi.users.getUser('me');
     expect(adapter.mock.calls[1][0].headers.Authorization).toBe('Bearer changed');
   });
 
   it('does not request or attach a token to public operations', async () => {
-    await appServerApi.searchDeviceFamilies();
+    await appServerApi.deviceFamilies.searchDeviceFamilies();
     expect(auth.updateToken).not.toHaveBeenCalled();
     expect(adapter.mock.calls[0][0].headers.Authorization).toBeUndefined();
   });
@@ -42,7 +42,7 @@ describe('generated authentication', () => {
     if (scenario === 'missing') auth.token = '';
     if (scenario === 'refresh failure') vi.mocked(auth.updateToken).mockRejectedValue(new Error('failed'));
     if (scenario === 'logout') vi.mocked(auth.updateToken).mockImplementation(async () => { auth.authenticated = false; return false; });
-    await expect(appServerApi.getUser('me')).rejects.toBeInstanceOf(AuthenticationError);
+    await expect(appServerApi.users.getUser('me')).rejects.toBeInstanceOf(AuthenticationError);
     expect(adapter).not.toHaveBeenCalled();
   });
 });
@@ -51,14 +51,14 @@ describe('backend authentication errors', () => {
   it('displays the missing organization reason and preserves the rejection', async () => {
     const error = { isAxiosError: true, response: { status: 401, data: { errorCode: 'MISSING_ORGANIZATION', message: 'Your account has no organization. Please contact your administrator.' } } };
     api.defaults.adapter = vi.fn().mockRejectedValue(error);
-    await expect(appServerApi.getUser('me')).rejects.toBe(error);
+    await expect(appServerApi.users.getUser('me')).rejects.toBe(error);
     expect(toast.error).toHaveBeenCalledWith(error.response.data.message, { toastId: 'missing-organization' });
   });
 
   it('does not display arbitrary server error messages', async () => {
     vi.mocked(toast.error).mockClear();
     api.defaults.adapter = vi.fn().mockRejectedValue({ isAxiosError: true, response: { status: 401, data: { errorCode: 'INVALID_TOKEN_CLAIMS', message: 'sensitive' } } });
-    await expect(appServerApi.getUser('me')).rejects.toBeDefined();
+    await expect(appServerApi.users.getUser('me')).rejects.toBeDefined();
     expect(toast.error).not.toHaveBeenCalled();
   });
 });
@@ -76,7 +76,7 @@ describe('backend URL configuration', () => {
     vi.resetModules();
     const client = await import('./api');
     client.api.defaults.adapter = adapter;
-    await client.appServerApi.getUser('me');
+    await client.appServerApi.users.getUser('me');
     expect(adapter.mock.calls[0][0].url).toBe(expected);
   });
 });

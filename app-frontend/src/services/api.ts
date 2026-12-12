@@ -8,7 +8,6 @@ import { WorkflowDashboardApi } from '@api/api/workflow-dashboard-api';
 import { WorkflowPreviewsApi } from '@api/api/workflow-previews-api';
 import { UsersApi } from '@api/api/users-api';
 import { DeviceFamiliesApi } from '@api/api/device-families-api';
-import { DashboardApi } from '@api/api/dashboard-api';
 import { ConfigurationSetsApi } from '@api/api/configuration-sets-api';
 import { ConfigurationPayloadsApi } from '@api/api/configuration-payloads-api';
 import { ConfigurationVersionsApi } from '@api/api/configuration-versions-api';
@@ -50,26 +49,14 @@ api.interceptors.response.use(undefined, (error: unknown) => {
   return Promise.reject(error);
 });
 const config = new Configuration({ basePath: BACKEND_URL, accessToken });
-const usersApi = new UsersApi(config, undefined, api);
-const familiesApi = new DeviceFamiliesApi(config, undefined, api);
-const typesApi = new DeviceTypesApi(config, undefined, api);
-const dashboardApi = new DashboardApi(config, undefined, api);
-const configurationVersionsApi = new ConfigurationVersionsApi(config, undefined, api);
 export const appServerApi = {
-  listUsers: usersApi.listUsers.bind(usersApi),
-  getUser: usersApi.getUser.bind(usersApi),
-  searchDeviceFamilies: familiesApi.searchDeviceFamilies.bind(familiesApi),
-  getDeviceFamily: familiesApi.getDeviceFamily.bind(familiesApi),
-  searchDeviceTypes: typesApi.searchDeviceTypes.bind(typesApi),
-  getDeviceType: typesApi.getDeviceType.bind(typesApi),
-  getShopKpiStats: dashboardApi.getShopKpiStats.bind(dashboardApi),
-  configurationSets: new ConfigurationSetsApi(config, undefined, api),
+  users: new UsersApi(config, undefined, api),
+  deviceFamilies: new DeviceFamiliesApi(config, undefined, api),
+  deviceTypes: new DeviceTypesApi(config, undefined, api),
   configurationPayloads: new ConfigurationPayloadsApi(config, undefined, api),
-  configurationVersions: configurationVersionsApi,
-  configurationSections: configurationVersionsApi,
-  configurationRules: configurationVersionsApi,
+  configurationSets: new ConfigurationSetsApi(config, undefined, api),
+  configurationVersions: new ConfigurationVersionsApi(config, undefined, api),
   rulesCatalog: new RulesApi(config, undefined, api),
-  deviceTypes: typesApi,
   organizations: new OrganizationsApi(config, undefined, api),
   workflowJobs: new WorkflowJobsApi(config, undefined, api),
   stagedWorkflowEvidence: new StagedWorkflowEvidenceApi(config, undefined, api),

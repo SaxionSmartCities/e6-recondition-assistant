@@ -1,18 +1,7 @@
-import type { User } from '@api/model';
 import { appServerApi } from './api';
 
-export class UsersService {
-  async listUsers(): Promise<User[]> {
-    return (await appServerApi.listUsers()).data;
-  }
-
-  async getUser(userId: string): Promise<User> {
-    return (await appServerApi.getUser(userId)).data;
-  }
-
-  async whoAmI (): Promise<User> {
-    return this.getUser('me');
-  }
-}
-
-export const usersService = new UsersService();
+export const usersService = {
+  listUsers: async () => (await appServerApi.users.listUsers()).data,
+  getUser: async (id: string) => (await appServerApi.users.getUser(id)).data,
+  whoAmI: async () => (await appServerApi.users.getUser('me')).data,
+};
