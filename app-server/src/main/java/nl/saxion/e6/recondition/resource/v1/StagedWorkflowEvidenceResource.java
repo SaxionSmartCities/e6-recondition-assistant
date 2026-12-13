@@ -15,7 +15,6 @@ import java.io.InputStream;
 import java.util.UUID;
 import nl.saxion.e6.recondition.api.v1.StagedWorkflowEvidenceApi;
 import nl.saxion.e6.recondition.domain.EvidenceContext;
-import nl.saxion.e6.recondition.service.JobEvidenceService;
 import nl.saxion.e6.recondition.service.StagedWorkflowEvidenceService;
 
 @RequestScoped
@@ -58,7 +57,7 @@ public class StagedWorkflowEvidenceResource implements StagedWorkflowEvidenceApi
   private static byte[] read(File body) throws IOException {
     if (body == null) throw new BadRequestException("Image body required");
     try (InputStream input = new FileInputStream(body)) {
-      return input.readNBytes(JobEvidenceService.MAX_BYTES + 1);
+      return input.readNBytes(StagedWorkflowEvidenceService.MAX_BYTES + 1);
     }
   }
 }

@@ -544,6 +544,32 @@ describe('workflow', () => {
     fireEvent.click(await screen.findByText('Retry preview'));
     expect(await screen.findByRole('group', { name: 'Final disposition photos (optional)' })).toBeInTheDocument();
   });
+  it('does not dispatch an answer preview when immediate submission is triggered via the pass action card', async () => {
+    const inspection = { ...state, cursor: { occurrenceId: 's2', ruleId: 'r2' } };
+    vi.spyOn(workflowService, 'get').mockResolvedValue(inspection);
+    const preview = vi.mocked(workflowService.previewAnswer);
+    const submit = vi.spyOn(workflowService, 'answer').mockResolvedValue({ ...inspection, revision: 2 });
+    renderPage();
+    await screen.findByText('Inspect');
+    const passButton = screen.getByRole('button', { name: /No defect found/i });
+    fireEvent.click(passButton);
+    await waitFor(() => expect(submit).toHaveBeenCalledWith(1, { revision: 1, cursor: inspection.cursor, answer: 'PASS' }));
+    expect(preview).not.toHaveBeenCalled();
+  });
+  it('ignores a stale 409 answer preview response when an answer submission occurs', async () => {
+    const inspection = { ...state, cursor: { occurrenceId: 's2', ruleId: 'r2' } };
+    vi.spyOn(workflowService, 'get').mockResolvedValue(inspection);
+    let rejectPreview!: (err: unknown) => void;
+    vi.mocked(workflowService.previewAnswer).mockImplementationOnce(() => new Promise((_, reject) => { rejectPreview = reject; }));
+    const submit = vi.spyOn(workflowService, 'answer').mockResolvedValue({ ...inspection, revision: 2 });
+    renderPage();
+    await screen.findByText('Inspect');
+    fireEvent.click(screen.getByLabelText('Defect found'));
+    fireEvent.click(screen.getByText('Submit'));
+    await waitFor(() => expect(submit).toHaveBeenCalledWith(1, { revision: 1, cursor: inspection.cursor, answer: 'FAIL' }));
+    await act(async () => { rejectPreview(httpError(409)); });
+    expect(screen.queryByText(en.photo.previewError)).not.toBeInTheDocument();
+  });
   it('retries a lost job upload response after reload using the original id and revision', async () => {
     const inspection = { ...state, cursor: { occurrenceId: 's2', ruleId: 'r2' } };
     vi.spyOn(workflowService, 'get').mockResolvedValue(inspection);

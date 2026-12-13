@@ -11,7 +11,6 @@ import java.nio.file.Path;
 import java.util.UUID;
 import nl.saxion.e6.recondition.config.RestApplication;
 import nl.saxion.e6.recondition.domain.EvidenceContext;
-import nl.saxion.e6.recondition.service.JobEvidenceService;
 import nl.saxion.e6.recondition.service.StagedWorkflowEvidenceService;
 import nl.saxion.e6.recondition.service.StagedWorkflowEvidenceService.Result;
 import org.junit.jupiter.api.Test;
@@ -78,7 +77,7 @@ class StagedWorkflowEvidenceResourceTest {
   void boundsReadAndPropagatesServiceConflict() throws Exception {
     var resource = resource();
     var id = UUID.randomUUID();
-    byte[] bytes = new byte[JobEvidenceService.MAX_BYTES + 2];
+    byte[] bytes = new byte[StagedWorkflowEvidenceService.MAX_BYTES + 2];
     var file = tempDir.resolve("large");
     Files.write(file, bytes);
     var conflict = new ClientErrorException("conflict", 409);
@@ -87,7 +86,7 @@ class StagedWorkflowEvidenceResourceTest {
     assertSame(conflict, assertThrows(ClientErrorException.class,
         () -> resource.stagePreStartEvidence(id, "token", "INTAKE", file.toFile())));
     verify(resource.evidence).stagePreStart(eq(id), eq("token"), eq(EvidenceContext.INTAKE), eq("image/png"),
-        argThat(data -> data.length == JobEvidenceService.MAX_BYTES + 1));
+        argThat(data -> data.length == StagedWorkflowEvidenceService.MAX_BYTES + 1));
   }
 
   @Test

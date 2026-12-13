@@ -12,10 +12,6 @@ import java.util.UUID;
 import nl.saxion.e6.recondition.domain.JobStatus;
 import nl.saxion.e6.recondition.domain.entity.Device;
 import nl.saxion.e6.recondition.domain.entity.Job;
-import nl.saxion.e6.recondition.domain.entity.JobAttempt;
-import nl.saxion.e6.recondition.domain.entity.JobEscalationHistory;
-import nl.saxion.e6.recondition.domain.entity.JobIdempotencyResult;
-import nl.saxion.e6.recondition.domain.entity.JobStep;
 import org.junit.jupiter.api.Test;
 
 class JobPersistenceTest {
@@ -79,7 +75,7 @@ class JobPersistenceTest {
     }
   }
   @Test
-  void rollbackDiscardsDeviceJobAndIdempotencyResult() throws Exception {
+  void rollbackDiscardsDeviceAndJob() throws Exception {
     try (var factory = Persistence.createEntityManagerFactory("job-persistence-test", Map.of(
         "jakarta.persistence.jdbc.url", "jdbc:h2:mem:" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1",
         "jakarta.persistence.jdbc.driver", "org.h2.Driver", "hibernate.hbm2ddl.auto", "create-drop"))) {
@@ -88,14 +84,12 @@ class JobPersistenceTest {
       try {
         var devices = inject(new DeviceDao(), em);
         var jobs = inject(new JobDao(), em);
-        var history = inject(new JobHistoryDao(), em);
         em.getTransaction().begin();
         var org = JobTestFixtures.organization(em, "rollback");
         var user = JobTestFixtures.user(em, org, "rollback");
         var payload = JobTestFixtures.payload(em, "rollback");
         var device = devices.save(new Device(org.getId(), "rollback", 2));
         jobs.save(new Job(id, org, device, user, payload, JobStatus.IN_PROGRESS, OffsetDateTime.now()));
-        history.saveResult(new JobIdempotencyResult(id, "key", "hash", "result"));
         em.flush();
         em.getTransaction().rollback();
       } finally {
@@ -105,14 +99,13 @@ class JobPersistenceTest {
       try {
         assertTrue(inject(new DeviceDao(), fresh).find(1, "rollback").isEmpty());
         assertTrue(inject(new JobDao(), fresh).find(id).isEmpty());
-        assertTrue(inject(new JobHistoryDao(), fresh).result(id, "key").isEmpty());
       } finally {
         fresh.close();
       }
     }
   }
   @Test
-  void roundTripsStateAndHistoryAcrossPersistenceContexts() throws Exception {
+  void roundTripsStateAcrossPersistenceContexts() throws Exception {
     try (var factory = Persistence.createEntityManagerFactory("job-persistence-test", Map.of(
         "jakarta.persistence.jdbc.url", "jdbc:h2:mem:" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1",
         "jakarta.persistence.jdbc.driver", "org.h2.Driver", "hibernate.hbm2ddl.auto", "create-drop"))) {
@@ -120,7 +113,6 @@ class JobPersistenceTest {
       try {
         DeviceDao devices = inject(new DeviceDao(), em);
         JobDao jobs = inject(new JobDao(), em);
-        JobHistoryDao history = inject(new JobHistoryDao(), em);
         long id = 1L;
         em.getTransaction().begin();
         var org = JobTestFixtures.organization(em, "roundtrip");
@@ -128,14 +120,7 @@ class JobPersistenceTest {
         var replacement = JobTestFixtures.user(em, org, "replacement");
         var payload = JobTestFixtures.payload(em, "roundtrip");
         Device device = devices.save(new Device(org.getId(), "serial", 2));
-        Job job = jobs.save(new Job(id, org, device, user, payload, JobStatus.IN_PROGRESS, OffsetDateTime.now()));
-        job.setCurrentAction("action");
-        job.setActionRevision(5);
-        JobStep step = new JobStep(id, "inspect", 0, "state");
-        history.saveStep(step);
-        history.appendAttempt(new JobAttempt(step.getId(), 5, "answers", "notes", "photos", "pass", 3, OffsetDateTime.now()));
-        history.appendEscalation(new JobEscalationHistory(id, "opened", "detail", 3, OffsetDateTime.now()));
-        history.saveResult(new JobIdempotencyResult(id, "key", "hash", "result"));
+        jobs.save(new Job(id, org, device, user, payload, JobStatus.IN_PROGRESS, OffsetDateTime.now()));
         em.getTransaction().commit();
         em.clear();
         em.getTransaction().begin();
@@ -147,11 +132,6 @@ class JobPersistenceTest {
         assertEquals(user.getId(), loaded.getOperator().getId());
         assertEquals(payload.getId(), loaded.getConfigurationPayload().getId());
         assertEquals(JobStatus.IN_PROGRESS, loaded.getStatus());
-        assertEquals(5, loaded.getActionRevision());
-        assertEquals("action", loaded.getCurrentAction());
-        assertEquals("notes", history.attempts(history.steps(id).getFirst().getId()).getFirst().getNotes());
-        assertEquals("detail", history.escalations(id).getFirst().getDetail());
-        assertEquals("hash", history.result(id, "key").orElseThrow().getRequestFingerprint());
         loaded.setOperator(em.getReference(nl.saxion.e6.recondition.domain.entity.User.class, replacement.getId()));
         em.getTransaction().commit();
         em.clear();

@@ -209,7 +209,7 @@ class StagedWorkflowEvidenceConcurrencyPostgresTest {
                 s.execute("INSERT INTO device_type(id, device_family) VALUES (101, 101)");
                 s.execute("INSERT INTO device(id, organization_id, identifier, device_type_id) VALUES (101, 101, 'serial', 101)");
                 s.execute("INSERT INTO configuration_payload(id, payload, schema_version, checksum, record_version, created_at, created_by) VALUES (101, '{}', '1', 'test', 0, now(), 101)");
-                s.execute("INSERT INTO job(id, organization_id, device_id, operator_id, configuration_payload_id, status, action_revision, created_at) VALUES ('" + job + "', 101, 101, 101, 101, 'IN_PROGRESS', 0, now())");
+                s.execute("INSERT INTO job(id, organization_id, device_id, operator_id, configuration_payload_id, status, created_at) VALUES ('" + job + "', 101, 101, 101, 101, 'IN_PROGRESS', now())");
                 s.execute("INSERT INTO job_workflow_state(job_id, snapshot, lifecycle) VALUES ('" + job + "', '{}', 'IN_PROGRESS')");
             }
             try (var factory = Persistence.createEntityManagerFactory("migration-metadata", Map.of("jakarta.persistence.nonJtaDataSource", source));

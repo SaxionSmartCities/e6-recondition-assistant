@@ -32,6 +32,8 @@ import org.slf4j.Logger;
 
 @ApplicationScoped
 public class StagedWorkflowEvidenceService {
+  public static final int MAX_BYTES = 5 * 1024 * 1024;
+
   public record Result(UUID evidenceId, EvidenceContext context, String filePath, String contentType,
       String sha256, int size, Integer width, Integer height, Long revision) {}
 
@@ -118,7 +120,7 @@ public class StagedWorkflowEvidenceService {
   }
 
   private static void validate(UUID id, String type, byte[] bytes) {
-    if (id == null || bytes == null || bytes.length == 0 || bytes.length > JobEvidenceService.MAX_BYTES)
+    if (id == null || bytes == null || bytes.length == 0 || bytes.length > MAX_BYTES)
       throw new BadRequestException("Evidence UUID and 1 byte to 5 MiB required");
     boolean jpeg = bytes.length >= 3 && (bytes[0] & 255) == 255 && (bytes[1] & 255) == 216 && (bytes[2] & 255) == 255;
     boolean png = bytes.length >= 8 && Arrays.equals(Arrays.copyOf(bytes, 8), new byte[] {(byte) 137, 80, 78, 71, 13, 10, 26, 10});

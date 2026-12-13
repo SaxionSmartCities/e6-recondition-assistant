@@ -24,10 +24,6 @@
         <class>nl.saxion.e6.recondition.domain.entity.DeviceType</class>
         <class>nl.saxion.e6.recondition.domain.entity.FileDescriptor</class>
         <class>nl.saxion.e6.recondition.domain.entity.Job</class>
-        <class>nl.saxion.e6.recondition.domain.entity.JobStep</class>
-        <class>nl.saxion.e6.recondition.domain.entity.JobAttempt</class>
-        <class>nl.saxion.e6.recondition.domain.entity.JobEscalationHistory</class>
-        <class>nl.saxion.e6.recondition.domain.entity.JobIdempotencyResult</class>
         <class>nl.saxion.e6.recondition.domain.entity.JobAudit</class>
         <class>nl.saxion.e6.recondition.domain.entity.JobStartRequest</class>
         <class>nl.saxion.e6.recondition.domain.entity.MediaAsset</class>

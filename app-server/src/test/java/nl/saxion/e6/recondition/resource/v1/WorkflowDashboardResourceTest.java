@@ -41,6 +41,7 @@ class WorkflowDashboardResourceTest {
     assertEquals("Operator", result.getOperatorDisplayName());
     assertEquals("safety", result.getCurrentSectionKey());
     assertEquals("Safety", result.getCurrentSectionName());
+    assertEquals(0L, result.getRevision());
     assertEquals(WorkflowDashboardEscalation.CauseEnum.RULE_FAILURE, result.getEscalation().getCause());
     assertEquals(LATER, result.getEscalation().getEscalatedAt());
     assertEquals("gate", result.getEscalation().getRuleId());

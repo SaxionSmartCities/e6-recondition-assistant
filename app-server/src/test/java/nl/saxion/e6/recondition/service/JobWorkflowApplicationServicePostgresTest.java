@@ -491,48 +491,6 @@ class JobWorkflowApplicationServicePostgresTest {
           assertTrue(queueService.list(1, 1).isEmpty());
           assertEquals(start.jobId(), service(em, 102, false).list(0, 25).getFirst().getId());
           assertTrue(service(em, 103, false).list(0, 25).isEmpty());
-          var dao = inject(new JobDao(), "em", em);
-          var filter = new nl.saxion.e6.recondition.filter.JobFilter();
-          filter.setExecutionState(nl.saxion.e6.recondition.domain.JobExecutionState.ALL);
-          assertEquals(0, dao.countQueue(filter, false));
-          assertTrue(dao.queue(filter, new nl.saxion.e6.recondition.utils.Cursor(10, 0), false).isEmpty());
-          em.createNativeQuery("insert into configuration_payload (created_at, checksum, payload, schema_version, record_version, created_by) select created_at, 'legacy-test', payload, 'legacy', 0, created_by from configuration_payload where id = (select configuration_payload_id from job where id = :id)")
-              .setParameter("id", start.jobId()).executeUpdate();
-          var legacy1 = dao.allocateId();
-          var legacy2 = dao.allocateId();
-          var workflow2 = dao.allocateId();
-          for (var id : List.of(legacy1, legacy2, workflow2)) {
-            em.createNativeQuery("insert into job (id, organization_id, device_id, operator_id, configuration_payload_id, status, action_revision, created_at, record_version, workflow_write_count) select :newId, organization_id, device_id, operator_id, case when :legacy then (select id from configuration_payload where checksum = 'legacy-test') else configuration_payload_id end, status, action_revision, created_at, 0, 0 from job where id = :id")
-                .setParameter("newId", id).setParameter("legacy", !id.equals(workflow2)).setParameter("id", start.jobId()).executeUpdate();
-          }
-          em.clear();
-          assertEquals(2, dao.countQueue(filter, false));
-          assertEquals(Set.of(start.jobId(), workflow2), service(em, 102, false).list(0, 25).stream()
-              .map(nl.saxion.e6.recondition.domain.entity.Job::getId).collect(java.util.stream.Collectors.toSet()));
-          var firstLegacy = (nl.saxion.e6.recondition.domain.entity.Job) dao.queue(filter, new nl.saxion.e6.recondition.utils.Cursor(1, 0), false).getFirst()[0];
-          var secondLegacy = (nl.saxion.e6.recondition.domain.entity.Job) dao.queue(filter, new nl.saxion.e6.recondition.utils.Cursor(1, 1), false).getFirst()[0];
-          assertEquals(Set.of(legacy1, legacy2), Set.of(firstLegacy.getId(), secondLegacy.getId()));
-          assertEquals(Set.of(start.jobId(), workflow2), Set.of(queueService.list(0, 1).getFirst().getId(), queueService.list(1, 1).getFirst().getId()));
-          var foreign = pinnedJob(em, 103, "foreign", "foreign", false);
-          em.createNativeQuery("insert into user_role(user_id, role_name) values (103, 'administrator')").executeUpdate();
-          em.flush();
-          em.clear();
-          var admin = service(em, 103, false);
-          assertEquals(Set.of(start.jobId(), workflow2, foreign.jobId()), admin.list(0, 25).stream()
-              .map(nl.saxion.e6.recondition.domain.entity.Job::getId).collect(java.util.stream.Collectors.toSet()));
-          assertEquals(Set.of(start.jobId(), workflow2, foreign.jobId()), Set.of(
-              admin.list(0, 1).getFirst().getId(), admin.list(1, 1).getFirst().getId(), admin.list(2, 1).getFirst().getId()));
-          assertTrue(admin.list(3, 1).isEmpty());
-          em.createNativeQuery("delete from job_workflow_state where job_id = :id").setParameter("id", start.jobId()).executeUpdate();
-          em.createNativeQuery("update job set workflow_write_count = 0 where id = :id").setParameter("id", start.jobId()).executeUpdate();
-          em.clear();
-          assertEquals(2, dao.countQueue(filter, false));
-          assertEquals(Set.of(start.jobId(), workflow2), Set.of(queueService.list(0, 1).getFirst().getId(), queueService.list(1, 1).getFirst().getId()));
-          em.createNativeQuery("update job set configuration_payload_id = (select id from configuration_payload where checksum = 'legacy-test') where id = :id")
-              .setParameter("id", start.jobId()).executeUpdate();
-          em.clear();
-          assertEquals(2, dao.countQueue(filter, false));
-          assertEquals(Set.of(start.jobId(), workflow2), Set.of(queueService.list(0, 1).getFirst().getId(), queueService.list(1, 1).getFirst().getId()));
           em.getTransaction().rollback();
 
           em.clear();
@@ -580,29 +538,12 @@ class JobWorkflowApplicationServicePostgresTest {
               em.getTransaction().commit();
               throw failure;
             }
-            var child = executor.submit(() -> {
-              var other = factory.createEntityManager();
-              try {
-                other.getTransaction().begin();
-                var legacy = legacyAudit(other);
-                var error = assertThrows(jakarta.ws.rs.ForbiddenException.class,
-                     () -> legacy.append(start.jobId().toString(), new JobAuditService.EventInput("legacy", "LEGACY", "detail")));
-                assertEquals(403, error.getResponse().getStatus());
-                other.getTransaction().rollback();
-              } finally {
-                if (other.getTransaction().isActive()) other.getTransaction().rollback();
-                other.close();
-              }
-              return null;
-            });
             try {
               assertThrows(TimeoutException.class, () -> stale.get(200, TimeUnit.MILLISECONDS));
-              child.get(10, TimeUnit.SECONDS);
             } finally {
               em.getTransaction().commit();
             }
             stale.get(10, TimeUnit.SECONDS);
-            child.get(10, TimeUnit.SECONDS);
           }
           assertEquals(2, result.history().size());
           assertEquals("ANSWER", result.history().getLast().type());
@@ -1684,20 +1625,6 @@ class JobWorkflowApplicationServicePostgresTest {
     return recorder;
   }
 
-  private static JobAuditService legacyAudit(EntityManager em) throws Exception {
-    var jobs = inject(new JobDao(), "em", em);
-    var authorization = inject(new JobAuthorization(), "jobs", jobs);
-    var token = mock(JsonWebToken.class);
-    when(token.getIssuer()).thenReturn("worker");
-    when(token.getSubject()).thenReturn("worker");
-    var identity = mock(SecurityIdentity.class);
-    when(identity.isWorker()).thenReturn(true);
-    when(identity.getToken()).thenReturn(token);
-    authorization.identity = identity;
-    var audit = new JobAuditService();
-    inject(audit, "authorization", authorization);
-    return inject(audit, "auditDao", inject(new JobAuditDao(), "em", em));
-  }
 
   private static int pid(EntityManager em) {
     return ((Number) em.createNativeQuery("select pg_backend_pid()").getSingleResult()).intValue();

@@ -23,19 +23,28 @@ class JobAuditServiceTest {
   @InjectMocks JobAuditService service;
 
   @Test
-  void rejectsUntrustedWorkerAndMissingSubjectBeforeWriting() {
-    var event = new JobAuditService.EventInput("event", "STEP", "detail");
-    assertThrows(ForbiddenException.class, () -> service.append("1", event));
+  void blankJobIdThrowsBadRequest() {
+    assertThrows(jakarta.ws.rs.BadRequestException.class, () -> service.list(""));
+    assertThrows(jakarta.ws.rs.BadRequestException.class, () -> service.list(null));
     verifyNoInteractions(authorization);
     verifyNoInteractions(auditDao);
   }
 
   @Test
-  void authenticatedWorkerCannotAppendLegacyAudit() {
-    assertThrows(ForbiddenException.class, () -> service.append("1",
-        new JobAuditService.EventInput("event", "STEP", "detail")));
-    verifyNoInteractions(authorization);
-    verifyNoInteractions(auditDao);
+  void appendHumanDelegatesToDaoAndThrowsOnDuplicate() {
+    var job = mock(Job.class);
+    when(job.getId()).thenReturn(1L);
+    when(job.getOrganizationId()).thenReturn(10L);
+    var user = mock(User.class);
+    when(user.getIssuer()).thenReturn("issuer");
+    when(user.getSubject()).thenReturn("subject");
+
+    when(auditDao.insertIfAbsent(any())).thenReturn(true);
+    assertDoesNotThrow(() -> service.appendHuman(job, user, "TEST", "detail"));
+    verify(auditDao).insertIfAbsent(any());
+
+    when(auditDao.insertIfAbsent(any())).thenReturn(false);
+    assertThrows(IllegalStateException.class, () -> service.appendHuman(job, user, "TEST", "detail"));
   }
 
   @Test

@@ -156,8 +156,18 @@ export const workflowService = {
   async answer(jobId: number, request: WorkflowAnswerRequest) {
     return (await appServerApi.workflowJobs.answerWorkflowJob(jobId, request)).data;
   },
-  async previewAnswer(jobId: number, request: WorkflowAnswerPreviewRequest) {
-    const data = (await appServerApi.workflowJobs.previewWorkflowAnswer(jobId, request)).data;
+  async previewAnswer(
+    jobId: number,
+    request: WorkflowAnswerPreviewRequest,
+    signal?: AbortSignal,
+  ) {
+    const data = (
+      await appServerApi.workflowJobs.previewWorkflowAnswer(
+        jobId,
+        request,
+        ...(signal ? [{ signal }] : []),
+      )
+    ).data;
     if (
       !data ||
       data.revision !== request.revision ||

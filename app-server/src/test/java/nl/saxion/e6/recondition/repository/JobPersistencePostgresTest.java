@@ -22,10 +22,6 @@ import nl.saxion.e6.recondition.domain.JobStatus;
 import nl.saxion.e6.recondition.domain.entity.ConfigurationPayload;
 import nl.saxion.e6.recondition.domain.entity.Device;
 import nl.saxion.e6.recondition.domain.entity.Job;
-import nl.saxion.e6.recondition.domain.entity.JobAttempt;
-import nl.saxion.e6.recondition.domain.entity.JobEscalationHistory;
-import nl.saxion.e6.recondition.domain.entity.JobIdempotencyResult;
-import nl.saxion.e6.recondition.domain.entity.JobStep;
 import nl.saxion.e6.recondition.domain.entity.JobWorkflowEvent;
 import nl.saxion.e6.recondition.domain.entity.JobWorkflowRuleAnswer;
 import nl.saxion.e6.recondition.domain.entity.Organization;
@@ -71,7 +67,6 @@ class JobPersistencePostgresTest {
         try {
           DeviceDao devices = inject(new DeviceDao(), em);
           JobDao jobs = inject(new JobDao(), em);
-          JobHistoryDao history = inject(new JobHistoryDao(), em);
           em.getTransaction().begin();
           long rolledBackId = jobs.allocateId();
           assertTrue(rolledBackId > 0);
@@ -86,12 +81,6 @@ class JobPersistencePostgresTest {
           Job job = jobs.save(new Job(id, em.getReference(Organization.class, 987651L), device,
               em.getReference(User.class, 987651L), em.getReference(ConfigurationPayload.class, 987651L),
               JobStatus.IN_PROGRESS, OffsetDateTime.now()));
-          job.setCurrentAction("{\"step\":1}");
-          JobStep step = new JobStep(id, "inspection", 0, "{}");
-          history.saveStep(step);
-          history.appendAttempt(new JobAttempt(step.getId(), 1, "{}", "note", "[]", "pass", 987651, OffsetDateTime.now()));
-          history.appendEscalation(new JobEscalationHistory(id, "opened", "{}", 987651, OffsetDateTime.now()));
-          history.saveResult(new JobIdempotencyResult(id, "key", "hash", "response"));
           em.getTransaction().commit();
           var evidence = inject(new StagedWorkflowEvidenceDao(), em);
           var evidenceId = UUID.randomUUID();
@@ -154,10 +143,6 @@ class JobPersistencePostgresTest {
           assertEquals(987651L, loaded.getOperator().getId());
           assertEquals(987651L, loaded.getConfigurationPayload().getId());
           assertEquals(JobStatus.IN_PROGRESS, loaded.getStatus());
-          assertEquals("{\"step\":1}", jobs.find(id, 987651).orElseThrow().getCurrentAction());
-          assertEquals("note", history.attempts(history.steps(id).getFirst().getId()).getFirst().getNotes());
-          assertEquals("opened", history.escalations(id).getFirst().getEventType());
-          assertEquals("response", history.result(id, "key").orElseThrow().getResponse());
           loaded.setOperator(em.getReference(User.class, 987652L));
           em.getTransaction().commit();
           em.clear();
@@ -173,8 +158,8 @@ class JobPersistencePostgresTest {
           assertEquals(1, rows.getInt(1));
         }
         assertEquals("23503", assertThrows(SQLException.class, () -> s.executeUpdate(
-            "INSERT INTO job(id, organization_id, device_id, operator_id, configuration_payload_id, status, action_revision, created_at) "
-                + "SELECT nextval('job_id_seq'), 987652, device_id, operator_id, configuration_payload_id, 'IN_PROGRESS', 0, now() FROM job LIMIT 1"))
+            "INSERT INTO job(id, organization_id, device_id, operator_id, configuration_payload_id, status, created_at) "
+                + "SELECT nextval('job_id_seq'), 987652, device_id, operator_id, configuration_payload_id, 'IN_PROGRESS', now() FROM job LIMIT 1"))
             .getSQLState());
         assertEquals("23514", assertThrows(SQLException.class, () -> s.executeUpdate(
             "UPDATE job SET status = 'INVALID_STATUS' WHERE id = (SELECT id FROM job LIMIT 1)"))
@@ -187,9 +172,6 @@ class JobPersistencePostgresTest {
           assertEquals(987651, rows.getLong(4));
         }
         assertEquals("P0001", assertThrows(SQLException.class, () -> s.executeUpdate("DELETE FROM workflow_evidence_association")).getSQLState());
-        assertEquals("P0001", assertThrows(SQLException.class, () -> s.executeUpdate("DELETE FROM job_attempt")).getSQLState());
-        assertEquals("P0001", assertThrows(SQLException.class, () -> s.executeUpdate("DELETE FROM job_escalation_history")).getSQLState());
-        assertEquals("P0001", assertThrows(SQLException.class, () -> s.executeUpdate("DELETE FROM job_idempotency_result")).getSQLState());
       }
     } finally {
       try (Connection connection = admin.getConnection(); var statement = connection.createStatement()) {

@@ -28,10 +28,10 @@ class WorkflowDashboardPostgresTest {
         String[] statuses = {"IN_PROGRESS", "ESCALATED", "PENDING_EVIDENCE", "COMPLETED", "SCRAPPED", "TERMINATED", "FAILED"};
         for (int i = 0; i < statuses.length; i++) {
           long id = i + 1L;
-          s.execute("INSERT INTO job(id, organization_id, device_id, operator_id, configuration_payload_id, status, created_at, action_revision) VALUES ('" + id + "', 987651, 987651, 987651, 987651, '" + statuses[i] + "', '2025-01-01', 0)");
+          s.execute("INSERT INTO job(id, organization_id, device_id, operator_id, configuration_payload_id, status, created_at) VALUES ('" + id + "', 987651, 987651, 987651, 987651, '" + statuses[i] + "', '2025-01-01')");
         }
         s.execute("INSERT INTO job_workflow_event(job_id, event_type, cursor_occurrence_id, cursor_rule_id, recorded_at) VALUES (2, 'START', null, null, '2025-01-01T11:00:00Z'), (2, 'TECH_REVIEW', 'safety-1', 'gate', '2025-01-01T12:00:00Z'), (2, 'EVIDENCE_PROGRESS', null, null, '2025-01-02T10:00:00Z')");
-        s.execute("INSERT INTO job(id, organization_id, device_id, operator_id, configuration_payload_id, status, created_at, action_revision) VALUES (99, 987651, 987651, 987651, 987652, 'IN_PROGRESS', '2025-01-01', 0)");
+        s.execute("INSERT INTO job(id, organization_id, device_id, operator_id, configuration_payload_id, status, created_at) VALUES (99, 987651, 987651, 987651, 987652, 'IN_PROGRESS', '2025-01-01')");
       }
       try (var factory = Persistence.createEntityManagerFactory("migration-metadata", Map.of("jakarta.persistence.nonJtaDataSource", source))) {
         var em = factory.createEntityManager();

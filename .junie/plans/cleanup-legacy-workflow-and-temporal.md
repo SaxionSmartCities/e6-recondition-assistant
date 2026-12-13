@@ -168,7 +168,7 @@ Verification will be performed through automated tests at both the database pers
 
 # Delivery Steps
 
-###   Step 1: Purge root Temporal artifacts and obsolete database schema in baseline migration
+### ✓ Step 1: Purge root Temporal artifacts and obsolete database schema in baseline migration
 The local Temporal runtime artifacts and deprecated database schema elements are purged, leaving a clean baseline schema aligned with the current workflow model.
 
 - Remove the root `temporal/` runtime directory (containing `temporal.exe` and `temporal.db`) and ensure it is listed in `.gitignore`.
@@ -176,7 +176,7 @@ The local Temporal runtime artifacts and deprecated database schema elements are
 - Remove the `reject_job_history_mutation()` PL/pgSQL function and associated triggers (`job_attempt_immutable`, `job_escalation_history_immutable`, `job_idempotency_result_immutable`).
 - Remove obsolete columns from the `job` table definition (`action_revision`, `current_action`) and drop outdated constraints or indices referencing removed tables.
 
-###   Step 2: Remove legacy backend entities, DAOs, and unused Job entity fields
+### ✓ Step 2: Remove legacy backend entities, DAOs, and unused Job entity fields
 Dead entities, projections, and DAOs belonging to the superseded workflow model are deleted from the backend domain and repository packages.
 
 - Delete `JobStep.java`, `JobAttempt.java`, `JobEscalationHistory.java`, and `JobIdempotencyResult.java` from `nl.saxion.e6.recondition.domain.entity`.
@@ -186,7 +186,7 @@ Dead entities, projections, and DAOs belonging to the superseded workflow model 
 - Update `WorkflowDashboardResource.java` to use `job.getVersion()` instead of `job.getActionRevision()` for dashboard job revision exposure.
 - Purge dead legacy methods from `JobDao.java` (`findActionRevision`, `updateExecutionState`, `claimActionRevision`, etc.) while retaining queries supporting the new workflow model and dashboard.
 
-###   Step 3: Remove obsolete JobEvidence REST resources, service, and OpenAPI endpoints
+### ✓ Step 3: Remove obsolete JobEvidence REST resources, service, and OpenAPI endpoints
 Obsolete JobEvidence endpoints, service implementations, and OpenAPI contracts are completely retired in favor of the active staged workflow evidence pipeline.
 
 - Delete `JobEvidenceResource.java` from `nl.saxion.e6.recondition.resource.v1`.
@@ -195,7 +195,7 @@ Obsolete JobEvidence endpoints, service implementations, and OpenAPI contracts a
 - In `JobAuditService.java`, remove the disabled worker stub method `append(String jobId, EventInput input)` and associated unused DTOs while preserving `list()` and `appendHuman()`.
 - Regenerate backend OpenAPI interfaces and models via Gradle (`:app-server:openApiGenerate`).
 
-###   Step 4: Update test suite, quality checks, and tasks documentation
+### ✓ Step 4: Update test suite, quality checks, and tasks documentation
 The backend test suite and documentation are updated to verify that all tests, Spotless formatting, and quality checks pass after legacy removal.
 
 - Delete legacy test classes: `JobHistoryDaoTest.java`, `JobEvidenceResourceTest.java`, and `JobEvidenceDaoTest.java`.

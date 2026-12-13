@@ -35,10 +35,6 @@ public class Job {
   @Enumerated(EnumType.STRING) @Column(nullable = false) private JobStatus status;
   /** Stored workflow cursor. */
   @Column(columnDefinition = "text") private String cursor;
-  /** Revision of the current action. */
-  @Column(name = "action_revision", nullable = false) private long actionRevision;
-  /** Stored current action. */
-  @Column(name = "current_action", columnDefinition = "text") private String currentAction;
   /** Stored escalation context. */
   @Column(name = "escalation_context", columnDefinition = "text") private String escalationContext;
   /** Time the job was created. */
@@ -72,8 +68,6 @@ public class Job {
   public long getConfigurationPayloadId() { return configurationPayload.getId(); }
   public JobStatus getStatus() { return status; }
   public String getCursor() { return cursor; }
-  public long getActionRevision() { return actionRevision; }
-  public String getCurrentAction() { return currentAction; }
   public String getEscalationContext() { return escalationContext; }
   public OffsetDateTime getCreatedAt() { return createdAt; }
   public long getVersion() { return version; }
@@ -81,7 +75,5 @@ public class Job {
   public void setOperator(User operator) { this.operator = operator; }
   public void setStatus(JobStatus status) { this.status = status; }
   public void setCursor(String cursor) { this.cursor = cursor; }
-  public void setActionRevision(long actionRevision) { this.actionRevision = actionRevision; }
-  public void setCurrentAction(String currentAction) { this.currentAction = currentAction; }
   public void setEscalationContext(String escalationContext) { this.escalationContext = escalationContext; }
 }

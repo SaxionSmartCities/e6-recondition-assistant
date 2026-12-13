@@ -64,7 +64,7 @@ class StagedWorkflowEvidenceServiceTest {
     assertThrows(BadRequestException.class, () -> service.stagePreStart(id, "bad token", EvidenceContext.INTAKE, "image/jpeg", jpeg));
     assertThrows(BadRequestException.class, () -> service.stagePreStart(id, "token", EvidenceContext.INTAKE, "image/png", jpeg));
     assertThrows(BadRequestException.class, () -> service.stagePreStart(id, "token", EvidenceContext.INTAKE, "image/jpeg", new byte[] {(byte) 255, (byte) 216, (byte) 255, 1}));
-    assertThrows(BadRequestException.class, () -> service.stagePreStart(id, "token", EvidenceContext.INTAKE, "image/jpeg", new byte[JobEvidenceService.MAX_BYTES + 1]));
+    assertThrows(BadRequestException.class, () -> service.stagePreStart(id, "token", EvidenceContext.INTAKE, "image/jpeg", new byte[StagedWorkflowEvidenceService.MAX_BYTES + 1]));
     verifyNoInteractions(evidence);
   }
 

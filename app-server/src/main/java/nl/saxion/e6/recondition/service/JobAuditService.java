@@ -14,15 +14,8 @@ public class JobAuditService {
   @Inject private JobAuthorization authorization;
   @Inject private JobAuditDao auditDao;
 
-  public record EventInput(String eventId, String eventType, String detail) {}
-
   public record Event(Long jobId, String eventId, long organizationId, String eventType,
                       String detail, String actorIssuer, String actorSubject, String recordedAt) {}
-
-  @Transactional
-  public void append(String jobId, EventInput input) {
-    throw new ForbiddenException("Worker audit writes are disabled");
-  }
 
   @Transactional
   public List<Event> list(String jobId) {

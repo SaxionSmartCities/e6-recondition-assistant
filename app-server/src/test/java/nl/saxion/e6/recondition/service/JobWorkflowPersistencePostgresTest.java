@@ -44,14 +44,13 @@ class JobWorkflowPersistencePostgresTest {
         s.execute("INSERT INTO device_type(id, device_family) VALUES (987651, 987651)");
         s.execute("INSERT INTO device(id, organization_id, identifier, device_type_id) VALUES (987651, 987651, 'serial', 987651)");
         s.execute("INSERT INTO configuration_payload(id, payload, schema_version, checksum, record_version, created_at, created_by) VALUES (987651, '{}', '1', 'runtime-test', 0, now(), 987651)");
-        s.execute("INSERT INTO job(id, organization_id, device_id, operator_id, configuration_payload_id, status, cursor, action_revision, created_at) VALUES ('" + id + "', 987651, 987651, 987651, 987651, 'IN_PROGRESS', 'legacy', 3, now())");
+        s.execute("INSERT INTO job(id, organization_id, device_id, operator_id, configuration_payload_id, status, cursor, created_at) VALUES ('" + id + "', 987651, 987651, 987651, 987651, 'IN_PROGRESS', 'legacy', now())");
       }
-      try (var c = source.getConnection(); var s = c.createStatement(); var rs = s.executeQuery("SELECT cursor, action_revision, record_version, workflow_write_count FROM job WHERE id = '" + id + "'")) {
+      try (var c = source.getConnection(); var s = c.createStatement(); var rs = s.executeQuery("SELECT cursor, record_version, workflow_write_count FROM job WHERE id = '" + id + "'")) {
         assertTrue(rs.next());
         assertEquals("legacy", rs.getString(1));
-        assertEquals(3, rs.getLong(2));
+        assertEquals(0, rs.getLong(2));
         assertEquals(0, rs.getLong(3));
-        assertEquals(0, rs.getLong(4));
       }
       try (var factory = Persistence.createEntityManagerFactory("migration-metadata", Map.of("jakarta.persistence.nonJtaDataSource", source))) {
         EntityManager em = factory.createEntityManager();

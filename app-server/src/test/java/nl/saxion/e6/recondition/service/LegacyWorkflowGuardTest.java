@@ -4,9 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import jakarta.ws.rs.ClientErrorException;
-import java.util.UUID;
 import nl.saxion.e6.recondition.domain.entity.Job;
-import nl.saxion.e6.recondition.domain.entity.User;
 import nl.saxion.e6.recondition.repository.JobDao;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -26,28 +24,5 @@ class LegacyWorkflowGuardTest {
     when(jobs.hasWorkflowRuntime(id)).thenReturn(false, true);
     assertDoesNotThrow(() -> guard.requireLegacyJob(job));
     assertEquals(409, assertThrows(ClientErrorException.class, () -> guard.requireLegacyJob(job)).getResponse().getStatus());
-  }
-
-  @Test void childWritesGuardTheLockedJob() {
-    var auth = mock(JobAuthorization.class);
-    var job = mock(Job.class);
-    var user = new User();
-    when(auth.authorizeJob("job", false)).thenReturn(user);
-    when(auth.job("job", true)).thenReturn(job);
-    doThrow(new ClientErrorException(409)).when(auth).requireLegacyJob(job);
-    var evidence = new JobEvidenceService();
-    evidence.authorization = auth;
-    assertThrows(ClientErrorException.class, () -> evidence.upload("job", UUID.randomUUID().toString(), "image/jpeg", new byte[] {(byte) 255, (byte) 216, (byte) 255}));
-    var audit = new JobAuditService();
-    try {
-      var authField = JobAuditService.class.getDeclaredField("authorization");
-      authField.setAccessible(true);
-      authField.set(audit, auth);
-    } catch (ReflectiveOperationException e) {
-      throw new AssertionError(e);
-    }
-    assertThrows(jakarta.ws.rs.ForbiddenException.class, () -> audit.append("job", new JobAuditService.EventInput("id", "type", "detail")));
-    verify(auth).job("job", true);
-    verify(auth).requireLegacyJob(job);
   }
 }

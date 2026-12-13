@@ -24,7 +24,6 @@ import nl.saxion.e6.recondition.resource.v1.ConfigurationVersionsResource;
 import nl.saxion.e6.recondition.resource.v1.DeviceFamiliesResource;
 import nl.saxion.e6.recondition.resource.v1.DeviceTypesResource;
 import nl.saxion.e6.recondition.resource.v1.JobAuditResource;
-import nl.saxion.e6.recondition.resource.v1.JobEvidenceResource;
 import nl.saxion.e6.recondition.resource.v1.OrganizationsResource;
 import nl.saxion.e6.recondition.resource.v1.RiskCharacteristicsResource;
 import nl.saxion.e6.recondition.resource.v1.RulesResource;
@@ -80,7 +79,6 @@ public class RestApplication extends Application {
     resources.add(DeviceFamiliesResource.class);
     resources.add(DeviceTypesResource.class);
     resources.add(JobAuditResource.class);
-    resources.add(JobEvidenceResource.class);
     resources.add(OrganizationsResource.class);
     resources.add(RiskCharacteristicsResource.class);
     resources.add(RulesResource.class);

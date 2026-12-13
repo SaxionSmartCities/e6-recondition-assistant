@@ -66,7 +66,7 @@ class WorkflowPreviewServicePostgresTest {
         sql("INSERT INTO config_section_rule(configuration_section_id, rule_id, sort_order) VALUES (1, 1, 1), (2, 2, 1)");
         sql("INSERT INTO device(id, organization_id, identifier, device_type_id) VALUES (1, 1, 'existing-device', 1)");
         sql("INSERT INTO configuration_payload(id, payload, schema_version, checksum, record_version, created_at, created_by) VALUES (987651, '{}', '1', 'existing-payload', 0, now(), 1)");
-        sql("INSERT INTO job(id, organization_id, device_id, operator_id, configuration_payload_id, status, cursor, action_revision, created_at) VALUES (1, 1, 1, 1, 987651, 'IN_PROGRESS', 'legacy', 3, now())");
+        sql("INSERT INTO job(id, organization_id, device_id, operator_id, configuration_payload_id, status, cursor, created_at) VALUES (1, 1, 1, 1, 987651, 'IN_PROGRESS', 'legacy', now())");
         factory = Persistence.createEntityManagerFactory("migration-metadata", Map.of("jakarta.persistence.nonJtaDataSource", source));
         em = factory.createEntityManager();
         user = em.find(User.class, 1L);

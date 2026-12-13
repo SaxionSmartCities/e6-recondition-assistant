@@ -94,8 +94,8 @@ async function main() {
       INSERT INTO configuration_payload(id, payload, schema_version, checksum, record_version, created_at, created_by)
       VALUES (987651, '{"formatVersion":3,"sourceConfigurations":[{"id":987651,"versionNumber":1,"status":"PUBLISHED","configurationSet":{"id":987651,"displayName":"RetentionSet","scopeType":"ORGANIZATION"}}],"sections":[]}', 'workflow-snapshot/3', 'retention-checksum', 0, now(), 987651);
 
-      INSERT INTO job(id, organization_id, device_id, operator_id, configuration_payload_id, status, created_at, action_revision)
-      VALUES ('1001', 987651, 987651, 987651, 987651, 'IN_PROGRESS', now(), 3);
+      INSERT INTO job(id, organization_id, device_id, operator_id, configuration_payload_id, status, created_at)
+      VALUES ('1001', 987651, 987651, 987651, 987651, 'IN_PROGRESS', now());
 
       INSERT INTO job_workflow_event(id, job_id, event_type)
       VALUES (11, '1001', 'START'),
@@ -134,7 +134,7 @@ async function main() {
     docker('exec', pg, 'psql', '-X', '-v', 'ON_ERROR_STOP=1', '-U', 'ra', '-d', 'ra', '-c', seedSql);
 
     console.log('4. Verifying pre-restart row counts and states...');
-    assert.equal(query("SELECT count(*) FROM job WHERE id = '1001' AND status = 'IN_PROGRESS' AND action_revision = 3"), '1');
+    assert.equal(query("SELECT count(*) FROM job WHERE id = '1001' AND status = 'IN_PROGRESS'"), '1');
     assert.equal(query("SELECT count(*) FROM job_workflow_event WHERE job_id = '1001'"), '3');
     assert.equal(query("SELECT count(*) FROM workflow_evidence_requirement WHERE job_id = '1001'"), '3');
     assert.equal(query("SELECT reason FROM workflow_evidence_waiver WHERE id = 101"), 'Camera unavailable during intake');
@@ -159,8 +159,8 @@ async function main() {
     assert.equal(postRestartFlywayCount, '5', 'Flyway history must not be wiped on restart');
 
     // Verify core job state
-    assert.equal(query("SELECT count(*) FROM job WHERE id = '1001' AND status = 'IN_PROGRESS' AND action_revision = 3"), '1',
-      'Job state and action_revision must survive restart');
+    assert.equal(query("SELECT count(*) FROM job WHERE id = '1001' AND status = 'IN_PROGRESS'"), '1',
+      'Job state must survive restart');
 
     // Verify workflow events
     const eventTypes = query("SELECT string_agg(event_type, ',' ORDER BY id) FROM job_workflow_event WHERE job_id = '1001'");

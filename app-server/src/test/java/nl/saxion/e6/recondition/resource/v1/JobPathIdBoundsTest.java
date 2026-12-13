@@ -11,7 +11,7 @@ class JobPathIdBoundsTest {
   @Test
   void allJobEndpointsRejectOutOfRangeIdsAndAcceptBoundaries() throws Exception {
     var resources = List.of(new WorkflowJobsResource(), new WorkflowEvidenceAssociationsResource(),
-        new StagedWorkflowEvidenceResource(), new JobEvidenceResource(), new JobAuditResource());
+        new StagedWorkflowEvidenceResource(), new JobAuditResource());
     int endpoints = 0;
     for (var resource : resources) {
       for (var method : resource.getClass().getDeclaredMethods()) {
@@ -37,6 +37,6 @@ class JobPathIdBoundsTest {
         }
       }
     }
-    assertEquals(17, endpoints);
+    assertEquals(14, endpoints);
   }
 }

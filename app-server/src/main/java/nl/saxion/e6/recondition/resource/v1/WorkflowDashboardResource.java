@@ -35,7 +35,7 @@ public class WorkflowDashboardResource implements WorkflowDashboardApi {
         .deviceIdentifier(device.getIdentifier()).deviceTypeId(device.getDeviceTypeId())
         .deviceFamilyId(entry.row().deviceFamilyId()).operatorDisplayName(entry.row().operatorDisplayName())
         .currentSectionKey(entry.sectionKey()).currentSectionName(entry.sectionName())
-        .revision(job.getActionRevision())
+        .revision(job.getVersion())
         .escalation(escalation == null ? null : new WorkflowDashboardEscalation()
             .escalatedAt(escalation.escalatedAt())
             .cause(WorkflowDashboardEscalation.CauseEnum.valueOf(escalation.cause().name()))

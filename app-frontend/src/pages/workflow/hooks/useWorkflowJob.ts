@@ -148,18 +148,39 @@ export function useWorkflowJob(jobId: number | undefined): UseWorkflowJobReturn 
   const current = state && state.lifecycle === 'IN_PROGRESS' ? currentRule(state, payload) : null;
   const hazardous = current?.rule.type === 'SAFETY_GATE' && answer === current.rule.hazardousAnswer;
   const previewResult = current?.rule.type === 'SAFETY_GATE' ? (hazardous ? 'FAIL' : 'PASS') : answer;
-  const previewKey = state && state.jobId === jobId && state.cursor && answer && current && !hazardous && ['PASS', 'FAIL'].includes(previewResult)
+  const previewKey = state && state.jobId === jobId && state.cursor && answer && current && !hazardous && ['PASS', 'FAIL'].includes(previewResult) && !flightRef.current && !busy
     ? JSON.stringify([state.jobId, state.revision, state.cursor.occurrenceId, state.cursor.ruleId, previewResult]) : '';
 
   useEffect(() => {
-    if (!previewKey) return;
+    if (!previewKey || flightRef.current || busy) return;
+    const controller = new AbortController();
     let active = true;
     const [id, revision, occurrenceId, ruleId, result] = JSON.parse(previewKey);
-    void workflowService.previewAnswer(id, { revision, cursor: { occurrenceId, ruleId }, answer: result }).then((value) => {
-      if (active) setPreview({ key: previewKey, status: 'ready', final: value.disposition === 'COMPLETED' || value.disposition === 'SCRAPPED' });
-    }).catch(() => { if (active) setPreview({ key: previewKey, status: 'error', final: false }); });
-    return () => { active = false; };
-  }, [previewKey, _previewRetry]);
+    void workflowService
+      .previewAnswer(
+        id,
+        { revision, cursor: { occurrenceId, ruleId }, answer: result },
+        controller.signal,
+      )
+      .then((value) => {
+        if (active) {
+          setPreview({
+            key: previewKey,
+            status: 'ready',
+            final: value.disposition === 'COMPLETED' || value.disposition === 'SCRAPPED',
+          });
+        }
+      })
+      .catch((err) => {
+        if (axios.isCancel(err) || !active) return;
+        if (axios.isAxiosError(err) && err.response?.status === 409) return;
+        if (active) setPreview({ key: previewKey, status: 'error', final: false });
+      });
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [previewKey, _previewRetry, busy]);
 
   const activePreview = preview?.key === previewKey && previewKey ? preview : null;
   const uncertainKey = `restricted-workflow-uncertain:${jobId}`;
