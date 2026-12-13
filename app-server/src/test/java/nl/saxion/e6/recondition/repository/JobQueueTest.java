@@ -12,7 +12,6 @@ import nl.saxion.e6.recondition.domain.JobStatus;
 import nl.saxion.e6.recondition.domain.entity.Device;
 import nl.saxion.e6.recondition.domain.entity.Job;
 import nl.saxion.e6.recondition.domain.entity.JobWorkflowEvent;
-import nl.saxion.e6.recondition.domain.entity.JobWorkflowState;
 import org.junit.jupiter.api.Test;
 
 class JobQueueTest {
@@ -41,8 +40,8 @@ class JobQueueTest {
       var closed = new Job(2L, org, device, operator, payload, JobStatus.COMPLETED, now);
       var rejected = new Job(3L, org, device, operator, payload, JobStatus.TERMINATED, now);
       var other = new Job(4L, otherOrg, otherDevice, otherOperator, payload, JobStatus.IN_PROGRESS, now);
+      open.markWorkflowWrite();
       em.persist(open); em.persist(closed); em.persist(rejected); em.persist(other);
-      em.persist(new JobWorkflowState(open.getId(), "snapshot", JobStatus.IN_PROGRESS, null));
       em.persist(new JobWorkflowEvent(closed, "ANSWER"));
       em.getTransaction().commit();
 

@@ -20,12 +20,12 @@ import java.security.MessageDigest;
 import java.util.HexFormat;
 import javax.imageio.ImageIO;
 import nl.saxion.e6.recondition.domain.EvidenceContext;
+import nl.saxion.e6.recondition.domain.entity.ConfigurationPayload;
 import nl.saxion.e6.recondition.domain.entity.FileDescriptor;
 import nl.saxion.e6.recondition.domain.entity.Job;
 import nl.saxion.e6.recondition.domain.entity.Organization;
 import nl.saxion.e6.recondition.domain.entity.User;
 import nl.saxion.e6.recondition.repository.JobDao;
-import nl.saxion.e6.recondition.repository.JobWorkflowStateDao;
 import nl.saxion.e6.recondition.repository.StagedWorkflowEvidenceDao;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -40,7 +40,6 @@ class StagedWorkflowEvidenceServiceTest {
   @Mock JobAuthorization authorization;
   @Mock JobRevisionBoundary revisions;
   @Mock JobDao jobs;
-  @Mock JobWorkflowStateDao states;
   @Mock StagedWorkflowEvidenceDao evidence;
   @Mock FileManager files;
   @Mock TransactionSynchronizationRegistry transactions;
@@ -76,9 +75,11 @@ class StagedWorkflowEvidenceServiceTest {
 
   @Test void rejectsClosedAndStaleJobsBeforeFileCreation() {
     var job = mock(Job.class);
+    var payload = mock(ConfigurationPayload.class);
+    when(payload.getPayload()).thenReturn("snapshot");
+    when(job.getConfigurationPayload()).thenReturn(payload);
     when(job.getOrganizationId()).thenReturn(10L);
     when(revisions.lock(jobId, 10)).thenReturn(Optional.of(job));
-    when(states.findSnapshot(jobId)).thenReturn(Optional.of("snapshot"));
     when(evidence.reserve(any())).thenReturn(true);
     when(job.getStatus()).thenReturn(nl.saxion.e6.recondition.domain.JobStatus.COMPLETED, nl.saxion.e6.recondition.domain.JobStatus.IN_PROGRESS);
     assertThrows(ClientErrorException.class, () -> service.stageJob(id, jobId, 0, EvidenceContext.FINAL, "image/jpeg", jpeg));
@@ -98,11 +99,13 @@ class StagedWorkflowEvidenceServiceTest {
 
   @Test void stagesJobAndReturnsFileMetadataAndRevision() throws Exception {
     var job = mock(Job.class);
+    var payload = mock(ConfigurationPayload.class);
+    when(payload.getPayload()).thenReturn("snapshot");
+    when(job.getConfigurationPayload()).thenReturn(payload);
     when(job.getOrganizationId()).thenReturn(10L);
     when(job.getStatus()).thenReturn(nl.saxion.e6.recondition.domain.JobStatus.IN_PROGRESS);
     when(job.getVersion()).thenReturn(4L);
     when(revisions.lock(jobId, 10)).thenReturn(Optional.of(job));
-    when(states.findSnapshot(jobId)).thenReturn(Optional.of("snapshot"));
     when(evidence.reserve(any())).thenReturn(true);
     when(files.getPath(any())).thenReturn(Path.of("test-file"));
     when(files.create(any())).thenAnswer(invocation -> {

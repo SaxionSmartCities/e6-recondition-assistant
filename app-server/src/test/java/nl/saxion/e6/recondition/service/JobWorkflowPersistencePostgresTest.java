@@ -22,7 +22,6 @@ import nl.saxion.e6.recondition.repository.JobDao;
 import nl.saxion.e6.recondition.repository.JobWorkflowEventDao;
 import nl.saxion.e6.recondition.repository.JobWorkflowInvalidationDao;
 import nl.saxion.e6.recondition.repository.JobWorkflowRuleAnswerDao;
-import nl.saxion.e6.recondition.repository.JobWorkflowStateDao;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 
@@ -43,7 +42,7 @@ class JobWorkflowPersistencePostgresTest {
         s.execute("INSERT INTO device_family(id) VALUES (987651)");
         s.execute("INSERT INTO device_type(id, device_family) VALUES (987651, 987651)");
         s.execute("INSERT INTO device(id, organization_id, identifier, device_type_id) VALUES (987651, 987651, 'serial', 987651)");
-        s.execute("INSERT INTO configuration_payload(id, payload, schema_version, checksum, record_version, created_at, created_by) VALUES (987651, '{}', '1', 'runtime-test', 0, now(), 987651)");
+        s.execute("INSERT INTO configuration_payload(id, payload, schema_version, checksum, record_version, created_at, created_by) VALUES (987651, '" + SNAPSHOT + "', '1', 'runtime-test', 0, now(), 987651)");
         s.execute("INSERT INTO job(id, organization_id, device_id, operator_id, configuration_payload_id, status, created_at) VALUES ('" + id + "', 987651, 987651, 987651, 987651, 'IN_PROGRESS', now())");
       }
       try (var c = source.getConnection(); var s = c.createStatement(); var rs = s.executeQuery("SELECT record_version, workflow_write_count FROM job WHERE id = '" + id + "'")) {
@@ -139,7 +138,7 @@ class JobWorkflowPersistencePostgresTest {
           em.close();
         }
       }
-      try (var c = source.getConnection(); var s = c.createStatement(); var rs = s.executeQuery("SELECT (SELECT count(*) FROM job_workflow_event), (SELECT count(*) FROM job_workflow_rule_answer), (SELECT count(*) FROM job_workflow_invalidation), (SELECT lifecycle FROM job_workflow_state), (SELECT record_version FROM job WHERE id = '" + id + "')")) {
+      try (var c = source.getConnection(); var s = c.createStatement(); var rs = s.executeQuery("SELECT (SELECT count(*) FROM job_workflow_event), (SELECT count(*) FROM job_workflow_rule_answer), (SELECT count(*) FROM job_workflow_invalidation), (SELECT status FROM job WHERE id = '" + id + "'), (SELECT record_version FROM job WHERE id = '" + id + "')")) {
         assertTrue(rs.next());
         assertEquals(3, rs.getInt(1));
         assertEquals(2, rs.getInt(2));
@@ -183,13 +182,10 @@ class JobWorkflowPersistencePostgresTest {
     var writer = new JobWorkflowPersistence();
     inject(writer, "jobs", jobs);
     inject(writer, "revisions", injectBoundary(jobs));
-    var states = new JobWorkflowStateDao();
     var events = new JobWorkflowEventDao();
     var outcomes = new JobWorkflowRuleAnswerDao();
     var invalidations = new JobWorkflowInvalidationDao();
-    for (var dao : List.of(states, events, outcomes, invalidations)) inject(dao, "em", em);
-    inject(states, "jobs", jobs);
-    inject(writer, "states", states);
+    for (var dao : List.of(events, outcomes, invalidations)) inject(dao, "em", em);
     inject(writer, "events", events);
     inject(writer, "eventOutcomes", outcomes);
     inject(writer, "invalidations", invalidations);

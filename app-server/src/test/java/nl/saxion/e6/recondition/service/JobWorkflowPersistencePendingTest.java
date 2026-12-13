@@ -6,12 +6,13 @@ import static org.mockito.Mockito.*;
 import java.util.List;
 import java.util.Optional;
 import nl.saxion.e6.recondition.domain.JobStatus;
+import nl.saxion.e6.recondition.domain.entity.ConfigurationPayload;
 import nl.saxion.e6.recondition.domain.entity.Job;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowCursor;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowExecution;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowInvalidation;
+import nl.saxion.e6.recondition.repository.JobDao;
 import nl.saxion.e6.recondition.repository.JobWorkflowEventDao;
-import nl.saxion.e6.recondition.repository.JobWorkflowStateDao;
 import org.junit.jupiter.api.Test;
 
 class JobWorkflowPersistencePendingTest {
@@ -34,15 +35,17 @@ class JobWorkflowPersistencePendingTest {
   void recordsPendingAnswerAndReviewAndRejectsOtherEvents() throws Exception {
     var writer = new JobWorkflowPersistence();
     var revisions = mock(JobRevisionBoundary.class);
-    var states = mock(JobWorkflowStateDao.class);
+    var jobs = mock(JobDao.class);
     var events = mock(JobWorkflowEventDao.class);
     var job = mock(Job.class);
+    var payload = mock(ConfigurationPayload.class);
+    when(payload.getPayload()).thenReturn(SNAPSHOT);
+    when(job.getConfigurationPayload()).thenReturn(payload);
     var id = 1L;
     var cursor = new WorkflowCursor("occurrence", "rule");
     when(revisions.lock(id, 1)).thenReturn(Optional.of(job));
-    when(states.findSnapshot(id)).thenReturn(Optional.empty());
     inject(writer, "revisions", revisions);
-    inject(writer, "states", states);
+    inject(writer, "jobs", jobs);
     inject(writer, "events", events);
     var empty = new WorkflowInvalidation(List.of());
 

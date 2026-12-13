@@ -588,7 +588,7 @@ class JobWorkflowApplicationServicePostgresTest {
 
           em.clear();
           em.getTransaction().begin();
-          em.createNativeQuery("delete from job_workflow_state where job_id = :job")
+          em.createNativeQuery("update job set workflow_write_count = 0, cursor_occurrence_id = null, cursor_rule_id = null where id = :job")
               .setParameter("job", missing.jobId()).executeUpdate();
           em.createNativeQuery("insert into job_workflow_event (job_id, event_type) values (:job, 'ANSWER')")
               .setParameter("job", corrupt.jobId()).executeUpdate();
@@ -614,7 +614,7 @@ class JobWorkflowApplicationServicePostgresTest {
                     && a.getDetail().contains("\"next\":\"FAILED\"")));
             assertTrue(runtime(em).readEvents(broken.jobId(), 101).stream().noneMatch(e -> e.type().equals("FAILURE")));
             if (broken == missing) assertTrue(runtime(em).readState(broken.jobId(), 101).isEmpty());
-            else assertEquals(broken.state().lifecycle(), runtime(em).readState(broken.jobId(), 101).orElseThrow().lifecycle());
+            else assertEquals(nl.saxion.e6.recondition.domain.JobStatus.FAILED, runtime(em).readState(broken.jobId(), 101).orElseThrow().lifecycle());
             em.getTransaction().commit();
           }
 
@@ -1605,7 +1605,6 @@ class JobWorkflowApplicationServicePostgresTest {
     var jobs = inject(new JobDao(), "em", em);
     inject(runtime, "jobs", jobs);
     inject(runtime, "revisions", inject(new JobRevisionBoundary(), "jobs", jobs));
-    inject(runtime, "states", inject(inject(new JobWorkflowStateDao(), "em", em), "jobs", jobs));
     inject(runtime, "events", inject(new JobWorkflowEventDao(), "em", em));
     inject(runtime, "eventOutcomes", inject(new JobWorkflowRuleAnswerDao(), "em", em));
     inject(runtime, "invalidations", inject(new JobWorkflowInvalidationDao(), "em", em));

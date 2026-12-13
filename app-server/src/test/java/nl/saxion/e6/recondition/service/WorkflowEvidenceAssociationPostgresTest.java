@@ -8,7 +8,6 @@ import nl.saxion.e6.recondition.domain.entity.User;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowCursor;
 import nl.saxion.e6.recondition.repository.JobDao;
 import nl.saxion.e6.recondition.repository.JobWorkflowRuleAnswerDao;
-import nl.saxion.e6.recondition.repository.JobWorkflowStateDao;
 import nl.saxion.e6.recondition.repository.UserDao;
 import nl.saxion.e6.recondition.repository.WorkflowEvidenceAssociationDao;
 import nl.saxion.e6.recondition.repository.WorkflowEvidenceCorrectionDao;
@@ -91,7 +90,6 @@ class WorkflowEvidenceAssociationPostgresTest {
                 var em = factory.createEntityManager();
                 try {
                     var service = new WorkflowEvidenceAssociationService();
-                    service.states = injectEm(new JobWorkflowStateDao(), em);
                     service.associations = injectEm(new WorkflowEvidenceAssociationDao(), em);
                     service.answers = injectEm(new JobWorkflowRuleAnswerDao(), em);
                     service.corrections = injectEm(new WorkflowEvidenceCorrectionDao(), em);
@@ -176,7 +174,6 @@ class WorkflowEvidenceAssociationPostgresTest {
         s.execute("INSERT INTO device(id, organization_id, identifier, device_type_id) VALUES (987651, 987651, 'one', 987651), (987652, 987652, 'two', 987651)");
         s.execute("INSERT INTO configuration_payload(id, payload, schema_version, checksum, record_version, created_at, created_by) VALUES (987651, '{\"formatVersion\":3,\"sourceConfigurations\":[{\"id\":1,\"versionNumber\":1,\"status\":\"PUBLISHED\",\"configurationSet\":{\"id\":1,\"displayName\":\"Test\",\"scopeType\":\"ORGANIZATION\"}}],\"sections\":[]}', 'workflow-snapshot/3', 'evidence', 0, now(), 987651)");
         s.execute("INSERT INTO job(id, organization_id, device_id, operator_id, configuration_payload_id, status, created_at) VALUES ('" + JOB + "', 987651, 987651, 987651, 987651, 'COMPLETED', now()), ('" + OTHER + "', 987652, 987652, 987652, 987651, 'IN_PROGRESS', now())");
-        s.execute("INSERT INTO job_workflow_state(job_id, snapshot, lifecycle) VALUES ('" + JOB + "', '{}', 'COMPLETED'), ('" + OTHER + "', '{}', 'IN_PROGRESS')");
         for (int i = 1; i <= 5; i++) {
             boolean other = i == 5;
             String job = other ? OTHER.toString() : JOB.toString();

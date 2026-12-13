@@ -13,14 +13,12 @@ import nl.saxion.e6.recondition.domain.EvidenceContext;
 import nl.saxion.e6.recondition.domain.entity.User;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowCursor;
 import nl.saxion.e6.recondition.repository.JobWorkflowRuleAnswerDao;
-import nl.saxion.e6.recondition.repository.JobWorkflowStateDao;
 import nl.saxion.e6.recondition.repository.WorkflowEvidenceAssociationDao;
 import nl.saxion.e6.recondition.repository.WorkflowEvidenceCorrectionDao;
 
 @ApplicationScoped
 public class WorkflowEvidenceAssociationService {
   @Inject JobAuthorization authorization;
-  @Inject JobWorkflowStateDao states;
   @Inject WorkflowEvidenceAssociationDao associations;
   @Inject JobWorkflowRuleAnswerDao answers;
   @Inject WorkflowEvidenceCorrectionDao corrections;
@@ -41,12 +39,11 @@ public class WorkflowEvidenceAssociationService {
     var actor = authorization.authorizeJob(jobId.toString(), false);
     var job = authorization.job(jobId.toString(), true);
     authorization.authorizeOwner(actor, job);
-    var state = states.find(jobId, job.getOrganizationId())
-        .orElseThrow(() -> new NotFoundException("Workflow job not found"));
+    if (job.getConfigurationPayload() == null) throw new NotFoundException("Workflow job not found");
     boolean canCorrect = true;
     try { authorization.authorizeEvidence(actor, job); }
     catch (jakarta.ws.rs.ForbiddenException e) { canCorrect = false; }
-    if (state.lifecycle().isTerminal()) canCorrect = false;
+    if (job.getStatus().isTerminal()) canCorrect = false;
     var all = associations.findByJob(jobId);
     var chain = corrections.findByJob(jobId);
     var replacements = chain.stream().map(c -> c.getReplacement().getEvidence().getId()).collect(java.util.stream.Collectors.toSet());
@@ -57,7 +54,7 @@ public class WorkflowEvidenceAssociationService {
       var first = metadata(original, jobId);
       return new HistoryItem(first, entries.isEmpty() ? first : entries.getLast().replacement(), entries);
     }).toList();
-    return new History(state.revision(), canCorrect, items);
+    return new History(job.getVersion(), canCorrect, items);
   }
 
   public Set<UUID> intakeIds(Long jobId, String startToken) {
@@ -91,7 +88,8 @@ public class WorkflowEvidenceAssociationService {
   public List<Metadata> list(Long jobId) {
     if (jobId == null) throw new jakarta.ws.rs.BadRequestException("Invalid job ID");
     authorization.authorizeJob(jobId.toString(), false);
-    if (states.findSnapshot(jobId).isEmpty()) throw new NotFoundException("Workflow job not found");
+    var job = authorization.job(jobId.toString(), false);
+    if (job.getConfigurationPayload() == null) throw new NotFoundException("Workflow job not found");
     var replacements = corrections.findByJob(jobId).stream().map(c -> c.getReplacement().getEvidence().getId())
         .collect(java.util.stream.Collectors.toSet());
     return associations.findByJob(jobId).stream().filter(a -> !replacements.contains(a.getEvidence().getId()))

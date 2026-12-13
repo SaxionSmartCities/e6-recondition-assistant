@@ -40,7 +40,6 @@
         <class>nl.saxion.e6.recondition.domain.entity.WorkflowEvidenceWaiver</class>
         <class>nl.saxion.e6.recondition.domain.entity.User</class>
         <class>nl.saxion.e6.recondition.domain.entity.JobWorkflowEvent</class>
-        <class>nl.saxion.e6.recondition.domain.entity.JobWorkflowState</class>
         <class>nl.saxion.e6.recondition.domain.entity.JobWorkflowRuleAnswer</class>
         <class>nl.saxion.e6.recondition.domain.entity.JobWorkflowInvalidation</class>
         <exclude-unlisted-classes>true</exclude-unlisted-classes>

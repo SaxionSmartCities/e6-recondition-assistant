@@ -12,6 +12,7 @@ import java.util.Optional;
 import nl.saxion.e6.recondition.domain.JobStatus;
 import nl.saxion.e6.recondition.domain.RuleType;
 import nl.saxion.e6.recondition.domain.WorkflowPhaseType;
+import nl.saxion.e6.recondition.domain.entity.ConfigurationPayload;
 import nl.saxion.e6.recondition.domain.entity.Job;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowCursor;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowExecution;
@@ -19,8 +20,8 @@ import nl.saxion.e6.recondition.domain.workflow.WorkflowInvalidation;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowOutcome;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowRehydration;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowSnapshot;
+import nl.saxion.e6.recondition.repository.JobDao;
 import nl.saxion.e6.recondition.repository.JobWorkflowEventDao;
-import nl.saxion.e6.recondition.repository.JobWorkflowStateDao;
 import org.junit.jupiter.api.Test;
 
 class JobWorkflowPersistenceReplayTest {
@@ -81,14 +82,17 @@ class JobWorkflowPersistenceReplayTest {
   void writesTerminationThroughRevisionBoundary() throws Exception {
     var writer = new JobWorkflowPersistence();
     var revisions = mock(JobRevisionBoundary.class);
-    var states = mock(JobWorkflowStateDao.class);
+    var jobs = mock(JobDao.class);
     var events = mock(JobWorkflowEventDao.class);
     var job = mock(Job.class);
     var id = 1L;
     var snapshot = new ObjectMapper().writeValueAsString(new WorkflowSnapshot(3,
         List.of(source()), List.of(), java.util.Map.of(), false, false));
+    var payload = mock(ConfigurationPayload.class);
+    when(payload.getPayload()).thenReturn(snapshot);
+    when(job.getConfigurationPayload()).thenReturn(payload);
     inject(writer, "revisions", revisions);
-    inject(writer, "states", states);
+    inject(writer, "jobs", jobs);
     inject(writer, "events", events);
     when(revisions.lock(id, 1)).thenReturn(Optional.of(job));
     when(job.getVersion()).thenReturn(5L);
@@ -96,9 +100,10 @@ class JobWorkflowPersistenceReplayTest {
     assertEquals(5, writer.writeTermination(id, 1, 4, snapshot, JobStatus.TERMINATED, ONE, termination));
     verify(revisions).requireRevision(job, 4);
     verify(events).appendTermination(id, "safety", "one", "issuer", "subject", "reason");
-    verify(states).upsert(id, snapshot, JobStatus.TERMINATED, ONE);
+    verify(job).setStatus(JobStatus.TERMINATED);
+    verify(job).setCursor(ONE);
     verify(job).markWorkflowWrite();
-    verify(states).flush();
+    verify(jobs).flush();
     assertThrows(IllegalArgumentException.class, () -> writer.writeTermination(id, 1, 4, snapshot,
         JobStatus.TERMINATED, TWO, termination));
     assertThrows(IllegalArgumentException.class, () -> writer.writeTermination(id, 1, 4, snapshot,
@@ -206,7 +211,7 @@ class JobWorkflowPersistenceReplayTest {
   void resolvesOnlyTheReplayedIntendedDisposition() throws Exception {
     var writer = spy(new JobWorkflowPersistence());
     var revisions = mock(JobRevisionBoundary.class);
-    var states = mock(JobWorkflowStateDao.class);
+    var jobs = mock(JobDao.class);
     var events = mock(JobWorkflowEventDao.class);
     var job = mock(Job.class);
     var id = 1L;
@@ -219,7 +224,7 @@ class JobWorkflowPersistenceReplayTest {
         new JobWorkflowPersistence.Event(4, "ANSWER", List.of(new WorkflowOutcome(THREE, WorkflowOutcome.Answer.PASS)),
             NONE, null, null, true, null));
     inject(writer, "revisions", revisions);
-    inject(writer, "states", states);
+    inject(writer, "jobs", jobs);
     inject(writer, "events", events);
     when(revisions.lock(id, 1)).thenReturn(Optional.of(job));
     doReturn(Optional.of(state)).when(writer).readState(id, 1);
@@ -230,21 +235,22 @@ class JobWorkflowPersistenceReplayTest {
     verify(events, never()).appendResolution(anyLong(), any(), any(), any());
     assertEquals(5, writer.resolveEvidence(id, 1, 4, state, "COMPLETED"));
     verify(revisions, times(2)).requireRevision(job, 4);
-    verify(states).upsert(id, snapshot, JobStatus.COMPLETED, THREE);
+    verify(job).setStatus(JobStatus.COMPLETED);
+    verify(job).setCursor(THREE);
     verify(job).markWorkflowWrite();
-    verify(states).flush();
+    verify(jobs).flush();
   }
 
   @Test
   void recordsProgressWithoutChangingStateAndRejectsClosedJobs() throws Exception {
     var writer = spy(new JobWorkflowPersistence());
     var revisions = mock(JobRevisionBoundary.class);
-    var states = mock(JobWorkflowStateDao.class);
+    var jobs = mock(JobDao.class);
     var events = mock(JobWorkflowEventDao.class);
     var job = mock(Job.class);
     var id = 1L;
     inject(writer, "revisions", revisions);
-    inject(writer, "states", states);
+    inject(writer, "jobs", jobs);
     inject(writer, "events", events);
     when(revisions.lock(id, 1)).thenReturn(Optional.of(job));
     doReturn(Optional.of(new JobWorkflowPersistence.State("snapshot", JobStatus.PENDING_EVIDENCE, THREE, 4)))
@@ -253,8 +259,7 @@ class JobWorkflowPersistenceReplayTest {
     assertEquals(5, writer.recordEvidenceProgress(id, 1, 4));
     verify(revisions).requireRevision(job, 4);
     verify(job).markWorkflowWrite();
-    verify(states).flush();
-    verify(states, never()).upsert(anyLong(), any(), any(), any());
+    verify(jobs).flush();
     doReturn(Optional.of(new JobWorkflowPersistence.State("snapshot", JobStatus.COMPLETED, THREE, 5)))
         .when(writer).readState(id, 1);
     assertThrows(IllegalStateException.class, () -> writer.recordEvidenceProgress(id, 1, 5));

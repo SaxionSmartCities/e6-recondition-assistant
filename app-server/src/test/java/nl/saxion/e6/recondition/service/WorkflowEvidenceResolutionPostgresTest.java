@@ -314,7 +314,6 @@ class WorkflowEvidenceResolutionPostgresTest {
     resolver.versions = inject(new ConfigurationVersionDao(), "em", em); resolver.payloads = payloads; resolver.objectMapper = new ObjectMapper();
     var runtime = new JobWorkflowPersistence();
     inject(runtime, "jobs", jobs); inject(runtime, "revisions", inject(new JobRevisionBoundary(), "jobs", jobs));
-    inject(runtime, "states", inject(inject(new JobWorkflowStateDao(), "em", em), "jobs", jobs));
     inject(runtime, "events", inject(new JobWorkflowEventDao(), "em", em));
     inject(runtime, "eventOutcomes", inject(new JobWorkflowRuleAnswerDao(), "em", em));
     inject(runtime, "invalidations", inject(new JobWorkflowInvalidationDao(), "em", em));

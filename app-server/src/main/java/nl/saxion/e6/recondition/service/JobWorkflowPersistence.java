@@ -20,7 +20,6 @@ import nl.saxion.e6.recondition.repository.JobDao;
 import nl.saxion.e6.recondition.repository.JobWorkflowEventDao;
 import nl.saxion.e6.recondition.repository.JobWorkflowInvalidationDao;
 import nl.saxion.e6.recondition.repository.JobWorkflowRuleAnswerDao;
-import nl.saxion.e6.recondition.repository.JobWorkflowStateDao;
 
 /** Persistence boundary for the independent workflow model; callers must authorize the job. */
 @ApplicationScoped
@@ -30,7 +29,6 @@ public class JobWorkflowPersistence {
       .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
   @Inject private JobDao jobs;
   @Inject private JobRevisionBoundary revisions;
-  @Inject private JobWorkflowStateDao states;
   @Inject private JobWorkflowEventDao events;
   @Inject private JobWorkflowRuleAnswerDao eventOutcomes;
   @Inject private JobWorkflowInvalidationDao invalidations;
@@ -126,8 +124,9 @@ public class JobWorkflowPersistence {
   }
 
   public Optional<State> readState(Long jobId, long organizationId) {
-    return states.find(jobId, organizationId)
-        .map(state -> new State(state.snapshot(), state.lifecycle(), state.cursor(), state.revision()));
+    return jobs.find(jobId, organizationId)
+        .filter(j -> j.getCursor() != null && j.getWorkflowWriteCount() > 0)
+        .map(job -> new State(job.getConfigurationPayload().getPayload(), job.getStatus(), job.getCursor(), job.getVersion()));
   }
 
   public List<Event> readEvents(Long jobId, long organizationId) {
@@ -164,9 +163,10 @@ public class JobWorkflowPersistence {
     var target = WorkflowExecution.Status.valueOf(disposition);
     var next = WorkflowExecution.resolveEvidence(previous, previous.cursor(), target);
     long event = events.appendResolution(jobId, current.cursor().occurrenceId(), current.cursor().ruleId(), target.name());
-    states.upsert(jobId, current.snapshot(), JobStatus.valueOf(next.status().name()), current.cursor());
+    job.setStatus(JobStatus.valueOf(next.status().name()));
+    job.setCursor(current.cursor());
     job.markWorkflowWrite();
-    states.flush();
+    jobs.flush();
     return event;
   }
 
@@ -179,7 +179,7 @@ public class JobWorkflowPersistence {
     if (current.lifecycle().isTerminal()) throw new IllegalStateException("Workflow is closed");
     long event = events.append(jobId, "EVIDENCE_PROGRESS");
     job.markWorkflowWrite();
-    states.flush();
+    jobs.flush();
     return event;
   }
 
@@ -243,8 +243,8 @@ public class JobWorkflowPersistence {
     var job = revisions.lock(jobId, organizationId).orElseThrow(() -> new IllegalArgumentException("Job not found"));
     revisions.requireRevision(job, expectedVersion);
 
-    var existing = states.findSnapshot(jobId);
-    if (existing.isPresent() && !snapshot.equals(existing.get())) {
+    if (job.getConfigurationPayload() != null && job.getConfigurationPayload().getPayload() != null
+        && !snapshot.equals(job.getConfigurationPayload().getPayload())) {
       throw new IllegalArgumentException("Workflow snapshot cannot change");
     }
     boolean command = List.of("HELP", "TECH_REVIEW", "HOLD", "RESUME", "GO_BACK", "UNDO").contains(eventType);
@@ -254,9 +254,11 @@ public class JobWorkflowPersistence {
             && repair.decision() == WorkflowExecution.RepairDecision.SCRAP_DEVICE)) {
       throw new IllegalArgumentException("Pending evidence requires an answer or review decision");
     }
-    WorkflowCursor eventCursor = command ? states.find(jobId, organizationId)
-        .orElseThrow(() -> new IllegalStateException("Workflow not initialized")).cursor() : null;
-    states.upsert(jobId, snapshot, lifecycle, cursor);
+    WorkflowCursor eventCursor = command ? job.getCursor() : null;
+    if (command && eventCursor == null) throw new IllegalStateException("Workflow not initialized");
+    job.setStatus(lifecycle);
+    job.setCursor(cursor);
+    job.markWorkflowWrite();
     long event = repair != null ? events.appendRepairDecision(jobId, repair.decision().name(), repair.cursor().occurrenceId(),
             repair.cursor().ruleId(), repair.issuer(), repair.subject(), repair.justification(), pendingDisposition)
         : termination != null ? events.appendTermination(jobId, termination.cursor().occurrenceId(),
@@ -272,8 +274,7 @@ public class JobWorkflowPersistence {
     for (var invalidated : invalidation.rules()) {
       invalidations.append(event, jobId, invalidated);
     }
-    job.markWorkflowWrite();
-    states.flush();
+    jobs.flush();
     return job.getVersion();
   }
 

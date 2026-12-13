@@ -25,7 +25,6 @@ import nl.saxion.e6.recondition.domain.EvidenceContext;
 import nl.saxion.e6.recondition.domain.JobStatus;
 import nl.saxion.e6.recondition.domain.entity.FileDescriptor;
 import nl.saxion.e6.recondition.repository.JobDao;
-import nl.saxion.e6.recondition.repository.JobWorkflowStateDao;
 import nl.saxion.e6.recondition.repository.StagedWorkflowEvidenceDao;
 import nl.saxion.e6.recondition.repository.StagedWorkflowEvidenceDao.Entry;
 import org.slf4j.Logger;
@@ -40,7 +39,6 @@ public class StagedWorkflowEvidenceService {
   @Inject JobAuthorization authorization;
   @Inject JobRevisionBoundary revisions;
   @Inject JobDao jobs;
-  @Inject JobWorkflowStateDao states;
   @Inject StagedWorkflowEvidenceDao evidence;
   @Inject FileManager files;
   @Inject Logger logger;
@@ -64,7 +62,8 @@ public class StagedWorkflowEvidenceService {
     validate(evidenceId, contentType, bytes);
     var job = revisions.lock(jobId, actor.getOrganization().getId()).orElseThrow(() -> new ForbiddenException("Job access denied"));
     authorization.authorizeEvidence(actor, job);
-    if (states.findSnapshot(jobId).isEmpty()) throw new ClientErrorException("Workflow not initialized", 409);
+    if (job.getConfigurationPayload() == null || job.getConfigurationPayload().getPayload() == null)
+      throw new ClientErrorException("Workflow not initialized", 409);
     var entry = new Entry(evidenceId, job.getOrganizationId(), actor.getId(), null, jobId,
         context, contentType, sha256(bytes), null, expectedRevision, null);
     return stage(entry, bytes, job);

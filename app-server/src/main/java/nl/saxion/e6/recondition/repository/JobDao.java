@@ -31,13 +31,12 @@ public class JobDao {
 
   public boolean hasWorkflowRuntime(long id) {
     return !em.createQuery("select j.id from Job j where j.id = :job and (j.workflowWriteCount > 0 "
-            + "or exists (select s.jobId from JobWorkflowState s where s.jobId = j.id) "
             + "or exists (select e.id from JobWorkflowEvent e where e.job.id = j.id))", Long.class)
         .setParameter("job", id).getResultList().isEmpty();
   }
 
   public Optional<Job> find(long id, long organizationId) {
-    return em.createQuery("select j from Job j where j.id = :id and j.organization.id = :org", Job.class)
+    return em.createQuery("select j from Job j join fetch j.configurationPayload where j.id = :id and j.organization.id = :org", Job.class)
         .setParameter("id", id).setParameter("org", organizationId).getResultStream().findFirst();
   }
 
@@ -56,7 +55,6 @@ public class JobDao {
   private static final List<JobStatus> CLOSED = List.of(JobStatus.COMPLETED, JobStatus.SCRAPPED, JobStatus.TERMINATED, JobStatus.FAILED);
   private static final String WORKFLOW = "(j.workflowWriteCount > 0 or exists (select p.id from ConfigurationPayload p"
       + " where p.id = j.configurationPayload.id and p.schemaVersion = 'workflow-snapshot/3')"
-      + " or exists (select s.jobId from JobWorkflowState s where s.jobId = j.id)"
       + " or exists (select e.id from JobWorkflowEvent e where e.job.id = j.id))";
 
   public List<Job> workflowQueue(Long organizationId, int offset, int limit) {

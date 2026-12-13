@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import nl.saxion.e6.recondition.domain.EvidenceContext;
+import nl.saxion.e6.recondition.domain.entity.ConfigurationPayload;
 import nl.saxion.e6.recondition.domain.entity.FileDescriptor;
 import nl.saxion.e6.recondition.domain.entity.JobWorkflowEvent;
 import nl.saxion.e6.recondition.domain.entity.Job;
@@ -20,7 +21,6 @@ import nl.saxion.e6.recondition.domain.entity.WorkflowEvidenceAssociation;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowCursor;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowOutcome;
 import nl.saxion.e6.recondition.repository.JobWorkflowRuleAnswerDao;
-import nl.saxion.e6.recondition.repository.JobWorkflowStateDao;
 import nl.saxion.e6.recondition.repository.WorkflowEvidenceAssociationDao;
 import nl.saxion.e6.recondition.repository.WorkflowEvidenceCorrectionDao;
 import org.junit.jupiter.api.Test;
@@ -31,7 +31,6 @@ class WorkflowEvidenceAssociationServiceTest {
 
   WorkflowEvidenceAssociationServiceTest() {
     service.authorization = mock(JobAuthorization.class);
-    service.states = mock(JobWorkflowStateDao.class);
     service.associations = mock(WorkflowEvidenceAssociationDao.class);
     service.answers = mock(JobWorkflowRuleAnswerDao.class);
     service.corrections = mock(WorkflowEvidenceCorrectionDao.class);
@@ -71,17 +70,20 @@ class WorkflowEvidenceAssociationServiceTest {
   @Test void accessIsCheckedBeforeReadingMetadata() {
     doThrow(new ForbiddenException()).when(service.authorization).authorizeJob(jobId.toString(), false);
     assertThrows(ForbiddenException.class, () -> service.list(jobId));
-    verifyNoInteractions(service.states, service.associations, service.answers);
+    verifyNoInteractions(service.associations, service.answers);
   }
 
   @Test void missingWorkflowIsNotAnEmptyList() {
-    when(service.states.findSnapshot(jobId)).thenReturn(Optional.empty());
+    var job = mock(Job.class);
+    when(service.authorization.job(jobId.toString(), false)).thenReturn(job);
     assertThrows(NotFoundException.class, () -> service.list(jobId));
     verifyNoInteractions(service.associations);
   }
 
   @Test void workflowWithNoAssociationsReturnsEmptyList() {
-    when(service.states.findSnapshot(jobId)).thenReturn(Optional.of("snapshot"));
+    var job = mock(Job.class);
+    when(job.getConfigurationPayload()).thenReturn(mock(ConfigurationPayload.class));
+    when(service.authorization.job(jobId.toString(), false)).thenReturn(job);
     when(service.associations.findByJob(jobId)).thenReturn(List.of());
     assertTrue(service.list(jobId).isEmpty());
     verify(service.authorization).authorizeJob(jobId.toString(), false);
@@ -89,7 +91,9 @@ class WorkflowEvidenceAssociationServiceTest {
   }
 
   @Test void mapsTheAnswerAtTheExactAssociatedCursor() {
-    when(service.states.findSnapshot(jobId)).thenReturn(Optional.of("snapshot"));
+    var job = mock(Job.class);
+    when(job.getConfigurationPayload()).thenReturn(mock(ConfigurationPayload.class));
+    when(service.authorization.job(jobId.toString(), false)).thenReturn(job);
     var association = mock(WorkflowEvidenceAssociation.class);
     var evidence = mock(StagedWorkflowEvidence.class);
     var event = mock(JobWorkflowEvent.class);
@@ -130,11 +134,11 @@ class WorkflowEvidenceAssociationServiceTest {
     var actor = mock(User.class);
     var job = mock(Job.class);
     when(job.getOrganizationId()).thenReturn(1L);
+    when(job.getConfigurationPayload()).thenReturn(mock(ConfigurationPayload.class));
+    when(job.getStatus()).thenReturn(nl.saxion.e6.recondition.domain.JobStatus.IN_PROGRESS);
+    when(job.getVersion()).thenReturn(9L);
     when(service.authorization.authorizeJob(jobId.toString(), false)).thenReturn(actor);
     when(service.authorization.job(jobId.toString(), true)).thenReturn(job);
-    when(service.states.find(jobId, 1L)).thenReturn(Optional.of(
-        new nl.saxion.e6.recondition.domain.projection.WorkflowRuntimeStateSummary("snapshot",
-            nl.saxion.e6.recondition.domain.JobStatus.IN_PROGRESS, null, 9L)));
     var original = association();
     var replacement = association();
     var latest = association();
@@ -153,7 +157,7 @@ class WorkflowEvidenceAssociationServiceTest {
     assertEquals(original.getEvidence().getId(), history.items().getFirst().original().evidenceId());
     assertEquals(latest.getEvidence().getId(), history.items().getFirst().current().evidenceId());
     assertEquals(List.of("first", "second"), history.items().getFirst().corrections().stream().map(WorkflowEvidenceAssociationService.Correction::reason).toList());
-    when(service.states.findSnapshot(jobId)).thenReturn(Optional.of("snapshot"));
+    when(service.authorization.job(jobId.toString(), false)).thenReturn(job);
     assertEquals(1, service.list(jobId).size());
     doThrow(new ForbiddenException()).when(service.authorization).authorizeEvidence(actor, job);
     assertFalse(service.history(jobId).canCorrect());
