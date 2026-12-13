@@ -606,7 +606,6 @@ class JobWorkflowApplicationServicePostgresTest {
             em.getTransaction().begin();
             var brokenJob = em.find(nl.saxion.e6.recondition.domain.entity.Job.class, broken.jobId());
             assertEquals(nl.saxion.e6.recondition.domain.JobStatus.FAILED, brokenJob.getStatus());
-            assertEquals(new ObjectMapper().writeValueAsString(broken.state().cursor()), brokenJob.getCursor());
             assertTrue(brokenJob.getVersion() > broken.state().revision());
             var authorization = inject(new JobAuthorization(), "jobs", inject(new JobDao(), "em", em));
             assertThrows(jakarta.ws.rs.ClientErrorException.class, () -> authorization.requireLegacyJob(brokenJob));
@@ -1590,7 +1589,6 @@ class JobWorkflowApplicationServicePostgresTest {
     var device = inject(new DeviceDao(), "em", em).register(actor.getOrganization().getId(), identifier, 101);
     var job = new nl.saxion.e6.recondition.domain.entity.Job(id, actor.getOrganization(), device,
         actor, payload, nl.saxion.e6.recondition.domain.JobStatus.valueOf(initial.status().name()), java.time.OffsetDateTime.now());
-    job.setCursor(new ObjectMapper().writeValueAsString(cursor));
     inject(new JobDao(), "em", em).save(job);
     runtime(em).write(id, actor.getOrganization().getId(), job.getVersion(), payload.getPayload(),
         nl.saxion.e6.recondition.domain.workflow.WorkflowLifecycle.IN_PROGRESS, cursor, "START", List.of(),

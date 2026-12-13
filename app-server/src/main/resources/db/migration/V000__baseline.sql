@@ -1436,7 +1436,6 @@ CREATE TABLE public.job (
     operator_id bigint NOT NULL REFERENCES public.app_user(id),
     configuration_payload_id bigint NOT NULL REFERENCES public.configuration_payload(id),
     status varchar(255) NOT NULL CHECK (status IN ('IN_PROGRESS', 'ESCALATED', 'ON_HOLD', 'IN_REPAIR', 'REPAIRED', 'PENDING_EVIDENCE', 'COMPLETED', 'SCRAPPED', 'TERMINATED', 'FAILED')),
-    cursor text,
     escalation_context text,
     created_at timestamp with time zone NOT NULL,
     record_version bigint NOT NULL DEFAULT 0,

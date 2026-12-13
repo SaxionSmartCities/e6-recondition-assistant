@@ -1,6 +1,7 @@
 package nl.saxion.e6.recondition.domain.entity;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
@@ -28,10 +29,8 @@ public class JobWorkflowEvent {
   private String decision;
   /** Priority recorded for the event, if present. */
   private String priority;
-  /** Occurrence identifier of the event cursor. */
-  @Column(name = "cursor_occurrence_id") private String cursorOccurrenceId;
-  /** Rule identifier of the event cursor. */
-  @Column(name = "cursor_rule_id") private String cursorRuleId;
+  /** Stored workflow cursor. */
+  @Embedded private JobCursor cursor;
   /** Issuer identifying the actor. */
   @Column(name = "actor_issuer") private String actorIssuer;
   /** Subject identifying the actor. */
@@ -54,8 +53,7 @@ public class JobWorkflowEvent {
 
   public JobWorkflowEvent(Job job, String eventType, String occurrence, String rule) {
     this(job, eventType);
-    this.cursorOccurrenceId = occurrence;
-    this.cursorRuleId = rule;
+    this.cursor = occurrence == null && rule == null ? null : new JobCursor(occurrence, rule);
   }
 
   public void setOutstandingDispositionEvidence(boolean outstanding) { this.outstandingDispositionEvidence = outstanding; }
@@ -66,8 +64,7 @@ public class JobWorkflowEvent {
     this(job, "REVIEW");
     this.decision = decision;
     this.priority = priority;
-    this.cursorOccurrenceId = occurrence;
-    this.cursorRuleId = rule;
+    this.cursor = occurrence == null && rule == null ? null : new JobCursor(occurrence, rule);
     this.actorIssuer = issuer;
     this.actorSubject = subject;
     this.justification = justification;
@@ -75,5 +72,6 @@ public class JobWorkflowEvent {
 
   public Long getId() { return id; }
   public Job getJob() { return job; }
+  public JobCursor getCursor() { return cursor; }
   public OffsetDateTime getRecordedAt() { return recordedAt; }
 }

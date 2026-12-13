@@ -16,7 +16,7 @@ public class JobWorkflowEventDao {
 
   public List<WorkflowRuntimeEventSummary> findByJob(long jobId) {
     return em.createQuery("select new nl.saxion.e6.recondition.domain.projection.WorkflowRuntimeEventSummary(e.id, e.eventType, "
-            + "e.decision, e.priority, e.cursorOccurrenceId, e.cursorRuleId, e.actorIssuer, e.actorSubject, e.justification, "
+            + "e.decision, e.priority, e.cursor.occurrenceId, e.cursor.ruleId, e.actorIssuer, e.actorSubject, e.justification, "
             + "e.outstandingDispositionEvidence, e.resolvedDisposition) "
             + "from JobWorkflowEvent e where e.job.id = :job order by e.id", WorkflowRuntimeEventSummary.class)
         .setParameter("job", jobId).getResultList();

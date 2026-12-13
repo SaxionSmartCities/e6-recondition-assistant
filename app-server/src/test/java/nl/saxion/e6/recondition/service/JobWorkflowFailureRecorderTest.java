@@ -83,9 +83,8 @@ class JobWorkflowFailureRecorderTest {
     when(audits.insertIfAbsent(any())).thenReturn(true);
   }
 
-  private Job createJob(long id, JobStatus status, long version, String cursorJson, String escalationContext) throws Exception {
+  private Job createJob(long id, JobStatus status, long version, String escalationContext) throws Exception {
     var job = new Job(id, organization, device, operator, configurationPayload, status, OffsetDateTime.now());
-    job.setCursor(cursorJson);
     job.setEscalationContext(escalationContext);
     setVersion(job, version);
     return job;
@@ -110,8 +109,7 @@ class JobWorkflowFailureRecorderTest {
   @Test
   void record_ActiveJob_TransitionsToFailed() throws Exception {
     var cursor = new WorkflowCursor("s1", "r1");
-    var cursorJson = json.writeValueAsString(cursor);
-    var job = createJob(1L, JobStatus.IN_PROGRESS, 3L, cursorJson, null);
+    var job = createJob(1L, JobStatus.IN_PROGRESS, 3L, null);
 
     when(revisions.lock(1L, 101L)).thenReturn(Optional.of(job));
     when(runtime.readState(1L, 101L)).thenReturn(Optional.of(
@@ -148,8 +146,7 @@ class JobWorkflowFailureRecorderTest {
   @Test
   void record_EscalatedJob_TransitionsToFailedAndClearsEscalationContext() throws Exception {
     var cursor = new WorkflowCursor("s1", "r1");
-    var cursorJson = json.writeValueAsString(cursor);
-    var job = createJob(10L, JobStatus.ESCALATED, 3L, cursorJson, "NORMAL");
+    var job = createJob(10L, JobStatus.ESCALATED, 3L, "NORMAL");
 
     when(revisions.lock(10L, 101L)).thenReturn(Optional.of(job));
     when(runtime.readState(10L, 101L)).thenReturn(Optional.empty());
@@ -174,8 +171,7 @@ class JobWorkflowFailureRecorderTest {
   @Test
   void record_TerminalJob_PreservesTerminalStatusWithoutWorkflowTransition() throws Exception {
     var cursor = new WorkflowCursor("s1", "r1");
-    var cursorJson = json.writeValueAsString(cursor);
-    var job = createJob(2L, JobStatus.COMPLETED, 5L, cursorJson, null);
+    var job = createJob(2L, JobStatus.COMPLETED, 5L, null);
 
     when(revisions.lock(2L, 101L)).thenReturn(Optional.of(job));
 
@@ -201,9 +197,8 @@ class JobWorkflowFailureRecorderTest {
   @Test
   void record_ConcurrentlyChangedJob_PreservesStateWithoutTransition() throws Exception {
     var cursor = new WorkflowCursor("s1", "r1");
-    var cursorJson = json.writeValueAsString(cursor);
     // Job has version 4, but attempt observed revision 3
-    var job = createJob(3L, JobStatus.IN_PROGRESS, 4L, cursorJson, null);
+    var job = createJob(3L, JobStatus.IN_PROGRESS, 4L, null);
 
     when(revisions.lock(3L, 101L)).thenReturn(Optional.of(job));
 
@@ -229,8 +224,7 @@ class JobWorkflowFailureRecorderTest {
   @Test
   void record_CorruptOrMissingState_MarksJobFailedWithoutCrashing() throws Exception {
     var cursor = new WorkflowCursor("s1", "r1");
-    var cursorJson = json.writeValueAsString(cursor);
-    var job = createJob(4L, JobStatus.IN_PROGRESS, 2L, cursorJson, null);
+    var job = createJob(4L, JobStatus.IN_PROGRESS, 2L, null);
 
     when(revisions.lock(4L, 101L)).thenReturn(Optional.of(job));
     // State is missing from runtime table
@@ -265,7 +259,7 @@ class JobWorkflowFailureRecorderTest {
 
   @Test
   void record_DuplicateAudit_ThrowsIllegalStateException() throws Exception {
-    var job = createJob(5L, JobStatus.COMPLETED, 1L, "{}", null);
+    var job = createJob(5L, JobStatus.COMPLETED, 1L, null);
     when(revisions.lock(5L, 101L)).thenReturn(Optional.of(job));
     when(audits.insertIfAbsent(any())).thenReturn(false);
 

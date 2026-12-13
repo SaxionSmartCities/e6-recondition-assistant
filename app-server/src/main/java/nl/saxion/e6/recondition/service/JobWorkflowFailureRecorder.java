@@ -79,20 +79,16 @@ public class JobWorkflowFailureRecorder {
         || !Objects.equals(state.snapshot(), payload.getPayload()))
       throw new IllegalStateException("Inconsistent workflow state or snapshot");
     JobWorkflowPersistence.validateSnapshot(state.snapshot());
+    var events = runtime.readEvents(job.getId(), job.getOrganizationId());
     try {
-      if (!Objects.equals(job.getCursor(), json.writeValueAsString(state.cursor())))
-        throw new IllegalStateException("Inconsistent job cursor");
-      var events = runtime.readEvents(job.getId(), job.getOrganizationId());
-      try {
-        var adapter = new WorkflowRehydration(json.readValue(state.snapshot(), WorkflowSnapshot.class));
-        JobWorkflowPersistence.replay(adapter, events, state);
-      } catch (RuntimeException e) {
-        throw new IllegalStateException("Inconsistent workflow replay", e);
-      }
-      return state;
+      var adapter = new WorkflowRehydration(json.readValue(state.snapshot(), WorkflowSnapshot.class));
+      JobWorkflowPersistence.replay(adapter, events, state);
     } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
-      throw new IllegalStateException("Invalid workflow snapshot or cursor", e);
+      throw new IllegalStateException("Invalid workflow snapshot", e);
+    } catch (RuntimeException e) {
+      throw new IllegalStateException("Inconsistent workflow replay", e);
     }
+    return state;
   }
 
   private record FailureDetail(String error, String previous, String next, long observedRevision, boolean changed) {}

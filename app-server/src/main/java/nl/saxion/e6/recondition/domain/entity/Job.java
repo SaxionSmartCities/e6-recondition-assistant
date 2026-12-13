@@ -33,8 +33,6 @@ public class Job {
   @JoinColumn(name = "configuration_payload_id", nullable = false, updatable = false) private ConfigurationPayload configurationPayload;
   /** Current job status. */
   @Enumerated(EnumType.STRING) @Column(nullable = false) private JobStatus status;
-  /** Stored workflow cursor. */
-  @Column(columnDefinition = "text") private String cursor;
   /** Stored escalation context. */
   @Column(name = "escalation_context", columnDefinition = "text") private String escalationContext;
   /** Time the job was created. */
@@ -67,13 +65,11 @@ public class Job {
   public long getOperatorId() { return operator.getId(); }
   public long getConfigurationPayloadId() { return configurationPayload.getId(); }
   public JobStatus getStatus() { return status; }
-  public String getCursor() { return cursor; }
   public String getEscalationContext() { return escalationContext; }
   public OffsetDateTime getCreatedAt() { return createdAt; }
   public long getVersion() { return version; }
   public void markWorkflowWrite() { workflowWriteCount = Math.addExact(workflowWriteCount, 1); }
   public void setOperator(User operator) { this.operator = operator; }
   public void setStatus(JobStatus status) { this.status = status; }
-  public void setCursor(String cursor) { this.cursor = cursor; }
   public void setEscalationContext(String escalationContext) { this.escalationContext = escalationContext; }
 }

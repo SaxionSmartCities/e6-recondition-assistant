@@ -206,7 +206,7 @@ public class JobWorkflowApplicationService {
       var previous = JobWorkflowPersistence.replay(adapter, runtime.readEvents(jobId, job.getOrganizationId()), state);
       var next = WorkflowExecution.resolveEvidence(previous, previous.cursor(), previous.intendedDisposition());
       runtime.resolveEvidence(jobId, job.getOrganizationId(), revision, state, next.status().name());
-      sync(job, adapter, next);
+      sync(job, next);
     } else {
       runtime.recordEvidenceProgress(jobId, job.getOrganizationId(), revision);
     }
@@ -294,7 +294,7 @@ public class JobWorkflowApplicationService {
     var device = devices.register(actor.getOrganization().getId(), deviceIdentifier, deviceTypeId);
     var job = new Job(jobId, actor.getOrganization(), device, actor,
         payload, JobStatus.valueOf(next.status().name()), OffsetDateTime.now());
-    sync(job, adapter, next);
+    sync(job, next);
     jobs.save(job);
     if (runtime.readState(job.getId(), job.getOrganizationId()).isPresent()
         || !runtime.readEvents(job.getId(), job.getOrganizationId()).isEmpty()) {
@@ -370,7 +370,7 @@ public class JobWorkflowApplicationService {
       evidence.associate(defect, actor, jobId, null, eventId, EvidenceContext.DEFECT, cursor, null);
       evidence.associate(finals, actor, jobId, null, eventId, EvidenceContext.FINAL, null, disposition.name());
     }
-    sync(job, adapter, next);
+    sync(job, next);
     jobs.flush();
     audit.appendHuman(job, actor, "WORKFLOW_ANSWERED", write(new Transition(previous.status().name(), next.status().name(),
         cursor, adapter.identity(next.cursor()), next.priority() == null ? null : next.priority().name())));
@@ -410,7 +410,7 @@ public class JobWorkflowApplicationService {
     var pinned = snapshot(state.snapshot());
     var adapter = new WorkflowRehydration(pinned);
     var previous = JobWorkflowPersistence.replay(adapter, events, state);
-    if (!job.getStatus().name().equals(state.lifecycle().name()) || !Objects.equals(job.getCursor(), write(state.cursor())))
+    if (!job.getStatus().name().equals(state.lifecycle().name()))
       throw new IllegalStateException("Inconsistent job state");
     if (!Objects.equals(cursor, state.cursor())) throw new JobWorkflowAnswerOrchestrator.Rejected("Not the current rule");
     var next = WorkflowExecution.answer(previous, adapter.position(cursor),
@@ -452,7 +452,7 @@ public class JobWorkflowApplicationService {
     var pinned = snapshot(state.snapshot());
     var adapter = new WorkflowRehydration(pinned);
     var previous = JobWorkflowPersistence.replay(adapter, runtime.readEvents(jobId, job.getOrganizationId()), state);
-    if (!job.getStatus().name().equals(state.lifecycle().name()) || !Objects.equals(job.getCursor(), write(state.cursor())))
+    if (!job.getStatus().name().equals(state.lifecycle().name()))
       throw new IllegalStateException("Inconsistent job state");
     if (!Objects.equals(cursor, state.cursor())) throw new JobWorkflowAnswerOrchestrator.Rejected("Not the current rule");
     WorkflowExecution.State next;
@@ -483,7 +483,7 @@ public class JobWorkflowApplicationService {
     runtime.write(jobId, job.getOrganizationId(), revision, state.snapshot(), WorkflowLifecycle.valueOf(next.status().name()),
         nextCursor, command.name(), List.of(), new WorkflowInvalidation(invalidated));
     if (command == WorkflowExecution.Command.RESUME) job.setOperator(actor);
-    sync(job, adapter, next);
+    sync(job, next);
     jobs.flush();
     audit.appendHuman(job, actor, "WORKFLOW_" + command.name(), write(new Transition(previous.status().name(),
         next.status().name(), cursor, nextCursor, next.priority() == null ? null : next.priority().name())));
@@ -517,7 +517,7 @@ public class JobWorkflowApplicationService {
         || !state.snapshot().equals(payload.getPayload())) throw new IllegalStateException("Pinned snapshot mismatch");
     var adapter = new WorkflowRehydration(snapshot(state.snapshot()));
     var previous = JobWorkflowPersistence.replay(adapter, runtime.readEvents(jobId, job.getOrganizationId()), state);
-    if (!job.getStatus().name().equals(state.lifecycle().name()) || !Objects.equals(job.getCursor(), write(state.cursor())))
+    if (!job.getStatus().name().equals(state.lifecycle().name()))
       throw new IllegalStateException("Inconsistent job state");
     if (!Objects.equals(cursor, state.cursor())) throw new JobWorkflowAnswerOrchestrator.Rejected("Not the current rule");
     WorkflowExecution.State next;
@@ -529,7 +529,7 @@ public class JobWorkflowApplicationService {
     var termination = new JobWorkflowPersistence.Termination(cursor, actor.getIssuer(), actor.getSubject(), justification);
     runtime.writeTermination(jobId, job.getOrganizationId(), revision, state.snapshot(), WorkflowLifecycle.TERMINATED,
         cursor, termination);
-    sync(job, adapter, next);
+    sync(job, next);
     jobs.flush();
     audit.appendHuman(job, actor, "WORKFLOW_TERMINATED", write(termination));
     return result(job);
@@ -562,7 +562,7 @@ public class JobWorkflowApplicationService {
     var pinned = snapshot(state.snapshot());
     var adapter = new WorkflowRehydration(pinned);
     var previous = JobWorkflowPersistence.replay(adapter, runtime.readEvents(jobId, job.getOrganizationId()), state);
-    if (!job.getStatus().name().equals(state.lifecycle().name()) || !Objects.equals(job.getCursor(), write(state.cursor()))
+    if (!job.getStatus().name().equals(state.lifecycle().name())
         || !Objects.equals(job.getEscalationContext(), previous.priority().name()))
       throw new IllegalStateException("Inconsistent job state");
     var active = previous.outcomes().get(previous.cursor().section());
@@ -604,7 +604,7 @@ public class JobWorkflowApplicationService {
       if (scrap && pinned.finalPhotoRequired()) requirements.create(jobId, eventId, EvidenceContext.FINAL, null, null, "SCRAPPED");
       evidence.associate(finals, actor, jobId, null, eventId, EvidenceContext.FINAL, null, scrap ? "SCRAPPED" : next.status().name());
     }
-    sync(job, adapter, next);
+    sync(job, next);
     jobs.flush();
     audit.appendHuman(job, actor, "WORKFLOW_REVIEWED", write(review));
     return result(job);
@@ -632,7 +632,7 @@ public class JobWorkflowApplicationService {
     var pinned = snapshot(state.snapshot());
     var adapter = new WorkflowRehydration(pinned);
     var previous = JobWorkflowPersistence.replay(adapter, runtime.readEvents(jobId, job.getOrganizationId()), state);
-    if (!job.getStatus().name().equals(state.lifecycle().name()) || !Objects.equals(job.getCursor(), write(state.cursor())))
+    if (!job.getStatus().name().equals(state.lifecycle().name()))
       throw new IllegalStateException("Inconsistent job state");
     boolean scrap = decision == WorkflowExecution.RepairDecision.SCRAP_DEVICE;
     if (!scrap && finals != null && !finals.isEmpty())
@@ -657,15 +657,14 @@ public class JobWorkflowApplicationService {
       if (pinned.finalPhotoRequired()) requirements.create(jobId, eventId, EvidenceContext.FINAL, null, null, "SCRAPPED");
       evidence.associate(finals, actor, jobId, null, eventId, EvidenceContext.FINAL, null, "SCRAPPED");
     }
-    sync(job, adapter, next);
+    sync(job, next);
     jobs.flush();
     audit.appendHuman(job, actor, "WORKFLOW_REPAIR_DECIDED", write(repair));
     return result(job);
   }
 
-  private void sync(Job job, WorkflowRehydration adapter, WorkflowExecution.State state) {
+  private void sync(Job job, WorkflowExecution.State state) {
     job.setStatus(JobStatus.valueOf(state.status().name()));
-    job.setCursor(write(adapter.identity(state.cursor())));
     job.setEscalationContext(state.priority() == null ? null : state.priority().name());
   }
 

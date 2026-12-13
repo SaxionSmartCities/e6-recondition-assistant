@@ -79,7 +79,6 @@ class JobWorkflowApplicationServiceTest {
     when(service.authorization.tokenMapper.mapToUser(token)).thenReturn(user);
     when(service.authorization.users.findByIssuerSubject(anyString(), anyString(), anyString())).thenReturn(Optional.of(user));
     job = nl.saxion.e6.recondition.JobFixtures.job(id, 1, 3, 2, 4, "IN_PROGRESS", OffsetDateTime.now());
-    job.setCursor(service.json.writeValueAsString(cursor));
     when(service.jobs.lock(id, 1)).thenReturn(Optional.of(job));
     var payload = new ConfigurationPayload(); payload.setPayload(snapshot); payload.setSchemaVersion("workflow-snapshot/3");
     when(service.payloads.find(4L)).thenReturn(Optional.of(payload));
@@ -646,7 +645,6 @@ class JobWorkflowApplicationServiceTest {
     assertThrows(ForbiddenException.class, () -> orchestrator.review(id, 0, WorkflowExecution.Decision.RESUME, "reason"));
 
     assertEquals(JobStatus.IN_PROGRESS, job.getStatus());
-    assertEquals(assertDoesNotThrow(() -> service.json.writeValueAsString(cursor)), job.getCursor());
     verifyNoInteractions(service.runtime, service.audit, orchestrator.recorder);
     verify(service.jobs, never()).flush();
   }
@@ -946,7 +944,6 @@ class JobWorkflowApplicationServiceTest {
     var orchestrator = new JobWorkflowAnswerOrchestrator(); orchestrator.service = service;
     orchestrator.recorder = mock(JobWorkflowFailureRecorder.class);
     orchestrator.command(id, 0, cursor, WorkflowExecution.Command.RESUME);
-    assertEquals(service.json.writeValueAsString(first), job.getCursor());
     verify(service.runtime).write(id, 1L, 0L, safetySnapshot, WorkflowLifecycle.IN_PROGRESS, first,
         "RESUME", List.of(), new WorkflowInvalidation(List.of(first)));
     var adapter = new nl.saxion.e6.recondition.domain.workflow.WorkflowRehydration(
@@ -1024,7 +1021,6 @@ class JobWorkflowApplicationServiceTest {
 
     user.setRoles(Set.of("technician"));
     job.setStatus(JobStatus.ESCALATED);
-    job.setCursor("{\"occurrenceId\":\"section-1\",\"ruleId\":\"scored-2\"}");
     job.setEscalationContext("NORMAL");
 
     var orchestrator = new JobWorkflowAnswerOrchestrator();

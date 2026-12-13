@@ -7,6 +7,7 @@ import jakarta.persistence.EntityManager;
 import java.time.OffsetDateTime;
 import java.util.List;
 import nl.saxion.e6.recondition.domain.entity.Job;
+import nl.saxion.e6.recondition.domain.entity.JobCursor;
 import nl.saxion.e6.recondition.domain.entity.ConfigurationPayload;
 import nl.saxion.e6.recondition.domain.entity.Device;
 import nl.saxion.e6.recondition.domain.entity.Organization;
@@ -55,7 +56,7 @@ class WorkflowRuntimeDaoTest {
         .addAnnotatedClass(Organization.class).addAnnotatedClass(Device.class)
         .addAnnotatedClass(User.class).addAnnotatedClass(ConfigurationPayload.class)
         .addAnnotatedClass(JobWorkflowState.class).addAnnotatedClass(JobWorkflowRuleAnswer.class)
-        .addAnnotatedClass(JobWorkflowInvalidation.class).buildMetadata().buildSessionFactory();
+        .addAnnotatedClass(JobWorkflowInvalidation.class).addAnnotatedClass(JobCursor.class).buildMetadata().buildSessionFactory();
          var em = factory.createEntityManager()) {
       var states = new JobWorkflowStateDao();
       var jobs = new JobDao();
