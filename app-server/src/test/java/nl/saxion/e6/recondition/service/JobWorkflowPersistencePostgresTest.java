@@ -14,9 +14,9 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import nl.saxion.e6.recondition.PostgresTestDatabase;
+import nl.saxion.e6.recondition.domain.JobStatus;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowCursor;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowInvalidation;
-import nl.saxion.e6.recondition.domain.workflow.WorkflowLifecycle;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowOutcome;
 import nl.saxion.e6.recondition.repository.JobDao;
 import nl.saxion.e6.recondition.repository.JobWorkflowEventDao;
@@ -63,14 +63,14 @@ class JobWorkflowPersistencePostgresTest {
           var invalidation = new WorkflowInvalidation(List.of(otherOccurrence));
           em.getTransaction().begin();
           for (String invalid : List.of("snapshot", "{}", SNAPSHOT + " {}", SNAPSHOT.replace("\"formatVersion\":3", "\"formatVersion\":\"3\""), SNAPSHOT.replace("\"formatVersion\":3", "\"formatVersion\":2"), SNAPSHOT.replace("[" + SOURCE + "]", "[]"), "{\"formatVersion\":3,\"sections\":[]}")) {
-            assertThrows(IllegalArgumentException.class, () -> writer.write(id, 987651, 0, invalid, WorkflowLifecycle.IN_PROGRESS, cursor, "INVALID", List.of(), invalidation));
+            assertThrows(IllegalArgumentException.class, () -> writer.write(id, 987651, 0, invalid, JobStatus.IN_PROGRESS, cursor, "INVALID", List.of(), invalidation));
           }
-          long revision = writer.write(id, 987651, 0, SNAPSHOT, WorkflowLifecycle.IN_PROGRESS, cursor, "ANSWER", List.of(outcome), invalidation);
+          long revision = writer.write(id, 987651, 0, SNAPSHOT, JobStatus.IN_PROGRESS, cursor, "ANSWER", List.of(outcome), invalidation);
           em.getTransaction().commit();
           assertEquals(1, revision);
           em.clear();
           em.getTransaction().begin();
-          long next = writer.write(id, 987651, revision, SNAPSHOT, WorkflowLifecycle.IN_PROGRESS, cursor, "NOTE", List.of(), new WorkflowInvalidation(List.of()));
+          long next = writer.write(id, 987651, revision, SNAPSHOT, JobStatus.IN_PROGRESS, cursor, "NOTE", List.of(), new WorkflowInvalidation(List.of()));
           em.getTransaction().commit();
           assertEquals(2, next);
           em.clear();
@@ -83,19 +83,19 @@ class JobWorkflowPersistencePostgresTest {
           assertEquals(invalidation, writer.readEvents(id, 987651).getFirst().invalidation());
           assertNotEquals(cursor, writer.readEvents(id, 987651).getFirst().invalidation().rules().getFirst());
           assertTrue(writer.readState(id, 987652).isEmpty());
-          assertThrows(IllegalArgumentException.class, () -> writer.write(id, 987651, next, SNAPSHOT.replace("\"id\":1,\"versionNumber\"", "\"id\":2,\"versionNumber\""), WorkflowLifecycle.IN_PROGRESS, cursor, "CHANGE", List.of(), invalidation));
+          assertThrows(IllegalArgumentException.class, () -> writer.write(id, 987651, next, SNAPSHOT.replace("\"id\":1,\"versionNumber\"", "\"id\":2,\"versionNumber\""), JobStatus.IN_PROGRESS, cursor, "CHANGE", List.of(), invalidation));
           em.getTransaction().rollback();
           em.clear();
           em.getTransaction().begin();
-          assertThrows(OptimisticLockException.class, () -> writer.write(id, 987651, revision, SNAPSHOT, WorkflowLifecycle.IN_PROGRESS, cursor, "STALE", List.of(), invalidation));
+          assertThrows(OptimisticLockException.class, () -> writer.write(id, 987651, revision, SNAPSHOT, JobStatus.IN_PROGRESS, cursor, "STALE", List.of(), invalidation));
           em.getTransaction().rollback();
           em.clear();
           em.getTransaction().begin();
-          assertThrows(Exception.class, () -> writer.write(id, 987651, next, SNAPSHOT, WorkflowLifecycle.ON_HOLD, cursor, "BAD", List.of(outcome, outcome), invalidation));
+          assertThrows(Exception.class, () -> writer.write(id, 987651, next, SNAPSHOT, JobStatus.ON_HOLD, cursor, "BAD", List.of(outcome, outcome), invalidation));
           em.getTransaction().rollback();
           em.clear();
           em.getTransaction().begin();
-          writer.write(id, 987651, next, SNAPSHOT, WorkflowLifecycle.ON_HOLD, cursor, "WINNER", List.of(outcome), invalidation);
+          writer.write(id, 987651, next, SNAPSHOT, JobStatus.ON_HOLD, cursor, "WINNER", List.of(outcome), invalidation);
           var started = new CountDownLatch(1);
           var backend = new CompletableFuture<Integer>();
           try (var executor = Executors.newSingleThreadExecutor()) {
@@ -108,7 +108,7 @@ class JobWorkflowPersistencePostgresTest {
                 other.getTransaction().begin();
                 backend.complete(((Number) other.createNativeQuery("select pg_backend_pid()").getSingleResult()).intValue());
                 started.countDown();
-                assertThrows(OptimisticLockException.class, () -> otherWriter.write(id, 987651, next, SNAPSHOT, WorkflowLifecycle.IN_PROGRESS, cursor, "LOSER", List.of(outcome), invalidation));
+                assertThrows(OptimisticLockException.class, () -> otherWriter.write(id, 987651, next, SNAPSHOT, JobStatus.IN_PROGRESS, cursor, "LOSER", List.of(outcome), invalidation));
                 other.getTransaction().rollback();
               } finally {
                 if (other.getTransaction().isActive()) other.getTransaction().rollback();
@@ -156,11 +156,11 @@ class JobWorkflowPersistencePostgresTest {
           var cursor = new WorkflowCursor("occurrence-1", "rule-1");
           var termination = new JobWorkflowPersistence.Termination(cursor, "issuer", "subject", "reason");
           em.getTransaction().begin();
-          assertEquals(4, writer.writeTermination(id, 987651, 3, SNAPSHOT, WorkflowLifecycle.TERMINATED, cursor, termination));
+          assertEquals(4, writer.writeTermination(id, 987651, 3, SNAPSHOT, JobStatus.TERMINATED, cursor, termination));
           em.getTransaction().commit();
           em.clear();
           assertEquals(termination, writer.readEvents(id, 987651).getLast().termination());
-          assertEquals(WorkflowLifecycle.TERMINATED, writer.readState(id, 987651).orElseThrow().lifecycle());
+          assertEquals(JobStatus.TERMINATED, writer.readState(id, 987651).orElseThrow().lifecycle());
         } finally {
           if (em.getTransaction().isActive()) em.getTransaction().rollback();
           em.close();

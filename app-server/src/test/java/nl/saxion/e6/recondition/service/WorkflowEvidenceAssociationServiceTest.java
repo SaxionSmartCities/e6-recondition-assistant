@@ -134,7 +134,7 @@ class WorkflowEvidenceAssociationServiceTest {
     when(service.authorization.job(jobId.toString(), true)).thenReturn(job);
     when(service.states.find(jobId, 1L)).thenReturn(Optional.of(
         new nl.saxion.e6.recondition.domain.projection.WorkflowRuntimeStateSummary("snapshot",
-            nl.saxion.e6.recondition.domain.workflow.WorkflowLifecycle.IN_PROGRESS, null, 9L)));
+            nl.saxion.e6.recondition.domain.JobStatus.IN_PROGRESS, null, 9L)));
     var original = association();
     var replacement = association();
     var latest = association();

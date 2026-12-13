@@ -15,6 +15,7 @@ import java.util.Optional;
 import nl.saxion.e6.recondition.JobFixtures;
 import nl.saxion.e6.recondition.domain.ConfigSetScopeType;
 import nl.saxion.e6.recondition.domain.ConfigVersionStateType;
+import nl.saxion.e6.recondition.domain.JobStatus;
 import nl.saxion.e6.recondition.domain.RuleType;
 import nl.saxion.e6.recondition.domain.WorkflowPhaseType;
 import nl.saxion.e6.recondition.domain.entity.Device;
@@ -24,7 +25,6 @@ import nl.saxion.e6.recondition.domain.projection.WorkflowDashboardRow;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowCursor;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowExecution;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowInvalidation;
-import nl.saxion.e6.recondition.domain.workflow.WorkflowLifecycle;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowOutcome;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowSnapshot;
 import nl.saxion.e6.recondition.repository.JobDao;
@@ -90,7 +90,7 @@ class WorkflowDashboardServiceTest {
   void openJobReportsPinnedSectionAndLatestActivity() throws Exception {
     var later = OffsetDateTime.parse("2025-01-01T11:00:00Z");
     var row = row(1L, "IN_PROGRESS", later);
-    stub(row, WorkflowLifecycle.IN_PROGRESS, SCORE, List.of(start(), answer(2, GATE, WorkflowOutcome.Answer.PASS)));
+    stub(row, JobStatus.IN_PROGRESS, SCORE, List.of(start(), answer(2, GATE, WorkflowOutcome.Answer.PASS)));
     var entry = service.queue("active", 0, 25).getFirst();
     assertSame(row, entry.row());
     assertEquals(later, entry.lastActivityAt());
@@ -114,7 +114,7 @@ class WorkflowDashboardServiceTest {
   @Test
   void safetyGateFailureNamesTheFailedRule() throws Exception {
     var row = row(1L, "ESCALATED", ESCALATED_AT);
-    stub(row, WorkflowLifecycle.ESCALATED, GATE, List.of(start(), answer(2, GATE, WorkflowOutcome.Answer.FAIL)));
+    stub(row, JobStatus.ESCALATED, GATE, List.of(start(), answer(2, GATE, WorkflowOutcome.Answer.FAIL)));
     var escalation = service.queue("active", 0, 25).getFirst().escalation();
     assertEquals(WorkflowExecution.EscalationCause.RULE_FAILURE, escalation.cause());
     assertEquals(ESCALATED_AT, escalation.escalatedAt());
@@ -125,7 +125,7 @@ class WorkflowDashboardServiceTest {
   @Test
   void techReviewNamesTheRuleWhereReviewWasRequested() throws Exception {
     var row = row(1L, "ESCALATED", ESCALATED_AT);
-    stub(row, WorkflowLifecycle.ESCALATED, GATE, List.of(start(),
+    stub(row, JobStatus.ESCALATED, GATE, List.of(start(),
         new JobWorkflowPersistence.Event(2, "TECH_REVIEW", List.of(), NONE, null, GATE)));
     var escalation = service.queue("active", 0, 25).getFirst().escalation();
     assertEquals(WorkflowExecution.EscalationCause.TECH_REVIEW, escalation.cause());
@@ -135,7 +135,7 @@ class WorkflowDashboardServiceTest {
   @Test
   void sectionScoreEscalationHasNoSingleRule() throws Exception {
     var row = row(1L, "ESCALATED", ESCALATED_AT);
-    stub(row, WorkflowLifecycle.ESCALATED, SCORE, List.of(start(), answer(2, GATE, WorkflowOutcome.Answer.PASS),
+    stub(row, JobStatus.ESCALATED, SCORE, List.of(start(), answer(2, GATE, WorkflowOutcome.Answer.PASS),
         answer(3, SCORE, WorkflowOutcome.Answer.FAIL)));
     var entry = service.queue("active", 0, 25).getFirst();
     assertEquals(WorkflowExecution.EscalationCause.SECTION_SCORE, entry.escalation().cause());
@@ -147,7 +147,7 @@ class WorkflowDashboardServiceTest {
   @Test
   void escalatedStatusWithoutEscalatedHistoryIsInconsistent() throws Exception {
     var row = row(1L, "ESCALATED", ESCALATED_AT);
-    stub(row, WorkflowLifecycle.IN_PROGRESS, SCORE, List.of(start(), answer(2, GATE, WorkflowOutcome.Answer.PASS)));
+    stub(row, JobStatus.IN_PROGRESS, SCORE, List.of(start(), answer(2, GATE, WorkflowOutcome.Answer.PASS)));
     assertThrows(IllegalStateException.class, () -> service.queue("active", 0, 25));
   }
 
@@ -156,7 +156,7 @@ class WorkflowDashboardServiceTest {
     var row = row(1L, "IN_PROGRESS", null);
     when(service.jobs.dashboardQueue(7L, 3L, "active", 0, 25)).thenReturn(List.of(row));
     when(service.runtime.readState(1L, 7L)).thenReturn(Optional.of(
-        new JobWorkflowPersistence.State("not json", WorkflowLifecycle.IN_PROGRESS, SCORE, 1)));
+        new JobWorkflowPersistence.State("not json", JobStatus.IN_PROGRESS, SCORE, 1)));
     assertThrows(IllegalStateException.class, () -> service.queue("active", 0, 25));
   }
 
@@ -165,7 +165,7 @@ class WorkflowDashboardServiceTest {
     return new WorkflowDashboardRow(job, new Device(7, "serial", 5), 204L, "Operator", lastEventAt);
   }
 
-  private void stub(WorkflowDashboardRow row, WorkflowLifecycle lifecycle, WorkflowCursor cursor,
+  private void stub(WorkflowDashboardRow row, JobStatus lifecycle, WorkflowCursor cursor,
       List<JobWorkflowPersistence.Event> history) throws Exception {
     long id = row.job().getId();
     when(service.jobs.dashboardQueue(7L, 3L, "active", 0, 25)).thenReturn(List.of(row));

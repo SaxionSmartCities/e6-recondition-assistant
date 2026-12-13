@@ -3,6 +3,7 @@ package nl.saxion.e6.recondition.domain.workflow;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import nl.saxion.e6.recondition.domain.JobStatus;
 import nl.saxion.e6.recondition.domain.WorkflowPhaseType;
 
 /** Identity-aware adapter for replaying the linear execution path. */
@@ -150,7 +151,7 @@ public final class WorkflowRehydration {
 
     /** Replays answer-only history; callers must reject other events before invoking this method. */
     public WorkflowExecution.State rehydrate(List<WorkflowOutcome> outcomes, List<WorkflowInvalidation> invalidations,
-                                              WorkflowLifecycle lifecycle, WorkflowCursor cursor) {
+                                              JobStatus lifecycle, WorkflowCursor cursor) {
         return rehydrateEvents(List.copyOf(outcomes).stream().map(AnswerEvent::new).toList(),
                 invalidations, lifecycle, cursor);
     }
@@ -158,17 +159,17 @@ public final class WorkflowRehydration {
     /** Replays ordered events, including pending dispositions and their resolution. */
     public WorkflowExecution.State rehydrateEvents(List<? extends Event> events,
                                                     List<WorkflowInvalidation> invalidations,
-                                                    WorkflowLifecycle lifecycle, WorkflowCursor cursor) {
+                                                    JobStatus lifecycle, WorkflowCursor cursor) {
         Objects.requireNonNull(lifecycle);
         Objects.requireNonNull(cursor);
         if (List.copyOf(invalidations).stream().anyMatch(invalidation -> !invalidation.rules().isEmpty())) {
             throw new IllegalArgumentException("Invalidations are not supported");
         }
-        if (lifecycle != WorkflowLifecycle.IN_PROGRESS && lifecycle != WorkflowLifecycle.ESCALATED
-                && lifecycle != WorkflowLifecycle.COMPLETED && lifecycle != WorkflowLifecycle.SCRAPPED
-                && lifecycle != WorkflowLifecycle.ON_HOLD && lifecycle != WorkflowLifecycle.IN_REPAIR
-                && lifecycle != WorkflowLifecycle.REPAIRED
-                && lifecycle != WorkflowLifecycle.TERMINATED && lifecycle != WorkflowLifecycle.PENDING_EVIDENCE) {
+        if (lifecycle != JobStatus.IN_PROGRESS && lifecycle != JobStatus.ESCALATED
+                && lifecycle != JobStatus.COMPLETED && lifecycle != JobStatus.SCRAPPED
+                && lifecycle != JobStatus.ON_HOLD && lifecycle != JobStatus.IN_REPAIR
+                && lifecycle != JobStatus.REPAIRED
+                && lifecycle != JobStatus.TERMINATED && lifecycle != JobStatus.PENDING_EVIDENCE) {
             throw new IllegalArgumentException("Unsupported lifecycle");
         }
         var state = start();

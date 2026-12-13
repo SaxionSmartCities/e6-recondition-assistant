@@ -4,10 +4,10 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
 import java.util.Optional;
+import nl.saxion.e6.recondition.domain.JobStatus;
 import nl.saxion.e6.recondition.domain.entity.JobWorkflowState;
 import nl.saxion.e6.recondition.domain.projection.WorkflowRuntimeStateSummary;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowCursor;
-import nl.saxion.e6.recondition.domain.workflow.WorkflowLifecycle;
 
 @ApplicationScoped
 public class JobWorkflowStateDao {
@@ -28,7 +28,7 @@ public class JobWorkflowStateDao {
     return Optional.ofNullable(em.find(JobWorkflowState.class, jobId)).map(JobWorkflowState::getSnapshot);
   }
 
-  public void upsert(long jobId, String snapshot, WorkflowLifecycle lifecycle, WorkflowCursor cursor) {
+  public void upsert(long jobId, String snapshot, JobStatus lifecycle, WorkflowCursor cursor) {
     jobs.lock(jobId);
     var state = em.find(JobWorkflowState.class, jobId);
     if (state == null) {

@@ -18,7 +18,6 @@ import nl.saxion.e6.recondition.domain.entity.JobAudit;
 import nl.saxion.e6.recondition.domain.entity.Organization;
 import nl.saxion.e6.recondition.domain.entity.User;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowCursor;
-import nl.saxion.e6.recondition.domain.workflow.WorkflowLifecycle;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowSnapshot;
 import nl.saxion.e6.recondition.repository.ConfigurationPayloadDao;
 import nl.saxion.e6.recondition.repository.JobAuditDao;
@@ -113,7 +112,7 @@ class JobWorkflowFailureRecorderTest {
 
     when(revisions.lock(1L, 101L)).thenReturn(Optional.of(job));
     when(runtime.readState(1L, 101L)).thenReturn(Optional.of(
-        new JobWorkflowPersistence.State(sampleSnapshotJson, WorkflowLifecycle.IN_PROGRESS, cursor, 3L)));
+        new JobWorkflowPersistence.State(sampleSnapshotJson, JobStatus.IN_PROGRESS, cursor, 3L)));
     when(runtime.readEvents(1L, 101L)).thenReturn(List.of(
         new JobWorkflowPersistence.Event(1L, "START", List.of(), new nl.saxion.e6.recondition.domain.workflow.WorkflowInvalidation(List.of()), null)
     ));
@@ -125,7 +124,7 @@ class JobWorkflowFailureRecorderTest {
     assertNull(job.getEscalationContext());
 
     verify(runtime).write(eq(1L), eq(101L), eq(3L), eq(sampleSnapshotJson),
-        eq(WorkflowLifecycle.FAILED), eq(cursor), eq("FAILURE"), anyList(), any());
+        eq(JobStatus.FAILED), eq(cursor), eq("FAILURE"), anyList(), any());
 
     var auditCaptor = ArgumentCaptor.forClass(JobAudit.class);
     verify(audits).insertIfAbsent(auditCaptor.capture());

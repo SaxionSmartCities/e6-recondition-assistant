@@ -1,43 +1,32 @@
 package nl.saxion.e6.recondition.domain;
 
-import java.util.Arrays;
-
 /**
  * Lifecycle status of a reconditioning job.
  */
 public enum JobStatus {
     /** The operator can submit the current action, including checks, corrections and retests. */
-    IN_PROGRESS(false),
+    IN_PROGRESS,
     /** The job is blocked pending review by a technician or supervisor. */
-    ESCALATED(true),
+    ESCALATED,
     /** The job is explicitly paused. */
-    ON_HOLD(false),
+    ON_HOLD,
     /** A technician has decided that the device will be repaired. */
-    IN_REPAIR(false),
+    IN_REPAIR,
     /** Repair is complete; resuming restarts the workflow from the beginning. */
-    REPAIRED(false),
+    REPAIRED,
     /** Completion or scrap was decided but required evidence remains outstanding. */
-    PENDING_EVIDENCE(false),
+    PENDING_EVIDENCE,
     /** The workflow has advanced past its last step; undo can reopen the job. */
-    COMPLETED(false),
+    COMPLETED,
     /** The job is marked scrapped; undo can reopen it. Physical disposal is external. */
-    SCRAPPED(false),
+    SCRAPPED,
     /** A person ended the job because the device cannot continue through this workflow. */
-    TERMINATED(false),
+    TERMINATED,
     /** The job ended due to a recorded application error. */
-    FAILED(false);
+    FAILED;
 
-    private final boolean escalated;
-
-    JobStatus(boolean escalated) {
-        this.escalated = escalated;
+    public boolean isTerminal() {
+        return this == COMPLETED || this == SCRAPPED || this == TERMINATED || this == FAILED;
     }
 
-    public boolean isEscalated() {
-        return escalated;
-    }
-
-    public static JobStatus[] getEscalatedValues() {
-        return Arrays.stream(values()).filter(JobStatus::isEscalated).toArray(JobStatus[]::new);
-    }
 }

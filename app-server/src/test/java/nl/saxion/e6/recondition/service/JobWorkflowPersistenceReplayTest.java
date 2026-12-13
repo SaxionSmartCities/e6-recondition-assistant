@@ -9,13 +9,13 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import nl.saxion.e6.recondition.domain.JobStatus;
 import nl.saxion.e6.recondition.domain.RuleType;
 import nl.saxion.e6.recondition.domain.WorkflowPhaseType;
 import nl.saxion.e6.recondition.domain.entity.Job;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowCursor;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowExecution;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowInvalidation;
-import nl.saxion.e6.recondition.domain.workflow.WorkflowLifecycle;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowOutcome;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowRehydration;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowSnapshot;
@@ -42,22 +42,22 @@ class JobWorkflowPersistenceReplayTest {
       var history = new ArrayList<>(prefix);
       history.add(new JobWorkflowPersistence.Event(5, "REPAIR_DECISION", List.of(), invalidation, null, null,
           pending, null, null, repair));
-      var lifecycle = decision == WorkflowExecution.RepairDecision.REPAIR_DONE ? WorkflowLifecycle.REPAIRED
-          : pending ? WorkflowLifecycle.PENDING_EVIDENCE : WorkflowLifecycle.ON_HOLD;
+      var lifecycle = decision == WorkflowExecution.RepairDecision.REPAIR_DONE ? JobStatus.REPAIRED
+          : pending ? JobStatus.PENDING_EVIDENCE : JobStatus.ON_HOLD;
       var cursor = decision == WorkflowExecution.RepairDecision.REPAIR_DONE ? ONE : TWO;
       var state = new JobWorkflowPersistence.State("snapshot", lifecycle, cursor, 5);
       assertEquals(lifecycle.name(), JobWorkflowPersistence.replay(adapter(), history, state).status().name());
       if (pending) {
         history.add(new JobWorkflowPersistence.Event(6, "EVIDENCE_RESOLVED", List.of(), NONE, null, TWO, false, "SCRAPPED"));
         assertEquals(WorkflowExecution.Status.SCRAPPED, JobWorkflowPersistence.replay(adapter(), history,
-            new JobWorkflowPersistence.State("snapshot", WorkflowLifecycle.SCRAPPED, TWO, 6)).status());
+            new JobWorkflowPersistence.State("snapshot", JobStatus.SCRAPPED, TWO, 6)).status());
       }
     }
     var corrupt = new ArrayList<>(prefix);
     corrupt.add(new JobWorkflowPersistence.Event(5, "REPAIR_DECISION", List.of(), NONE, null, null, false, null, null,
         new JobWorkflowPersistence.RepairDecision(TWO, WorkflowExecution.RepairDecision.REPAIR_DONE, "issuer", "subject", "reason")));
     assertThrows(IllegalStateException.class, () -> JobWorkflowPersistence.replay(adapter(), corrupt,
-        new JobWorkflowPersistence.State("snapshot", WorkflowLifecycle.REPAIRED, ONE, 5)));
+        new JobWorkflowPersistence.State("snapshot", JobStatus.REPAIRED, ONE, 5)));
   }
 
   @Test
@@ -65,7 +65,7 @@ class JobWorkflowPersistenceReplayTest {
     var termination = new JobWorkflowPersistence.Termination(ONE, "issuer", "subject", "reason");
     var terminated = new JobWorkflowPersistence.Event(2, "TERMINATE", List.of(), NONE, null, null,
         false, null, termination);
-    var state = new JobWorkflowPersistence.State("snapshot", WorkflowLifecycle.TERMINATED, ONE, 2);
+    var state = new JobWorkflowPersistence.State("snapshot", JobStatus.TERMINATED, ONE, 2);
     var start = event(1, "START", List.of(), NONE, null, null);
     assertEquals(WorkflowExecution.Status.TERMINATED,
         JobWorkflowPersistence.replay(adapter(), List.of(start, terminated), state).status());
@@ -93,18 +93,18 @@ class JobWorkflowPersistenceReplayTest {
     when(revisions.lock(id, 1)).thenReturn(Optional.of(job));
     when(job.getVersion()).thenReturn(5L);
     var termination = new JobWorkflowPersistence.Termination(ONE, "issuer", "subject", "reason");
-    assertEquals(5, writer.writeTermination(id, 1, 4, snapshot, WorkflowLifecycle.TERMINATED, ONE, termination));
+    assertEquals(5, writer.writeTermination(id, 1, 4, snapshot, JobStatus.TERMINATED, ONE, termination));
     verify(revisions).requireRevision(job, 4);
     verify(events).appendTermination(id, "safety", "one", "issuer", "subject", "reason");
-    verify(states).upsert(id, snapshot, WorkflowLifecycle.TERMINATED, ONE);
+    verify(states).upsert(id, snapshot, JobStatus.TERMINATED, ONE);
     verify(job).markWorkflowWrite();
     verify(states).flush();
     assertThrows(IllegalArgumentException.class, () -> writer.writeTermination(id, 1, 4, snapshot,
-        WorkflowLifecycle.TERMINATED, TWO, termination));
+        JobStatus.TERMINATED, TWO, termination));
     assertThrows(IllegalArgumentException.class, () -> writer.writeTermination(id, 1, 4, snapshot,
-        WorkflowLifecycle.TERMINATED, ONE, new JobWorkflowPersistence.Termination(ONE, "issuer", "subject", " ")));
+        JobStatus.TERMINATED, ONE, new JobWorkflowPersistence.Termination(ONE, "issuer", "subject", " ")));
     assertThrows(IllegalArgumentException.class, () -> writer.write(id, 1, 4, snapshot,
-        WorkflowLifecycle.TERMINATED, ONE, "TERMINATE", List.of(), NONE));
+        JobStatus.TERMINATED, ONE, "TERMINATE", List.of(), NONE));
   }
 
   @Test
@@ -113,12 +113,12 @@ class JobWorkflowPersistenceReplayTest {
         List.of(new WorkflowOutcome(THREE, WorkflowOutcome.Answer.PASS)), NONE, null, null, true, null);
     var history = new ArrayList<>(List.of(event(1, "START", List.of(), NONE, null, null), answer(2, ONE),
         answer(3, TWO), pending));
-    var state = new JobWorkflowPersistence.State("snapshot", WorkflowLifecycle.PENDING_EVIDENCE, THREE, 4);
+    var state = new JobWorkflowPersistence.State("snapshot", JobStatus.PENDING_EVIDENCE, THREE, 4);
     assertEquals(WorkflowExecution.Status.PENDING_EVIDENCE, JobWorkflowPersistence.replay(adapter(), history, state).status());
     history.add(event(5, "EVIDENCE_PROGRESS", List.of(), NONE, null, null));
     assertEquals(WorkflowExecution.Status.PENDING_EVIDENCE, JobWorkflowPersistence.replay(adapter(), history, state).status());
     history.add(new JobWorkflowPersistence.Event(6, "EVIDENCE_RESOLVED", List.of(), NONE, null, THREE, false, "COMPLETED"));
-    var completed = new JobWorkflowPersistence.State("snapshot", WorkflowLifecycle.COMPLETED, THREE, 6);
+    var completed = new JobWorkflowPersistence.State("snapshot", JobStatus.COMPLETED, THREE, 6);
     assertEquals(WorkflowExecution.Status.COMPLETED, JobWorkflowPersistence.replay(adapter(), history, completed).status());
     history.add(new JobWorkflowPersistence.Event(7, "EVIDENCE_RESOLVED", List.of(), NONE, null, THREE, false, "COMPLETED"));
     assertThrows(IllegalStateException.class, () -> JobWorkflowPersistence.replay(adapter(), history, completed));
@@ -129,7 +129,7 @@ class JobWorkflowPersistenceReplayTest {
   void replaysGoBackAndRejectsCorruptInvalidation() {
     var history = List.of(event(1, "START", List.of(), NONE, null, null), answer(2, ONE),
         answer(3, TWO), event(4, "GO_BACK", List.of(), new WorkflowInvalidation(List.of(TWO)), null, THREE));
-    var state = new JobWorkflowPersistence.State("snapshot", WorkflowLifecycle.IN_PROGRESS, TWO, 4);
+    var state = new JobWorkflowPersistence.State("snapshot", JobStatus.IN_PROGRESS, TWO, 4);
     var result = JobWorkflowPersistence.replay(adapter(), history, state);
     assertEquals(new WorkflowExecution.Cursor(0, 1), result.cursor());
     assertEquals(List.of(WorkflowExecution.Outcome.PASS), result.outcomes().getFirst());
@@ -153,7 +153,7 @@ class JobWorkflowPersistenceReplayTest {
         event(5, "RESUME", List.of(), new WorkflowInvalidation(List.of(ONE)), null, TWO),
         answer(6, ONE),
         answer(7, TWO));
-    var state = new JobWorkflowPersistence.State("snapshot", WorkflowLifecycle.IN_PROGRESS, THREE, 7);
+    var state = new JobWorkflowPersistence.State("snapshot", JobStatus.IN_PROGRESS, THREE, 7);
 
     var result = JobWorkflowPersistence.replay(adapter, history, state);
     assertEquals(new WorkflowExecution.Cursor(0, 2), result.cursor());
@@ -214,7 +214,7 @@ class JobWorkflowPersistenceReplayTest {
         List.of(rule("one"), rule("two"), rule("three")), null, null, true);
     var snapshot = new ObjectMapper().writeValueAsString(new WorkflowSnapshot(3,
         List.of(source()), List.of(section), java.util.Map.of(), false, false));
-    var state = new JobWorkflowPersistence.State(snapshot, WorkflowLifecycle.PENDING_EVIDENCE, THREE, 4);
+    var state = new JobWorkflowPersistence.State(snapshot, JobStatus.PENDING_EVIDENCE, THREE, 4);
     var history = List.of(event(1, "START", List.of(), NONE, null, null), answer(2, ONE), answer(3, TWO),
         new JobWorkflowPersistence.Event(4, "ANSWER", List.of(new WorkflowOutcome(THREE, WorkflowOutcome.Answer.PASS)),
             NONE, null, null, true, null));
@@ -230,7 +230,7 @@ class JobWorkflowPersistenceReplayTest {
     verify(events, never()).appendResolution(anyLong(), any(), any(), any());
     assertEquals(5, writer.resolveEvidence(id, 1, 4, state, "COMPLETED"));
     verify(revisions, times(2)).requireRevision(job, 4);
-    verify(states).upsert(id, snapshot, WorkflowLifecycle.COMPLETED, THREE);
+    verify(states).upsert(id, snapshot, JobStatus.COMPLETED, THREE);
     verify(job).markWorkflowWrite();
     verify(states).flush();
   }
@@ -247,7 +247,7 @@ class JobWorkflowPersistenceReplayTest {
     inject(writer, "states", states);
     inject(writer, "events", events);
     when(revisions.lock(id, 1)).thenReturn(Optional.of(job));
-    doReturn(Optional.of(new JobWorkflowPersistence.State("snapshot", WorkflowLifecycle.PENDING_EVIDENCE, THREE, 4)))
+    doReturn(Optional.of(new JobWorkflowPersistence.State("snapshot", JobStatus.PENDING_EVIDENCE, THREE, 4)))
         .when(writer).readState(id, 1);
     when(events.append(id, "EVIDENCE_PROGRESS")).thenReturn(5L);
     assertEquals(5, writer.recordEvidenceProgress(id, 1, 4));
@@ -255,7 +255,7 @@ class JobWorkflowPersistenceReplayTest {
     verify(job).markWorkflowWrite();
     verify(states).flush();
     verify(states, never()).upsert(anyLong(), any(), any(), any());
-    doReturn(Optional.of(new JobWorkflowPersistence.State("snapshot", WorkflowLifecycle.COMPLETED, THREE, 5)))
+    doReturn(Optional.of(new JobWorkflowPersistence.State("snapshot", JobStatus.COMPLETED, THREE, 5)))
         .when(writer).readState(id, 1);
     assertThrows(IllegalStateException.class, () -> writer.recordEvidenceProgress(id, 1, 5));
     verify(events, times(1)).append(id, "EVIDENCE_PROGRESS");

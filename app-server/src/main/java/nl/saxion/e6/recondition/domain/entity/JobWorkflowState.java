@@ -7,8 +7,8 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import nl.saxion.e6.recondition.domain.JobStatus;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowCursor;
-import nl.saxion.e6.recondition.domain.workflow.WorkflowLifecycle;
 
 /** Persisted workflow snapshot and current state for a job. */
 @Entity
@@ -19,25 +19,25 @@ public class JobWorkflowState {
   /** Stored workflow snapshot. */
   @Column(nullable = false, updatable = false, columnDefinition = "text") private String snapshot;
   /** Current workflow lifecycle. */
-  @Enumerated(EnumType.STRING) @Column(nullable = false) private WorkflowLifecycle lifecycle;
+  @Enumerated(EnumType.STRING) @Column(nullable = false) private JobStatus lifecycle;
   /** Stored workflow cursor. */
   @Embedded private JobCursor cursor;
 
   protected JobWorkflowState() {}
 
-  public JobWorkflowState(long jobId, String snapshot, WorkflowLifecycle lifecycle, WorkflowCursor cursor) {
+  public JobWorkflowState(long jobId, String snapshot, JobStatus lifecycle, WorkflowCursor cursor) {
     this.jobId = jobId;
     this.snapshot = snapshot;
     update(lifecycle, cursor);
   }
 
-  public void update(WorkflowLifecycle lifecycle, WorkflowCursor cursor) {
+  public void update(JobStatus lifecycle, WorkflowCursor cursor) {
     this.lifecycle = lifecycle;
     this.cursor = JobCursor.from(cursor);
   }
 
   public String getSnapshot() { return snapshot; }
-  public WorkflowLifecycle getLifecycle() { return lifecycle; }
+  public JobStatus getLifecycle() { return lifecycle; }
   public WorkflowCursor getCursor() {
     return cursor == null ? null : cursor.toCursor();
   }

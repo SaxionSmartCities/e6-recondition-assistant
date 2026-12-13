@@ -27,10 +27,10 @@ import nl.saxion.e6.recondition.api.v1.model.WorkflowTechnician;
 import nl.saxion.e6.recondition.domain.entity.Job;
 import nl.saxion.e6.recondition.domain.EvidenceContext;
 import nl.saxion.e6.recondition.domain.entity.User;
+import nl.saxion.e6.recondition.domain.JobStatus;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowCursor;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowExecution;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowInvalidation;
-import nl.saxion.e6.recondition.domain.workflow.WorkflowLifecycle;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowOutcome;
 import nl.saxion.e6.recondition.service.JobWorkflowAnswerOrchestrator;
 import nl.saxion.e6.recondition.service.JobWorkflowApplicationService;
@@ -259,7 +259,7 @@ class WorkflowJobsResourceTest {
     Long id = 9007199254740991L;
     var cursor = new WorkflowCursor("section", "rule");
     var result = new JobWorkflowApplicationService.Result(id, 42L,
-        new JobWorkflowPersistence.State("snapshot", WorkflowLifecycle.IN_PROGRESS, cursor, 4),
+        new JobWorkflowPersistence.State("snapshot", JobStatus.IN_PROGRESS, cursor, 4),
         List.of(new JobWorkflowPersistence.Event(7, "ANSWER", List.of(new WorkflowOutcome(cursor, WorkflowOutcome.Answer.PASS)),
             new WorkflowInvalidation(List.of()))), null);
     when(service.read(id)).thenReturn(result);
@@ -293,7 +293,7 @@ class WorkflowJobsResourceTest {
     Long id = 42L;
     var cursor = new WorkflowCursor("section", "rule");
     var result = new JobWorkflowApplicationService.Result(id, 42L,
-        new JobWorkflowPersistence.State("snapshot", WorkflowLifecycle.ON_HOLD, cursor, 5),
+        new JobWorkflowPersistence.State("snapshot", JobStatus.ON_HOLD, cursor, 5),
         List.of(), null, null, "Pinned instruction");
     when(service.read(id)).thenReturn(result);
     when(answers.review(id, 4, WorkflowExecution.Decision.RESUME, "reason")).thenReturn(result);
@@ -311,7 +311,7 @@ class WorkflowJobsResourceTest {
       if (command == WorkflowCommandRequest.CommandEnum.TERMINATE) continue;
       var priority = WorkflowExecution.Priority.NORMAL;
       var result = new JobWorkflowApplicationService.Result(id, 42L,
-          new JobWorkflowPersistence.State("snapshot", WorkflowLifecycle.ESCALATED, cursor, 5),
+          new JobWorkflowPersistence.State("snapshot", JobStatus.ESCALATED, cursor, 5),
           List.of(), null, priority);
       var request = new WorkflowCommandRequest().revision(4L)
           .cursor(new WorkflowRuleCursor().occurrenceId("section").ruleId("rule")).command(command);
@@ -341,7 +341,7 @@ class WorkflowJobsResourceTest {
     verifyNoInteractions(answers);
     request.justification("reason");
     var result = new JobWorkflowApplicationService.Result(id, 42L,
-        new JobWorkflowPersistence.State("snapshot", WorkflowLifecycle.TERMINATED, cursor, 5), List.of(), null);
+        new JobWorkflowPersistence.State("snapshot", JobStatus.TERMINATED, cursor, 5), List.of(), null);
     when(answers.terminate(id, 4, cursor, "reason")).thenReturn(result)
         .thenThrow(new OptimisticLockException()).thenThrow(new JobWorkflowAnswerOrchestrator.Rejected("invalid state"))
         .thenThrow(new ForbiddenException());
@@ -384,7 +384,7 @@ class WorkflowJobsResourceTest {
       var review = new JobWorkflowPersistence.Review(cursor, WorkflowExecution.Decision.valueOf(decision.name()),
           WorkflowExecution.Priority.URGENT, "issuer", "subject", "reason");
       var result = new JobWorkflowApplicationService.Result(id, 42L,
-          new JobWorkflowPersistence.State("snapshot", WorkflowLifecycle.ON_HOLD, cursor, 5),
+          new JobWorkflowPersistence.State("snapshot", JobStatus.ON_HOLD, cursor, 5),
           List.of(new JobWorkflowPersistence.Event(7, "REVIEW", List.of(), new WorkflowInvalidation(List.of()), review)), null);
       when(answers.review(id, 4, review.decision(), "reason")).thenReturn(result);
       when(service.read(id)).thenReturn(result);

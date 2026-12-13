@@ -563,7 +563,7 @@ class JobWorkflowApplicationServicePostgresTest {
             restarted.getTransaction().commit();
             assertEquals(3, replayed.history().size());
             assertEquals(result.history().getLast().outcomes(), replayed.history().get(1).outcomes());
-            assertEquals(nl.saxion.e6.recondition.domain.workflow.WorkflowLifecycle.COMPLETED, replayed.state().lifecycle());
+            assertEquals(nl.saxion.e6.recondition.domain.JobStatus.COMPLETED, replayed.state().lifecycle());
             assertEquals(start.state().snapshot(), replayed.state().snapshot());
             assertEquals(2, count(source, "job_workflow_rule_answer"));
             assertEquals(3, count(source, "job_audit_event"));
@@ -648,7 +648,7 @@ class JobWorkflowApplicationServicePostgresTest {
           em.getTransaction().begin();
           assertEquals(nl.saxion.e6.recondition.domain.JobStatus.FAILED, em.find(nl.saxion.e6.recondition.domain.entity.Job.class, fresh.jobId()).getStatus());
           var state = runtime(em).readState(fresh.jobId(), 101).orElseThrow();
-          assertEquals(nl.saxion.e6.recondition.domain.workflow.WorkflowLifecycle.FAILED, state.lifecycle());
+          assertEquals(nl.saxion.e6.recondition.domain.JobStatus.FAILED, state.lifecycle());
           assertEquals(fresh.state().cursor(), state.cursor());
           assertTrue(state.revision() > fresh.state().revision());
           assertEquals(java.util.List.of("START", "FAILURE"), runtime(em).readEvents(fresh.jobId(), 101).stream().map(JobWorkflowPersistence.Event::type).toList());
@@ -675,7 +675,7 @@ class JobWorkflowApplicationServicePostgresTest {
           assertEquals(nl.saxion.e6.recondition.domain.JobStatus.FAILED, failedEscalated.getStatus());
           assertNull(failedEscalated.getEscalationContext());
           var failedEscalatedState = runtime(em).readState(escalatedJob.jobId(), 101).orElseThrow();
-          assertEquals(nl.saxion.e6.recondition.domain.workflow.WorkflowLifecycle.FAILED, failedEscalatedState.lifecycle());
+          assertEquals(nl.saxion.e6.recondition.domain.JobStatus.FAILED, failedEscalatedState.lifecycle());
           assertTrue(inject(new JobAuditDao(), "em", em).list(escalatedJob.jobId(), 101).stream()
               .anyMatch(a -> a.getDetail().contains("escalated failure") && a.getDetail().contains("\"previous\":\"ESCALATED\"")));
           em.getTransaction().commit();
@@ -1591,7 +1591,7 @@ class JobWorkflowApplicationServicePostgresTest {
         actor, payload, nl.saxion.e6.recondition.domain.JobStatus.valueOf(initial.status().name()), java.time.OffsetDateTime.now());
     inject(new JobDao(), "em", em).save(job);
     runtime(em).write(id, actor.getOrganization().getId(), job.getVersion(), payload.getPayload(),
-        nl.saxion.e6.recondition.domain.workflow.WorkflowLifecycle.IN_PROGRESS, cursor, "START", List.of(),
+        nl.saxion.e6.recondition.domain.JobStatus.IN_PROGRESS, cursor, "START", List.of(),
         new nl.saxion.e6.recondition.domain.workflow.WorkflowInvalidation(List.of()));
     inject(new JobAuditService(), "auditDao", inject(new JobAuditDao(), "em", em))
         .appendHuman(job, actor, "WORKFLOW_STARTED", "{}");

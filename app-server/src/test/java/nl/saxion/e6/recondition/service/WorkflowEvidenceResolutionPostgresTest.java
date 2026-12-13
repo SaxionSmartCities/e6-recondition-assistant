@@ -16,10 +16,10 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import nl.saxion.e6.recondition.PostgresTestDatabase;
+import nl.saxion.e6.recondition.domain.JobStatus;
 import nl.saxion.e6.recondition.domain.entity.DeviceType;
 import nl.saxion.e6.recondition.domain.entity.Organization;
 import nl.saxion.e6.recondition.domain.entity.User;
-import nl.saxion.e6.recondition.domain.workflow.WorkflowLifecycle;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowOutcome;
 import nl.saxion.e6.recondition.repository.*;
 import nl.saxion.e6.recondition.security.KeycloakJwtUserMapper;
@@ -152,7 +152,7 @@ class WorkflowEvidenceResolutionPostgresTest {
           assertEquals(3, count(em, "workflow_evidence_association"));
           var repeated = app.answer(started.jobId(), resumed.state().revision(), resumed.state().cursor(), WorkflowOutcome.Answer.PASS);
           var pending = app.answer(started.jobId(), repeated.state().revision(), repeated.state().cursor(), WorkflowOutcome.Answer.PASS);
-          assertEquals(WorkflowLifecycle.PENDING_EVIDENCE, pending.state().lifecycle());
+          assertEquals(JobStatus.PENDING_EVIDENCE, pending.state().lifecycle());
           long requirement = app.requirements.findOutstandingByJob(started.jobId()).getFirst().getId();
           em.getTransaction().commit();
           em.clear();
@@ -165,7 +165,7 @@ class WorkflowEvidenceResolutionPostgresTest {
           app = service(em, false);
           assertEquals(1, app.requirements.findOutstandingByJob(started.jobId()).size());
           var resolved = app.resolveEvidence(started.jobId(), pending.state().revision(), requirement, "waiver", null, "unavailable");
-          assertEquals(WorkflowLifecycle.COMPLETED, resolved.state().lifecycle());
+          assertEquals(JobStatus.COMPLETED, resolved.state().lifecycle());
           var waitingPid = new CompletableFuture<Integer>();
           var competing = executor.submit(() -> {
             var other = factory.createEntityManager();
@@ -225,7 +225,7 @@ class WorkflowEvidenceResolutionPostgresTest {
           em.getTransaction().begin();
           app = service(em, false);
           var attached = app.resolveEvidence(second.jobId(), secondPending.state().revision(), secondRequirement, "attach", evidence, null);
-          assertEquals(WorkflowLifecycle.COMPLETED, attached.state().lifecycle());
+          assertEquals(JobStatus.COMPLETED, attached.state().lifecycle());
           assertTrue(app.requirements.findOutstandingByJob(second.jobId()).isEmpty());
           em.getTransaction().commit();
           em.clear();
@@ -239,7 +239,7 @@ class WorkflowEvidenceResolutionPostgresTest {
           var undoOrchestrator = new JobWorkflowAnswerOrchestrator();
           undoOrchestrator.service = app;
           var reopened = undoOrchestrator.command(second.jobId(), attached.state().revision(), attached.state().cursor(), nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.Command.UNDO);
-          assertEquals(WorkflowLifecycle.ON_HOLD, reopened.state().lifecycle());
+          assertEquals(JobStatus.ON_HOLD, reopened.state().lifecycle());
           assertEquals(evidence, app.corrections.findCurrentDesignation(evidence).getEvidence().getId());
           assertTrue(app.requirements.findOutstandingByJob(second.jobId()).isEmpty());
           var correctedAfterUndo = app.correctEvidence(second.jobId(), reopened.state().revision(), evidence, evidence, reopenedReplacement, "updated photo", "reopened-correction");
@@ -254,7 +254,7 @@ class WorkflowEvidenceResolutionPostgresTest {
           var resumedAfterUndo = undoOrchestrator.command(second.jobId(), correctedAfterUndo.state().revision(), correctedAfterUndo.state().cursor(), nl.saxion.e6.recondition.domain.workflow.WorkflowExecution.Command.RESUME);
           var firstAgain = app.answer(second.jobId(), resumedAfterUndo.state().revision(), resumedAfterUndo.state().cursor(), WorkflowOutcome.Answer.PASS);
           var finalAgain = app.answer(second.jobId(), firstAgain.state().revision(), firstAgain.state().cursor(), WorkflowOutcome.Answer.PASS);
-          assertEquals(WorkflowLifecycle.PENDING_EVIDENCE, finalAgain.state().lifecycle());
+          assertEquals(JobStatus.PENDING_EVIDENCE, finalAgain.state().lifecycle());
           var newRequirements = app.requirements.findOutstandingByJob(second.jobId());
           assertEquals(1, newRequirements.size());
           assertNotEquals(secondRequirement, newRequirements.getFirst().getId());

@@ -6,6 +6,7 @@ import static org.mockito.Mockito.*;
 import jakarta.persistence.EntityManager;
 import java.time.OffsetDateTime;
 import java.util.List;
+import nl.saxion.e6.recondition.domain.JobStatus;
 import nl.saxion.e6.recondition.domain.entity.Job;
 import nl.saxion.e6.recondition.domain.entity.JobCursor;
 import nl.saxion.e6.recondition.domain.entity.ConfigurationPayload;
@@ -17,7 +18,6 @@ import nl.saxion.e6.recondition.domain.entity.JobWorkflowInvalidation;
 import nl.saxion.e6.recondition.domain.entity.JobWorkflowRuleAnswer;
 import nl.saxion.e6.recondition.domain.entity.JobWorkflowState;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowCursor;
-import nl.saxion.e6.recondition.domain.workflow.WorkflowLifecycle;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowOutcome;
 import org.hibernate.boot.MetadataSources;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
@@ -38,7 +38,7 @@ class WorkflowRuntimeDaoTest {
     var job = 1L;
     when(jobs.lock(job)).thenReturn(java.util.Optional.empty());
 
-    states.upsert(job, "snapshot", WorkflowLifecycle.IN_PROGRESS, null);
+    states.upsert(job, "snapshot", JobStatus.IN_PROGRESS, null);
 
     var order = inOrder(jobs, em);
     order.verify(jobs).lock(job);
@@ -82,12 +82,12 @@ class WorkflowRuntimeDaoTest {
       var payload = JobTestFixtures.payload(em, "runtime");
       var device = new Device(org.getId(), "runtime", 1);
       em.persist(device);
-      var jobEntity = new Job(job, org, device, operator, payload, nl.saxion.e6.recondition.domain.JobStatus.IN_PROGRESS, OffsetDateTime.now());
+      var jobEntity = new Job(job, org, device, operator, payload, JobStatus.IN_PROGRESS, OffsetDateTime.now());
       em.persist(jobEntity);
       var constructed = new JobWorkflowEvent(jobEntity, "NOTE");
       assertSame(jobEntity, constructed.getJob());
       em.flush();
-      states.upsert(job, "original", WorkflowLifecycle.IN_PROGRESS, first);
+      states.upsert(job, "original", JobStatus.IN_PROGRESS, first);
       long firstEvent = events.append(job, "ANSWER");
       long secondEvent = events.append(job, "NOTE");
       outcomes.append(10, job, other);
@@ -107,12 +107,12 @@ class WorkflowRuntimeDaoTest {
       assertEquals(List.of(answer, other), outcomes.findByEvent(10));
       assertEquals(List.of(first, second), invalidations.findByEvent(10));
       assertTrue(outcomes.findByEvent(11).isEmpty());
-      states.upsert(job, "replacement", WorkflowLifecycle.ON_HOLD, null);
+      states.upsert(job, "replacement", JobStatus.ON_HOLD, null);
       em.getTransaction().commit();
       em.clear();
       var state = states.find(job, org.getId()).orElseThrow();
       assertEquals("original", state.snapshot());
-      assertEquals(WorkflowLifecycle.ON_HOLD, state.lifecycle());
+      assertEquals(JobStatus.ON_HOLD, state.lifecycle());
       assertNull(state.cursor());
     } finally {
       StandardServiceRegistryBuilder.destroy(registry);

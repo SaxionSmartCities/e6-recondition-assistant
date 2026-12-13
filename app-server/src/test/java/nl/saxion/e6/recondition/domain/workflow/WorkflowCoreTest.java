@@ -14,6 +14,7 @@ import java.util.Map;
 
 import nl.saxion.e6.recondition.domain.ConfigSetScopeType;
 import nl.saxion.e6.recondition.domain.ConfigVersionStateType;
+import nl.saxion.e6.recondition.domain.JobStatus;
 import nl.saxion.e6.recondition.domain.RuleType;
 import nl.saxion.e6.recondition.domain.WorkflowPhaseType;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowSnapshot.SourceConfiguration;
@@ -125,11 +126,11 @@ class WorkflowCoreTest {
                 () -> new WorkflowInvalidation(List.of(cursor, cursor)));
         assertEquals(WorkflowOutcome.Answer.FAIL,
                 new WorkflowOutcome(cursor, WorkflowOutcome.Answer.FAIL).answer());
-        assertTrue(WorkflowLifecycle.COMPLETED.isTerminal());
-        assertTrue(WorkflowLifecycle.SCRAPPED.isTerminal());
-        assertTrue(WorkflowLifecycle.TERMINATED.isTerminal());
-        assertTrue(WorkflowLifecycle.FAILED.isTerminal());
-        assertFalse(WorkflowLifecycle.PENDING_EVIDENCE.isTerminal());
-        assertFalse(WorkflowLifecycle.IN_REPAIR.isTerminal());
+        assertTrue(JobStatus.COMPLETED.isTerminal());
+        assertTrue(JobStatus.SCRAPPED.isTerminal());
+        assertTrue(JobStatus.TERMINATED.isTerminal());
+        assertTrue(JobStatus.FAILED.isTerminal());
+        assertFalse(JobStatus.PENDING_EVIDENCE.isTerminal());
+        assertFalse(JobStatus.IN_REPAIR.isTerminal());
     }
 }
