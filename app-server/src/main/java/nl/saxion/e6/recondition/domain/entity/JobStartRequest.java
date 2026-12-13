@@ -30,8 +30,10 @@ public class JobStartRequest {
   @Column(name = "device_type_id", nullable = false) private long deviceTypeId;
   /** Identifier of the requested device. */
   @Column(name = "device_identifier", nullable = false, columnDefinition = "text") private String deviceIdentifier;
-  /** Identifier of the associated job. */
-  @Column(name = "job_id", nullable = false) private long jobId;
+  /** Job associated with this request. */
+  @ManyToOne(fetch = FetchType.LAZY, optional = false)
+  @JoinColumn(name = "job_id", nullable = false)
+  private Job job;
 
   protected JobStartRequest() {}
 
@@ -43,7 +45,11 @@ public class JobStartRequest {
     return actor;
   }
 
+  public Job getJob() {
+    return job;
+  }
+
   public JobStartRequestDetails toJobStartRequestDetails() {
-    return new JobStartRequestDetails(deviceTypeId, deviceIdentifier, jobId);
+    return new JobStartRequestDetails(deviceTypeId, deviceIdentifier, job.getId());
   }
 }

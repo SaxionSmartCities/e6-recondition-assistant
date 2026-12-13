@@ -5,10 +5,14 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import jakarta.persistence.NoResultException;
 import jakarta.persistence.Persistence;
+import java.time.OffsetDateTime;
 import java.util.Map;
 import java.util.UUID;
+import nl.saxion.e6.recondition.domain.JobStatus;
 import nl.saxion.e6.recondition.domain.OrgStatusType;
 import nl.saxion.e6.recondition.domain.UserStatusType;
+import nl.saxion.e6.recondition.domain.entity.Device;
+import nl.saxion.e6.recondition.domain.entity.Job;
 import nl.saxion.e6.recondition.domain.entity.JobStartRequest;
 import nl.saxion.e6.recondition.domain.entity.JobStartRequestId;
 import nl.saxion.e6.recondition.domain.entity.Organization;
@@ -43,6 +47,11 @@ class JobStartRequestDaoTest {
       actor.setEmail("actor@example.com");
       actor.setStatus(UserStatusType.ACTIVE);
       em.persist(actor);
+      var device = new Device(organization.getId(), "device", 3);
+      em.persist(device);
+      var payload = JobTestFixtures.payload(em, "payload");
+      var job = new Job(jobId, organization, device, actor, payload, JobStatus.IN_PROGRESS, OffsetDateTime.now());
+      em.persist(job);
       var organizationId = organization.getId();
       var actorId = actor.getId();
       em.createNativeQuery("insert into job_start_request (organization_id, actor_id, token, device_type_id, device_identifier, job_id) values (:org, :actor, 'token', 3, 'device', :job)")
@@ -53,6 +62,7 @@ class JobStartRequestDaoTest {
       var request = em.find(JobStartRequest.class, new JobStartRequestId(organizationId, actorId, "token"));
       assertEquals(organizationId, request.getOrganization().getId());
       assertEquals(actorId, request.getActor().getId());
+      assertEquals(jobId, request.getJob().getId());
       assertEquals("org", request.getOrganization().getManagedId());
       assertEquals("subject", request.getActor().getSubject());
       assertEquals(new JobStartRequestDetails(3, "device", jobId), dao.find(organizationId, actorId, "token"));

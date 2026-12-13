@@ -4,6 +4,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
 import java.util.List;
+import nl.saxion.e6.recondition.domain.entity.Job;
 import nl.saxion.e6.recondition.domain.entity.JobWorkflowRuleAnswer;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowOutcome;
 
@@ -18,6 +19,10 @@ public class JobWorkflowRuleAnswerDao {
   }
 
   public void append(long eventId, long jobId, WorkflowOutcome outcome) {
-    em.persist(new JobWorkflowRuleAnswer(eventId, jobId, outcome));
+    append(eventId, em.getReference(Job.class, jobId), outcome);
+  }
+
+  public void append(long eventId, Job job, WorkflowOutcome outcome) {
+    em.persist(new JobWorkflowRuleAnswer(eventId, job, outcome));
   }
 }

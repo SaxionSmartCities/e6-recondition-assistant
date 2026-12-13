@@ -269,10 +269,10 @@ public class JobWorkflowPersistence {
         : pendingDisposition ? events.appendPendingAnswer(jobId)
         : events.append(jobId, eventType);
     for (var outcome : outcomes) {
-      eventOutcomes.append(event, jobId, outcome);
+      eventOutcomes.append(event, job, outcome);
     }
     for (var invalidated : invalidation.rules()) {
-      invalidations.append(event, jobId, invalidated);
+      invalidations.append(event, job, invalidated);
     }
     jobs.flush();
     return job.getVersion();

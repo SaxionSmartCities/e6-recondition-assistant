@@ -131,7 +131,7 @@ class JobPersistencePostgresTest {
               EvidenceContext.DEFECT, "image/jpeg", "hash", 987651L, 0L, 1L), evidence.find(jobEvidenceId));
           var event = new JobWorkflowEvent(em.getReference(Job.class, id), "ANSWER");
           em.persist(event);
-          em.persist(new JobWorkflowRuleAnswer(event.getId(), id,
+          em.persist(new JobWorkflowRuleAnswer(event.getId(), em.getReference(Job.class, id),
               new WorkflowOutcome(new WorkflowCursor("occurrence", "rule"), WorkflowOutcome.Answer.FAIL)));
           em.flush();
           em.persist(new WorkflowEvidenceAssociation(em.getReference(StagedWorkflowEvidence.class, jobEvidenceId),
