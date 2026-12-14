@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next';
 import type { WorkflowDashboardJob } from '@api/model';
 import type { RolePerspective } from '../role-perspective';
 import { matchesSearch } from '../dashboard-job';
+import { useDebouncedSearch } from '../../../hooks/useDebouncedSearch';
 import ActiveJobsTable from './ActiveJobsTable';
 import EscalationsTable from './EscalationsTable';
 
@@ -46,7 +47,11 @@ export const JobQueueSection: React.FC<JobQueueSectionProps> = ({
   }, [currentPerspective, escalations.length]);
 
   const [internalTab, setInternalTab] = useState<string>(defaultTab);
-  const [searchQuery, setSearchQuery] = useState('');
+  const {
+    input: searchQuery,
+    effectiveSearch,
+    handleChange: setSearchQuery,
+  } = useDebouncedSearch('', { delay: 250, minChars: 2 });
 
   const currentTab = controlledActiveTab !== undefined ? controlledActiveTab : internalTab;
 
@@ -61,16 +66,16 @@ export const JobQueueSection: React.FC<JobQueueSectionProps> = ({
 
   // Filter queues based on search query
   const filteredActiveJobs = useMemo(
-    () => activeJobs.filter((job) => matchesSearch(job, searchQuery)),
-    [activeJobs, searchQuery],
+    () => activeJobs.filter((job) => matchesSearch(job, effectiveSearch)),
+    [activeJobs, effectiveSearch],
   );
   const filteredEscalations = useMemo(
-    () => escalations.filter((job) => matchesSearch(job, searchQuery)),
-    [escalations, searchQuery],
+    () => escalations.filter((job) => matchesSearch(job, effectiveSearch)),
+    [escalations, effectiveSearch],
   );
   const filteredCompletedJobs = useMemo(
-    () => completedJobs.filter((job) => matchesSearch(job, searchQuery)),
-    [completedJobs, searchQuery],
+    () => completedJobs.filter((job) => matchesSearch(job, effectiveSearch)),
+    [completedJobs, effectiveSearch],
   );
 
   return (

@@ -45,6 +45,7 @@ import {
   updateVersionSettings,
 } from '../../services/configurations.service';
 import { usersService } from '../../services/users.service';
+import { useDebouncedSearch } from '../../hooks/useDebouncedSearch';
 import { useRequest } from './useRequest';
 
 function useCapabilities() {
@@ -136,9 +137,10 @@ export function SetsPage() {
     [],
   );
   const loadFamilies = useCallback(() => deviceFamiliesService.searchDeviceFamilies(), []);
+  const effectiveTypeSearch = search.trim().length >= 2 ? search.trim() : '';
   const loadTypes = useCallback(
-    () => deviceTypesService.searchDeviceTypes(search, family ? Number(family) : undefined),
-    [search, family],
+    () => deviceTypesService.searchDeviceTypes(effectiveTypeSearch, family ? Number(family) : undefined),
+    [effectiveTypeSearch, family],
   );
   const sets = useRequest(loadSets, !!user);
   const families = useRequest(loadFamilies, !!user);
@@ -156,6 +158,14 @@ export function SetsPage() {
       return next;
     });
   }
+  const {
+    input: searchInput,
+    handleChange: handleSearchChange,
+  } = useDebouncedSearch(search, {
+    delay: 250,
+    minChars: 2,
+    onSearchChange: (value) => updateParam('search', value),
+  });
   const orgId = capabilities.admin ? Number(organization) : capabilities.organizationId;
   const organizationScope = !capabilities.admin || scope === 'ORGANIZATION';
   const familySetExists =
@@ -200,7 +210,7 @@ export function SetsPage() {
     }
   }
 
-  const familySearch = search.trim().toLowerCase();
+  const familySearch = (search.trim().length >= 2 ? search.trim() : '').toLowerCase();
   const filteredFamilies = (families.data ?? [])
     .filter((f) => f.id != null)
     .filter(
@@ -236,8 +246,8 @@ export function SetsPage() {
           <Group grow align="end">
             <TextInput
               label={t('configuration.search')}
-              value={search}
-              onChange={(e) => updateParam('search', e.currentTarget.value)}
+              value={searchInput}
+              onChange={(e) => handleSearchChange(e.currentTarget.value)}
             />
             <Select
               label={t('configuration.deviceFamily')}
@@ -252,8 +262,8 @@ export function SetsPage() {
         ) : (
           <TextInput
             label={t('configuration.searchFamilies')}
-            value={search}
-            onChange={(e) => updateParam('search', e.currentTarget.value)}
+            value={searchInput}
+            onChange={(e) => handleSearchChange(e.currentTarget.value)}
           />
         )}
         <Message error={types.error} retry={() => void types.reload()} />

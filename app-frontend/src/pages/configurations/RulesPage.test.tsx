@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import RulesPage from './RulesPage';
@@ -94,5 +94,34 @@ describe('rules catalog', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Request failed');
     fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
     expect(await screen.findByText('No rules found.')).toBeInTheDocument();
+  });
+
+  it('debounces search by 250ms and requires at least 2 characters before filtering', async () => {
+    vi.mocked(rulesCatalog.listRules).mockResolvedValue({ data: rules } as never);
+    show('/configurations/rules');
+    await screen.findByRole('button', { name: 'Safety check' });
+    expect(screen.getByRole('button', { name: 'Inspection' })).toBeInTheDocument();
+
+    const searchInput = screen.getByLabelText('Search rules');
+
+    // 1 character should not filter
+    act(() => {
+      fireEvent.change(searchInput, { target: { value: 's' } });
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 350));
+    });
+    expect(screen.getByRole('button', { name: 'Inspection' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Safety check' })).toBeInTheDocument();
+
+    // 2 or more characters should filter after debounce
+    fireEvent.change(searchInput, { target: { value: 'safe' } });
+    await waitFor(
+      () => {
+        expect(screen.getByRole('button', { name: 'Safety check' })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Inspection' })).not.toBeInTheDocument();
+      },
+      { timeout: 3000 },
+    );
   });
 });

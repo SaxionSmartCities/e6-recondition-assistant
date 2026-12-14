@@ -5,6 +5,7 @@ import { useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import { useAuth } from '../../context/useAuth';
 import { rulesCatalog, riskManagement } from '../../services/configurations.service';
+import { useDebouncedSearch } from '../../hooks/useDebouncedSearch';
 import { useRequest } from './useRequest';
 
 export default function RulesPage() {
@@ -47,9 +48,19 @@ export default function RulesPage() {
     });
   }
 
+  const {
+    input: searchInput,
+    handleChange: handleSearchChange,
+  } = useDebouncedSearch(search, {
+    delay: 250,
+    minChars: 2,
+    onSearchChange: (value) => update('search', value),
+  });
+
   if (!user) return null;
 
-  const filtered = rules?.filter((rule) => `${rule.displayName} ${rule.ruleKey}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()));
+  const effectiveSearch = search.trim().length >= 2 ? search.trim().toLocaleLowerCase() : '';
+  const filtered = rules?.filter((rule) => !effectiveSearch || `${rule.displayName} ${rule.ruleKey}`.toLocaleLowerCase().includes(effectiveSearch));
   const detail = filtered?.find((rule) => String(rule.id) === selected);
   const errorMessage = axios.isAxiosError(error) && error.response?.status === 403 ? 'configuration.denied'
     : axios.isAxiosError(error) && error.response?.status === 400 ? 'configuration.validation' : 'configuration.network';
@@ -57,7 +68,7 @@ export default function RulesPage() {
   return <Container size="lg" py="lg"><Stack>
     <Title order={1}>{t('configuration.rules')}</Title>
     <Group align="end">
-      <TextInput label={t('ruleCatalog.search')} value={search} onChange={(e) => update('search', e.currentTarget.value)} />
+      <TextInput label={t('ruleCatalog.search')} value={searchInput} onChange={(e) => handleSearchChange(e.currentTarget.value)} />
       <Select label={t('configuration.scope')} clearable value={scope || null} onChange={(value) => update('scope', value)} data={['GLOBAL', 'ORGANIZATION']} />
       <TextInput label={t('ruleCatalog.organizationId')} type="number" min={1} value={organization} onChange={(e) => update('organization', e.currentTarget.value)} />
       <TextInput label={t('ruleCatalog.familyId')} type="number" min={1} value={family} onChange={(e) => update('family', e.currentTarget.value)} />

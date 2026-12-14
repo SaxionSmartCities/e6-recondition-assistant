@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { theme } from '../../../theme/theme';
 import JobQueueSection from './JobQueueSection';
@@ -56,15 +56,37 @@ describe('JobQueueSection', () => {
     expect(onResumeJob).toHaveBeenCalledWith(active[0]);
   });
 
-  it('filters queue items by search query', () => {
+  it('filters queue items by search query', async () => {
     renderSection();
     const search = screen.getByPlaceholderText(/Search by Job ID, Device Barcode/i);
     fireEvent.change(search, { target: { value: 'NONEXISTENT_BARCODE' } });
-    expect(screen.queryByText('12345')).not.toBeInTheDocument();
-    expect(screen.getByText(/No active jobs/i)).toBeInTheDocument();
+    await waitFor(
+      () => {
+        expect(screen.queryByText('12345')).not.toBeInTheDocument();
+        expect(screen.getByText(/No active jobs/i)).toBeInTheDocument();
+      },
+      { timeout: 3000 },
+    );
     fireEvent.change(search, { target: { value: 'functional' } });
-    expect(screen.getByText('12345')).toBeInTheDocument();
+    await waitFor(
+      () => {
+        expect(screen.getByText('12345')).toBeInTheDocument();
+      },
+      { timeout: 3000 },
+    );
     fireEvent.change(search, { target: { value: 'alex' } });
+    await waitFor(
+      () => {
+        expect(screen.getByText('12345')).toBeInTheDocument();
+      },
+      { timeout: 3000 },
+    );
+  });
+
+  it('does not filter queue items when search query has fewer than 2 characters', async () => {
+    renderSection();
+    const search = screen.getByPlaceholderText(/Search by Job ID, Device Barcode/i);
+    fireEvent.change(search, { target: { value: 'f' } });
     expect(screen.getByText('12345')).toBeInTheDocument();
   });
 

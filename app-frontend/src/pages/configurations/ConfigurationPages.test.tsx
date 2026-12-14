@@ -96,6 +96,10 @@ vi.mock('../../services/device-families.service', () => ({
 }));
 
 describe('device overview', () => {
+  beforeEach(() => {
+    vi.mocked(deviceTypesService.searchDeviceTypes).mockReset();
+  });
+
   function showSets(
     url = '/configurations?other=keep',
     setsData?: (Partial<Omit<ConfigurationSetRead, 'scopeType'>> & { scopeType?: string })[],
@@ -229,8 +233,42 @@ describe('device overview', () => {
     fireEvent.change(screen.getByLabelText('Search device types'), {
       target: { value: 'missing' },
     });
-    fireEvent.click(await screen.findByRole('button', { name: 'Reload' }));
-    expect(await screen.findByText('No device types found.')).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: 'Reload' }, { timeout: 3000 }));
+    expect(await screen.findByText('No device types found.', {}, { timeout: 3000 })).toBeInTheDocument();
+  });
+
+  it('debounces search by 250ms and requires at least 2 characters before searching device types', async () => {
+    role.administrator = false;
+    showSets();
+    await screen.findByRole('button', { name: 'Vacuum' });
+    vi.mocked(deviceTypesService.searchDeviceTypes).mockClear();
+
+    const searchInput = screen.getByLabelText('Search device types');
+
+    // 1 character input should NOT trigger a search
+    act(() => {
+      fireEvent.change(searchInput, { target: { value: 'a' } });
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 350));
+    });
+    expect(deviceTypesService.searchDeviceTypes).not.toHaveBeenCalled();
+
+    // 2 characters input should trigger search after 250ms delay
+    fireEvent.change(searchInput, { target: { value: 'ap' } });
+    await waitFor(
+      () =>
+        expect(deviceTypesService.searchDeviceTypes).toHaveBeenCalledWith('ap', undefined),
+      { timeout: 3000 },
+    );
+
+    // Reducing to 1 character should clear the search
+    fireEvent.change(searchInput, { target: { value: 'a' } });
+    await waitFor(
+      () =>
+        expect(deviceTypesService.searchDeviceTypes).toHaveBeenCalledWith('', undefined),
+      { timeout: 3000 },
+    );
   });
 
   it('switches to device families view, filters families, and creates organization family set', async () => {
