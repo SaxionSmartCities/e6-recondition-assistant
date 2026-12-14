@@ -1,4 +1,4 @@
-import { Anchor, Badge, Card, Image, Stack, Text, Tooltip, UnstyledButton } from '@mantine/core';
+import { Badge, Card, Image, Stack, Text, Tooltip, UnstyledButton } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import type { WorkflowEvidenceAssociation } from '@api/model';
 import { DateDisplay } from '../../components/DateDisplay';
@@ -80,11 +80,6 @@ export function EvidenceThumbnail({
           <Text size="xs" c="dimmed" style={{ fontSize: 10 }}>
             <DateDisplay date={item.recordedAt} />
           </Text>
-          {url ? (
-            <Anchor href={url} target="_blank" rel="noreferrer" size="xs" fw={500}>
-              {t('photo.open')}
-            </Anchor>
-          ) : null}
         </Stack>
       </Stack>
     </Card>
