@@ -5,19 +5,15 @@ import jakarta.enterprise.inject.Typed;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
-import java.util.List;
-import java.util.Optional;
 import nl.saxion.e6.recondition.domain.ConfigSetScopeType;
 import nl.saxion.e6.recondition.domain.ConfigVersionStateType;
 import nl.saxion.e6.recondition.domain.entity.ConfigurationVersion;
-import nl.saxion.e6.recondition.domain.entity.ConfigurationVersion_;
 import nl.saxion.e6.recondition.domain.entity.DeviceFamily;
 import nl.saxion.e6.recondition.domain.entity.DeviceType;
 import nl.saxion.e6.recondition.domain.entity.Organization;
-import nl.saxion.e6.recondition.filter.ConfigurationVersionFilter;
-import nl.saxion.e6.recondition.utils.Cursor;
-import nl.saxion.e6.recondition.utils.PagedResult;
-import org.hibernate.Session;
+
+import java.util.List;
+import java.util.Optional;
 
 @ApplicationScoped
 @Typed(ConfigurationVersionDao.class)
@@ -140,13 +136,13 @@ public class ConfigurationVersionDao extends AbstractDao<ConfigurationVersion, L
    * @param cursor The position and size of the result set.
    * @return A list of device category IDs.
    */
-  public PagedResult<Long> listCountedConfigurationVersions(
-      ConfigurationVersionFilter filter, Cursor cursor) {
-    final var hcb = em.unwrap(Session.class).getCriteriaBuilder();
-    var cq = hcb.createQuery(getPrimaryKeyClass());
-    var root = cq.from(getPersistentClass());
-    //    var predicates = new ArrayList<Predicate>();
-    //    cq.where(hcb.and(predicates.toArray(new Predicate[0])));
-    return queryIdList(cq, root.get(ConfigurationVersion_.id), filter.getSortDir(), cursor);
-  }
+//  public PagedResult<Long> listCountedConfigurationVersions(
+//      ConfigurationVersionFilter filter, Cursor cursor) {
+//    final var hcb = em.unwrap(Session.class).getCriteriaBuilder();
+//    var cq = hcb.createQuery(getPrimaryKeyClass());
+//    var root = cq.from(getPersistentClass());
+//    //    var predicates = new ArrayList<Predicate>();
+//    //    cq.where(hcb.and(predicates.toArray(new Predicate[0])));
+//    return queryIdList(cq, root.get(ConfigurationVersion_.id), filter.getSortDir(), cursor);
+//  }
 }
