@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { IDBFactory } from 'fake-indexeddb';
 import { AxiosError } from 'axios';
 import { workflowService } from '../../services/workflow.service';
@@ -179,4 +179,146 @@ it('displays both original and current thumbnails with badges and correction det
   fireEvent.click(screen.getByRole('button', { name: /Defect - First Operator/i }));
   expect(await screen.findByRole('dialog')).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Open photo' })).toBeInTheDocument();
+});
+
+it('displays rule display name in the header for defect photos when payload is available', async () => {
+  const payload = {
+    formatVersion: 3,
+    sections: [
+      {
+        occurrenceId: 'occ-screen',
+        displayName: 'Screen Section',
+        rules: [
+          { ruleId: 'rule-screen-cracks', displayName: 'Check Screen Cracks' },
+          { ruleId: 'rule-screen-pixels', displayName: 'Dead Pixels' },
+        ],
+      },
+      {
+        occurrenceId: 'occ-housing',
+        displayName: 'Housing Section',
+        rules: [
+          { ruleId: 'rule-housing-scratches', displayName: 'Check Scratches' },
+        ],
+      },
+    ],
+  } as never;
+
+  const defect1 = {
+    evidenceId: 'ev-1',
+    context: 'DEFECT',
+    filePath: '/defect1.png',
+    actorIssuer: 'issuer-1',
+    actorSubject: 'user-1',
+    actorDisplayName: 'Operator 1',
+    recordedAt: '2026-01-01',
+    cursor: { occurrenceId: 'occ-screen', ruleId: 'rule-screen-cracks' },
+  } as const;
+
+  const defect2 = {
+    evidenceId: 'ev-2',
+    context: 'DEFECT',
+    filePath: '/defect2.png',
+    actorIssuer: 'issuer-1',
+    actorSubject: 'user-1',
+    actorDisplayName: 'Operator 1',
+    recordedAt: '2026-01-01',
+    cursor: { occurrenceId: 'occ-housing', ruleId: 'rule-housing-scratches' },
+  } as const;
+
+  const intake = {
+    evidenceId: 'ev-3',
+    context: 'INTAKE',
+    filePath: '/intake.png',
+    actorIssuer: 'issuer-1',
+    actorSubject: 'user-1',
+    actorDisplayName: 'Operator 1',
+    recordedAt: '2026-01-01',
+    cursor: { occurrenceId: 'occ-screen', ruleId: 'rule-screen-cracks' },
+  } as const;
+
+  vi.spyOn(workflowService, 'evidenceHistory').mockResolvedValue({
+    revision: 1,
+    canCorrect: true,
+    items: [
+      { original: defect1, current: defect1, corrections: [] },
+      { original: defect2, current: defect2, corrections: [] },
+      { original: intake, current: intake, corrections: [] },
+    ],
+  } as never);
+
+  render(<EvidenceLinks jobId={1} revision={1} payload={payload} />, { wrapper });
+
+  expect(await screen.findByText('Defect — Check Screen Cracks')).toBeInTheDocument();
+  expect(screen.getByText('Defect — Check Scratches')).toBeInTheDocument();
+  expect(screen.getByText('Intake')).toBeInTheDocument();
+
+  // Thumbnail buttons use the formatted header label
+  const defectButton = screen.getByRole('button', { name: /Defect — Check Screen Cracks - Operator 1/i });
+  fireEvent.click(defectButton);
+  const dialog = await screen.findByRole('dialog');
+  expect(within(dialog).getByText('Defect — Check Screen Cracks')).toBeInTheDocument();
+});
+
+it('displays rule display name in correction modal title for defect photos', async () => {
+  const payload = {
+    formatVersion: 3,
+    sections: [
+      {
+        occurrenceId: 'occ-screen',
+        displayName: 'Screen Section',
+        rules: [
+          { ruleId: 'rule-screen-cracks', displayName: 'Check Screen Cracks' },
+        ],
+      },
+    ],
+  } as never;
+
+  const defect = {
+    evidenceId: 'ev-1',
+    context: 'DEFECT',
+    filePath: '/defect1.png',
+    actorIssuer: 'issuer-1',
+    actorSubject: 'user-1',
+    actorDisplayName: 'Operator 1',
+    recordedAt: '2026-01-01',
+    cursor: { occurrenceId: 'occ-screen', ruleId: 'rule-screen-cracks' },
+  } as const;
+
+  vi.spyOn(workflowService, 'evidenceHistory').mockResolvedValue({
+    revision: 1,
+    canCorrect: true,
+    items: [
+      { original: defect, current: defect, corrections: [] },
+    ],
+  } as never);
+
+  render(<EvidenceLinks jobId={1} revision={1} payload={payload} />, { wrapper });
+
+  const correctButton = await screen.findByRole('button', { name: 'Correct photo' });
+  fireEvent.click(correctButton);
+  expect(await screen.findByText('Correct photo — Defect — Check Screen Cracks')).toBeInTheDocument();
+});
+
+it('falls back to standard Defect header when rule or payload is not available', async () => {
+  const defectWithoutCursor = {
+    evidenceId: 'ev-1',
+    context: 'DEFECT',
+    filePath: '/defect1.png',
+    actorIssuer: 'issuer-1',
+    actorSubject: 'user-1',
+    recordedAt: '2026-01-01',
+  } as const;
+
+  vi.spyOn(workflowService, 'evidenceHistory').mockResolvedValue({
+    revision: 1,
+    canCorrect: false,
+    items: [
+      { original: defectWithoutCursor, current: defectWithoutCursor, corrections: [] },
+    ],
+  } as never);
+
+  render(<EvidenceLinks jobId={1} revision={1} payload={null} />, { wrapper });
+
+  expect(await screen.findByText('Defect')).toBeInTheDocument();
+  expect(screen.queryByText(/Defect —/)).not.toBeInTheDocument();
 });

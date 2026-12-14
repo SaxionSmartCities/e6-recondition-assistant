@@ -102,6 +102,23 @@ export function currentRule(state: WorkflowJobState, snapshot: WorkflowPayload |
   }
 }
 
+export function findRuleDisplayName(
+  snapshot: WorkflowPayload | null | undefined,
+  cursor: { occurrenceId?: string | null; ruleId?: string | null } | undefined | null
+): string | null {
+  if (!snapshot?.sections || !cursor?.ruleId) return null;
+  if (cursor.occurrenceId) {
+    const section = snapshot.sections.find((s) => s.occurrenceId === cursor.occurrenceId);
+    const rule = section?.rules?.find((r) => r.ruleId === cursor.ruleId);
+    if (rule?.displayName) return rule.displayName;
+  }
+  for (const section of snapshot.sections) {
+    const rule = section.rules?.find((r) => r.ruleId === cursor.ruleId);
+    if (rule?.displayName) return rule.displayName;
+  }
+  return null;
+}
+
 export function canGoBack(state: WorkflowJobState, snapshot: WorkflowPayload | null): boolean {
   try {
     if (!snapshot || ![1, 2, 3].includes(snapshot.formatVersion) || !Array.isArray(snapshot.sections) ||

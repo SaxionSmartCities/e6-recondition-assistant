@@ -73,6 +73,7 @@ export default function WorkflowPage() {
                   onPendingResolution={job.setPendingResolution}
                   onPendingCorrection={job.setPendingCorrection}
                   onReload={() => void job.reload()}
+                  payload={job.payload}
                 />
 
                 <Fieldset

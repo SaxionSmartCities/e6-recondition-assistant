@@ -8,11 +8,29 @@ import { deletePhoto, getPhoto, putPhoto } from './photoStore';
 import { EvidenceThumbnail, type EvidencePreviewData } from './EvidenceThumbnail';
 import { EvidenceCorrectionModal } from './EvidenceCorrectionModal';
 import { DateDisplay } from '../../components/DateDisplay';
+import type { WorkflowPayload } from '../../services/workflow.service';
+import { findRuleDisplayName } from './workflowStorage';
 
 export const correctionKey = (jobId: number) => `restricted-workflow-correction:${jobId}`;
 type Pending = { request: WorkflowEvidenceCorrectionRequest; photo: { id: string; name: string; type: string; context: WorkflowEvidenceAssociation['context']; revision: number }; staged: boolean };
 
-export function EvidenceLinks({ jobId, revision, disabled = false, onPending, onState, onReload }: { jobId: number; revision: number; disabled?: boolean; onPending?: (pending: boolean) => void; onState?: (state: WorkflowJobState) => void; onReload?: () => void }) {
+export function EvidenceLinks({
+  jobId,
+  revision,
+  disabled = false,
+  onPending,
+  onState,
+  onReload,
+  payload,
+}: {
+  jobId: number;
+  revision: number;
+  disabled?: boolean;
+  onPending?: (pending: boolean) => void;
+  onState?: (state: WorkflowJobState) => void;
+  onReload?: () => void;
+  payload?: WorkflowPayload | null;
+}) {
   const { t } = useTranslation();
   const [history, setHistory] = useState<WorkflowEvidenceHistory | null>(null);
   const [failed, setFailed] = useState(false);
@@ -116,12 +134,18 @@ export function EvidenceLinks({ jobId, revision, disabled = false, onPending, on
           <List spacing="md" listStyleType="none" p={0}>
             {history.items.map((item) => {
               const isCorrected = item.original.evidenceId !== item.current.evidenceId || item.corrections.length > 0;
+              const ruleDisplayName = item.original.context === 'DEFECT'
+                ? findRuleDisplayName(payload, item.original.cursor ?? item.current.cursor)
+                : null;
+              const baseContext = t(`photo.context.${item.original.context}`);
+              const header = ruleDisplayName ? `${baseContext} — ${ruleDisplayName}` : baseContext;
+
               return (
                 <List.Item key={item.original.evidenceId}>
                   <Card withBorder p="sm" radius="md">
                     <Stack gap="sm">
                       <Group justify="space-between" align="center">
-                        <Text fw={500}>{t(`photo.context.${item.original.context}`)}</Text>
+                        <Text fw={500}>{header}</Text>
                         {history.canCorrect && (
                           <Button
                             type="button"
@@ -136,19 +160,21 @@ export function EvidenceLinks({ jobId, revision, disabled = false, onPending, on
                         )}
                       </Group>
                       {!isCorrected ? (
-                        <EvidenceThumbnail item={item.current} onPreview={setPreview} />
+                        <EvidenceThumbnail item={item.current} label={header} onPreview={setPreview} />
                       ) : (
                         <Group gap="md" wrap="wrap">
                           <EvidenceThumbnail
                             item={item.original}
                             badgeText={t('evidenceHistory.original')}
                             badgeColor="gray"
+                            label={header}
                             onPreview={setPreview}
                           />
                           <EvidenceThumbnail
                             item={item.current}
                             badgeText={t('evidenceHistory.current')}
                             badgeColor="teal"
+                            label={header}
                             onPreview={setPreview}
                           />
                         </Group>
@@ -183,6 +209,13 @@ export function EvidenceLinks({ jobId, revision, disabled = false, onPending, on
           <EvidenceCorrectionModal
             opened={correctingItem !== null}
             item={correctingItem}
+            label={
+              correctingItem && correctingItem.original.context === 'DEFECT'
+                ? (findRuleDisplayName(payload, correctingItem.original.cursor ?? correctingItem.current.cursor)
+                    ? `${t('photo.context.DEFECT')} — ${findRuleDisplayName(payload, correctingItem.original.cursor ?? correctingItem.current.cursor)}`
+                    : undefined)
+                : undefined
+            }
             onClose={() => setCorrectingItem(null)}
             disabled={disabled || pending}
             busy={busy}

@@ -13,6 +13,7 @@ export interface EvidenceThumbnailProps {
   item: WorkflowEvidenceAssociation;
   badgeText?: string;
   badgeColor?: string;
+  label?: string;
   onPreview?: (preview: EvidencePreviewData) => void;
 }
 
@@ -29,11 +30,12 @@ export function EvidenceThumbnail({
   item,
   badgeText,
   badgeColor = 'brand',
+  label,
   onPreview,
 }: EvidenceThumbnailProps) {
   const { t } = useTranslation();
   const url = getPhotoUrl(item.filePath);
-  const contextLabel = t(`photo.context.${item.context}`);
+  const contextLabel = label ?? t(`photo.context.${item.context}`);
   const actor = item.actorDisplayName || item.actorSubject;
   const details = `${actor} — ${item.recordedAt}`;
 

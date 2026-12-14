@@ -11,6 +11,7 @@ export interface EvidenceCorrectionModalProps {
   item: WorkflowEvidenceHistoryItem | null;
   busy?: boolean;
   disabled?: boolean;
+  label?: string;
   onSubmit: (payload: {
     photo: Photo;
     reason: string;
@@ -22,6 +23,7 @@ interface EvidenceCorrectionFormProps {
   item: WorkflowEvidenceHistoryItem;
   busy: boolean;
   disabled: boolean;
+  label?: string;
   onClose: () => void;
   onSubmit: (payload: {
     photo: Photo;
@@ -34,6 +36,7 @@ function EvidenceCorrectionForm({
   item,
   busy,
   disabled,
+  label,
   onClose,
   onSubmit,
 }: EvidenceCorrectionFormProps) {
@@ -50,7 +53,7 @@ function EvidenceCorrectionForm({
     });
   };
 
-  const contextLabel = t(`photo.context.${item.original.context}`);
+  const contextLabel = label ?? t(`photo.context.${item.original.context}`);
 
   return (
     <Stack gap="md">
@@ -59,6 +62,7 @@ function EvidenceCorrectionForm({
           item={item.current}
           badgeText={t('evidenceHistory.current')}
           badgeColor="teal"
+          label={contextLabel}
         />
         <Stack gap={4} style={{ flex: 1 }}>
           <Text size="sm" c="dimmed">
@@ -118,10 +122,11 @@ export function EvidenceCorrectionModal({
   item,
   busy = false,
   disabled = false,
+  label,
   onSubmit,
 }: EvidenceCorrectionModalProps) {
   const { t } = useTranslation();
-  const contextLabel = item ? t(`photo.context.${item.original.context}`) : '';
+  const contextLabel = label ?? (item ? t(`photo.context.${item.original.context}`) : '');
 
   return (
     <Modal
@@ -141,6 +146,7 @@ export function EvidenceCorrectionModal({
           item={item}
           busy={busy}
           disabled={disabled}
+          label={label}
           onClose={onClose}
           onSubmit={onSubmit}
         />

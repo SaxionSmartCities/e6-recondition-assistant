@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { Card, List, Stack, Title } from '@mantine/core';
 import type { WorkflowJobState } from '@api/model';
+import type { WorkflowPayload } from '../../../services/workflow.service';
 import { EvidenceRequirements } from '../EvidenceRequirements';
 import { EvidenceLinks } from '../EvidenceLinks';
 
@@ -12,6 +13,7 @@ export interface EvidenceAccordionProps {
   onPendingResolution: (pending: boolean) => void;
   onPendingCorrection: (pending: boolean) => void;
   onReload: () => void;
+  payload?: WorkflowPayload | null;
 }
 
 export function EvidenceAccordion({
@@ -22,6 +24,7 @@ export function EvidenceAccordion({
   onPendingResolution,
   onPendingCorrection,
   onReload,
+  payload,
 }: EvidenceAccordionProps) {
   const { t } = useTranslation();
   const hasRepairHistory = state.history.some((event) => event.repair);
@@ -44,6 +47,7 @@ export function EvidenceAccordion({
           onPending={onPendingCorrection}
           onState={onState}
           onReload={onReload}
+          payload={payload}
         />
 
         {hasRepairHistory && (
