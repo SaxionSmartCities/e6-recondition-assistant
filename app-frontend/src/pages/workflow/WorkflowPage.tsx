@@ -63,19 +63,6 @@ export default function WorkflowPage() {
 
             {job.state && job.state.jobId === jobId && (
               <>
-                <EvidenceAccordion
-                  state={job.state}
-                  disabled={job.busy || job.blocked || !!job.pendingJob || job.pendingCorrection}
-                  disabledLinks={
-                    job.busy || job.blocked || !!job.pendingJob || job.pendingResolution
-                  }
-                  onState={job.setState}
-                  onPendingResolution={job.setPendingResolution}
-                  onPendingCorrection={job.setPendingCorrection}
-                  onReload={() => void job.reload()}
-                  payload={job.payload}
-                />
-
                 <Fieldset
                   variant="unstyled"
                   disabled={!!job.pendingJob || job.pendingResolution || job.pendingCorrection}
@@ -150,6 +137,21 @@ export default function WorkflowPage() {
                     onCommand={job.executeCommand}
                   />
                 </Fieldset>
+
+                <EvidenceAccordion
+                  state={job.state}
+                  disabled={job.busy || job.blocked || !!job.pendingJob || job.pendingCorrection}
+                  disabledLinks={
+                    job.busy || job.blocked || !!job.pendingJob || job.pendingResolution
+                  }
+                  pendingResolution={job.pendingResolution}
+                  pendingCorrection={job.pendingCorrection}
+                  onState={job.setState}
+                  onPendingResolution={job.setPendingResolution}
+                  onPendingCorrection={job.setPendingCorrection}
+                  onReload={() => void job.reload()}
+                  payload={job.payload}
+                />
               </>
             )}
           </Stack>

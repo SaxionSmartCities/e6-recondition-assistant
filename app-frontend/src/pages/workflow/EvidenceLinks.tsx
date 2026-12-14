@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { Alert, Anchor, Button, Card, Group, Image, List, Modal, Stack, Text, Title, Tooltip } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
@@ -22,6 +22,7 @@ export function EvidenceLinks({
   onState,
   onReload,
   payload,
+  onCountChange,
 }: {
   jobId: number;
   revision: number;
@@ -30,8 +31,11 @@ export function EvidenceLinks({
   onState?: (state: WorkflowJobState) => void;
   onReload?: () => void;
   payload?: WorkflowPayload | null;
+  onCountChange?: (count: number) => void;
 }) {
   const { t } = useTranslation();
+  const countChangeRef = useRef(onCountChange);
+  countChangeRef.current = onCountChange;
   const [history, setHistory] = useState<WorkflowEvidenceHistory | null>(null);
   const [failed, setFailed] = useState(false);
   const [prevParams, setPrevParams] = useState({ jobId, revision });
@@ -39,6 +43,7 @@ export function EvidenceLinks({
     setPrevParams({ jobId, revision });
     setHistory(null);
     setFailed(false);
+    countChangeRef.current?.(0);
   }
   const [pending, setPending] = useState(() => localStorage.getItem(correctionKey(jobId)) !== null);
   const [busy, setBusy] = useState(false);
@@ -112,8 +117,22 @@ export function EvidenceLinks({
   };
   useEffect(() => {
     let active = true;
-    void workflowService.evidenceHistory(jobId).then((result) => { if (active) { if (result.revision === revision) setHistory(result); else setFailed(true); } })
-      .catch(() => { if (active) setFailed(true); });
+    void workflowService.evidenceHistory(jobId).then((result) => {
+      if (active) {
+        if (result.revision === revision) {
+          setHistory(result);
+          countChangeRef.current?.(result.items.length);
+        } else {
+          setFailed(true);
+          countChangeRef.current?.(0);
+        }
+      }
+    }).catch(() => {
+      if (active) {
+        setFailed(true);
+        countChangeRef.current?.(0);
+      }
+    });
     return () => { active = false; };
   }, [jobId, revision]);
   return (

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { Alert, Group, Paper, Stack, Text, Textarea, Title, Button } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
@@ -10,10 +10,12 @@ import { deletePhoto, getPhoto, putPhoto } from './photoStore';
 type Pending = { requirementId: number; request: WorkflowEvidenceResolution; photo?: { id: string; name: string; type: string; context: WorkflowEvidenceRequirement['context']; revision: number }; staged?: boolean };
 export const resolutionKey = (jobId: number) => `restricted-workflow-resolution:${jobId}`;
 
-export function EvidenceRequirements({ state, disabled, onState, onPending, onReload }: {
-  state: WorkflowJobState; disabled: boolean; onState: (state: WorkflowJobState) => void; onPending: (pending: boolean) => void; onReload: () => void;
+export function EvidenceRequirements({ state, disabled, onState, onPending, onReload, onCountChange }: {
+  state: WorkflowJobState; disabled: boolean; onState: (state: WorkflowJobState) => void; onPending: (pending: boolean) => void; onReload: () => void; onCountChange?: (count: number) => void;
 }) {
   const { t } = useTranslation();
+  const countChangeRef = useRef(onCountChange);
+  countChangeRef.current = onCountChange;
   const [data, setData] = useState<WorkflowEvidenceRequirements | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -24,15 +26,28 @@ export function EvidenceRequirements({ state, disabled, onState, onPending, onRe
   if (prevParams.jobId !== state.jobId || prevParams.revision !== state.revision) {
     setPrevParams({ jobId: state.jobId, revision: state.revision });
     setData(null);
+    countChangeRef.current?.(0);
   }
   const [retry, setRetry] = useState(0);
   const [conflicted, setConflicted] = useState<string | null>(null);
   useEffect(() => {
     let active = true;
     workflowService.requirements(state.jobId).then((value) => {
-      if (active && value.revision === state.revision) { setData(value); setError(''); }
-      else if (active) setError(t('evidenceRequirements.stale'));
-    }).catch(() => { if (active) setError(t('evidenceRequirements.loadError')); });
+      if (active && value.revision === state.revision) {
+        setData(value);
+        setError('');
+        countChangeRef.current?.(value.requirements.length);
+      }
+      else if (active) {
+        setError(t('evidenceRequirements.stale'));
+        countChangeRef.current?.(0);
+      }
+    }).catch(() => {
+      if (active) {
+        setError(t('evidenceRequirements.loadError'));
+        countChangeRef.current?.(0);
+      }
+    });
     return () => { active = false; };
   }, [state.jobId, state.revision, retry, t]);
   useEffect(() => { onPending(pending); }, [pending, onPending]);
