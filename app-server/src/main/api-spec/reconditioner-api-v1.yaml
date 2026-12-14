@@ -1920,8 +1920,9 @@ components:
           type: string
         serviceHubUrn:
           type: string
-        deviceFamily:
-          $ref: '#/components/schemas/DeviceFamily'
+        deviceFamilyId:
+          format: int64
+          type: integer
     DeviceFamily:
       title: Device family
       type: object

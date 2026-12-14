@@ -22,17 +22,10 @@ import java.util.List;
 @DeviceTypeMapperQualifier
 public interface DeviceTypeMapper {
 
-  @Mapping(
-      target = "deviceFamily",
-      source = "deviceFamily",
-      qualifiedBy = {DeviceFamilyMapperQualifier.class, Shallow.class})
-  nl.saxion.e6.recondition.api.v1.model.DeviceType map(DeviceType source);
-
   @IterableMapping(qualifiedBy = Shallow.class)
   List<nl.saxion.e6.recondition.api.v1.model.DeviceType> mapList(List<DeviceType> source);
 
   @Shallow
-  @Mapping(target = "serviceHubUrn", ignore = true)
-  @Mapping(target = "deviceFamily", ignore = true)
+  @Mapping(target = "deviceFamilyId", source = "deviceFamily.id")
   nl.saxion.e6.recondition.api.v1.model.DeviceType mapShallow(DeviceType source);
 }

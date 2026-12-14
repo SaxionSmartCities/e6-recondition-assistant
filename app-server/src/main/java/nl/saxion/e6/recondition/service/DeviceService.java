@@ -80,10 +80,6 @@ public class DeviceService implements Serializable {
         return deviceTypeDao.loadGraph(id, DeviceType.DEVICE_FAMILY);
     }
 
-    public List<DeviceType> searchDeviceType(String contains) {
-        return deviceTypeDao.searchDeviceTypeByDisplayName(contains);
-    }
-
     public PagedResult<DeviceType> getDeviceTypes(String graphName, DeviceTypeFilter filter, Cursor cursor) {
         cursor.validate(MAX_RESULTS, 0);
         var constraintViolations = validator.validate(filter);

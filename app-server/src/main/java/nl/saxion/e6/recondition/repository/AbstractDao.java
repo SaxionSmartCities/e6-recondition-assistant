@@ -8,6 +8,13 @@ import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaQuery;
 import jakarta.persistence.criteria.Expression;
 import jakarta.persistence.criteria.Root;
+import nl.saxion.e6.recondition.filter.SortDirection;
+import nl.saxion.e6.recondition.utils.Cursor;
+import nl.saxion.e6.recondition.utils.PagedResult;
+import org.hibernate.graph.GraphSemantic;
+import org.hibernate.query.criteria.JpaCriteriaQuery;
+import org.hibernate.query.criteria.JpaPath;
+
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -17,12 +24,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import nl.saxion.e6.recondition.filter.SortDirection;
-import nl.saxion.e6.recondition.utils.Cursor;
-import nl.saxion.e6.recondition.utils.PagedResult;
-import org.hibernate.graph.GraphSemantic;
-import org.hibernate.query.criteria.JpaCriteriaQuery;
-import org.hibernate.query.criteria.JpaPath;
 
 public abstract class AbstractDao<T, ID> {
 
@@ -199,7 +200,9 @@ public abstract class AbstractDao<T, ID> {
     var results = Collections.<ID>emptyList();
     if (!cursor.isCountingQuery()) {
       cq.select(path);
-      cq.orderBy((sortDir == SortDirection.ASC) ? cb.asc(path) : cb.desc(path));
+      if (cq.getOrderList() == null || cq.getOrderList().isEmpty()) {
+        cq.orderBy((sortDir == SortDirection.ASC) ? cb.asc(path) : cb.desc(path));
+      }
       var tq = getEntityManager().createQuery(cq);
       tq.setFirstResult(cursor.getOffset());
       tq.setMaxResults(cursor.getMaxResults());

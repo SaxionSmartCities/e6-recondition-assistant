@@ -1,21 +1,12 @@
 package nl.saxion.e6.recondition.resource.v1;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.when;
-
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.ws.rs.core.Response;
-import java.util.List;
-import java.util.Optional;
+import nl.saxion.e6.recondition.domain.UserStatusType;
 import nl.saxion.e6.recondition.domain.entity.ConfigurationPayload;
 import nl.saxion.e6.recondition.domain.entity.DeviceType;
 import nl.saxion.e6.recondition.domain.entity.Organization;
 import nl.saxion.e6.recondition.domain.entity.User;
-import nl.saxion.e6.recondition.domain.UserStatusType;
 import nl.saxion.e6.recondition.exceptions.NotFoundException;
 import nl.saxion.e6.recondition.mapping.DeviceTypeMapper;
 import nl.saxion.e6.recondition.security.SecurityIdentity;
@@ -29,6 +20,16 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.slf4j.Logger;
+
+import java.util.List;
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class DeviceTypesResourceTest {
@@ -61,7 +62,7 @@ class DeviceTypesResourceTest {
     apiType.setId(deviceTypeId);
 
     when(deviceService.findDeviceType(deviceTypeId)).thenReturn(Optional.of(deviceType));
-    when(deviceTypeMapper.map(deviceType)).thenReturn(apiType);
+    when(deviceTypeMapper.mapShallow(deviceType)).thenReturn(apiType);
 
     // Act
     Response response = devicesResource.getDeviceType(deviceTypeId);

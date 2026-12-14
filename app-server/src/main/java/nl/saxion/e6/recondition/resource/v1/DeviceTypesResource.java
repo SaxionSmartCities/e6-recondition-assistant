@@ -8,9 +8,9 @@ import jakarta.inject.Inject;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.Response.Status;
 import nl.saxion.e6.recondition.api.v1.DeviceTypesApi;
+import nl.saxion.e6.recondition.domain.UserStatusType;
 import nl.saxion.e6.recondition.domain.entity.DeviceFamily;
 import nl.saxion.e6.recondition.domain.entity.DeviceType;
-import nl.saxion.e6.recondition.domain.UserStatusType;
 import nl.saxion.e6.recondition.domain.workflow.WorkflowSnapshot;
 import nl.saxion.e6.recondition.exceptions.NotFoundException;
 import nl.saxion.e6.recondition.filter.DeviceTypeFilter;
@@ -88,7 +88,7 @@ public class DeviceTypesResource implements DeviceTypesApi {
         logger.warn("Device type not found: {}", deviceTypeId);
         return Response.status(Status.NOT_FOUND).build();
       }
-      return Response.ok(deviceTypeMapper.map(deviceTypeOpt.get())).build();
+      return Response.ok(deviceTypeMapper.mapShallow(deviceTypeOpt.get())).build();
     } catch (Exception e) {
       logger.error("Error retrieving device type with id {}", deviceTypeId, e);
       return Response.status(Status.INTERNAL_SERVER_ERROR).build();

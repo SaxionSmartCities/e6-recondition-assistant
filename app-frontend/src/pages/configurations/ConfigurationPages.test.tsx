@@ -88,7 +88,7 @@ vi.mock('../../services/configurations.service', () => ({
 vi.mock('../../services/device-types.service', () => ({
   deviceTypesService: {
     searchDeviceTypes: vi.fn(),
-    getDeviceType: vi.fn().mockResolvedValue({ deviceFamily: { id: 7 } }),
+    getDeviceType: vi.fn().mockResolvedValue({ deviceFamilyId: 7 }),
   },
 }));
 vi.mock('../../services/device-families.service', () => ({
@@ -109,7 +109,7 @@ describe('device overview', () => {
       familiesData ?? [{ id: 7, displayName: 'Appliances' }],
     );
     vi.mocked(deviceTypesService.searchDeviceTypes).mockResolvedValue([
-      { id: 42, displayName: 'Vacuum', deviceFamily: { id: 7, displayName: 'Appliances' } },
+      { id: 42, displayName: 'Vacuum', deviceFamilyId: 7 },
       { id: 43, displayName: 'Toaster' },
     ]);
     vi.mocked(configurationSets.listConfigurationSets).mockResolvedValue({

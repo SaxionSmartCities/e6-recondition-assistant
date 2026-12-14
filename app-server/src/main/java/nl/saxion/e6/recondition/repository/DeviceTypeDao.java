@@ -42,12 +42,6 @@ public class DeviceTypeDao extends AbstractDao<DeviceType, Long> {
         .setParameter("family", family).getResultList();
   }
 
-  public List<DeviceType> searchDeviceTypeByDisplayName(String contains) {
-    return em.createQuery("select dt from DeviceType dt where lower(dt.displayName) like :contains order by dt.displayName asc", DeviceType.class)
-            .setParameter("contains", "%" + contains.toLowerCase() + "%")
-            .getResultList();
-  }
-
   /**
    * Lists device categories according specific criteria.
    *
@@ -67,6 +61,7 @@ public class DeviceTypeDao extends AbstractDao<DeviceType, Long> {
       predicates.add(hcb.equal(root.get(DeviceType_.deviceFamily), filter.getDeviceFamily()));
     }
     cq.where(hcb.and(predicates.toArray(new Predicate[0])));
+    cq.orderBy(hcb.asc(root.get(DeviceType_.displayName)));
     return queryIdList(cq, root.get(DeviceType_.id), filter.getSortDir(), cursor);
   }
 

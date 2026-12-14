@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useBlocker, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   Alert,
@@ -220,6 +220,10 @@ export function SetsPage() {
         f.categoryEu6?.toLowerCase().includes(familySearch) ||
         f.categoryEu10?.toLowerCase().includes(familySearch),
     );
+  const familyNames = useMemo(
+    () => new Map((families.data ?? []).map((f) => [f.id, f.displayName])),
+    [families.data],
+  );
 
   return (
     <Container size="xl" py="xl">
@@ -297,7 +301,11 @@ export function SetsPage() {
                                 {d.displayName || d.id}
                               </Button>
                             </Table.Td>
-                            <Table.Td>{d.deviceFamily?.displayName ?? '—'}</Table.Td>
+                            <Table.Td>
+                              {(d.deviceFamilyId != null
+                                ? familyNames.get(d.deviceFamilyId)
+                                : undefined) ?? '—'}
+                            </Table.Td>
                           </Table.Tr>
                         ))}
                     </Table.Tbody>
@@ -1162,7 +1170,7 @@ export function DraftEditor() {
     loadRiskCharacteristics,
     !!user && result.data?.version.status === 'DRAFT',
   );
-  const effectiveFamilyId = result.data?.set?.deviceFamilyId ?? device.data?.deviceFamily?.id;
+  const effectiveFamilyId = result.data?.set?.deviceFamilyId ?? device.data?.deviceFamilyId;
   const [editing, setEditing] = useState<number | null>(null);
   const [order, setOrder] = useState('0');
   const [required, setRequired] = useState(false);

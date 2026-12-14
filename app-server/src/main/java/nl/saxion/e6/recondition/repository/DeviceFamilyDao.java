@@ -74,6 +74,7 @@ public class DeviceFamilyDao extends AbstractDao<DeviceFamily, Long> {
       predicates.add(hcb.equal(root.get(DeviceFamily_.categoryEu10), filter.getCategoryEu10()));
     }
     cq.where(hcb.and(predicates.toArray(new Predicate[0])));
+    cq.orderBy(hcb.asc(root.get(DeviceFamily_.displayName)));
     return queryIdList(cq, root.get(DeviceFamily_.id), filter.getSortDir(), cursor);
   }
 
