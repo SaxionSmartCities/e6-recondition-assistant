@@ -1,7 +1,7 @@
 import { appServerApi } from './api';
 import type { PublishConfigurationRequest, UpdateVersionSettingsRequest } from '@api/model';
 
-export const { configurationSets, configurationVersions, rulesCatalog } = appServerApi;
+export const { configurationSets, configurationVersions, rulesCatalog, riskManagement } = appServerApi;
 
 export async function publicationImpact(versionId: number) {
   return (await appServerApi.configurationVersions.getPublicationImpact(versionId)).data;

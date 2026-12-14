@@ -12,6 +12,7 @@ import { ConfigurationSetsApi } from '@api/api/configuration-sets-api';
 import { ConfigurationPayloadsApi } from '@api/api/configuration-payloads-api';
 import { ConfigurationVersionsApi } from '@api/api/configuration-versions-api';
 import { RulesApi } from '@api/api/rules-api';
+import { RiskManagementApi } from '@api/api/risk-management-api';
 import { DeviceTypesApi } from '@api/api/device-types-api';
 import { OrganizationsApi } from '@api/api/organizations-api';
 import { Configuration } from '@api/configuration';
@@ -57,6 +58,7 @@ export const appServerApi = {
   configurationSets: new ConfigurationSetsApi(config, undefined, api),
   configurationVersions: new ConfigurationVersionsApi(config, undefined, api),
   rulesCatalog: new RulesApi(config, undefined, api),
+  riskManagement: new RiskManagementApi(config, undefined, api),
   organizations: new OrganizationsApi(config, undefined, api),
   workflowJobs: new WorkflowJobsApi(config, undefined, api),
   stagedWorkflowEvidence: new StagedWorkflowEvidenceApi(config, undefined, api),

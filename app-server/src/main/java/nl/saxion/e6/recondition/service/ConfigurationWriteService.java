@@ -33,9 +33,13 @@ import nl.saxion.e6.recondition.repository.ConfigurationSectionDao;
 import nl.saxion.e6.recondition.repository.ConfigurationSetDao;
 import nl.saxion.e6.recondition.repository.ConfigurationVersionDao;
 import nl.saxion.e6.recondition.repository.RuleDao;
+import nl.saxion.e6.recondition.repository.RiskCharacteristicDao;
 import nl.saxion.e6.recondition.repository.DeviceTypeDao;
 import nl.saxion.e6.recondition.repository.DeviceFamilyDao;
 import nl.saxion.e6.recondition.repository.OrganizationDao;
+import nl.saxion.e6.recondition.domain.entity.RiskCharacteristic;
+import nl.saxion.e6.recondition.domain.RuleType;
+import nl.saxion.e6.recondition.domain.workflow.WorkflowSnapshot;
 
 import java.util.Objects;
 import java.util.ArrayList;
@@ -48,16 +52,7 @@ import java.util.Set;
 @ApplicationScoped
 @Transactional
 public class ConfigurationWriteService {
-    public record RuleExecutionSettings(
-            Boolean lockJobOnUnacceptableOutcome, Boolean fixable, String correctiveAction, Boolean photoRequired,
-            String lockedOutcomeMessage, boolean resetLockedOutcomeMessage, Boolean safetyRelated) {
-        public RuleExecutionSettings(Boolean lockJobOnUnacceptableOutcome, Boolean fixable, String correctiveAction,
-                Boolean photoRequired, String lockedOutcomeMessage, boolean resetLockedOutcomeMessage) {
-            this(lockJobOnUnacceptableOutcome, fixable, correctiveAction, photoRequired, lockedOutcomeMessage, resetLockedOutcomeMessage, null);
-        }
-        public RuleExecutionSettings(Boolean lockJobOnUnacceptableOutcome, Boolean fixable, String correctiveAction, Boolean photoRequired) {
-            this(lockJobOnUnacceptableOutcome, fixable, correctiveAction, photoRequired, null, false, null);
-        }
+    public record RuleExecutionSettings(Boolean fixable, String correctiveAction, Boolean photoRequired) {
     }
     @Inject
     private DeviceTypeDao deviceTypes;
@@ -77,6 +72,8 @@ public class ConfigurationWriteService {
     private ConfigSectionRuleDao links;
     @Inject
     private RuleDao ruleDao;
+    @Inject
+    private RiskCharacteristicDao riskCharacteristics;
     @Inject
     private ConfigurationAuthorization authorization;
     @Inject
@@ -337,6 +334,7 @@ public class ConfigurationWriteService {
 
     public RuleWriteResult createRule(Long versionId, RuleWriteRequest request, RuleExecutionSettings settings) {
         validateRuleRequest(versionId, null, request, false);
+        validateRuleAttributes(request, settings, null);
         ConfigurationVersion version = draftForUpdate(versionId);
         Rule rule = new Rule();
         rule.setRuleKey(request.ruleKey());
@@ -355,6 +353,7 @@ public class ConfigurationWriteService {
         validateRuleRequest(versionId, ruleId, request, true);
         ConfigurationVersion version = draftForUpdate(versionId);
         Rule original = ruleDao.find(ruleId).orElseThrow(() -> new NotFoundException("Rule not found"));
+        validateRuleAttributes(request, settings, original);
         List<ConfigSectionRule> existing = ruleDao.findLinksInVersion(versionId, ruleId);
         if (existing.isEmpty()) {
             throw new NotFoundException("Rule not referenced in version");
@@ -375,17 +374,20 @@ public class ConfigurationWriteService {
         }
         Rule copy = new Rule();
         copy.setRuleKey(original.getRuleKey());
-        copy.setLockJobOnUnacceptableOutcome(original.isLockJobOnUnacceptableOutcome());
-        copy.setSafetyRelated(original.isSafetyRelated());
-        copy.setFixable(original.getFixable());
-        copy.setCorrectiveAction(original.getCorrectiveAction());
-        copy.setLockedOutcomeMessage(original.getLockedOutcomeMessage());
-        copy.setPhotoRequired(original.getPhotoRequired());
-        copy.setHazardousAnswer(original.getHazardousAnswer());
-        copy.setSafetyPriority(original.getSafetyPriority());
-        copy.setScrapOnFailure(original.isScrapOnFailure());
-        copy.setHandlingInstructions(original.getHandlingInstructions());
-        copy.setRiskCharacteristic(original.getRiskCharacteristic());
+        if (original.getRuleType() == RuleType.SAFETY_GATE) {
+            copy.setHazardousAnswer(original.getHazardousAnswer());
+            copy.setSafetyPriority(original.getSafetyPriority());
+            copy.setScrapOnFailure(original.isScrapOnFailure());
+            copy.setHandlingInstructions(original.getHandlingInstructions());
+            copy.setRiskCharacteristic(original.getRiskCharacteristic());
+        } else if (original.getRuleType() == RuleType.INSPECTION_POINT) {
+            copy.setFixable(original.getFixable());
+            copy.setCorrectiveAction(original.getCorrectiveAction());
+            copy.setPhotoRequired(original.getPhotoRequired());
+            copy.setHandlingInstructions(original.getHandlingInstructions());
+        } else {
+            copy.setHandlingInstructions(original.getHandlingInstructions());
+        }
         applyRule(copy, version.getConfigurationSet(), request);
         applyExecutionSettings(copy, settings);
         for (ConfigSectionRule link : existing) {
@@ -420,19 +422,88 @@ public class ConfigurationWriteService {
     }
 
     private void applyExecutionSettings(Rule rule, RuleExecutionSettings settings) {
+        if (rule.getRuleType() == RuleType.SAFETY_GATE) {
+            rule.setFixable(null);
+            rule.setCorrectiveAction(null);
+            rule.setPhotoRequired(false);
+        } else if (rule.getRuleType() == RuleType.APPROVED_ACTION) {
+            rule.setFixable(null);
+            rule.setCorrectiveAction(null);
+            rule.setPhotoRequired(false);
+        }
         if (settings == null) {
             return;
         }
-        if (settings.lockJobOnUnacceptableOutcome() != null) rule.setLockJobOnUnacceptableOutcome(settings.lockJobOnUnacceptableOutcome());
-        if (settings.safetyRelated() != null) rule.setSafetyRelated(settings.safetyRelated());
-        if (settings.fixable() != null) rule.setFixable(settings.fixable());
-        if (settings.correctiveAction() != null) rule.setCorrectiveAction(settings.correctiveAction());
-        if (settings.resetLockedOutcomeMessage() && settings.lockedOutcomeMessage() != null) {
-            throw new BadRequestException("Cannot reset and set the locked outcome message together");
+        if (rule.getRuleType() == RuleType.INSPECTION_POINT) {
+            if (settings.fixable() != null) rule.setFixable(settings.fixable());
+            if (settings.correctiveAction() != null) rule.setCorrectiveAction(settings.correctiveAction());
+            if (settings.photoRequired() != null) rule.setPhotoRequired(settings.photoRequired());
         }
-        if (settings.resetLockedOutcomeMessage()) rule.setLockedOutcomeMessage(null);
-        else if (settings.lockedOutcomeMessage() != null) rule.setLockedOutcomeMessage(settings.lockedOutcomeMessage());
-        if (settings.photoRequired() != null) rule.setPhotoRequired(settings.photoRequired());
+    }
+
+    private void validateRuleAttributes(RuleWriteRequest request, RuleExecutionSettings settings, Rule original) {
+        RuleType type = request.ruleType();
+        if (type == RuleType.SAFETY_GATE) {
+            WorkflowSnapshot.HazardousAnswer hazardous = request.hazardousAnswer() != null ? request.hazardousAnswer()
+                    : (original != null && original.getRuleType() == RuleType.SAFETY_GATE ? original.getHazardousAnswer() : null);
+            if (hazardous == null) {
+                throw new BadRequestException("Hazardous answer is required for safety gates");
+            }
+            if (settings != null && (settings.fixable() != null || settings.correctiveAction() != null)) {
+                throw new BadRequestException("Fixable and corrective action are not allowed for safety gates");
+            }
+            if (settings != null && Boolean.TRUE.equals(settings.photoRequired())) {
+                throw new BadRequestException("Photo required is not allowed for safety gates");
+            }
+            if (request.riskCharacteristicId() != null && request.riskCharacteristicId() <= 0) {
+                throw new BadRequestException("Invalid risk characteristic ID");
+            }
+            if (request.riskCharacteristicId() != null && Boolean.TRUE.equals(request.resetRiskCharacteristic())) {
+                throw new BadRequestException("Cannot set and reset risk characteristic together");
+            }
+            if (original == null && Boolean.TRUE.equals(request.resetRiskCharacteristic())) {
+                throw new BadRequestException("Cannot reset risk characteristic on create");
+            }
+        } else if (type == RuleType.INSPECTION_POINT) {
+            if (request.hazardousAnswer() != null) {
+                throw new BadRequestException("Hazardous answer is only allowed for safety gates");
+            }
+            if (request.safetyPriority() != null) {
+                throw new BadRequestException("Safety priority is only allowed for safety gates");
+            }
+            if (Boolean.TRUE.equals(request.scrapOnFailure())) {
+                throw new BadRequestException("Scrap on failure is only allowed for safety gates");
+            }
+            if (request.riskCharacteristicId() != null || Boolean.TRUE.equals(request.resetRiskCharacteristic())) {
+                throw new BadRequestException("Risk characteristic is only allowed for safety gates");
+            }
+            Boolean fixable = (settings != null && settings.fixable() != null) ? settings.fixable()
+                    : (original != null && original.getRuleType() == RuleType.INSPECTION_POINT ? original.getFixable() : null);
+            String action = (settings != null && settings.correctiveAction() != null) ? settings.correctiveAction()
+                    : (original != null && original.getRuleType() == RuleType.INSPECTION_POINT ? original.getCorrectiveAction() : null);
+            if (action != null && (!Boolean.TRUE.equals(fixable) || action.isBlank())) {
+                throw new BadRequestException("Corrective action requires fixable to be true");
+            }
+        } else if (type == RuleType.APPROVED_ACTION) {
+            if (request.hazardousAnswer() != null) {
+                throw new BadRequestException("Hazardous answer is only allowed for safety gates");
+            }
+            if (request.safetyPriority() != null) {
+                throw new BadRequestException("Safety priority is only allowed for safety gates");
+            }
+            if (Boolean.TRUE.equals(request.scrapOnFailure())) {
+                throw new BadRequestException("Scrap on failure is only allowed for safety gates");
+            }
+            if (request.riskCharacteristicId() != null || Boolean.TRUE.equals(request.resetRiskCharacteristic())) {
+                throw new BadRequestException("Risk characteristic is only allowed for safety gates");
+            }
+            if (settings != null && (settings.fixable() != null || settings.correctiveAction() != null)) {
+                throw new BadRequestException("Fixable and corrective action are not allowed for approved actions");
+            }
+            if (settings != null && Boolean.TRUE.equals(settings.photoRequired())) {
+                throw new BadRequestException("Photo required is not allowed for approved actions");
+            }
+        }
     }
 
     private void validateRuleRequest(Long versionId, Long ruleId, RuleWriteRequest request, boolean update) {
@@ -464,10 +535,25 @@ public class ConfigurationWriteService {
         rule.setGlobal(request.global());
         rule.setDeviceFamily(family);
         rule.setOrganization(set.getOrganization());
-        if (request.hazardousAnswer() != null) rule.setHazardousAnswer(request.hazardousAnswer());
-        if (request.safetyPriority() != null) rule.setSafetyPriority(request.safetyPriority());
-        if (request.scrapOnFailure() != null) rule.setScrapOnFailure(request.scrapOnFailure());
-        if (request.handlingInstructions() != null) rule.setHandlingInstructions(request.handlingInstructions());
+        if (request.ruleType() == RuleType.SAFETY_GATE) {
+            if (request.hazardousAnswer() != null) rule.setHazardousAnswer(request.hazardousAnswer());
+            if (request.safetyPriority() != null) rule.setSafetyPriority(request.safetyPriority());
+            if (request.scrapOnFailure() != null) rule.setScrapOnFailure(request.scrapOnFailure());
+            if (request.handlingInstructions() != null) rule.setHandlingInstructions(request.handlingInstructions());
+            if (Boolean.TRUE.equals(request.resetRiskCharacteristic())) {
+                rule.setRiskCharacteristic(null);
+            } else if (request.riskCharacteristicId() != null) {
+                RiskCharacteristic rc = riskCharacteristics.find(request.riskCharacteristicId())
+                        .orElseThrow(() -> new NotFoundException("Risk characteristic not found"));
+                rule.setRiskCharacteristic(rc);
+            }
+        } else {
+            rule.setHazardousAnswer(null);
+            rule.setSafetyPriority(null);
+            rule.setScrapOnFailure(false);
+            rule.setRiskCharacteristic(null);
+            if (request.handlingInstructions() != null) rule.setHandlingInstructions(request.handlingInstructions());
+        }
     }
 
     private void validateSectionRequest(Long versionId, Long sectionId, SectionWriteRequest request, boolean update) {

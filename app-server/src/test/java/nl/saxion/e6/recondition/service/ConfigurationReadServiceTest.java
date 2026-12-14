@@ -319,18 +319,17 @@ class ConfigurationReadServiceTest {
     user(own);
     Rule defaults = rule(1, own);
     Rule overridden = rule(2, own);
-    overridden.setLockedOutcomeMessage("Contact support");
-    overridden.setLockJobOnUnacceptableOutcome(true);
     overridden.setRuleType(RuleType.INSPECTION_POINT);
+    nl.saxion.e6.recondition.domain.entity.RiskCharacteristic rc = new nl.saxion.e6.recondition.domain.entity.RiskCharacteristic();
+    rc.setId(42L);
+    overridden.setRiskCharacteristic(rc);
     when(em.createQuery(anyString(), eq(Rule.class))).thenReturn(rules);
     when(rules.getResultList()).thenReturn(List.of(defaults, overridden));
     var result = service.listRules(null, null, null, null);
-    assertFalse(result.getFirst().getLockJobOnUnacceptableOutcome());
-    assertTrue(result.getLast().getLockJobOnUnacceptableOutcome());
-    assertEquals("Contact support", result.getLast().getLockedOutcomeMessage());
-    assertNull(result.getFirst().getLockedOutcomeMessage());
     assertEquals(defaults.getRuleKey(), result.getFirst().getRuleKey());
     assertEquals(overridden.getRuleKey(), result.getLast().getRuleKey());
+    assertNull(result.getFirst().getRiskCharacteristicId());
+    assertEquals(42L, result.getLast().getRiskCharacteristicId());
   }
 
   @Test

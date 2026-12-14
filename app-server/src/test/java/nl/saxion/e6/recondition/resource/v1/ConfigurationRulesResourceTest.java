@@ -59,23 +59,6 @@ class ConfigurationRulesResourceTest {
         verify(service).updateRule(1L, 7L, expected, settings());
     }
 
-    @Test
-    void passesMessageAndResetToService() {
-        var create = createRequest();
-        create.setLockedOutcomeMessage("Contact support");
-        var createSettings = new RuleExecutionSettings(true, null, null, true,
-                "Contact support", false);
-        when(service.createRule(1L, expected("cable", null), createSettings)).thenReturn(new RuleWriteResult(7L, 0));
-        assertEquals(201, resource.createRule(1L, create).getStatus());
-
-        var update = updateRequest(2);
-        update.setResetLockedOutcomeMessage(true);
-        var resetSettings = new RuleExecutionSettings(true, null, null, true,
-                null, true);
-        when(service.updateRule(1L, 7L, expected(null, 2), resetSettings)).thenReturn(new RuleWriteResult(8L, 0));
-        assertEquals(200, resource.updateRule(1L, 7L, update).getStatus());
-    }
-
     @ParameterizedTest
     @MethodSource("invalidCreates")
     void invalidCreateIsRejected(Long versionId, CreateRuleRequest request) {
@@ -124,7 +107,7 @@ class ConfigurationRulesResourceTest {
     }
 
     private static RuleExecutionSettings settings() {
-        return new RuleExecutionSettings(true, null, null, true);
+        return new RuleExecutionSettings(null, null, true);
     }
 
     private static CreateRuleRequest createRequest() {
@@ -135,7 +118,6 @@ class ConfigurationRulesResourceTest {
         request.setDescription("Check");
         request.setGlobal(false);
         request.setDeviceFamilyId(4L);
-        request.setLockJobOnUnacceptableOutcome(true);
         request.setPhotoRequired(true);
         return request;
     }
@@ -148,7 +130,6 @@ class ConfigurationRulesResourceTest {
         request.setGlobal(false);
         request.setDeviceFamilyId(4L);
         request.setRecordVersion(version);
-        request.setLockJobOnUnacceptableOutcome(true);
         request.setPhotoRequired(true);
         return request;
     }

@@ -81,9 +81,7 @@ public class ConfigurationVersionsResource implements ConfigurationVersionsApi {
         }
         return Response.status(Status.CREATED)
                 .entity(ruleMapper.map(configurationWriteService.createRule(versionId, mapped,
-                        new RuleExecutionSettings(request.getLockJobOnUnacceptableOutcome(), request.getFixable(), request.getCorrectiveAction(),
-                                request.getPhotoRequired(),
-                                request.getLockedOutcomeMessage(), false, request.getSafetyRelated()))))
+                        new RuleExecutionSettings(request.getFixable(), request.getCorrectiveAction(), request.getPhotoRequired()))))
                 .build();
     }
 
@@ -98,9 +96,7 @@ public class ConfigurationVersionsResource implements ConfigurationVersionsApi {
             return Response.status(Status.BAD_REQUEST).build();
         }
         return Response.ok(ruleMapper.map(configurationWriteService.updateRule(versionId, ruleId, mapped,
-                        new RuleExecutionSettings(request.getLockJobOnUnacceptableOutcome(), request.getFixable(), request.getCorrectiveAction(),
-                                request.getPhotoRequired(),
-                                request.getLockedOutcomeMessage(), Boolean.TRUE.equals(request.getResetLockedOutcomeMessage()), request.getSafetyRelated()))))
+                        new RuleExecutionSettings(request.getFixable(), request.getCorrectiveAction(), request.getPhotoRequired()))))
                 .build();
     }
 

@@ -11,6 +11,7 @@ import org.mapstruct.Mapping;
 @Mapper
 public interface RuleWriteMapper {
     @Mapping(target = "recordVersion", ignore = true)
+    @Mapping(target = "resetRiskCharacteristic", ignore = true)
     RuleWriteRequest map(CreateRuleRequest source);
 
     @Mapping(target = "ruleKey", ignore = true)

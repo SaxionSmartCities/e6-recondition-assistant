@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import { useAuth } from '../../context/useAuth';
-import { rulesCatalog } from '../../services/configurations.service';
+import { rulesCatalog, riskManagement } from '../../services/configurations.service';
 import { useRequest } from './useRequest';
 
 export default function RulesPage() {
@@ -32,6 +32,12 @@ export default function RulesPage() {
     [scope, organization, family, type],
   );
   const { data: rules, loading, error, reload } = useRequest(loadRules, authenticated);
+
+  const loadRiskCharacteristics = useCallback(
+    () => riskManagement.listRiskManagementCharacteristics().then(({ data }) => data),
+    [],
+  );
+  const { data: riskCharacteristics } = useRequest(loadRiskCharacteristics, authenticated);
 
   function update(key: string, value: string | null) {
     setParams((current) => {
@@ -69,18 +75,24 @@ export default function RulesPage() {
           <Title order={2}>{detail.displayName}</Title>
           <Text>{t('configuration.ruleKey')}: {detail.ruleKey}</Text>
           <Text>{t('configuration.ruleType')}: {detail.ruleType}</Text>
-          <Text>{t('configuration.safetyRelated', 'Safety-related')}: {t(detail.safetyRelated ? 'configuration.yes' : 'configuration.no')}</Text>
           <Text>{t('ruleCatalog.ownership')}: {detail.organizationId != null ? t('ruleCatalog.organizationOwned') : t('ruleCatalog.globalOwned')}</Text>
           <Text>{t('configuration.organization')}: {detail.organizationId ?? '—'}</Text>
           <Text>{t('ruleCatalog.globalApplicability')}: {t(detail.global ? 'configuration.yes' : 'configuration.no')}</Text>
           <Text>{t('ruleCatalog.familyId')}: {detail.deviceFamilyId ?? '—'}</Text>
           <Text>{t('configuration.description')}: {detail.description ?? '—'}</Text>
+          {detail.riskCharacteristicId != null && (
+            <Text>
+              {t('configuration.riskCharacteristic', 'Risk characteristic')}:{' '}
+              {riskCharacteristics?.find((rc) => rc.id === detail.riskCharacteristicId)
+                ? `${riskCharacteristics.find((rc) => rc.id === detail.riskCharacteristicId)?.characteristic} (${riskCharacteristics.find((rc) => rc.id === detail.riskCharacteristicId)?.code})`
+                : detail.riskCharacteristicId}
+            </Text>
+          )}
           {detail.scrapOnFailure && <Text>{t('configuration.scrapOnFailure')}: {t('configuration.yes')}</Text>}
           {detail.handlingInstructions && <Text>{t('configuration.handlingInstructions')}: {detail.handlingInstructions}</Text>}
           {detail.hazardousAnswer && <Text>{t('configuration.hazardousAnswer')}: {detail.hazardousAnswer}</Text>}
           {detail.safetyPriority && <Text>{t('configuration.safetyPriority')}: {detail.safetyPriority}</Text>}
           {detail.photoRequired && <Text>{t('configuration.photoRequired')}: {t('configuration.yes')}</Text>}
-          {detail.lockJobOnUnacceptableOutcome && <Text>{t('configuration.lockJobOnUnacceptableOutcome')}: {t('configuration.yes')}</Text>}
           {detail.fixable && <Text>{t('configuration.fixable')}: {t('configuration.yes')}{detail.correctiveAction ? ` (${detail.correctiveAction})` : ''}</Text>}
           <Text>{t('ruleCatalog.recordVersion')}: {detail.recordVersion}</Text>
         </Stack>}

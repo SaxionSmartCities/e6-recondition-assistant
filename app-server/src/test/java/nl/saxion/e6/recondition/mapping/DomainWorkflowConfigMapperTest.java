@@ -48,7 +48,6 @@ class DomainWorkflowConfigMapperTest {
     var rule = section.rules().get(0);
     assertEquals("check", rule.displayName());
     assertEquals("", rule.description());
-    assertEquals(false, rule.lockJobOnUnacceptableOutcome());
     assertEquals(false, rule.photoRequired());
     version.getConfigurationSections().get(0).setRequired(true);
     assertEquals(result.sections(), mapper.toWorkflowConfig(version).sections());
@@ -59,16 +58,16 @@ class DomainWorkflowConfigMapperTest {
     var version = version();
     var source = version.getConfigurationSections().get(0).getRules().get(0).getRule();
     source.setFixable(true);
-    source.setLockedOutcomeMessage("Original instructions");
+    source.setCorrectiveAction("Fix it");
     var pinned = mapper.toWorkflowConfig(version);
     var json = new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(pinned);
     source.setRuleType(RuleType.SAFETY_GATE);
-    source.setLockedOutcomeMessage("Changed instructions");
+    source.setCorrectiveAction("Changed action");
     var restored = new com.fasterxml.jackson.databind.ObjectMapper().readValue(json, WorkflowConfig.class);
     assertEquals(true, restored.sections().get(0).rules().get(0).fixable());
     assertEquals("INSPECTION_POINT", restored.sections().get(0).rules().get(0).ruleType());
-    assertEquals("Original instructions", restored.sections().get(0).rules().get(0).lockedOutcomeMessage());
-    assertEquals("Changed instructions", mapper.toWorkflowConfig(version).sections().get(0).rules().get(0).lockedOutcomeMessage());
+    assertEquals("Fix it", restored.sections().get(0).rules().get(0).correctiveAction());
+    assertEquals("Changed action", mapper.toWorkflowConfig(version).sections().get(0).rules().get(0).correctiveAction());
     assertEquals("INSPECTION_POINT", pinned.sections().get(0).rules().get(0).ruleType());
     assertEquals("SAFETY_GATE", mapper.toWorkflowConfig(version).sections().get(0).rules().get(0).ruleType());
   }
@@ -89,9 +88,9 @@ class DomainWorkflowConfigMapperTest {
 
   @Test
   void rejectsMalformedExecutableRules() {
-    validateRule(new WorkflowRuleConfig("r", "INSPECTION_POINT", "r", "", true, null, null, null));
-    assertThrows(IllegalArgumentException.class, () -> validateRule(new WorkflowRuleConfig("r", "INSPECTION_POINT", "r", "", null, null, "repair", null)));
-    assertThrows(IllegalArgumentException.class, () -> validateRule(new WorkflowRuleConfig("r", "APPROVED_ACTION", "r", "", null, null, null, null)));
+    validateRule(new WorkflowRuleConfig("r", "INSPECTION_POINT", "r", "", true, null, false));
+    assertThrows(IllegalArgumentException.class, () -> validateRule(new WorkflowRuleConfig("r", "INSPECTION_POINT", "r", "", null, "repair", false)));
+    assertThrows(IllegalArgumentException.class, () -> validateRule(new WorkflowRuleConfig("r", "APPROVED_ACTION", "r", "", null, null, false)));
   }
 
   @Test
@@ -114,7 +113,6 @@ class DomainWorkflowConfigMapperTest {
     var safetyRule = new Rule();
     safetyRule.setRuleKey("safety");
     safetyRule.setRuleType(RuleType.SAFETY_GATE);
-    safetyRule.setLockJobOnUnacceptableOutcome(true);
     var safetyLink = new ConfigSectionRule();
     safetyLink.setRule(safetyRule);
     var safetyDefinition = new ConfigSectionDefinition();
@@ -128,7 +126,8 @@ class DomainWorkflowConfigMapperTest {
 
     var result = mapper.toWorkflowConfig(version);
     assertEquals(List.of("safety", "inspection"), result.sections().stream().map(WorkflowSectionConfig::sectionKey).toList());
-    assertEquals(true, result.sections().get(0).rules().get(0).lockJobOnUnacceptableOutcome());
+    assertEquals("safety", result.sections().get(0).rules().get(0).ruleKey());
+    assertEquals("SAFETY_GATE", result.sections().get(0).rules().get(0).ruleType());
     assertEquals(List.of("check", "repair"), result.sections().get(1).rules().stream().map(WorkflowRuleConfig::ruleKey).toList());
     assertEquals("Repair", result.sections().get(1).rules().get(1).correctiveAction());
     assertEquals("repair", inspection.getRules().get(0).getRule().getRuleKey());

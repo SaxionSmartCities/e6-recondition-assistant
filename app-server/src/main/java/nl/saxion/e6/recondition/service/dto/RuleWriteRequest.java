@@ -9,15 +9,25 @@ public record RuleWriteRequest(
         WorkflowSnapshot.HazardousAnswer hazardousAnswer,
         WorkflowSnapshot.EscalationPriority safetyPriority,
         Boolean scrapOnFailure,
-        String handlingInstructions) {
+        String handlingInstructions,
+        Long riskCharacteristicId,
+        Boolean resetRiskCharacteristic) {
     public RuleWriteRequest(String key, RuleType type, String name, String description,
             Boolean global, Long family, Integer version) {
-        this(key, type, name, description, global, family, version, null, null, null, null);
+        this(key, type, name, description, global, family, version, null, null, null, null, null, null);
     }
     public RuleWriteRequest(String key, RuleType type, String name, String description,
             Boolean global, Long family, Integer version,
             WorkflowSnapshot.HazardousAnswer hazardousAnswer,
             WorkflowSnapshot.EscalationPriority safetyPriority) {
-        this(key, type, name, description, global, family, version, hazardousAnswer, safetyPriority, null, null);
+        this(key, type, name, description, global, family, version, hazardousAnswer, safetyPriority, null, null, null, null);
+    }
+    public RuleWriteRequest(String key, RuleType type, String name, String description,
+            Boolean global, Long family, Integer version,
+            WorkflowSnapshot.HazardousAnswer hazardousAnswer,
+            WorkflowSnapshot.EscalationPriority safetyPriority,
+            Boolean scrapOnFailure,
+            String handlingInstructions) {
+        this(key, type, name, description, global, family, version, hazardousAnswer, safetyPriority, scrapOnFailure, handlingInstructions, null, null);
     }
 }

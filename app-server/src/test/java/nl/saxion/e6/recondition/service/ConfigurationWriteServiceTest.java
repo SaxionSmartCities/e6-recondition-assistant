@@ -32,6 +32,8 @@ import nl.saxion.e6.recondition.domain.entity.User;
 import nl.saxion.e6.recondition.domain.UserStatusType;
 import nl.saxion.e6.recondition.repository.ConfigurationSetDao;
 import nl.saxion.e6.recondition.repository.ConfigurationVersionDao;
+import nl.saxion.e6.recondition.repository.RiskCharacteristicDao;
+import nl.saxion.e6.recondition.domain.entity.RiskCharacteristic;
 import nl.saxion.e6.recondition.security.SecurityIdentity;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -81,6 +83,8 @@ class ConfigurationWriteServiceTest {
     ConfigSectionRuleDao links;
     @Mock
     RuleDao ruleDao;
+    @Mock
+    RiskCharacteristicDao riskCharacteristics;
     @Mock
     SecurityIdentity identity;
     @Mock
@@ -385,7 +389,7 @@ class ConfigurationWriteServiceTest {
         section.setScrapOnAllScoredRulesFail(false);
         Rule rule = new Rule();
         rule.setId(11L);
-        rule.setLockedOutcomeMessage("Copied guidance");
+        rule.setHandlingInstructions("Copied guidance");
         ConfigSectionRule original = new ConfigSectionRule();
         original.setRule(rule);
         original.setSortOrder(4);
@@ -431,7 +435,7 @@ class ConfigurationWriteServiceTest {
         assertEquals(new java.math.BigDecimal("7"), copy.getScoreUpperCutoff());
         assertEquals(false, copy.getScrapOnAllScoredRulesFail());
         assertSame(rule, link.getRule());
-        assertEquals("Copied guidance", link.getRule().getLockedOutcomeMessage());
+        assertEquals("Copied guidance", link.getRule().getHandlingInstructions());
         assertSame(copy, link.getConfigurationSection());
         assertEquals(4, link.getSortOrder());
         assertEquals(10L, link.getId().configurationSectionId());
@@ -456,7 +460,16 @@ class ConfigurationWriteServiceTest {
     }
 
     private RuleWriteRequest ruleRequest(RuleType type, Integer token) {
-        return new RuleWriteRequest("key", type, "Name", null, true, null, token);
+        return new RuleWriteRequest(
+                "key",
+                type,
+                "Name",
+                null,
+                true,
+                null,
+                token,
+                type == RuleType.SAFETY_GATE ? nl.saxion.e6.recondition.domain.workflow.WorkflowSnapshot.HazardousAnswer.NO : null,
+                null);
     }
 
     @Test
@@ -619,7 +632,6 @@ class ConfigurationWriteServiceTest {
         verify(ruleDao).save(saved.capture());
         assertSame(draft.getConfigurationSet().getOrganization(), saved.getValue().getOrganization());
         assertEquals("key", saved.getValue().getRuleKey());
-        assertFalse(saved.getValue().isLockJobOnUnacceptableOutcome());
         assertEquals(0, result.recordVersion());
     }
 
@@ -642,15 +654,13 @@ class ConfigurationWriteServiceTest {
         admin();
         sectionDraft();
         var settings = new ConfigurationWriteService.RuleExecutionSettings(
-                true, false, "repair", false, "Call support", false);
-        service.createRule(7L, ruleRequest(RuleType.SAFETY_GATE, null), settings);
+                true, "repair", true);
+        service.createRule(7L, ruleRequest(RuleType.INSPECTION_POINT, null), settings);
         ArgumentCaptor<Rule> saved = ArgumentCaptor.forClass(Rule.class);
         verify(ruleDao).save(saved.capture());
-        assertTrue(saved.getValue().isLockJobOnUnacceptableOutcome());
-        assertEquals(false, saved.getValue().getFixable());
+        assertEquals(true, saved.getValue().getFixable());
         assertEquals("repair", saved.getValue().getCorrectiveAction());
-        assertEquals("Call support", saved.getValue().getLockedOutcomeMessage());
-        assertEquals(false, saved.getValue().getPhotoRequired());
+        assertEquals(true, saved.getValue().getPhotoRequired());
     }
 
     @Test
@@ -661,11 +671,9 @@ class ConfigurationWriteServiceTest {
         original.setId(1L);
         original.setRuleKey("key");
         original.setGlobal(true);
-        original.setLockJobOnUnacceptableOutcome(true);
         original.setRuleType(RuleType.SAFETY_GATE);
         original.setFixable(false);
         original.setCorrectiveAction("repair");
-        original.setLockedOutcomeMessage("Original message");
         original.setPhotoRequired(true);
         original.setHazardousAnswer(nl.saxion.e6.recondition.domain.workflow.WorkflowSnapshot.HazardousAnswer.YES);
         original.setSafetyPriority(nl.saxion.e6.recondition.domain.workflow.WorkflowSnapshot.EscalationPriority.URGENT);
@@ -692,15 +700,14 @@ class ConfigurationWriteServiceTest {
         verify(links).save(replacement.capture());
         assertEquals(7, replacement.getValue().getSortOrder());
         assertEquals(2L, replacement.getValue().getRule().getId());
-        assertTrue(replacement.getValue().getRule().isLockJobOnUnacceptableOutcome());
         assertEquals(RuleType.SAFETY_GATE, replacement.getValue().getRule().getRuleType());
-        assertEquals(false, replacement.getValue().getRule().getFixable());
-        assertEquals("repair", replacement.getValue().getRule().getCorrectiveAction());
-        assertEquals("Original message", replacement.getValue().getRule().getLockedOutcomeMessage());
-        assertEquals(true, replacement.getValue().getRule().getPhotoRequired());
-        assertEquals(original.getHazardousAnswer(), replacement.getValue().getRule().getHazardousAnswer());
+        assertNull(replacement.getValue().getRule().getFixable());
+        assertNull(replacement.getValue().getRule().getCorrectiveAction());
+        assertEquals(false, replacement.getValue().getRule().getPhotoRequired());
+        assertEquals(nl.saxion.e6.recondition.domain.workflow.WorkflowSnapshot.HazardousAnswer.NO, replacement.getValue().getRule().getHazardousAnswer());
         assertEquals(original.getSafetyPriority(), replacement.getValue().getRule().getSafetyPriority());
         assertSame(riskCharacteristic, replacement.getValue().getRule().getRiskCharacteristic());
+        assertTrue(replacement.getValue().getRule().isSafetyRelated());
         assertEquals("key", original.getRuleKey());
         verify(sections).incrementVersion(section, 0);
     }
@@ -738,12 +745,12 @@ class ConfigurationWriteServiceTest {
         Rule original = new Rule();
         original.setRuleKey("key");
         original.setGlobal(true);
-        original.setLockJobOnUnacceptableOutcome(true);
+        original.setRuleType(RuleType.INSPECTION_POINT);
         original.setFixable(true);
         original.setCorrectiveAction("repair");
         original.setPhotoRequired(true);
         ConfigSectionDefinition definition = new ConfigSectionDefinition();
-        definition.setPhaseType(nl.saxion.e6.recondition.domain.WorkflowPhaseType.SAFETY_CHECK);
+        definition.setPhaseType(nl.saxion.e6.recondition.domain.WorkflowPhaseType.INSPECTION);
         ConfigurationSection section = new ConfigurationSection();
         section.setId(3L);
         section.setSectionDefinition(definition);
@@ -753,50 +760,15 @@ class ConfigurationWriteServiceTest {
         when(ruleDao.find(1L)).thenReturn(Optional.of(original));
         when(ruleDao.findLinksInVersion(7L, 1L)).thenReturn(List.of(link));
         when(sections.incrementVersion(section, 0)).thenReturn(true);
-        var settings = new ConfigurationWriteService.RuleExecutionSettings(null, false, null, false);
-        service.updateRule(7L, 1L, ruleRequest(RuleType.SAFETY_GATE, 0), settings);
+        var settings = new ConfigurationWriteService.RuleExecutionSettings(true, "new action", false);
+        service.updateRule(7L, 1L, ruleRequest(RuleType.INSPECTION_POINT, 0), settings);
         ArgumentCaptor<Rule> saved = ArgumentCaptor.forClass(Rule.class);
         verify(ruleDao).save(saved.capture());
-        assertTrue(saved.getValue().isLockJobOnUnacceptableOutcome());
-        assertEquals(false, saved.getValue().getFixable());
-        assertEquals("repair", saved.getValue().getCorrectiveAction());
+        assertEquals(true, saved.getValue().getFixable());
+        assertEquals("new action", saved.getValue().getCorrectiveAction());
         assertEquals(false, saved.getValue().getPhotoRequired());
         assertEquals(true, original.getFixable());
         assertEquals(true, original.getPhotoRequired());
-    }
-
-    @Test
-    void ruleUpdateCanResetLockedOutcomeMessage() {
-        admin();
-        sectionDraft();
-        Rule original = new Rule();
-        original.setRuleKey("key");
-        original.setGlobal(true);
-        original.setRuleType(RuleType.SAFETY_GATE);
-        original.setLockJobOnUnacceptableOutcome(true);
-        original.setLockedOutcomeMessage("Original message");
-        ConfigSectionDefinition definition = new ConfigSectionDefinition();
-        definition.setPhaseType(nl.saxion.e6.recondition.domain.WorkflowPhaseType.SAFETY_CHECK);
-        ConfigurationSection section = new ConfigurationSection();
-        section.setId(3L);
-        section.setSectionDefinition(definition);
-        ConfigSectionRule link = new ConfigSectionRule();
-        link.setRule(original);
-        link.setConfigurationSection(section);
-        when(ruleDao.find(1L)).thenReturn(Optional.of(original));
-        when(ruleDao.findLinksInVersion(7L, 1L)).thenReturn(List.of(link));
-        when(sections.incrementVersion(section, 0)).thenReturn(true);
-        var reset = new ConfigurationWriteService.RuleExecutionSettings(false, null, null, null, null, true);
-        service.updateRule(7L, 1L, ruleRequest(RuleType.SAFETY_GATE, 0), reset);
-        ArgumentCaptor<Rule> saved = ArgumentCaptor.forClass(Rule.class);
-        verify(ruleDao).save(saved.capture());
-        assertNull(saved.getValue().getLockedOutcomeMessage());
-        assertEquals("Original message", original.getLockedOutcomeMessage());
-        assertFalse(saved.getValue().isLockJobOnUnacceptableOutcome());
-        assertFalse(saved.getValue().getPhotoRequired());
-        assertTrue(original.isLockJobOnUnacceptableOutcome());
-        assertThrows(BadRequestException.class, () -> service.updateRule(7L, 1L, ruleRequest(RuleType.SAFETY_GATE, 0),
-                new ConfigurationWriteService.RuleExecutionSettings(null, null, null, null, "new", true)));
     }
 
     private ConfigurationVersion sectionDraft() {
@@ -936,6 +908,122 @@ class ConfigurationWriteServiceTest {
         when(sets.findForUpdate(5L)).thenReturn(Optional.of(organizationSet()));
         when(versions.hasPublishedHistory(5L)).thenReturn(true);
         assertEquals(409, assertThrows(ClientErrorException.class, () -> service.updateConfigurationSet(5L, "new", 0L)).getResponse().getStatus());
+    }
+
+    @Test
+    void ruleCreateRejectsSafetyGateMissingHazardousAnswer() {
+        var request = new RuleWriteRequest("key", RuleType.SAFETY_GATE, "Name", null, true, null, null,
+                null, null, null, null);
+        assertThrows(BadRequestException.class, () -> service.createRule(7L, request));
+    }
+
+    @Test
+    void ruleCreateRejectsSafetyGateWithFixableOrCorrectiveAction() {
+        var request = ruleRequest(RuleType.SAFETY_GATE, null);
+        var withFixable = new ConfigurationWriteService.RuleExecutionSettings(true, null, null);
+        var withAction = new ConfigurationWriteService.RuleExecutionSettings(null, "action", null);
+        assertThrows(BadRequestException.class, () -> service.createRule(7L, request, withFixable));
+        assertThrows(BadRequestException.class, () -> service.createRule(7L, request, withAction));
+    }
+
+    @Test
+    void ruleCreateRejectsSafetyGateWithPhotoRequired() {
+        var request = ruleRequest(RuleType.SAFETY_GATE, null);
+        var withPhoto = new ConfigurationWriteService.RuleExecutionSettings(null, null, true);
+        assertThrows(BadRequestException.class, () -> service.createRule(7L, request, withPhoto));
+    }
+
+    @Test
+    void ruleCreateRejectsInspectionPointWithHazardousAnswerOrSafetyPriority() {
+        var withHazard = new RuleWriteRequest("key", RuleType.INSPECTION_POINT, "Name", null, true, null, null,
+                nl.saxion.e6.recondition.domain.workflow.WorkflowSnapshot.HazardousAnswer.NO, null);
+        var withPriority = new RuleWriteRequest("key", RuleType.INSPECTION_POINT, "Name", null, true, null, null,
+                null, nl.saxion.e6.recondition.domain.workflow.WorkflowSnapshot.EscalationPriority.NORMAL);
+        var withScrap = new RuleWriteRequest("key", RuleType.INSPECTION_POINT, "Name", null, true, null, null,
+                null, null, true, null);
+        assertThrows(BadRequestException.class, () -> service.createRule(7L, withHazard));
+        assertThrows(BadRequestException.class, () -> service.createRule(7L, withPriority));
+        assertThrows(BadRequestException.class, () -> service.createRule(7L, withScrap));
+    }
+
+    @Test
+    void ruleCreateRejectsInspectionPointWithCorrectiveActionWhenNotFixable() {
+        var request = ruleRequest(RuleType.INSPECTION_POINT, null);
+        var actionOnly = new ConfigurationWriteService.RuleExecutionSettings(null, "action", null);
+        var fixableFalseWithAction = new ConfigurationWriteService.RuleExecutionSettings(false, "action", null);
+        var blankAction = new ConfigurationWriteService.RuleExecutionSettings(true, "  ", null);
+        assertThrows(BadRequestException.class, () -> service.createRule(7L, request, actionOnly));
+        assertThrows(BadRequestException.class, () -> service.createRule(7L, request, fixableFalseWithAction));
+        assertThrows(BadRequestException.class, () -> service.createRule(7L, request, blankAction));
+    }
+
+    @Test
+    void ruleCreateRejectsApprovedActionWithSafetyOrDefectSettings() {
+        var withHazard = new RuleWriteRequest("key", RuleType.APPROVED_ACTION, "Name", null, true, null, null,
+                nl.saxion.e6.recondition.domain.workflow.WorkflowSnapshot.HazardousAnswer.NO, null);
+        var withFixable = new ConfigurationWriteService.RuleExecutionSettings(true, null, null);
+        var withPhoto = new ConfigurationWriteService.RuleExecutionSettings(null, null, true);
+        assertThrows(BadRequestException.class, () -> service.createRule(7L, withHazard));
+        assertThrows(BadRequestException.class, () -> service.createRule(7L, ruleRequest(RuleType.APPROVED_ACTION, null), withFixable));
+        assertThrows(BadRequestException.class, () -> service.createRule(7L, ruleRequest(RuleType.APPROVED_ACTION, null), withPhoto));
+    }
+
+    @Test
+    void ruleCreateAssignsRiskCharacteristicToSafetyGateAndRejectsNonSafety() {
+        admin();
+        sectionDraft();
+        var rc = new RiskCharacteristic();
+        rc.setId(50L);
+        when(riskCharacteristics.find(50L)).thenReturn(Optional.of(rc));
+
+        var safetyRequest = new RuleWriteRequest("key", RuleType.SAFETY_GATE, "Name", null, true, null, null,
+                nl.saxion.e6.recondition.domain.workflow.WorkflowSnapshot.HazardousAnswer.NO, null, false, null, 50L, null);
+        service.createRule(7L, safetyRequest);
+        ArgumentCaptor<Rule> saved = ArgumentCaptor.forClass(Rule.class);
+        verify(ruleDao).save(saved.capture());
+        assertSame(rc, saved.getValue().getRiskCharacteristic());
+        assertTrue(saved.getValue().isSafetyRelated());
+
+        var inspectionRequest = new RuleWriteRequest("insp", RuleType.INSPECTION_POINT, "Insp", null, true, null, null,
+                null, null, false, null, 50L, null);
+        assertThrows(BadRequestException.class, () -> service.createRule(7L, inspectionRequest));
+
+        var badIdRequest = new RuleWriteRequest("key2", RuleType.SAFETY_GATE, "Name", null, true, null, null,
+                nl.saxion.e6.recondition.domain.workflow.WorkflowSnapshot.HazardousAnswer.NO, null, false, null, -1L, null);
+        assertThrows(BadRequestException.class, () -> service.createRule(7L, badIdRequest));
+    }
+
+    @Test
+    void ruleUpdateCanResetRiskCharacteristic() {
+        admin();
+        sectionDraft();
+        Rule original = new Rule();
+        original.setRuleKey("key");
+        original.setGlobal(true);
+        original.setRuleType(RuleType.SAFETY_GATE);
+        original.setHazardousAnswer(nl.saxion.e6.recondition.domain.workflow.WorkflowSnapshot.HazardousAnswer.YES);
+        var rc = new RiskCharacteristic();
+        rc.setId(50L);
+        original.setRiskCharacteristic(rc);
+
+        ConfigSectionDefinition definition = new ConfigSectionDefinition();
+        definition.setPhaseType(WorkflowPhaseType.SAFETY_CHECK);
+        ConfigurationSection section = new ConfigurationSection();
+        section.setId(3L);
+        section.setSectionDefinition(definition);
+        ConfigSectionRule link = new ConfigSectionRule();
+        link.setRule(original);
+        link.setConfigurationSection(section);
+        when(ruleDao.find(1L)).thenReturn(Optional.of(original));
+        when(ruleDao.findLinksInVersion(7L, 1L)).thenReturn(List.of(link));
+        when(sections.incrementVersion(section, 0)).thenReturn(true);
+
+        var resetRequest = new RuleWriteRequest("key", RuleType.SAFETY_GATE, "Name", null, true, null, 0,
+                nl.saxion.e6.recondition.domain.workflow.WorkflowSnapshot.HazardousAnswer.YES, null, false, null, null, true);
+        service.updateRule(7L, 1L, resetRequest);
+        ArgumentCaptor<Rule> saved = ArgumentCaptor.forClass(Rule.class);
+        verify(ruleDao).save(saved.capture());
+        assertNull(saved.getValue().getRiskCharacteristic());
     }
 
 }

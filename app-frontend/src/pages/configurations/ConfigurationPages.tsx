@@ -25,6 +25,8 @@ import type {
   OverrideMode,
   ConfigurationRuleRead,
   RuleType,
+  CreateRuleRequest,
+  UpdateRuleRequest,
   PublicationImpactReport,
   PublicationConflict,
   PublicationAssignment,
@@ -36,6 +38,7 @@ import {
   configurationSets,
   configurationVersions,
   rulesCatalog,
+  riskManagement,
   sectionDefinitions,
   publicationImpact,
   publishVersion,
@@ -825,12 +828,6 @@ export function VersionPage() {
                                 {t('configuration.photoRequired')}: {t('configuration.yes')}
                               </Text>
                             )}
-                            {item.lockJobOnUnacceptableOutcome && (
-                              <Text>
-                                {t('configuration.lockJobOnUnacceptableOutcome')}:{' '}
-                                {t('configuration.yes')}
-                              </Text>
-                            )}
                             {item.fixable && (
                               <Text>
                                 {t('configuration.fixable')}: {t('configuration.yes')}
@@ -1147,6 +1144,14 @@ export function DraftEditor() {
     loadFamily,
     isFamilySet && !!result.data?.set?.deviceFamilyId && result.data?.version.status === 'DRAFT',
   );
+  const loadRiskCharacteristics = useCallback(
+    async () => (await riskManagement.listRiskManagementCharacteristics()).data,
+    [],
+  );
+  const riskCharacteristics = useRequest(
+    loadRiskCharacteristics,
+    !!user && result.data?.version.status === 'DRAFT',
+  );
   const effectiveFamilyId = result.data?.set?.deviceFamilyId ?? device.data?.deviceFamily?.id;
   const [editing, setEditing] = useState<number | null>(null);
   const [order, setOrder] = useState('0');
@@ -1167,13 +1172,12 @@ export function DraftEditor() {
   const [description, setDescription] = useState('');
   const [family, setFamily] = useState('');
   const [ruleType, setRuleType] = useState<RuleType>('SAFETY_GATE');
-  const [safetyRelated, setSafetyRelated] = useState(false);
   const [scrapOnFailure, setScrapOnFailure] = useState(false);
   const [handlingInstructions, setHandlingInstructions] = useState('');
   const [hazardousAnswer, setHazardousAnswer] = useState<string | null>(null);
   const [safetyPriority, setSafetyPriority] = useState<string | null>(null);
+  const [riskCharacteristicId, setRiskCharacteristicId] = useState<string | null>(null);
   const [photoRequired, setPhotoRequired] = useState(false);
-  const [lockJobOnUnacceptableOutcome, setLockJobOnUnacceptableOutcome] = useState(false);
   const [fixable, setFixable] = useState(false);
   const [correctiveAction, setCorrectiveAction] = useState('');
   const [createdRuleId, setCreatedRuleId] = useState<number | null>(null);
@@ -1241,15 +1245,16 @@ export function DraftEditor() {
           : ''
         : String(selected.deviceFamilyId ?? ''),
     );
-    setSafetyRelated(selected === 'new' ? false : !!selected.safetyRelated);
     setScrapOnFailure(selected === 'new' ? false : !!selected.scrapOnFailure);
     setHandlingInstructions(selected === 'new' ? '' : (selected.handlingInstructions ?? ''));
     setHazardousAnswer(selected === 'new' ? null : (selected.hazardousAnswer ?? null));
     setSafetyPriority(selected === 'new' ? null : (selected.safetyPriority ?? null));
-    setPhotoRequired(selected === 'new' ? false : !!selected.photoRequired);
-    setLockJobOnUnacceptableOutcome(
-      selected === 'new' ? false : !!selected.lockJobOnUnacceptableOutcome,
+    setRiskCharacteristicId(
+      selected === 'new' || selected.riskCharacteristicId == null
+        ? null
+        : String(selected.riskCharacteristicId),
     );
+    setPhotoRequired(selected === 'new' ? false : !!selected.photoRequired);
     setFixable(selected === 'new' ? false : !!selected.fixable);
     setCorrectiveAction(selected === 'new' ? '' : (selected.correctiveAction ?? ''));
     const section = result.data?.version.sections.find((s) => s.id === editing);
@@ -1270,7 +1275,8 @@ export function DraftEditor() {
       !rule ||
       (rule !== 'new' && !capabilities.canWriteRule(rule.organizationId)) ||
       !ruleName.trim() ||
-      (rule === 'new' && !ruleKey.trim())
+      (rule === 'new' && !ruleKey.trim()) ||
+      (ruleType === 'SAFETY_GATE' && !hazardousAnswer)
     )
       return;
     if (family && (!Number.isInteger(Number(family)) || Number(family) <= 0)) {
@@ -1280,26 +1286,38 @@ export function DraftEditor() {
     const targetFamilyId = family
       ? Number(family)
       : (result.data?.set?.deviceFamilyId ?? undefined);
-    const fields = {
+
+    let fields: Record<string, unknown> = {
       ruleType,
       displayName: ruleName.trim(),
       description,
       global: rule === 'new' ? !family && result.data?.set?.deviceFamilyId == null : rule.global,
       deviceFamilyId: targetFamilyId,
-      safetyRelated,
-      ...(scrapOnFailure ? { scrapOnFailure: true } : {}),
       ...(handlingInstructions.trim() ? { handlingInstructions: handlingInstructions.trim() } : {}),
-      ...(ruleType === 'SAFETY_GATE' && hazardousAnswer
-        ? { hazardousAnswer: hazardousAnswer as 'YES' | 'NO' }
-        : {}),
-      ...(ruleType === 'SAFETY_GATE' && safetyPriority
-        ? { safetyPriority: safetyPriority as 'NORMAL' | 'URGENT' }
-        : {}),
-      ...(photoRequired ? { photoRequired: true } : {}),
-      ...(lockJobOnUnacceptableOutcome ? { lockJobOnUnacceptableOutcome: true } : {}),
-      ...(fixable ? { fixable: true } : {}),
-      ...(correctiveAction.trim() ? { correctiveAction: correctiveAction.trim() } : {}),
     };
+
+    if (ruleType === 'SAFETY_GATE') {
+      fields = {
+        ...fields,
+        hazardousAnswer: hazardousAnswer as 'YES' | 'NO',
+        ...(safetyPriority ? { safetyPriority: safetyPriority as 'NORMAL' | 'URGENT' } : {}),
+        ...(scrapOnFailure ? { scrapOnFailure: true } : {}),
+        ...(riskCharacteristicId ? { riskCharacteristicId: Number(riskCharacteristicId) } : {}),
+      };
+      if (rule !== 'new' && !riskCharacteristicId && rule.riskCharacteristicId != null) {
+        fields.resetRiskCharacteristic = true;
+      }
+    } else if (ruleType === 'INSPECTION_POINT') {
+      fields = {
+        ...fields,
+        ...(photoRequired ? { photoRequired: true } : {}),
+        ...(fixable ? { fixable: true } : {}),
+        ...(fixable && correctiveAction.trim() ? { correctiveAction: correctiveAction.trim() } : {}),
+      };
+    } else if (ruleType === 'APPROVED_ACTION') {
+      // only base fields
+    }
+
     setSaving(true);
     try {
       if (rule === 'new') {
@@ -1309,7 +1327,7 @@ export function DraftEditor() {
             await configurationVersions.createRule(Number(versionId), {
               ...fields,
               ruleKey: ruleKey.trim(),
-            })
+            } as CreateRuleRequest)
           ).data.id;
         setCreatedRuleId(id);
         if (!section.rules.some((r) => r.rule.id === id))
@@ -1327,7 +1345,7 @@ export function DraftEditor() {
         await configurationVersions.updateRule(Number(versionId), rule.id, {
           ...fields,
           recordVersion: latestRule.recordVersion,
-        });
+        } as UpdateRuleRequest);
       }
       setRule(null);
       setCreatedRuleId(null);
@@ -1775,8 +1793,27 @@ export function DraftEditor() {
                                   data={['SAFETY_GATE', 'INSPECTION_POINT', 'APPROVED_ACTION']}
                                   onChange={(v) => {
                                     if (v) {
-                                      setRuleType(v as RuleType);
+                                      const nextType = v as RuleType;
+                                      setRuleType(nextType);
                                       setDirty(true);
+                                      if (nextType === 'SAFETY_GATE') {
+                                        setPhotoRequired(false);
+                                        setFixable(false);
+                                        setCorrectiveAction('');
+                                      } else if (nextType === 'INSPECTION_POINT') {
+                                        setHazardousAnswer(null);
+                                        setSafetyPriority(null);
+                                        setScrapOnFailure(false);
+                                        setRiskCharacteristicId(null);
+                                      } else if (nextType === 'APPROVED_ACTION') {
+                                        setHazardousAnswer(null);
+                                        setSafetyPriority(null);
+                                        setScrapOnFailure(false);
+                                        setRiskCharacteristicId(null);
+                                        setPhotoRequired(false);
+                                        setFixable(false);
+                                        setCorrectiveAction('');
+                                      }
                                     }
                                   }}
                                 />
@@ -1798,24 +1835,6 @@ export function DraftEditor() {
                                     setDirty(true);
                                   }}
                                 />
-                                <Checkbox
-                                  label={t('configuration.safetyRelated', 'Safety-related')}
-                                  disabled={!!createdRuleId}
-                                  checked={safetyRelated}
-                                  onChange={(e) => {
-                                    setSafetyRelated(e.currentTarget.checked);
-                                    setDirty(true);
-                                  }}
-                                />
-                                <Checkbox
-                                  label={t('configuration.scrapOnFailure')}
-                                  disabled={!!createdRuleId}
-                                  checked={scrapOnFailure}
-                                  onChange={(e) => {
-                                    setScrapOnFailure(e.currentTarget.checked);
-                                    setDirty(true);
-                                  }}
-                                />
                                 <TextInput
                                   label={t('configuration.handlingInstructions')}
                                   disabled={!!createdRuleId}
@@ -1829,7 +1848,7 @@ export function DraftEditor() {
                                   <>
                                     <Select
                                       label={t('configuration.hazardousAnswer')}
-                                      clearable
+                                      clearable={false}
                                       disabled={!!createdRuleId}
                                       value={hazardousAnswer}
                                       data={['YES', 'NO']}
@@ -1849,52 +1868,73 @@ export function DraftEditor() {
                                         setDirty(true);
                                       }}
                                     />
+                                    <Select
+                                      label={t('configuration.riskCharacteristic')}
+                                      clearable
+                                      disabled={!!createdRuleId}
+                                      value={riskCharacteristicId}
+                                      data={
+                                        riskCharacteristics.data?.map((rc) => ({
+                                          value: String(rc.id),
+                                          label: `${rc.characteristic} (${rc.code})`,
+                                        })) ?? []
+                                      }
+                                      onChange={(v) => {
+                                        setRiskCharacteristicId(v);
+                                        setDirty(true);
+                                      }}
+                                    />
+                                    <Checkbox
+                                      label={t('configuration.scrapOnFailure')}
+                                      disabled={!!createdRuleId}
+                                      checked={scrapOnFailure}
+                                      onChange={(e) => {
+                                        setScrapOnFailure(e.currentTarget.checked);
+                                        setDirty(true);
+                                      }}
+                                    />
                                   </>
                                 )}
-                                <Checkbox
-                                  label={t('configuration.photoRequired')}
-                                  disabled={!!createdRuleId}
-                                  checked={photoRequired}
-                                  onChange={(e) => {
-                                    setPhotoRequired(e.currentTarget.checked);
-                                    setDirty(true);
-                                  }}
-                                />
-                                <Checkbox
-                                  label={t('configuration.lockJobOnUnacceptableOutcome')}
-                                  disabled={!!createdRuleId}
-                                  checked={lockJobOnUnacceptableOutcome}
-                                  onChange={(e) => {
-                                    setLockJobOnUnacceptableOutcome(e.currentTarget.checked);
-                                    setDirty(true);
-                                  }}
-                                />
-                                <Checkbox
-                                  label={t('configuration.fixable')}
-                                  disabled={!!createdRuleId}
-                                  checked={fixable}
-                                  onChange={(e) => {
-                                    setFixable(e.currentTarget.checked);
-                                    setDirty(true);
-                                  }}
-                                />
-                                {fixable && (
-                                  <TextInput
-                                    label={t('configuration.correctiveAction')}
-                                    disabled={!!createdRuleId}
-                                    value={correctiveAction}
-                                    onChange={(e) => {
-                                      setCorrectiveAction(e.currentTarget.value);
-                                      setDirty(true);
-                                    }}
-                                  />
+                                {ruleType === 'INSPECTION_POINT' && (
+                                  <>
+                                    <Checkbox
+                                      label={t('configuration.photoRequired')}
+                                      disabled={!!createdRuleId}
+                                      checked={photoRequired}
+                                      onChange={(e) => {
+                                        setPhotoRequired(e.currentTarget.checked);
+                                        setDirty(true);
+                                      }}
+                                    />
+                                    <Checkbox
+                                      label={t('configuration.fixable')}
+                                      disabled={!!createdRuleId}
+                                      checked={fixable}
+                                      onChange={(e) => {
+                                        setFixable(e.currentTarget.checked);
+                                        setDirty(true);
+                                      }}
+                                    />
+                                    {fixable && (
+                                      <TextInput
+                                        label={t('configuration.correctiveAction')}
+                                        disabled={!!createdRuleId}
+                                        value={correctiveAction}
+                                        onChange={(e) => {
+                                          setCorrectiveAction(e.currentTarget.value);
+                                          setDirty(true);
+                                        }}
+                                      />
+                                    )}
+                                  </>
                                 )}
                                 <Button
                                   loading={saving}
                                   disabled={
                                     conflicted ||
                                     !ruleName.trim() ||
-                                    (rule === 'new' && !ruleKey.trim())
+                                    (rule === 'new' && !ruleKey.trim()) ||
+                                    (ruleType === 'SAFETY_GATE' && !hazardousAnswer)
                                   }
                                   onClick={() => void saveRule()}
                                 >

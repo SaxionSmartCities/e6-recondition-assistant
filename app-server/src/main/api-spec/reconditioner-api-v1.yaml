@@ -1732,16 +1732,34 @@ components:
           maxLength: 255
           nullable: true
     RiskCharacteristic:
-      allOf:
-        - $ref: '#/components/schemas/RiskCharacteristicInput'
-        - type: object
-          required: [id]
-          properties:
-            id:
-              type: integer
-              format: int64
-              minimum: 1
-              readOnly: true
+      type: object
+      required: [code, characteristic, id]
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 32
+          pattern: '\S'
+          description: Unique, nonblank code.
+        characteristic:
+          type: string
+          minLength: 1
+          maxLength: 255
+          pattern: '\S'
+          description: Nonblank characteristic.
+        id:
+          type: integer
+          format: int64
+          minimum: 1
+          readOnly: true
+        potentialHazard:
+          type: string
+          maxLength: 255
+          nullable: true
+        example:
+          type: string
+          maxLength: 255
+          nullable: true
     RiskCharacteristicOverrideAction:
       type: string
       enum: [INCLUDE, EXCLUDE]
@@ -1756,15 +1774,6 @@ components:
       properties:
         risk: {$ref: '#/components/schemas/RiskCharacteristic'}
         action: {$ref: '#/components/schemas/RiskCharacteristicOverrideAction'}
-    OrganizationSummary:
-      type: object
-      required: [id, displayName]
-      properties:
-        id:
-          type: integer
-          format: int64
-        displayName:
-          type: string
     OrgStatus:
       title: Status of an organization
       type: string
@@ -1967,9 +1976,6 @@ components:
           type: boolean
           default: false
           description: Whether a defect requires a photo.
-        lockJobOnUnacceptableOutcome:
-          type: boolean
-          default: false
         fixable:
           type: boolean
         correctiveAction:
@@ -2084,13 +2090,11 @@ components:
         description: {type: string}
         global: {type: boolean}
         deviceFamilyId: {type: integer, format: int64, minimum: 1}
-        lockJobOnUnacceptableOutcome: {type: boolean, description: Defaults to false when omitted.}
-        safetyRelated: {type: boolean, description: Defaults to false when omitted.}
+        riskCharacteristicId: {type: integer, format: int64, minimum: 1, nullable: true, description: Optional associated risk characteristic for safety gates.}
         hazardousAnswer: {$ref: '#/components/schemas/HazardousAnswer'}
         safetyPriority: {$ref: '#/components/schemas/SafetyPriority'}
         fixable: {type: boolean}
         correctiveAction: {type: string}
-        lockedOutcomeMessage: {type: string, nullable: true, description: Optional message for a locked unacceptable outcome.}
         photoRequired: {type: boolean, default: false, description: Whether a defect requires a photo.}
         scrapOnFailure: {type: boolean, description: Directly scrap on failure instead of escalating.}
         handlingInstructions: {type: string, nullable: true, description: Physical handling instructions displayed upon failure.}
@@ -2107,14 +2111,12 @@ components:
         global: {type: boolean}
         deviceFamilyId: {type: integer, format: int64, minimum: 1}
         recordVersion: {type: integer, format: int32, minimum: 0}
-        lockJobOnUnacceptableOutcome: {type: boolean}
-        safetyRelated: {type: boolean}
+        riskCharacteristicId: {type: integer, format: int64, minimum: 1, nullable: true, description: Associated risk characteristic; omit to retain or null to clear.}
+        resetRiskCharacteristic: {type: boolean, description: Clear the associated risk characteristic; cannot be combined with riskCharacteristicId.}
         hazardousAnswer: {$ref: '#/components/schemas/HazardousAnswer'}
         safetyPriority: {$ref: '#/components/schemas/SafetyPriority'}
         fixable: {type: boolean}
         correctiveAction: {type: string}
-        lockedOutcomeMessage: {type: string, nullable: true, description: Omit or send null to retain the current message.}
-        resetLockedOutcomeMessage: {type: boolean, description: Clear the message; cannot be combined with a message.}
         photoRequired: {type: boolean, description: Whether a defect requires a photo; omit to retain the current value.}
         scrapOnFailure: {type: boolean}
         handlingInstructions: {type: string, nullable: true}
@@ -2124,9 +2126,6 @@ components:
     SafetyPriority:
       type: string
       enum: [NORMAL, URGENT]
-    UnacceptableResponse:
-      type: string
-      enum: [ESCALATE, SCRAP, CORRECT_AND_RETEST, HOLD, REJECT]
     RuleWriteResponse:
       type: object
       required: [id, recordVersion]
@@ -2250,13 +2249,11 @@ components:
         global: {type: boolean}
         organizationId: {type: integer, format: int64}
         deviceFamilyId: {type: integer, format: int64}
-        lockJobOnUnacceptableOutcome: {type: boolean}
-        safetyRelated: {type: boolean}
+        riskCharacteristicId: {type: integer, format: int64, nullable: true}
         hazardousAnswer: {$ref: '#/components/schemas/HazardousAnswer'}
         safetyPriority: {$ref: '#/components/schemas/SafetyPriority'}
         fixable: {type: boolean}
         correctiveAction: {type: string}
-        lockedOutcomeMessage: {type: string, nullable: true}
         photoRequired: {type: boolean, default: false, description: Whether a defect requires a photo.}
         scrapOnFailure: {type: boolean, default: false}
         handlingInstructions: {type: string, nullable: true}
@@ -2591,11 +2588,8 @@ components:
         ruleType: {type: string}
         displayName: {type: string}
         description: {type: string}
-        safetyRelated: {type: boolean, default: false, description: Safety flag from the pinned rule configuration.}
-        lockJobOnUnacceptableOutcome: {type: boolean, default: false}
         fixable: {type: boolean, nullable: true}
         correctiveAction: {type: string, nullable: true}
-        lockedOutcomeMessage: {type: string, nullable: true}
         photoRequired: {type: boolean, default: false, description: Whether a defect requires a photo.}
         scrapOnFailure: {type: boolean, default: false}
         handlingInstructions: {type: string, nullable: true}

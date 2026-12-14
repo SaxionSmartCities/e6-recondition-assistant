@@ -96,6 +96,7 @@ class ConfigurationAuthoringPostgresTest {
     inject(write, "sections", dao(new ConfigurationSectionDao()));
     inject(write, "links", dao(new ConfigSectionRuleDao()));
     inject(write, "ruleDao", rules);
+    inject(write, "riskCharacteristics", dao(new RiskCharacteristicDao()));
     inject(write, "authorization", authorization);
     impact = new PublicationImpactService();
     impact.versions = versions;
@@ -251,8 +252,7 @@ class ConfigurationAuthoringPostgresTest {
     em.getTransaction().begin();
     var safety = write.createRule(100L, new RuleWriteRequest("safety", RuleType.SAFETY_GATE,
         "Safety", "hazard", true, null, null, HazardousAnswer.NO, EscalationPriority.URGENT),
-        new ConfigurationWriteService.RuleExecutionSettings(true, false, "instructions",
-            true, "Stop", false, true));
+        null);
     var inspection = write.createRule(100L, new RuleWriteRequest("inspection", RuleType.INSPECTION_POINT,
         "Inspection", null, true, null, null));
     var mixed = write.createSection(100L, section("mixed", null, "0", "8", false,
@@ -275,12 +275,9 @@ class ConfigurationAuthoringPostgresTest {
     var rule = first.getRules().getFirst().getRule();
     assertEquals("NO", rule.getHazardousAnswer().name());
     assertEquals("URGENT", rule.getSafetyPriority().name());
-    assertEquals(true, rule.getSafetyRelated());
-    assertEquals(true, rule.getLockJobOnUnacceptableOutcome());
-    assertEquals(false, rule.getFixable());
-    assertEquals("instructions", rule.getCorrectiveAction());
-    assertEquals("Stop", rule.getLockedOutcomeMessage());
-    assertEquals(true, rule.getPhotoRequired());
+    assertEquals(null, rule.getFixable());
+    assertEquals(null, rule.getCorrectiveAction());
+    assertEquals(false, rule.getPhotoRequired());
     assertTrue(version.getSections().get(1).getRules().isEmpty());
     assertNull(version.getSections().get(1).getScoreLowerCutoff());
 

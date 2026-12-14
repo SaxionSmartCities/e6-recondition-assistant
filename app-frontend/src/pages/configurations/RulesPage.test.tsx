@@ -6,7 +6,14 @@ import RulesPage from './RulesPage';
 import { rulesCatalog } from '../../services/configurations.service';
 
 vi.mock('../../context/useAuth', () => ({ useAuth: () => ({ user: {}, initialized: true, loading: false }) }));
-vi.mock('../../services/configurations.service', () => ({ rulesCatalog: { listRules: vi.fn() } }));
+vi.mock('../../services/configurations.service', () => ({
+  rulesCatalog: { listRules: vi.fn() },
+  riskManagement: {
+    listRiskManagementCharacteristics: vi.fn().mockResolvedValue({
+      data: [{ id: 101, code: 'ELEC_01', characteristic: 'Electrical Shock Hazard' }],
+    }),
+  },
+}));
 
 const rules = [
   {
@@ -19,12 +26,12 @@ const rules = [
     organizationId: 5,
     deviceFamilyId: 7,
     description: 'Check first',
+    riskCharacteristicId: 101,
     scrapOnFailure: true,
     handlingInstructions: 'Quarantine immediately.',
     hazardousAnswer: 'YES',
     safetyPriority: 'URGENT',
     photoRequired: true,
-    lockJobOnUnacceptableOutcome: true,
     fixable: true,
     correctiveAction: 'Replace thermal fuse',
   },
@@ -48,12 +55,12 @@ describe('rules catalog', () => {
     expect(screen.getByText('Ownership: Organization')).toBeInTheDocument();
     expect(screen.getByText('Globally applicable: Yes')).toBeInTheDocument();
     expect(screen.getByText('Description: Check first')).toBeInTheDocument();
+    expect(screen.getByText('Risk characteristic: Electrical Shock Hazard (ELEC_01)')).toBeInTheDocument();
     expect(screen.getByText('Scrap directly on failure: Yes')).toBeInTheDocument();
     expect(screen.getByText('Physical handling instructions: Quarantine immediately.')).toBeInTheDocument();
     expect(screen.getByText('Hazardous answer: YES')).toBeInTheDocument();
     expect(screen.getByText('Safety priority: URGENT')).toBeInTheDocument();
     expect(screen.getByText('Photo required: Yes')).toBeInTheDocument();
-    expect(screen.getByText('Lock job on unacceptable outcome: Yes')).toBeInTheDocument();
     expect(screen.getByText('Fixable: Yes (Replace thermal fuse)')).toBeInTheDocument();
     expect(screen.queryByText(/Schema version:/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Metadata/)).not.toBeInTheDocument();

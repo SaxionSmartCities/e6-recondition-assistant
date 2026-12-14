@@ -45,11 +45,13 @@ public interface DomainWorkflowConfigMapper {
 
   default WorkflowRuleConfig mapRule(ConfigSectionRule link, String type) {
     Rule rule = link.getRule();
-    return new WorkflowRuleConfig(rule.getRuleKey(), rule.getRuleType() == null ? type : rule.getRuleType().name(),
+    return new WorkflowRuleConfig(
+        rule.getRuleKey(),
+        rule.getRuleType() == null ? type : rule.getRuleType().name(),
         rule.getDisplayName() == null ? rule.getRuleKey() : rule.getDisplayName(),
-        rule.getDescription() == null ? "" : rule.getDescription(), rule.isLockJobOnUnacceptableOutcome(),
-        rule.getFixable(), rule.getCorrectiveAction(), rule.getPhotoRequired(),
-        rule.getLockedOutcomeMessage(),
-        rule.isSafetyRelated());
+        rule.getDescription() == null ? "" : rule.getDescription(),
+        rule.getFixable(),
+        rule.getCorrectiveAction(),
+        rule.getPhotoRequired());
   }
 }

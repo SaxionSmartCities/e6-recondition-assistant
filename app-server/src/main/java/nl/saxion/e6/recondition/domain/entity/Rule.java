@@ -57,14 +57,6 @@ public class Rule extends AbstractIdentifiable<Long> implements Auditable {
   @Column(name = "photo_required", nullable = false)
   private boolean photoRequired;
 
-  /** Whether an unacceptable outcome requires technician resolution. */
-  @Column(name = "lock_job_on_unacceptable_outcome", nullable = false)
-  private boolean lockJobOnUnacceptableOutcome = false;
-
-  /** Whether an unacceptable result automatically triggers a safety stop; defaults to false. */
-  @Column(name = "safety_related", nullable = false)
-  private boolean safetyRelated;
-
   /** Whether an inspection defect can be repaired before retesting; null is treated as false. */
   @Column(name = "fixable")
   private Boolean fixable;
@@ -72,10 +64,6 @@ public class Rule extends AbstractIdentifiable<Long> implements Auditable {
   /** Repair instructions presented for a fixable inspection defect, if provided. */
   @Column(name = "corrective_action")
   private String correctiveAction;
-
-  /** Optional guidance replacing the shared message when an unacceptable result stops the job. */
-  @Column(name = "locked_outcome_message", columnDefinition = "text")
-  private String lockedOutcomeMessage;
 
   /** Display name or question text of the rule. */
   @Column(name = "display_name", nullable = false)
@@ -162,20 +150,8 @@ public class Rule extends AbstractIdentifiable<Long> implements Auditable {
     return photoRequired;
   }
 
-  public boolean isLockJobOnUnacceptableOutcome() {
-    return lockJobOnUnacceptableOutcome;
-  }
-
   public boolean isSafetyRelated() {
-    return safetyRelated;
-  }
-
-  public void setSafetyRelated(boolean safetyRelated) {
-    this.safetyRelated = safetyRelated;
-  }
-
-  public void setLockJobOnUnacceptableOutcome(boolean lockJobOnUnacceptableOutcome) {
-    this.lockJobOnUnacceptableOutcome = lockJobOnUnacceptableOutcome;
+    return ruleType == RuleType.SAFETY_GATE;
   }
 
   public Boolean getFixable() {
@@ -192,14 +168,6 @@ public class Rule extends AbstractIdentifiable<Long> implements Auditable {
 
   public void setCorrectiveAction(String correctiveAction) {
     this.correctiveAction = correctiveAction;
-  }
-
-  public String getLockedOutcomeMessage() {
-    return lockedOutcomeMessage;
-  }
-
-  public void setLockedOutcomeMessage(String lockedOutcomeMessage) {
-    this.lockedOutcomeMessage = lockedOutcomeMessage;
   }
 
   public void setPhotoRequired(boolean photoRequired) {

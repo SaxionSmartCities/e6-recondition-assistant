@@ -162,7 +162,5 @@ INSERT INTO public.config_section_rule (configuration_section_id, rule_id, sort_
 VALUES (recas_wvc_visual_section_id, serial_number_id, 5),
        (recas_wvc_corrective_section_id, replace_filter_id, 30);
 
-UPDATE public.rule SET lock_job_on_unacceptable_outcome = true, safety_related = true WHERE rule_type = 'SAFETY_GATE';
-
 UPDATE public.configuration_version SET schema_version = '1.0.0' WHERE id > 0;
 END $$;

@@ -10,6 +10,7 @@ import {
   configurationSets,
   configurationVersions,
   rulesCatalog,
+  riskManagement,
   sectionDefinitions,
   publicationImpact,
   publishVersion,
@@ -38,6 +39,7 @@ describe('configuration clients', () => {
     expect(configurationSets).toBe(appServerApi.configurationSets);
     expect(configurationVersions).toBe(appServerApi.configurationVersions);
     expect(rulesCatalog).toBe(appServerApi.rulesCatalog);
+    expect(riskManagement).toBe(appServerApi.riskManagement);
   });
   it('uses refreshed authentication for the generated and catalog endpoints', async () => {
     vi.mocked(keycloak.updateToken).mockImplementation(async () => {

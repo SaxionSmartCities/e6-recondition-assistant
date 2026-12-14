@@ -14,6 +14,7 @@ import { deviceTypesService } from '../../services/device-types.service';
 import { deviceFamiliesService } from '../../services/device-families.service';
 
 const role = vi.hoisted(() => ({ administrator: false, supervisor: false }));
+window.HTMLElement.prototype.scrollIntoView = vi.fn();
 vi.mock('../../context/useAuth', () => ({
   useAuth: () => ({
     user: {
@@ -67,6 +68,13 @@ vi.mock('../../services/configurations.service', () => ({
           ruleType: 'APPROVED_ACTION',
           global: true,
         },
+      ],
+    }),
+  },
+  riskManagement: {
+    listRiskManagementCharacteristics: vi.fn().mockResolvedValue({
+      data: [
+        { id: 101, code: 'ELEC_01', characteristic: 'Electrical Shock Hazard' },
       ],
     }),
   },
@@ -498,7 +506,8 @@ describe('version workspace', () => {
     expect(screen.queryByLabelText('Schema version')).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Rule key'), { target: { value: 'r1' } });
     fireEvent.change(screen.getByLabelText('Rule name'), { target: { value: 'Check' } });
-    fireEvent.click(screen.getByLabelText('Safety-related'));
+    fireEvent.click(screen.getByRole('textbox', { name: 'Hazardous answer' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'YES' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save rule' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Retry linking' }));
     await waitFor(() => expect(configurationVersions.updateSection).toHaveBeenCalledTimes(2));
@@ -510,7 +519,7 @@ describe('version workspace', () => {
       description: '',
       global: true,
       deviceFamilyId: undefined,
-      safetyRelated: true,
+      hazardousAnswer: 'YES',
     });
     expect(configurationVersions.updateSection).toHaveBeenLastCalledWith(
       2,
@@ -571,6 +580,7 @@ describe('version workspace', () => {
                   displayName: 'Check',
                   ruleType: 'SAFETY_GATE',
                   global: true,
+                  hazardousAnswer: 'YES',
                 },
               },
             ],
@@ -601,7 +611,7 @@ describe('version workspace', () => {
         description: '',
         global: true,
         deviceFamilyId: undefined,
-        safetyRelated: false,
+        hazardousAnswer: 'YES',
         recordVersion: 4,
       }),
     );
@@ -707,7 +717,7 @@ describe('version workspace', () => {
     );
   });
 
-  it('creates a rule with scrapOnFailure, handling instructions, hazardous answer, and photo requirement', async () => {
+  it('creates a rule with scrapOnFailure, handling instructions, hazardous answer, and risk characteristic', async () => {
     role.administrator = true;
     vi.mocked(configurationVersions.createRule).mockResolvedValue({
       data: { id: 55, recordVersion: 1 },
@@ -728,7 +738,10 @@ describe('version workspace', () => {
     fireEvent.click(await screen.findByRole('option', { name: 'YES' }));
     fireEvent.click(screen.getByRole('textbox', { name: 'Safety priority' }));
     fireEvent.click(await screen.findByRole('option', { name: 'URGENT' }));
-    fireEvent.click(screen.getByLabelText('Photo required'));
+    fireEvent.click(screen.getByRole('textbox', { name: 'Risk characteristic' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Electrical Shock Hazard (ELEC_01)' }));
+    expect(screen.queryByLabelText('Photo required')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Fixable')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Save rule' }));
     await waitFor(() =>
       expect(configurationVersions.createRule).toHaveBeenCalledWith(
@@ -736,11 +749,50 @@ describe('version workspace', () => {
         expect.objectContaining({
           ruleKey: 'r_safety',
           displayName: 'Battery Leak Check',
+          ruleType: 'SAFETY_GATE',
           scrapOnFailure: true,
           handlingInstructions: 'Wear chemical gloves.',
           hazardousAnswer: 'YES',
           safetyPriority: 'URGENT',
+          riskCharacteristicId: 101,
+        }),
+      ),
+    );
+  });
+
+  it('creates an inspection point rule with photo required, fixable, and corrective action', async () => {
+    role.administrator = true;
+    vi.mocked(configurationVersions.createRule).mockResolvedValue({
+      data: { id: 56, recordVersion: 1 },
+    } as never);
+    vi.mocked(configurationVersions.updateSection).mockResolvedValue({ data: {} } as never);
+    show('DRAFT');
+    fireEvent.click(await screen.findByRole('button', { name: '1. safety' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add rule' }));
+    fireEvent.change(screen.getByLabelText('Rule key'), { target: { value: 'r_defect' } });
+    fireEvent.change(screen.getByLabelText('Rule name'), {
+      target: { value: 'Casing Inspection' },
+    });
+    fireEvent.click(screen.getByRole('textbox', { name: 'Rule type' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'INSPECTION_POINT' }));
+    expect(screen.queryByRole('textbox', { name: 'Hazardous answer' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Scrap directly on failure')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText('Photo required'));
+    fireEvent.click(screen.getByLabelText('Fixable'));
+    fireEvent.change(screen.getByLabelText('Corrective action'), {
+      target: { value: 'Replace housing shell' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save rule' }));
+    await waitFor(() =>
+      expect(configurationVersions.createRule).toHaveBeenCalledWith(
+        2,
+        expect.objectContaining({
+          ruleKey: 'r_defect',
+          displayName: 'Casing Inspection',
+          ruleType: 'INSPECTION_POINT',
           photoRequired: true,
+          fixable: true,
+          correctiveAction: 'Replace housing shell',
         }),
       ),
     );
