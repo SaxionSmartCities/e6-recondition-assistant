@@ -5,13 +5,14 @@ import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import nl.saxion.e6.recondition.domain.entity.ConfigurationPayload;
 import nl.saxion.e6.recondition.exceptions.NotFoundException;
+import nl.saxion.e6.recondition.repository.ConfigurationPayloadDao;
 import nl.saxion.e6.recondition.repository.JobDao;
 
 @ApplicationScoped
 public class ConfigurationPayloadReadService {
   @Inject JobAuthorization authorization;
   @Inject JobDao jobs;
-  @Inject ConfigurationService configurations;
+  @Inject ConfigurationPayloadDao configurationPayloadDao;
 
   @Transactional
   public ConfigurationPayload read(Long id) throws NotFoundException {
@@ -21,6 +22,8 @@ public class ConfigurationPayloadReadService {
       throw new NotFoundException("Configuration payload not found");
     }
     if (id == null) throw new NotFoundException("Configuration payload not found");
-    return configurations.getConfigurationPayloadById(id);
+    return configurationPayloadDao
+            .find(id)
+            .orElseThrow(() -> new NotFoundException("Configuration payload not found: " + id));
   }
 }
