@@ -35,16 +35,19 @@ it('constructs photo URL using VITE_FILE_SYSTEM_URL prefix', () => {
   expect(getPhotoUrl('photo.png')).toBe('https://files.example.test/uploads/photo.png');
 });
 
-it('renders thumbnail with actor display name and direct link', () => {
+it('renders thumbnail with actor display name and formatted date without direct photo link', () => {
   vi.stubEnv('VITE_FILE_SYSTEM_URL', 'https://files.example.test/uploads/');
   render(<EvidenceThumbnail item={baseItem} />, { wrapper });
 
   expect(screen.getByText('Alice Operator')).toBeInTheDocument();
   expect(screen.queryByText('sub-operator-1')).not.toBeInTheDocument();
-  expect(screen.getByRole('link', { name: 'Open photo' })).toHaveAttribute(
-    'href',
-    'https://files.example.test/uploads/storage/defect1.jpg'
-  );
+  expect(screen.queryByRole('link', { name: 'Open photo' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('link')).not.toBeInTheDocument();
+  const formattedDate = new Date(baseItem.recordedAt).toLocaleString('en', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  });
+  expect(screen.getByText(formattedDate)).toBeInTheDocument();
 });
 
 it('falls back to actorSubject when actorDisplayName is null or undefined', () => {

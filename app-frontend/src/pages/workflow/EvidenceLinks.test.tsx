@@ -17,11 +17,12 @@ it('shows public links for associated evidence and refreshes on revision change'
   const original = { evidenceId: 'id', context: 'DEFECT', filePath: '/one.png', actorIssuer: 'issuer', actorSubject: 'user', recordedAt: '2026-01-01' } as const;
   const evidence = vi.spyOn(workflowService, 'evidenceHistory').mockImplementation(async () => ({ revision: evidence.mock.calls.length, canCorrect: false, items: [{ original, current: original, corrections: [] }] }) as never);
   const view = render(<EvidenceLinks jobId={1} revision={1} />, { wrapper });
+  fireEvent.click(await screen.findByRole('button', { name: /Defect - user/i }));
   expect((await screen.findAllByRole('link'))[0]).toHaveAttribute('href', 'https://files.example.test/photos/one.png');
   expect(screen.getByText('Anyone with a photo link can access it.')).toBeInTheDocument();
   view.rerender(<EvidenceLinks jobId={1} revision={2} />);
   await waitFor(() => expect(evidence).toHaveBeenCalledTimes(2));
-  expect((await screen.findAllByRole('link'))[0]).toBeInTheDocument();
+  expect(await screen.findByRole('button', { name: /Defect - user/i })).toBeInTheDocument();
 });
 
 it('reports lookup errors without preventing workflow actions', async () => {
@@ -47,12 +48,16 @@ it('requires permission and a nonblank reason, stages the photo and retries the 
   history.mockResolvedValue({ revision: 2, canCorrect: true, items: [{ original, current: original, corrections: [] }] } as never);
   view.rerender(<EvidenceLinks jobId={1} revision={2} />);
   const button = await screen.findByRole('button', { name: 'Correct photo' });
+  fireEvent.click(button);
+  const submitButton = await screen.findByRole('button', { name: 'Submit correction' });
+  expect(submitButton).toBeDisabled();
   fireEvent.change(screen.getByLabelText('Choose or capture photos'), { target: { files: [new File(['photo'], 'photo.png', { type: 'image/png' })] } });
-  expect(button).toBeDisabled();
+  expect(submitButton).toBeDisabled();
   fireEvent.change(screen.getByLabelText('Correction reason'), { target: { value: '  wrong photo  ' } });
+  expect(submitButton).toBeEnabled();
   const stage = vi.spyOn(workflowService, 'stageJobEvidence').mockResolvedValue({ revision: 3 } as never);
   const correct = vi.spyOn(workflowService, 'correctEvidence').mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ revision: 4 } as never);
-  fireEvent.click(button);
+  fireEvent.click(submitButton);
   await waitFor(() => expect(correct).toHaveBeenCalledTimes(1));
   await waitFor(() => expect(screen.getByRole('button', { name: 'Retry photo correction' })).toBeEnabled());
   fireEvent.click(await screen.findByText('Retry photo correction'));
@@ -85,9 +90,10 @@ it('recovers the same photo and staging revision after an uncertain upload and r
   const stage = vi.spyOn(workflowService, 'stageJobEvidence').mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ revision: 2 } as never);
   const correct = vi.spyOn(workflowService, 'correctEvidence').mockResolvedValue({ revision: 3 } as never);
   const view = render(<EvidenceLinks jobId={1} revision={1} />, { wrapper });
+  fireEvent.click(await screen.findByRole('button', { name: 'Correct photo' }));
   fireEvent.change(await screen.findByLabelText('Choose or capture photos'), { target: { files: [new File(['photo'], 'photo.png', { type: 'image/png' })] } });
   fireEvent.change(screen.getByLabelText('Correction reason'), { target: { value: 'replacement' } });
-  fireEvent.click(screen.getByText('Correct photo'));
+  fireEvent.click(screen.getByRole('button', { name: 'Submit correction' }));
   await waitFor(() => expect(stage).toHaveBeenCalledTimes(1));
   await waitFor(() => expect(screen.getByRole('button', { name: 'Retry photo correction' })).toBeEnabled());
   view.unmount();
@@ -167,4 +173,10 @@ it('displays both original and current thumbnails with badges and correction det
   expect(screen.getByText(/Blurry photo/)).toBeInTheDocument();
   expect(screen.getByText('First Operator')).toBeInTheDocument();
   expect(screen.getAllByText('Second Operator').length).toBeGreaterThanOrEqual(1);
+  expect(screen.queryByRole('link', { name: 'Open photo' })).not.toBeInTheDocument();
+
+  // Clicking thumbnail opens modal where Open photo link is present
+  fireEvent.click(screen.getByRole('button', { name: /Defect - First Operator/i }));
+  expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Open photo' })).toBeInTheDocument();
 });

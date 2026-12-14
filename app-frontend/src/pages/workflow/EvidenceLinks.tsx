@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import axios from 'axios';
-import { Alert, Anchor, Button, Card, Group, Image, List, Modal, Stack, Text, Textarea, Title, Tooltip } from '@mantine/core';
+import { Alert, Anchor, Button, Card, Group, Image, List, Modal, Stack, Text, Title, Tooltip } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
-import type { WorkflowEvidenceAssociation, WorkflowEvidenceCorrectionRequest, WorkflowEvidenceHistory, WorkflowJobState } from '@api/model';
+import type { WorkflowEvidenceAssociation, WorkflowEvidenceCorrectionRequest, WorkflowEvidenceHistory, WorkflowEvidenceHistoryItem, WorkflowJobState } from '@api/model';
 import { workflowService } from '../../services/workflow.service';
-import { PhotoCapture, type Photo } from './PhotoCapture';
 import { deletePhoto, getPhoto, putPhoto } from './photoStore';
-import { EvidenceThumbnail, getPhotoUrl, type EvidencePreviewData } from './EvidenceThumbnail';
+import { EvidenceThumbnail, type EvidencePreviewData } from './EvidenceThumbnail';
+import { EvidenceCorrectionModal } from './EvidenceCorrectionModal';
+import { DateDisplay } from '../../components/DateDisplay';
 
 export const correctionKey = (jobId: number) => `restricted-workflow-correction:${jobId}`;
 type Pending = { request: WorkflowEvidenceCorrectionRequest; photo: { id: string; name: string; type: string; context: WorkflowEvidenceAssociation['context']; revision: number }; staged: boolean };
@@ -25,8 +26,7 @@ export function EvidenceLinks({ jobId, revision, disabled = false, onPending, on
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [conflicted, setConflicted] = useState<string | null>(null);
-  const [photos, setPhotos] = useState<Record<string, Photo[]>>({});
-  const [reasons, setReasons] = useState<Record<string, string>>({});
+  const [correctingItem, setCorrectingItem] = useState<WorkflowEvidenceHistoryItem | null>(null);
   const [preview, setPreview] = useState<EvidencePreviewData | null>(null);
 
   useEffect(() => {
@@ -70,7 +70,7 @@ export function EvidenceLinks({ jobId, revision, disabled = false, onPending, on
         const result = await workflowService.correctEvidence(jobId, operation.request);
         localStorage.removeItem(key); setPending(false); onPending?.(false);
         void deletePhoto(operation.photo.id).catch(() => {});
-        setPhotos({}); setReasons({}); setConflicted(null); onState?.(result);
+        setConflicted(null); onState?.(result);
       });
     } catch (e) {
       if (initial && localStorage.getItem(correctionKey(jobId)) === null) onPending?.(false);
@@ -120,7 +120,21 @@ export function EvidenceLinks({ jobId, revision, disabled = false, onPending, on
                 <List.Item key={item.original.evidenceId}>
                   <Card withBorder p="sm" radius="md">
                     <Stack gap="sm">
-                      <Text fw={500}>{t(`photo.context.${item.original.context}`)}</Text>
+                      <Group justify="space-between" align="center">
+                        <Text fw={500}>{t(`photo.context.${item.original.context}`)}</Text>
+                        {history.canCorrect && (
+                          <Button
+                            type="button"
+                            size="xs"
+                            variant="light"
+                            color="brand"
+                            disabled={disabled || pending || busy}
+                            onClick={() => setCorrectingItem(item)}
+                          >
+                            {t('evidenceHistory.correct')}
+                          </Button>
+                        )}
+                      </Group>
                       {!isCorrected ? (
                         <EvidenceThumbnail item={item.current} onPreview={setPreview} />
                       ) : (
@@ -143,29 +157,16 @@ export function EvidenceLinks({ jobId, revision, disabled = false, onPending, on
                         <List size="sm" withPadding>
                           {item.corrections.map((correction) => {
                             const actor = correction.actorDisplayName || correction.actorSubject;
-                            const replacementUrl = getPhotoUrl(correction.replacement.filePath);
                             return (
                               <List.Item key={correction.id}>
                                 <Group gap="xs" wrap="wrap">
-                                  {replacementUrl ? (
-                                    <Anchor
-                                      href={replacementUrl}
-                                      target="_blank"
-                                      rel="noreferrer"
-                                      size="sm"
-                                      fw={500}
-                                    >
-                                      {t('photo.open')}
-                                    </Anchor>
-                                  ) : null}
-                                  <Text size="sm">—</Text>
                                   <Tooltip label={`Issuer: ${correction.actorIssuer}`}>
                                     <Text span size="sm" c="dimmed" style={{ cursor: 'help' }}>
                                       {actor}
                                     </Text>
                                   </Tooltip>
                                   <Text span size="sm" c="dimmed">
-                                    — {correction.recordedAt} — {correction.reason}
+                                    — <DateDisplay date={correction.recordedAt} /> — {correction.reason}
                                   </Text>
                                 </Group>
                               </List.Item>
@@ -173,24 +174,45 @@ export function EvidenceLinks({ jobId, revision, disabled = false, onPending, on
                           })}
                         </List>
                       )}
-                      {history.canCorrect && (
-                        <>
-                          <PhotoCapture label={t('evidenceHistory.photo')} photos={photos[item.original.evidenceId] ?? []} onChange={(value) => setPhotos({ ...photos, [item.original.evidenceId]: value.slice(-1) })} disabled={disabled || pending || busy} />
-                          <Textarea label={t('evidenceHistory.reason')} autosize minRows={2} disabled={disabled || pending || busy} value={reasons[item.original.evidenceId] ?? ''} onChange={(e) => setReasons({ ...reasons, [item.original.evidenceId]: e.currentTarget.value })} />
-                          <Group>
-                            <Button type="button" size="sm" color="brand" disabled={disabled || pending || busy || !photos[item.original.evidenceId]?.length || !reasons[item.original.evidenceId]?.trim()} onClick={() => {
-                              const photo = photos[item.original.evidenceId][0];
-                              void run({ request: { revision, originalId: item.original.evidenceId, currentId: item.current.evidenceId, replacementId: photo.id, reason: reasons[item.original.evidenceId].trim(), idempotencyToken: crypto.randomUUID() }, photo: { id: photo.id, name: photo.file.name, type: photo.file.type, context: item.original.context, revision }, staged: false }, photo.file);
-                            }}>{t('evidenceHistory.correct')}</Button>
-                          </Group>
-                        </>
-                      )}
                     </Stack>
                   </Card>
                 </List.Item>
               );
             })}
           </List>
+          <EvidenceCorrectionModal
+            opened={correctingItem !== null}
+            item={correctingItem}
+            onClose={() => setCorrectingItem(null)}
+            disabled={disabled || pending}
+            busy={busy}
+            onSubmit={async ({ photo, reason, item }) => {
+              const original = item.original;
+              const current = item.current;
+              await run(
+                {
+                  request: {
+                    revision,
+                    originalId: original.evidenceId,
+                    currentId: current.evidenceId,
+                    replacementId: photo.id,
+                    reason,
+                    idempotencyToken: crypto.randomUUID(),
+                  },
+                  photo: {
+                    id: photo.id,
+                    name: photo.file.name,
+                    type: photo.file.type,
+                    context: original.context,
+                    revision,
+                  },
+                  staged: false,
+                },
+                photo.file
+              );
+              setCorrectingItem(null);
+            }}
+          />
         </>
       )}
       <Modal
