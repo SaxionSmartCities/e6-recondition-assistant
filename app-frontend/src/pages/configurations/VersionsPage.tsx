@@ -1,0 +1,242 @@
+import { useCallback, useState } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import {
+  Alert,
+  Badge,
+  Breadcrumbs,
+  Button,
+  Container,
+  Group,
+  Select,
+  Stack,
+  Table,
+  Text,
+  TextInput,
+  Title,
+} from '@mantine/core';
+import { useTranslation } from 'react-i18next';
+import type { ConfigurationSetRead } from '@api/model';
+import { useAuth } from '../../context/useAuth';
+import { configurationSets } from '../../services/configurations.service';
+import { useRequest } from './useRequest';
+import { errorKey, Message, useCapabilities, useUnsavedChanges } from './configurationShared';
+
+export function VersionsPage() {
+  const { user } = useAuth();
+  const capabilities = useCapabilities();
+  const { t } = useTranslation();
+  const { setId } = useParams();
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const [source, setSource] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [name, setName] = useState('');
+  const [renameConflict, setRenameConflict] = useState(false);
+  const [renameReview, setRenameReview] = useState(false);
+  const [showInstructions, setShowInstructions] = useState(false);
+  const [instructions, setInstructions] = useState<Record<string, string>>({
+    ON_HOLD: '',
+    ESCALATED: '',
+    IN_REPAIR: '',
+    COMPLETED: '',
+    SCRAPPED: '',
+  });
+  useUnsavedChanges(!!name.trim());
+  const load = useCallback(async () => {
+    const [sets, versions] = await Promise.all([
+      configurationSets.listConfigurationSets(),
+      configurationSets.listConfigurationVersions(Number(setId)),
+    ]);
+    const set = sets.data.find((item) => item.id === Number(setId));
+    if (!set) throw new Error('missing');
+    return { set, versions: versions.data };
+  }, [setId]);
+  const result = useRequest(load, !!user && !!setId);
+  const writable = capabilities.canWriteSet(result.data?.set);
+  async function create() {
+    setSaving(true);
+    const activeInstructions = Object.fromEntries(
+      Object.entries(instructions).filter(([_, v]) => v.trim()),
+    );
+    try {
+      const response = await configurationSets.createDraftVersion(
+        Number(setId),
+        source || Object.keys(activeInstructions).length > 0
+          ? {
+              ...(source ? { sourceVersionId: Number(source) } : {}),
+              ...(Object.keys(activeInstructions).length > 0
+                ? { statusInstructions: activeInstructions }
+                : {}),
+            }
+          : {},
+      );
+      navigate(
+        `/configurations/versions/${response.data.id}${params.toString() ? `?${params}` : ''}`,
+      );
+    } catch (e) {
+      result.setError(e);
+    } finally {
+      setSaving(false);
+    }
+  }
+  async function rename(set: ConfigurationSetRead) {
+    if (!name.trim()) return;
+    setSaving(true);
+    try {
+      await configurationSets.updateConfigurationSet(set.id, {
+        displayName: name.trim(),
+        recordVersion: set.recordVersion,
+      });
+      setName('');
+      await result.reload();
+    } catch (e) {
+      result.setError(e);
+      if (errorKey(e) === 'conflict') {
+        setRenameConflict(true);
+        setRenameReview(false);
+      }
+    } finally {
+      setSaving(false);
+    }
+  }
+  return (
+    <Container size="md" py="xl">
+      <Stack>
+        <Breadcrumbs>
+          <Link to={`/configurations${params.toString() ? `?${params}` : ''}`}>
+            {t('configuration.title')}
+          </Link>
+          {result.data && <Text>{result.data.set.displayName}</Text>}
+        </Breadcrumbs>
+        <Group align="center">
+          <Title>{result.data?.set.displayName ?? t('configuration.versions')}</Title>
+          {result.data &&
+            (result.data.set.deviceFamilyId != null ? (
+              <Badge color="indigo">{t('configuration.familySet')}</Badge>
+            ) : (
+              <Badge color="teal">{t('configuration.typeSet')}</Badge>
+            ))}
+        </Group>
+        {result.loading && <Text>{t('busy')}</Text>}
+        <Message
+          error={result.error}
+          retry={() =>
+            void result.reload().then((ok) => {
+              if (ok && renameConflict) setRenameReview(true);
+            })
+          }
+        />
+        {renameConflict && renameReview && (
+          <Alert color="yellow">
+            <Text>
+              {t('configuration.latestName')}: {result.data?.set.displayName}
+            </Text>
+            <Button onClick={() => setRenameConflict(false)}>
+              {t('configuration.confirmOverwrite')}
+            </Button>
+          </Alert>
+        )}
+        {result.data && (
+          <>
+            <Text>{result.data.set.scopeType}</Text>
+            {writable && (
+              <Group align="end">
+                <TextInput
+                  label={t('configuration.rename')}
+                  value={name}
+                  onChange={(e) => setName(e.currentTarget.value)}
+                />
+                <Button
+                  disabled={renameConflict || !name.trim()}
+                  loading={saving}
+                  onClick={() => void rename(result.data!.set)}
+                >
+                  {t('configuration.save')}
+                </Button>
+              </Group>
+            )}
+            {result.data.versions.length === 0 && <Text>{t('configuration.emptyVersions')}</Text>}
+            {result.data.versions.length > 0 && (
+              <Table.ScrollContainer minWidth={350}>
+                <Table>
+                  <Table.Thead>
+                    <Table.Tr>
+                      <Table.Th>{t('configuration.version')}</Table.Th>
+                      <Table.Th>{t('configuration.status')}</Table.Th>
+                    </Table.Tr>
+                  </Table.Thead>
+                  <Table.Tbody>
+                    {result.data.versions.map((v) => (
+                      <Table.Tr key={v.id}>
+                        <Table.Td>
+                          <Link
+                            to={`/configurations/versions/${v.id}${params.toString() ? `?${params}` : ''}`}
+                          >
+                            #{v.versionNumber}
+                          </Link>
+                        </Table.Td>
+                        <Table.Td>
+                          <Badge>{v.status}</Badge>
+                        </Table.Td>
+                      </Table.Tr>
+                    ))}
+                  </Table.Tbody>
+                </Table>
+              </Table.ScrollContainer>
+            )}
+            {writable && (
+              <Stack gap="xs">
+                <Group align="end">
+                  <Select
+                    label={t('configuration.copy')}
+                    clearable
+                    value={source}
+                    onChange={setSource}
+                    data={result.data.versions.map((v) => ({
+                      value: String(v.id),
+                      label: `#${v.versionNumber} — ${v.status}`,
+                    }))}
+                  />
+                  <Button
+                    variant="subtle"
+                    size="sm"
+                    onClick={() => setShowInstructions((prev) => !prev)}
+                  >
+                    {t('configuration.statusInstructions')} {showInstructions ? '▲' : '▼'}
+                  </Button>
+                  <Button disabled={!!name.trim()} loading={saving} onClick={() => void create()}>
+                    {t('configuration.createDraft')}
+                  </Button>
+                </Group>
+                {showInstructions && (
+                  <Stack
+                    gap="xs"
+                    p="xs"
+                    style={{
+                      border: '1px solid var(--mantine-color-gray-3)',
+                      borderRadius: 'var(--mantine-radius-sm)',
+                    }}
+                  >
+                    <Text fw={600}>{t('configuration.statusInstructions')}</Text>
+                    {['ON_HOLD', 'ESCALATED', 'IN_REPAIR', 'COMPLETED', 'SCRAPPED'].map(
+                      (status) => (
+                        <TextInput
+                          key={status}
+                          label={t('configuration.statusInstruction', { status })}
+                          value={instructions[status] ?? ''}
+                          onChange={(e) =>
+                            setInstructions({ ...instructions, [status]: e.currentTarget.value })
+                          }
+                        />
+                      ),
+                    )}
+                  </Stack>
+                )}
+              </Stack>
+            )}
+          </>
+        )}
+      </Stack>
+    </Container>
+  );
+}
