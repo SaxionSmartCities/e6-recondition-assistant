@@ -40,7 +40,7 @@ public class FileManager {
 
     @Inject
     private Logger logger;
-    @ConfigProperty(name = "nl.saxion.e6.recondition.fileStorageRoot")
+    @Inject @ConfigProperty(name = "nl.saxion.e6.recondition.fileStorageRoot")
     private String fileLibraryRoot;
 
     @Inject

@@ -1,6 +1,7 @@
 package nl.saxion.e6.recondition.jaxrs;
 
-import jakarta.annotation.Resource;
+import jakarta.annotation.security.PermitAll;
+import jakarta.inject.Inject;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServlet;
@@ -15,9 +16,10 @@ import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
 
 /** Serves public files from the configured storage root in development. */
+@PermitAll
 @WebServlet(name = "PublicFileServlet", urlPatterns = "/files/*")
 public class PublicFileServlet extends HttpServlet {
-    @ConfigProperty(name = "nl.saxion.e6.recondition.fileStorageRoot")
+    @Inject @ConfigProperty(name = "nl.saxion.e6.recondition.fileStorageRoot")
     private String rootFolder;
 
     private Path root;
