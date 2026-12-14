@@ -42,7 +42,7 @@ it('requires permission and a nonblank reason, stages the photo and retries the 
   const original = { evidenceId: 'original', context: 'DEFECT', filePath: 'one.png', actorIssuer: 'issuer', actorSubject: 'user', recordedAt: '2026-01-01' } as const;
   const history = vi.spyOn(workflowService, 'evidenceHistory').mockResolvedValue({ revision: 1, canCorrect: false, items: [{ original, current: original, corrections: [] }] } as never);
   const view = render(<EvidenceLinks jobId={1} revision={1} />, { wrapper });
-  await screen.findByText(/Original:/);
+  await screen.findByText('Defect');
   expect(screen.queryByText('Correct photo')).not.toBeInTheDocument();
   history.mockResolvedValue({ revision: 2, canCorrect: true, items: [{ original, current: original, corrections: [] }] } as never);
   view.rerender(<EvidenceLinks jobId={1} revision={2} />);
@@ -97,4 +97,74 @@ it('recovers the same photo and staging revision after an uncertain upload and r
   expect(stage.mock.calls[0].slice(0, 4)).toEqual(stage.mock.calls[1].slice(0, 4));
   expect(stage.mock.calls[1][4].name).toBe('photo.png');
   expect(correct.mock.calls[0][1].revision).toBe(2);
+});
+
+it('displays single thumbnail for uncorrected evidence using actorDisplayName and opens preview modal', async () => {
+  vi.stubEnv('VITE_FILE_SYSTEM_URL', 'https://files.example.test/photos/');
+  const original = {
+    evidenceId: 'id-1',
+    context: 'DEFECT',
+    filePath: '/defect.png',
+    actorIssuer: 'https://auth.example.test/realms/test',
+    actorSubject: 'user-sub-123',
+    actorDisplayName: 'Jane Operator',
+    recordedAt: '2026-01-01 10:00:00',
+  } as const;
+  vi.spyOn(workflowService, 'evidenceHistory').mockResolvedValue({
+    revision: 1,
+    canCorrect: false,
+    items: [{ original, current: original, corrections: [] }],
+  } as never);
+  render(<EvidenceLinks jobId={1} revision={1} />, { wrapper });
+  expect(await screen.findByText('Jane Operator')).toBeInTheDocument();
+  expect(screen.queryByText('Original')).not.toBeInTheDocument();
+  expect(screen.queryByText('Current')).not.toBeInTheDocument();
+  expect(screen.queryByText('user-sub-123')).not.toBeInTheDocument();
+
+  const thumbButton = screen.getByRole('button', { name: /Defect - Jane Operator/i });
+  fireEvent.click(thumbButton);
+  expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  expect(screen.getByText('Jane Operator — 2026-01-01 10:00:00')).toBeInTheDocument();
+});
+
+it('displays both original and current thumbnails with badges and correction details when corrected', async () => {
+  vi.stubEnv('VITE_FILE_SYSTEM_URL', 'https://files.example.test/photos/');
+  const original = {
+    evidenceId: 'id-orig',
+    context: 'DEFECT',
+    filePath: '/orig.png',
+    actorIssuer: 'issuer-1',
+    actorSubject: 'sub-1',
+    actorDisplayName: 'First Operator',
+    recordedAt: '2026-01-01',
+  } as const;
+  const current = {
+    evidenceId: 'id-curr',
+    context: 'DEFECT',
+    filePath: '/curr.png',
+    actorIssuer: 'issuer-2',
+    actorSubject: 'sub-2',
+    actorDisplayName: 'Second Operator',
+    recordedAt: '2026-01-02',
+  } as const;
+  const correction = {
+    id: 10,
+    replacement: current,
+    actorIssuer: 'issuer-2',
+    actorSubject: 'sub-2',
+    actorDisplayName: 'Second Operator',
+    reason: 'Blurry photo',
+    recordedAt: '2026-01-02',
+  } as const;
+  vi.spyOn(workflowService, 'evidenceHistory').mockResolvedValue({
+    revision: 1,
+    canCorrect: false,
+    items: [{ original, current, corrections: [correction] }],
+  } as never);
+  render(<EvidenceLinks jobId={1} revision={1} />, { wrapper });
+  expect(await screen.findByText('Original')).toBeInTheDocument();
+  expect(screen.getByText('Current')).toBeInTheDocument();
+  expect(screen.getByText(/Blurry photo/)).toBeInTheDocument();
+  expect(screen.getByText('First Operator')).toBeInTheDocument();
+  expect(screen.getAllByText('Second Operator').length).toBeGreaterThanOrEqual(1);
 });

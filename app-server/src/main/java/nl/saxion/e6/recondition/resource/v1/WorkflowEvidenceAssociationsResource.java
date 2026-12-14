@@ -48,6 +48,7 @@ public class WorkflowEvidenceAssociationsResource implements WorkflowEvidenceAss
             .original(map(item.original())).current(map(item.current()))
             .corrections(item.corrections().stream().map(c -> new WorkflowEvidenceCorrection()
                 .id(c.id()).replacement(map(c.replacement())).actorIssuer(c.actorIssuer()).actorSubject(c.actorSubject())
+                .actorDisplayName(c.actorDisplayName())
                 .reason(c.reason()).recordedAt(c.recordedAt())).toList())).toList())).build();
   }
 
@@ -62,7 +63,7 @@ public class WorkflowEvidenceAssociationsResource implements WorkflowEvidenceAss
           .eventId(item.eventId()).context(WorkflowEvidenceAssociation.ContextEnum.valueOf(item.context().name()))
           .filePath(item.filePath()).contentType(WorkflowEvidenceAssociation.ContentTypeEnum.fromValue(item.contentType()))
           .sha256(item.sha256()).size(item.size()).actorIssuer(item.actorIssuer())
-          .actorSubject(item.actorSubject()).recordedAt(item.recordedAt());
+          .actorSubject(item.actorSubject()).actorDisplayName(item.actorDisplayName()).recordedAt(item.recordedAt());
       if (item.occurrenceId() != null) result.cursor(new WorkflowRuleCursor()
           .occurrenceId(item.occurrenceId()).ruleId(item.ruleId()))
           .answer(WorkflowEvidenceAssociation.AnswerEnum.valueOf(item.answer()));

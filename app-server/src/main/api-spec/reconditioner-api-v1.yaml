@@ -2724,6 +2724,7 @@ components:
         replacement: {$ref: '#/components/schemas/WorkflowEvidenceAssociation'}
         actorIssuer: {type: string}
         actorSubject: {type: string}
+        actorDisplayName: {type: string, nullable: true}
         reason: {type: string}
         recordedAt: {type: string, format: date-time}
     WorkflowEvidenceAssociation:
@@ -2741,6 +2742,7 @@ components:
         size: {type: integer, format: int32, description: Image size in bytes.}
         actorIssuer: {type: string}
         actorSubject: {type: string}
+        actorDisplayName: {type: string, nullable: true}
         recordedAt: {type: string, format: date-time}
         cursor: {$ref: '#/components/schemas/WorkflowRuleCursor'}
         answer: {type: string, enum: [PASS, FAIL], description: Present for DEFECT associations.}

@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import axios from 'axios';
-import { Alert, Anchor, Group, List, Stack, Text, Textarea, Title, Button } from '@mantine/core';
+import { Alert, Anchor, Button, Card, Group, Image, List, Modal, Stack, Text, Textarea, Title, Tooltip } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import type { WorkflowEvidenceAssociation, WorkflowEvidenceCorrectionRequest, WorkflowEvidenceHistory, WorkflowJobState } from '@api/model';
 import { workflowService } from '../../services/workflow.service';
 import { PhotoCapture, type Photo } from './PhotoCapture';
 import { deletePhoto, getPhoto, putPhoto } from './photoStore';
+import { EvidenceThumbnail, getPhotoUrl, type EvidencePreviewData } from './EvidenceThumbnail';
 
 export const correctionKey = (jobId: number) => `restricted-workflow-correction:${jobId}`;
 type Pending = { request: WorkflowEvidenceCorrectionRequest; photo: { id: string; name: string; type: string; context: WorkflowEvidenceAssociation['context']; revision: number }; staged: boolean };
@@ -26,6 +27,7 @@ export function EvidenceLinks({ jobId, revision, disabled = false, onPending, on
   const [conflicted, setConflicted] = useState<string | null>(null);
   const [photos, setPhotos] = useState<Record<string, Photo[]>>({});
   const [reasons, setReasons] = useState<Record<string, string>>({});
+  const [preview, setPreview] = useState<EvidencePreviewData | null>(null);
 
   useEffect(() => {
     onPending?.(pending);
@@ -96,18 +98,6 @@ export function EvidenceLinks({ jobId, revision, disabled = false, onPending, on
       .catch(() => { if (active) setFailed(true); });
     return () => { active = false; };
   }, [jobId, revision]);
-  const prefix = import.meta.env.VITE_FILE_SYSTEM_URL;
-  const link = (item: WorkflowEvidenceAssociation) => (
-    <>
-      {t(`photo.context.${item.context}`)}:{' '}
-      {prefix && (
-        <Anchor href={`${prefix.replace(/\/+$/, '')}/${item.filePath.replace(/^\/+/, '')}`} target="_blank" rel="noreferrer" fw={500}>
-          {t('photo.open')}
-        </Anchor>
-      )}{' '}
-      <Text span c="dimmed" size="sm">{item.actorIssuer} / {item.actorSubject} — {item.recordedAt}</Text>
-    </>
-  );
   return (
     <Stack component="section" gap="sm">
       {failed && <Alert color="danger" variant="light">{t('photo.error')}</Alert>}
@@ -123,39 +113,115 @@ export function EvidenceLinks({ jobId, revision, disabled = false, onPending, on
         <>
           <Title order={2} size="h4">{t('photo.associated')}</Title>
           <Text size="sm" c="dimmed">{t('photo.public')}</Text>
-          <List spacing="md" listStyleType="none">
-            {history.items.map((item) => (
-              <List.Item key={item.original.evidenceId}>
-                <Stack gap="xs">
-                  <Text>{t('evidenceHistory.original')}: {link(item.original)}</Text>
-                  <Text>{t('evidenceHistory.current')}: {link(item.current)}</Text>
-                  {item.corrections.length > 0 && (
-                    <List size="sm" withPadding>
-                      {item.corrections.map((correction) => (
-                        <List.Item key={correction.id}>
-                          {link(correction.replacement)} — {correction.actorIssuer} / {correction.actorSubject} — {correction.recordedAt} — {correction.reason}
-                        </List.Item>
-                      ))}
-                    </List>
-                  )}
-                  {history.canCorrect && (
-                    <>
-                      <PhotoCapture label={t('evidenceHistory.photo')} photos={photos[item.original.evidenceId] ?? []} onChange={(value) => setPhotos({ ...photos, [item.original.evidenceId]: value.slice(-1) })} disabled={disabled || pending || busy} />
-                      <Textarea label={t('evidenceHistory.reason')} autosize minRows={2} disabled={disabled || pending || busy} value={reasons[item.original.evidenceId] ?? ''} onChange={(e) => setReasons({ ...reasons, [item.original.evidenceId]: e.currentTarget.value })} />
-                      <Group>
-                        <Button type="button" size="sm" color="brand" disabled={disabled || pending || busy || !photos[item.original.evidenceId]?.length || !reasons[item.original.evidenceId]?.trim()} onClick={() => {
-                          const photo = photos[item.original.evidenceId][0];
-                          void run({ request: { revision, originalId: item.original.evidenceId, currentId: item.current.evidenceId, replacementId: photo.id, reason: reasons[item.original.evidenceId].trim(), idempotencyToken: crypto.randomUUID() }, photo: { id: photo.id, name: photo.file.name, type: photo.file.type, context: item.original.context, revision }, staged: false }, photo.file);
-                        }}>{t('evidenceHistory.correct')}</Button>
-                      </Group>
-                    </>
-                  )}
-                </Stack>
-              </List.Item>
-            ))}
+          <List spacing="md" listStyleType="none" p={0}>
+            {history.items.map((item) => {
+              const isCorrected = item.original.evidenceId !== item.current.evidenceId || item.corrections.length > 0;
+              return (
+                <List.Item key={item.original.evidenceId}>
+                  <Card withBorder p="sm" radius="md">
+                    <Stack gap="sm">
+                      <Text fw={500}>{t(`photo.context.${item.original.context}`)}</Text>
+                      {!isCorrected ? (
+                        <EvidenceThumbnail item={item.current} onPreview={setPreview} />
+                      ) : (
+                        <Group gap="md" wrap="wrap">
+                          <EvidenceThumbnail
+                            item={item.original}
+                            badgeText={t('evidenceHistory.original')}
+                            badgeColor="gray"
+                            onPreview={setPreview}
+                          />
+                          <EvidenceThumbnail
+                            item={item.current}
+                            badgeText={t('evidenceHistory.current')}
+                            badgeColor="teal"
+                            onPreview={setPreview}
+                          />
+                        </Group>
+                      )}
+                      {item.corrections.length > 0 && (
+                        <List size="sm" withPadding>
+                          {item.corrections.map((correction) => {
+                            const actor = correction.actorDisplayName || correction.actorSubject;
+                            const replacementUrl = getPhotoUrl(correction.replacement.filePath);
+                            return (
+                              <List.Item key={correction.id}>
+                                <Group gap="xs" wrap="wrap">
+                                  {replacementUrl ? (
+                                    <Anchor
+                                      href={replacementUrl}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      size="sm"
+                                      fw={500}
+                                    >
+                                      {t('photo.open')}
+                                    </Anchor>
+                                  ) : null}
+                                  <Text size="sm">—</Text>
+                                  <Tooltip label={`Issuer: ${correction.actorIssuer}`}>
+                                    <Text span size="sm" c="dimmed" style={{ cursor: 'help' }}>
+                                      {actor}
+                                    </Text>
+                                  </Tooltip>
+                                  <Text span size="sm" c="dimmed">
+                                    — {correction.recordedAt} — {correction.reason}
+                                  </Text>
+                                </Group>
+                              </List.Item>
+                            );
+                          })}
+                        </List>
+                      )}
+                      {history.canCorrect && (
+                        <>
+                          <PhotoCapture label={t('evidenceHistory.photo')} photos={photos[item.original.evidenceId] ?? []} onChange={(value) => setPhotos({ ...photos, [item.original.evidenceId]: value.slice(-1) })} disabled={disabled || pending || busy} />
+                          <Textarea label={t('evidenceHistory.reason')} autosize minRows={2} disabled={disabled || pending || busy} value={reasons[item.original.evidenceId] ?? ''} onChange={(e) => setReasons({ ...reasons, [item.original.evidenceId]: e.currentTarget.value })} />
+                          <Group>
+                            <Button type="button" size="sm" color="brand" disabled={disabled || pending || busy || !photos[item.original.evidenceId]?.length || !reasons[item.original.evidenceId]?.trim()} onClick={() => {
+                              const photo = photos[item.original.evidenceId][0];
+                              void run({ request: { revision, originalId: item.original.evidenceId, currentId: item.current.evidenceId, replacementId: photo.id, reason: reasons[item.original.evidenceId].trim(), idempotencyToken: crypto.randomUUID() }, photo: { id: photo.id, name: photo.file.name, type: photo.file.type, context: item.original.context, revision }, staged: false }, photo.file);
+                            }}>{t('evidenceHistory.correct')}</Button>
+                          </Group>
+                        </>
+                      )}
+                    </Stack>
+                  </Card>
+                </List.Item>
+              );
+            })}
           </List>
         </>
       )}
+      <Modal
+        opened={preview !== null}
+        onClose={() => setPreview(null)}
+        size="xl"
+        centered
+        title={preview?.label}
+      >
+        {preview ? (
+          <Stack align="center" gap="sm">
+            <Image
+              src={preview.url}
+              alt={preview.label}
+              fit="contain"
+              mah="75vh"
+              radius="sm"
+            />
+            <Group justify="space-between" w="100%">
+              <Text size="xs" c="dimmed">
+                {preview.details}
+              </Text>
+              {preview.url ? (
+                <Anchor href={preview.url} target="_blank" rel="noreferrer" size="xs">
+                  {t('photo.open')}
+                </Anchor>
+              ) : null}
+            </Group>
+          </Stack>
+        ) : null}
+      </Modal>
     </Stack>
   );
 }

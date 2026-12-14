@@ -25,11 +25,11 @@ public class WorkflowEvidenceAssociationService {
 
   public record Metadata(UUID evidenceId, Long jobId, long eventId, EvidenceContext context,
       String filePath, String contentType, String sha256, int size, String actorIssuer,
-      String actorSubject, OffsetDateTime recordedAt, String occurrenceId, String ruleId,
+      String actorSubject, String actorDisplayName, OffsetDateTime recordedAt, String occurrenceId, String ruleId,
       String answer, String disposition) {}
 
   public record Correction(long id, Metadata replacement, String actorIssuer, String actorSubject,
-      String reason, OffsetDateTime recordedAt) {}
+      String actorDisplayName, String reason, OffsetDateTime recordedAt) {}
   public record HistoryItem(Metadata original, Metadata current, List<Correction> corrections) {}
   public record History(long revision, boolean canCorrect, List<HistoryItem> items) {}
 
@@ -50,7 +50,7 @@ public class WorkflowEvidenceAssociationService {
     var items = all.stream().filter(a -> !replacements.contains(a.getEvidence().getId())).map(original -> {
       var entries = chain.stream().filter(c -> c.getOriginal().getEvidence().getId().equals(original.getEvidence().getId()))
           .map(c -> new Correction(c.getId(), metadata(c.getReplacement(), jobId), c.getActor().getIssuer(),
-              c.getActor().getSubject(), c.getReason(), c.getRecordedAt())).toList();
+              c.getActor().getSubject(), c.getActor().getDisplayName(), c.getReason(), c.getRecordedAt())).toList();
       var first = metadata(original, jobId);
       return new HistoryItem(first, entries.isEmpty() ? first : entries.getLast().replacement(), entries);
     }).toList();
@@ -85,6 +85,7 @@ public class WorkflowEvidenceAssociationService {
     }
   }
 
+  @jakarta.transaction.Transactional
   public List<Metadata> list(Long jobId) {
     if (jobId == null) throw new jakarta.ws.rs.BadRequestException("Invalid job ID");
     authorization.authorizeJob(jobId.toString(), false);
@@ -110,6 +111,7 @@ public class WorkflowEvidenceAssociationService {
       return new Metadata(evidence.getId(), jobId, event.getId(), a.getContext(),
           evidence.getFile().getResource(), evidence.getContentType(), evidence.getSha256(),
           evidence.getFile().getFileSize(), evidence.getActor().getIssuer(), evidence.getActor().getSubject(),
-          event.getRecordedAt(), a.getOccurrenceId(), a.getRuleId(), answer, a.getDisposition());
+          evidence.getActor().getDisplayName(), event.getRecordedAt(), a.getOccurrenceId(), a.getRuleId(),
+          answer, a.getDisposition());
   }
 }

@@ -118,6 +118,7 @@ class WorkflowEvidenceAssociationServiceTest {
     when(file.getFileSize()).thenReturn(123);
     when(actor.getIssuer()).thenReturn("issuer");
     when(actor.getSubject()).thenReturn("subject");
+    when(actor.getDisplayName()).thenReturn("Actor Display");
     when(service.answers.findByEvent(7L)).thenReturn(List.of(
         new WorkflowOutcome(new WorkflowCursor("other", "rule"), WorkflowOutcome.Answer.PASS),
         new WorkflowOutcome(new WorkflowCursor("section", "rule"), WorkflowOutcome.Answer.FAIL)));
@@ -126,6 +127,7 @@ class WorkflowEvidenceAssociationServiceTest {
     assertEquals("FAIL", result.answer());
     assertEquals("ab/cd/file", result.filePath());
     assertEquals("issuer", result.actorIssuer());
+    assertEquals("Actor Display", result.actorDisplayName());
     assertEquals(recordedAt, result.recordedAt());
     assertNull(result.disposition());
   }
