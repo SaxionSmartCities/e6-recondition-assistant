@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AxiosAdapter } from 'axios';
 
-vi.mock('../lib/keycloak', () => ({ default: { authenticated: true, token: 'old', updateToken: vi.fn() } }));
+vi.mock('../lib/keycloak', () => ({ default: { authenticated: true, token: 'old', updateToken: vi.fn(), clearToken: vi.fn() } }));
 vi.mock('react-toastify', () => ({ toast: { error: vi.fn() } }));
 import keycloak from '../lib/keycloak';
 import { toast } from 'react-toastify';
@@ -14,6 +14,7 @@ beforeEach(() => {
   auth.authenticated = true;
   auth.token = 'old';
   vi.mocked(auth.updateToken).mockReset().mockResolvedValue(false);
+  vi.mocked(auth.clearToken).mockReset();
   adapter.mockClear();
   api.defaults.adapter = adapter;
 });
@@ -44,6 +45,9 @@ describe('generated authentication', () => {
     if (scenario === 'logout') vi.mocked(auth.updateToken).mockImplementation(async () => { auth.authenticated = false; return false; });
     await expect(appServerApi.users.getUser('me')).rejects.toBeInstanceOf(AuthenticationError);
     expect(adapter).not.toHaveBeenCalled();
+    if (scenario === 'refresh failure') {
+      expect(auth.clearToken).toHaveBeenCalled();
+    }
   });
 });
 

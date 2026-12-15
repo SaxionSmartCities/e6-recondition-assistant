@@ -6,6 +6,7 @@ export default class TestKeycloak {
   init = async () => true;
   updateToken = async () => false;
   isTokenExpired = () => false;
+  clearToken = () => { this.authenticated = false; this.token = ''; };
   login = async () => {};
   logout = async () => {};
   register = async () => {};

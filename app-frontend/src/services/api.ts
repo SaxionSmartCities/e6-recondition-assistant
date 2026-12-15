@@ -32,6 +32,7 @@ export async function accessToken(): Promise<string> {
   try {
     await keycloak.updateToken(30);
   } catch {
+    keycloak.clearToken?.();
     throw new AuthenticationError();
   }
   if (!keycloak.authenticated || !keycloak.token?.trim()) throw new AuthenticationError();

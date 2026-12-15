@@ -101,6 +101,12 @@ export function AuthProvider({ children }: AuthProviderProps) {
     [],
   );
 
+  const closeKeycloakSession = useCallback(async () => {
+    initPromiseRef.current = Promise.resolve(false);
+    setUser(null);
+    await keycloak.clearToken();
+  }, []);
+
   const initAuth = useCallback(async (): Promise<boolean> => {
     if (initPromiseRef.current) {
       return initPromiseRef.current;
@@ -123,7 +129,6 @@ export function AuthProvider({ children }: AuthProviderProps) {
         } else {
           setUser(null);
         }
-
         keycloak.onTokenExpired = async () => {
           try {
             const refreshed = await keycloak.updateToken(30);
@@ -133,12 +138,20 @@ export function AuthProvider({ children }: AuthProviderProps) {
             }
           } catch (err: unknown) {
             console.error('Keycloak refresh error:', err);
-            setUser(null);
+            await closeKeycloakSession();
           }
         };
 
-        keycloak.onAuthLogout = async () => {
-          setUser(null);
+        keycloak.onAuthRefreshError = () => {
+          void closeKeycloakSession();
+        };
+
+        keycloak.onAuthLogout = () => {
+          void closeKeycloakSession();
+        };
+
+        keycloak.onAuthError = () => {
+          void closeKeycloakSession();
         };
 
         setInitialized(true);
@@ -155,7 +168,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
     initPromiseRef.current = promise;
     return promise;
-  }, [extractUserData]);
+  }, [closeKeycloakSession, extractUserData]);
 
   // Authentication is initialized regardless of whether the user lands on a public or protected page
   useEffect(() => {
@@ -164,14 +177,16 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
   const login = useCallback(
     async (options?: KeycloakLoginOptions) => {
-      const authenticated = initPromiseRef.current
-        ? await initPromiseRef.current
-        : await initAuth();
+      if (initPromiseRef.current) {
+        await initPromiseRef.current;
+      } else {
+        await initAuth();
+      }
       const kcOptions = {
         ...authConfig,
         ...options,
       };
-      if (!authenticated && !keycloak.authenticated) {
+      if (!keycloak.authenticated) {
         return keycloak.login(kcOptions);
       }
     },
@@ -192,7 +207,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
   const logout = useCallback(
     async (options?: KeycloakLogoutOptions) => {
-      setUser(null);
+      await closeKeycloakSession();
       if (!initPromiseRef.current) {
         await initAuth();
       } else {
@@ -200,18 +215,23 @@ export function AuthProvider({ children }: AuthProviderProps) {
       }
       return keycloak.logout(options);
     },
-    [initAuth],
+    [closeKeycloakSession, initAuth],
   );
 
   const refresh = useCallback(
     async (minValidity = 5) => {
-      const refreshed = await keycloak.updateToken(minValidity);
-      if (refreshed && keycloak.token) {
-        const result = extractUserData(keycloak);
-        setUser(result ? new OidcUser(result.userData, result.orgData) : null);
+      try {
+        const refreshed = await keycloak.updateToken(minValidity);
+        if (refreshed && keycloak.token) {
+          const result = extractUserData(keycloak);
+          setUser(result ? new OidcUser(result.userData, result.orgData) : null);
+        }
+      } catch (err: unknown) {
+        console.error('Keycloak refresh error:', err);
+        await closeKeycloakSession();
       }
     },
-    [extractUserData],
+    [closeKeycloakSession, extractUserData],
   );
 
   const hasValidToken = useCallback((): boolean => {
