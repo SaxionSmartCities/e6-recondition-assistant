@@ -101,7 +101,7 @@ public class ConfigurationReadService {
     return new ConfigurationRuleRead().id(rule.getId()).recordVersion(rule.getVersion())
         .ruleKey(rule.getRuleKey()).ruleType(nl.saxion.e6.recondition.api.v1.model.RuleType.valueOf(rule.getRuleType().name()))
         .displayName(rule.getDisplayName())
-        .description(rule.getDescription()).global(rule.isGlobal())
+        .prompt(rule.getPrompt()).global(rule.isGlobal())
         .riskCharacteristicId(rule.getRiskCharacteristic() == null ? null : rule.getRiskCharacteristic().getId())
         .fixable(rule.getFixable()).correctiveAction(rule.getCorrectiveAction())
         .hazardousAnswer(rule.getHazardousAnswer() == null ? null : nl.saxion.e6.recondition.api.v1.model.HazardousAnswer.valueOf(rule.getHazardousAnswer().name()))

@@ -115,7 +115,7 @@ class ConfigurationRulesResourceTest {
         request.setRuleKey("cable");
         request.setRuleType(RuleType.SAFETY_GATE);
         request.setDisplayName("Cable");
-        request.setDescription("Check");
+        request.setPrompt("Check");
         request.setGlobal(false);
         request.setDeviceFamilyId(4L);
         request.setPhotoRequired(true);
@@ -126,7 +126,7 @@ class ConfigurationRulesResourceTest {
         var request = new UpdateRuleRequest();
         request.setRuleType(RuleType.SAFETY_GATE);
         request.setDisplayName("Cable");
-        request.setDescription("Check");
+        request.setPrompt("Check");
         request.setGlobal(false);
         request.setDeviceFamilyId(4L);
         request.setRecordVersion(version);

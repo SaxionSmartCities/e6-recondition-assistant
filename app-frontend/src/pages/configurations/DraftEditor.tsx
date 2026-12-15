@@ -109,7 +109,7 @@ export function DraftEditor() {
   const [rule, setRule] = useState<ConfigurationRuleRead | 'new' | null>(null);
   const [ruleKey, setRuleKey] = useState('');
   const [ruleName, setRuleName] = useState('');
-  const [description, setDescription] = useState('');
+  const [prompt, setPrompt] = useState('');
   const [family, setFamily] = useState('');
   const [ruleType, setRuleType] = useState<RuleType>('SAFETY_GATE');
   const [scrapOnFailure, setScrapOnFailure] = useState(false);
@@ -178,7 +178,7 @@ export function DraftEditor() {
     setCreatedRuleId(null);
     setRuleKey(selected === 'new' ? '' : selected.ruleKey);
     setRuleName(selected === 'new' ? '' : selected.displayName);
-    setDescription(selected === 'new' ? '' : (selected.description ?? ''));
+    setPrompt(selected === 'new' ? '' : (selected.prompt ?? ''));
     setFamily(
       selected === 'new'
         ? result.data?.set?.deviceFamilyId != null
@@ -232,7 +232,7 @@ export function DraftEditor() {
     let fields: Record<string, unknown> = {
       ruleType,
       displayName: ruleName.trim(),
-      description,
+      prompt,
       global: rule === 'new' ? !family && result.data?.set?.deviceFamilyId == null : rule.global,
       deviceFamilyId: targetFamilyId,
       ...(handlingInstructions.trim() ? { handlingInstructions: handlingInstructions.trim() } : {}),
@@ -580,8 +580,8 @@ export function DraftEditor() {
                                 setRuleName={setRuleName}
                                 ruleType={ruleType}
                                 setRuleType={setRuleType}
-                                description={description}
-                                setDescription={setDescription}
+                                prompt={prompt}
+                                setPrompt={setPrompt}
                                 family={family}
                                 setFamily={setFamily}
                                 handlingInstructions={handlingInstructions}

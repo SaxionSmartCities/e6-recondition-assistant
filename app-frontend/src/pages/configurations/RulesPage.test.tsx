@@ -25,7 +25,7 @@ const rules = [
     global: true,
     organizationId: 5,
     deviceFamilyId: 7,
-    description: 'Check first',
+    prompt: 'Check first',
     riskCharacteristicId: 101,
     scrapOnFailure: true,
     handlingInstructions: 'Quarantine immediately.',

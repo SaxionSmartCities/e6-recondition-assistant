@@ -70,7 +70,7 @@ public class Rule extends AbstractIdentifiable<Long> implements Auditable {
   private String displayName;
 
   /** Detailed description or instructions for the rule. */
-  private String description;
+  private String prompt;
 
 
   /** Answer identified as hazardous for the rule. */
@@ -183,12 +183,12 @@ public class Rule extends AbstractIdentifiable<Long> implements Auditable {
     this.displayName = name;
   }
 
-  public String getDescription() {
-    return description;
+  public String getPrompt() {
+    return prompt;
   }
 
-  public void setDescription(String description) {
-    this.description = description;
+  public void setPrompt(String prompt) {
+    this.prompt = prompt;
   }
 
 

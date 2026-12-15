@@ -50,7 +50,7 @@ VALUES (admin_user_id, admin_org_id, 'Admini Strator', 'ra-admin@care2repair.nl'
 
 INSERT INTO public.rule (id, record_version, created_at, created_by, modified_at, modified_by,
                          rule_key, rule_type, display_name, hazardous_answer,
-                         description, global, organization_id, device_family_id, risk_characteristic_id)
+                         prompt, global, organization_id, device_family_id, risk_characteristic_id)
 VALUES  (power_cable_id, 1, now(), supervisor1_user_id, now(), supervisor1_user_id,
          'power_cable', 'SAFETY_GATE', 'Is the power cable, plug, or battery connector damaged?', 'YES',
          NULL, TRUE, recas_org_id, NULL,
@@ -136,7 +136,7 @@ VALUES (recas_vacuum_safety_section_id, power_cable_id, 10),
 -- Add rule to inspect serial number tag and check with recorded one.
 INSERT INTO public.rule (id, record_version, created_at, created_by, modified_at, modified_by,
                          rule_key, rule_type, display_name,
-                         description, global, organization_id, device_family_id)
+                         prompt, global, organization_id, device_family_id)
 VALUES (serial_number_id, 1, now(), supervisor1_user_id, now(), supervisor1_user_id,
         'serial_number', 'INSPECTION_POINT', 'Is Serial Number Tag present?',
         NULL, TRUE, recas_org_id, NULL);

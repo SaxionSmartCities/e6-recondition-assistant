@@ -192,7 +192,7 @@ export function VersionPage() {
                                 ? ` — ${t('configuration.ruleWeight', { weight: scoreWeight })}`
                                 : ''}
                             </Text>
-                            {item.description && <Text>{item.description}</Text>}
+                            {item.prompt && <Text>{item.prompt}</Text>}
                             {item.scrapOnFailure && (
                               <Text>
                                 {t('configuration.scrapOnFailure')}: {t('configuration.yes')}

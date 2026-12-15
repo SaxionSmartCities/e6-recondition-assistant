@@ -531,7 +531,7 @@ public class ConfigurationWriteService {
         }
         rule.setRuleType(request.ruleType());
         rule.setDisplayName(request.displayName());
-        rule.setDescription(request.description());
+        rule.setPrompt(request.prompt());
         rule.setGlobal(request.global());
         rule.setDeviceFamily(family);
         rule.setOrganization(set.getOrganization());

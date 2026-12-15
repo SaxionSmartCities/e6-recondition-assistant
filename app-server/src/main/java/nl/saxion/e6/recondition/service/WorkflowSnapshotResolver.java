@@ -279,7 +279,7 @@ public class WorkflowSnapshotResolver {
     List<WorkflowSnapshot.Rule> rules = section.getRules().stream().sorted(ruleOrder()).map(link -> {
       var rule = Objects.requireNonNull(link.getRule(), "rule");
       return new WorkflowSnapshot.Rule(rule.getRuleKey(), rule.getRuleType(), rule.getDisplayName(),
-          rule.getDescription(), link.getScoreWeight(), rule.getHazardousAnswer(), rule.getSafetyPriority(),
+          rule.getPrompt(), link.getScoreWeight(), rule.getHazardousAnswer(), rule.getSafetyPriority(),
           rule.getPhotoRequired(), rule.isScrapOnFailure(), rule.getHandlingInstructions());
     }).toList();
     return new WorkflowSnapshot.Section("section:" + section.getId(), definition.getSectionKey(),

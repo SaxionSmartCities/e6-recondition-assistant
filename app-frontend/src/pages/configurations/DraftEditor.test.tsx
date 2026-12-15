@@ -316,7 +316,7 @@ describe('version workspace', () => {
       ruleKey: 'r1',
       ruleType: 'SAFETY_GATE',
       displayName: 'Check',
-      description: '',
+      prompt: '',
       global: true,
       deviceFamilyId: undefined,
       hazardousAnswer: 'YES',
@@ -408,7 +408,7 @@ describe('version workspace', () => {
       expect(configurationVersions.updateRule).toHaveBeenCalledWith(2, 8, {
         ruleType: 'SAFETY_GATE',
         displayName: 'Updated',
-        description: '',
+        prompt: '',
         global: true,
         deviceFamilyId: undefined,
         hazardousAnswer: 'YES',

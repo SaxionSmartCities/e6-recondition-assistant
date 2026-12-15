@@ -13,8 +13,8 @@ export interface DraftRuleEditorProps {
   setRuleName: (v: string) => void;
   ruleType: RuleType;
   setRuleType: (v: RuleType) => void;
-  description: string;
-  setDescription: (v: string) => void;
+  prompt: string;
+  setPrompt: (v: string) => void;
   family: string;
   setFamily: (v: string) => void;
   handlingInstructions: string;
@@ -49,8 +49,8 @@ export function DraftRuleEditor({
   setRuleName,
   ruleType,
   setRuleType,
-  description,
-  setDescription,
+  prompt,
+  setPrompt,
   family,
   setFamily,
   handlingInstructions,
@@ -132,9 +132,9 @@ export function DraftRuleEditor({
       <TextInput
         label={t('configuration.description')}
         disabled={!!createdRuleId}
-        value={description}
+        value={prompt}
         onChange={(e) => {
-          setDescription(e.currentTarget.value);
+          setPrompt(e.currentTarget.value);
           setDirty(true);
         }}
       />

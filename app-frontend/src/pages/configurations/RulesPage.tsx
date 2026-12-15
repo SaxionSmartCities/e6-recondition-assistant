@@ -90,7 +90,7 @@ export default function RulesPage() {
           <Text>{t('configuration.organization')}: {detail.organizationId ?? '—'}</Text>
           <Text>{t('ruleCatalog.globalApplicability')}: {t(detail.global ? 'configuration.yes' : 'configuration.no')}</Text>
           <Text>{t('ruleCatalog.familyId')}: {detail.deviceFamilyId ?? '—'}</Text>
-          <Text>{t('configuration.description')}: {detail.description ?? '—'}</Text>
+          <Text>{t('configuration.description')}: {detail.prompt ?? '—'}</Text>
           {detail.riskCharacteristicId != null && (
             <Text>
               {t('configuration.riskCharacteristic', 'Risk characteristic')}:{' '}

@@ -620,7 +620,7 @@ CREATE TABLE public.rule (
                              id bigint NOT NULL,
                              created_at timestamp(6) with time zone NOT NULL,
                              modified_at timestamp(6) with time zone,
-                             description character varying(255),
+                             prompt character varying(255),
                              display_name character varying(255) NOT NULL,
                              global boolean,
                              rule_key character varying(255) NOT NULL,
