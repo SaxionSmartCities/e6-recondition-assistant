@@ -16,7 +16,7 @@ class FamilyRiskSeedTest {
     var directory = Path.of("src/main/resources/db/migration");
     String devices = Files.readString(directory.resolve("V002__seed_devices.sql"));
     String familyRows = devices.split(Pattern.quote("$data$"))[1].trim();
-    String seed = Files.readString(directory.resolve("V004__seed_family_risk_characteristics.sql"));
+    String seed = Files.readString(directory.resolve("V003__seed_family_risk_characteristics.sql"));
     try (var connection = DriverManager.getConnection("jdbc:h2:mem:family_risk_seed;MODE=PostgreSQL");
         var statement = connection.createStatement()) {
       statement.execute("create table device_family (id bigint primary key)");

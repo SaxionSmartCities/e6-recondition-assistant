@@ -203,7 +203,7 @@ The operator explicitly selects `CORRECT_AND_RETEST` for a fixable inspection. C
 
 ## Sources
 
-- `app-server/src/main/resources/db/migration/V003__seed_global_version_vacuum_cleaners.sql`: seeded section definitions and vacuum-cleaner configurations.
+- `../../app-server/src/main/resources/db/migration/V004__seed_org_version_vacuum_cleaners.sql`: seeded section definitions and vacuum-cleaner configurations.
 - `app-server/src/main/api-spec/reconditioner-api-v1.yaml`: `JobStatus`, `JobExecutionState`, `UnacceptableResponse`, `EscalationDecision`, `StepAction` and `StepSubmission`.
 - `app-server/src/main/java/nl/saxion/e6/recondition/service/ReconditionerTransitions.java`: current rule submission, locking, resolution and advancement.
 - `app-server/src/main/java/nl/saxion/e6/recondition/domain/entity/Rule.java`: rule configuration and lock setting.
