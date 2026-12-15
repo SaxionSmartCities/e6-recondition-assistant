@@ -55,10 +55,16 @@ export function VersionPage() {
     let active = true;
     async function loadTarget() {
       try {
-        if (currentSet.deviceTypeId != null && typeof deviceTypesService?.getDeviceType === 'function') {
+        if (
+          currentSet.deviceTypeId != null &&
+          typeof deviceTypesService?.getDeviceType === 'function'
+        ) {
           const dt = await deviceTypesService.getDeviceType(currentSet.deviceTypeId);
           if (active && dt?.displayName) setTargetName(dt.displayName);
-        } else if (currentSet.deviceFamilyId != null && typeof deviceFamiliesService?.getDeviceFamily === 'function') {
+        } else if (
+          currentSet.deviceFamilyId != null &&
+          typeof deviceFamiliesService?.getDeviceFamily === 'function'
+        ) {
           const df = await deviceFamiliesService.getDeviceFamily(currentSet.deviceFamilyId);
           if (active && df?.displayName) setTargetName(df.displayName);
         }
@@ -96,7 +102,7 @@ export function VersionPage() {
     });
   }
   return (
-    <Container size="xl" py="xl">
+    <Container size="xl" ml={0} py="xl">
       <Stack>
         <Breadcrumbs>
           <Link to={`/configurations${query}`}>{t('configuration.title')}</Link>
@@ -178,11 +184,7 @@ export function VersionPage() {
                 {t('configuration.previewWorkflow', 'Preview workflow')}
               </Button>
               {writable && (
-                <Button
-                  color="green"
-                  size="sm"
-                  onClick={() => setPublishModalOpened(true)}
-                >
+                <Button color="green" size="sm" onClick={() => setPublishModalOpened(true)}>
                   {t('configuration.reviewAndPublish', 'Review Impact & Publish')}
                 </Button>
               )}
@@ -195,7 +197,11 @@ export function VersionPage() {
         {result.data && (
           <>
             {result.data.version.status === 'PUBLISHED' && (
-              <Alert color="green" variant="light" title={t('configuration.publishedVersionTitle', 'Published Version (Read-Only)')}>
+              <Alert
+                color="green"
+                variant="light"
+                title={t('configuration.publishedVersionTitle', 'Published Version (Read-Only)')}
+              >
                 <Group justify="space-between" align="center" wrap="wrap" gap="sm">
                   <Text size="sm">
                     {t(
@@ -210,7 +216,10 @@ export function VersionPage() {
                       loading={creatingDraft}
                       onClick={() => void handleCreateDraftFromThis()}
                     >
-                      {t('configuration.createDraftFromVersion', 'Create New Draft from this Version')}
+                      {t(
+                        'configuration.createDraftFromVersion',
+                        'Create New Draft from this Version',
+                      )}
                     </Button>
                   )}
                 </Group>
@@ -218,7 +227,11 @@ export function VersionPage() {
             )}
 
             {result.data.version.status === 'RETIRED' && (
-              <Alert color="gray" variant="light" title={t('configuration.archivedVersionTitle', 'Archived Version (Read-Only)')}>
+              <Alert
+                color="gray"
+                variant="light"
+                title={t('configuration.archivedVersionTitle', 'Archived Version (Read-Only)')}
+              >
                 <Text size="sm">
                   {t(
                     'configuration.archivedVersionDesc',
@@ -229,7 +242,11 @@ export function VersionPage() {
             )}
 
             {result.data.version.status === 'DRAFT' && (
-              <Alert color="yellow" variant="light" title={t('configuration.draftVersionTitle', 'Draft Version (In Progress)')}>
+              <Alert
+                color="yellow"
+                variant="light"
+                title={t('configuration.draftVersionTitle', 'Draft Version (In Progress)')}
+              >
                 <Text size="sm">
                   {t(
                     'configuration.draftVersionDesc',
@@ -406,7 +423,9 @@ export function VersionPage() {
               versionId={result.data.version.id}
               onPublished={() => {
                 setPublishModalOpened(false);
-                toast.success(t('configuration.versionPublished', 'Version published successfully.'));
+                toast.success(
+                  t('configuration.versionPublished', 'Version published successfully.'),
+                );
                 void result.reload();
               }}
             />
