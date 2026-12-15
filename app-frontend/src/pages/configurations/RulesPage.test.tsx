@@ -22,7 +22,6 @@ const rules = [
     ruleKey: 'safety',
     displayName: 'Safety check',
     ruleType: 'SAFETY_GATE',
-    global: true,
     organizationId: 5,
     deviceFamilyId: 7,
     prompt: 'Check first',
@@ -35,7 +34,7 @@ const rules = [
     fixable: true,
     correctiveAction: 'Replace thermal fuse',
   },
-  { id: 9, recordVersion: 1, ruleKey: 'inspect', displayName: 'Inspection', ruleType: 'INSPECTION_POINT', global: false },
+  { id: 9, recordVersion: 1, ruleKey: 'inspect', displayName: 'Inspection', ruleType: 'INSPECTION_POINT' },
 ];
 
 function show(url = '/configurations/rules') {
@@ -53,7 +52,6 @@ describe('rules catalog', () => {
     expect(await screen.findByRole('heading', { name: 'Safety check' })).toBeInTheDocument();
     expect(rulesCatalog.listRules).toHaveBeenCalledWith('ORGANIZATION', 5, 7, 'SAFETY_GATE');
     expect(screen.getByText('Ownership: Organization')).toBeInTheDocument();
-    expect(screen.getByText('Globally applicable: Yes')).toBeInTheDocument();
     expect(screen.getByText('Description: Check first')).toBeInTheDocument();
     expect(screen.getByText('Risk characteristic: Electrical Shock Hazard (ELEC_01)')).toBeInTheDocument();
     expect(screen.getByText('Scrap directly on failure: Yes')).toBeInTheDocument();

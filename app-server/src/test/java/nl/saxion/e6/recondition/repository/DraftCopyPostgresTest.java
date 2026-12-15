@@ -70,7 +70,6 @@ class DraftCopyPostgresTest {
         sql("INSERT INTO configuration_version(id, configuration_set_id, version_number, status, record_version, created_at, created_by) VALUES (100, 1, 4, 'PUBLISHED', 0, now(), 1), (200, 2, 9, 'DRAFT', 0, now(), 1)");
         sql("INSERT INTO config_section_definition(section_key, display_name, phase_type, record_version, created_at, created_by) VALUES ('a', 'A', 'SAFETY_CHECK', 0, now(), 1), ('b', 'B', 'SAFETY_CHECK', 0, now(), 1)");
         sql("INSERT INTO rule(id, display_name, rule_key, rule_type, hazardous_answer, record_version, created_at, created_by) VALUES (10, 'R1', 'r1', 'SAFETY_GATE', 'NO', 0, now(), 1), (11, 'R2', 'r2', 'SAFETY_GATE', 'NO', 0, now(), 1)");
-        sql("UPDATE rule SET global = false");
         sql("INSERT INTO configuration_section(id, configuration_version_id, section_definition, override_mode, required, sort_order, record_version, created_at, created_by) VALUES (100, 100, 'a', 'MERGE', true, 8, 0, now(), 1), (101, 100, 'b', 'REPLACE', false, 2, 0, now(), 1), (200, 200, 'a', 'REPLACE', true, 99, 0, now(), 1)");
         sql("INSERT INTO config_section_rule(configuration_section_id, rule_id, sort_order) VALUES (100, 10, 7), (100, 11, 3), (200, 10, 99)");
         factory = Persistence.createEntityManagerFactory("migration-metadata", Map.of("jakarta.persistence.nonJtaDataSource", source, "hibernate.hbm2ddl.auto", "validate", "hibernate.resource.beans.container", new TestBeanContainer()));
@@ -143,10 +142,9 @@ class DraftCopyPostgresTest {
 
     @Test
     void ruleCloneRepointsEveryDraftLinkAndRollbackRestoresThem() throws Exception {
-        sql("UPDATE rule SET global = true WHERE id = 10");
         sql("INSERT INTO configuration_section(id, configuration_version_id, section_definition, override_mode, record_version, created_at, created_by) VALUES (201, 200, 'b', 'MERGE', 0, now(), 1)");
         sql("INSERT INTO config_section_rule(configuration_section_id, rule_id, sort_order) VALUES (201, 10, 4)");
-        var request = new RuleWriteRequest(null, RuleType.SAFETY_GATE, "Edited", null, true, null, 0);
+        var request = new RuleWriteRequest(null, RuleType.SAFETY_GATE, "Edited", null, null, 0);
         em.getTransaction().begin();
         var result = service.updateRule(200L, 10L, request);
         em.flush();
@@ -191,12 +189,11 @@ class DraftCopyPostgresTest {
 
     @Test
     void ruleReplacementDatabaseFailureRollsBackCloneAndLinks() throws Exception {
-        sql("UPDATE rule SET global = true WHERE id = 10");
         sql("CREATE FUNCTION reject_rule_link() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.rule_id <> 10 THEN RAISE EXCEPTION 'injected rule link failure'; END IF; RETURN NEW; END $$");
         sql("CREATE TRIGGER reject_rule_link BEFORE INSERT ON config_section_rule FOR EACH ROW EXECUTE FUNCTION reject_rule_link()");
         em.getTransaction().begin();
         assertThrows(RuntimeException.class, () -> service.updateRule(200L, 10L,
-                new RuleWriteRequest(null, RuleType.SAFETY_GATE, "Edited", null, true, null, 0)));
+                new RuleWriteRequest(null, RuleType.SAFETY_GATE, "Edited", null, null, 0)));
         em.getTransaction().rollback();
         assertEquals(2, scalar("SELECT count(*) FROM rule"));
         assertEquals(1, scalar("SELECT count(*) FROM config_section_rule WHERE configuration_section_id = 200 AND rule_id = 10"));
@@ -205,13 +202,12 @@ class DraftCopyPostgresTest {
 
     @Test
     void concurrentDraftLockWaitsForRuleEditAndObservesReplacement() throws Exception {
-        sql("UPDATE rule SET global = true WHERE id = 10");
         var executor = java.util.concurrent.Executors.newSingleThreadExecutor();
         var started = new java.util.concurrent.CountDownLatch(1);
         try {
             em.getTransaction().begin();
             var result = service.updateRule(200L, 10L,
-                    new RuleWriteRequest(null, RuleType.SAFETY_GATE, "Edited", null, true, null, 0));
+                    new RuleWriteRequest(null, RuleType.SAFETY_GATE, "Edited", null, null, 0));
             var concurrent = executor.submit(() -> {
                 try (Connection connection = source.getConnection(); var statement = connection.createStatement()) {
                     connection.setAutoCommit(false);
@@ -233,7 +229,7 @@ class DraftCopyPostgresTest {
             em.clear();
             em.getTransaction().begin();
             assertThrows(jakarta.ws.rs.NotFoundException.class, () -> service.updateRule(200L, 10L,
-                    new RuleWriteRequest(null, RuleType.SAFETY_GATE, "Stale", null, true, null, 0)));
+                    new RuleWriteRequest(null, RuleType.SAFETY_GATE, "Stale", null, null, 0)));
             em.getTransaction().rollback();
         } finally {
             if (em.getTransaction().isActive()) {
@@ -334,7 +330,6 @@ class DraftCopyPostgresTest {
 
     @Test
     void sectionWritesPersistOrderReuseAndLinkOnlyToken() throws Exception {
-        sql("UPDATE rule SET global = true WHERE id IN (10, 11)");
         em.getTransaction().begin();
         var first = service.createSection(200L, new SectionWriteRequest("b", OverrideModeType.MERGE, true, 4, java.util.List.of(11L, 10L), null));
         em.getTransaction().commit();

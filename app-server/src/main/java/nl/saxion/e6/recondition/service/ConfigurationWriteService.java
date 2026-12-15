@@ -360,8 +360,7 @@ public class ConfigurationWriteService {
         }
         authorization.authorizeRuleOwner(original.getOrganization());
         checkOrganization(version.getConfigurationSet(), original.getOrganization());
-        if (!original.isGlobal() && (original.getDeviceFamily() == null
-                || targetFamily(version.getConfigurationSet()) == null
+        if (original.getDeviceFamily() != null && (targetFamily(version.getConfigurationSet()) == null
                 || !Objects.equals(original.getDeviceFamily().getId(),
                         targetFamily(version.getConfigurationSet()).getId()))) {
             throw new BadRequestException("Rule is not applicable to this device family");
@@ -510,7 +509,7 @@ public class ConfigurationWriteService {
         if (versionId == null || versionId <= 0 || (update && (ruleId == null || ruleId <= 0))
                 || request == null || (!update && (request.ruleKey() == null || request.ruleKey().isBlank()))
                 || request.ruleType() == null || request.displayName() == null || request.displayName().isBlank()
-                || request.global() == null || (update && (request.recordVersion() == null || request.recordVersion() < 0))
+                || (update && (request.recordVersion() == null || request.recordVersion() < 0))
                 || (request.deviceFamilyId() != null && request.deviceFamilyId() <= 0)) {
             throw new BadRequestException("Invalid rule request");
         }
@@ -522,17 +521,13 @@ public class ConfigurationWriteService {
             family = deviceFamilies.find(request.deviceFamilyId())
                     .orElseThrow(() -> new NotFoundException("Device family not found"));
         }
-        if (!request.global() && (family == null || targetFamily(set) == null
+        if (family != null && (targetFamily(set) == null
                 || !Objects.equals(family.getId(), targetFamily(set).getId()))) {
             throw new BadRequestException("Rule is not applicable to this device family");
-        }
-        if (request.global() && family != null) {
-            throw new BadRequestException("Global rule cannot specify a device family");
         }
         rule.setRuleType(request.ruleType());
         rule.setDisplayName(request.displayName());
         rule.setPrompt(request.prompt());
-        rule.setGlobal(request.global());
         rule.setDeviceFamily(family);
         rule.setOrganization(set.getOrganization());
         if (request.ruleType() == RuleType.SAFETY_GATE) {
@@ -619,8 +614,7 @@ public class ConfigurationWriteService {
             Rule rule = ruleDao.find(id).orElseThrow(() -> new NotFoundException("Rule not found"));
             checkOrganization(set, rule.getOrganization());
             if (definition.getPhaseType() == null || rule.getRuleType() == null
-                    || (!rule.isGlobal() && (rule.getDeviceFamily() == null
-                    || targetFamily(set) == null
+                    || (rule.getDeviceFamily() != null && (targetFamily(set) == null
                     || !Objects.equals(rule.getDeviceFamily().getId(), targetFamily(set).getId())))) {
                 throw new BadRequestException("Rule is not applicable to this section");
             }

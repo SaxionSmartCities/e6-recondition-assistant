@@ -233,7 +233,6 @@ export function DraftEditor() {
       ruleType,
       displayName: ruleName.trim(),
       prompt,
-      global: rule === 'new' ? !family && result.data?.set?.deviceFamilyId == null : rule.global,
       deviceFamilyId: targetFamilyId,
       ...(handlingInstructions.trim() ? { handlingInstructions: handlingInstructions.trim() } : {}),
     };

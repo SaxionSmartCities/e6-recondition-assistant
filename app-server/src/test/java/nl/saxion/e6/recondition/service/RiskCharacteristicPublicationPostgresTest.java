@@ -432,7 +432,7 @@ class RiskCharacteristicPublicationPostgresTest {
                                     nl.saxion.e6.recondition.domain.OverrideModeType.MERGE, true, 1, java.util.List.of(1L), null)));
                     assertRevisionInvalidates(em, p, () -> p.service().updateRule(1L, 1L,
                             new nl.saxion.e6.recondition.service.dto.RuleWriteRequest("draft",
-                                    nl.saxion.e6.recondition.domain.RuleType.SAFETY_GATE, "Changed", null, true, null, 0)));
+                                    nl.saxion.e6.recondition.domain.RuleType.SAFETY_GATE, "Changed", null, null, 0)));
                 } finally {
                     if (em.getTransaction().isActive()) em.getTransaction().rollback();
                     em.close();
@@ -561,7 +561,6 @@ class RiskCharacteristicPublicationPostgresTest {
             s.execute("INSERT INTO risk_characteristic(id, code, characteristic) VALUES (101, 'DRAFT_RISK', 'Draft'), (102, 'PUBLISHED_RISK', 'Published'), (103, 'RETIRED_RISK', 'Retired'), (104, 'UNUSED_RISK', 'Unused')");
             s.execute("INSERT INTO config_section_definition(section_key, display_name, phase_type, record_version, created_at, created_by) VALUES ('check', 'Check', 'SAFETY_CHECK', 0, now(), 1)");
             s.execute("INSERT INTO rule(id, display_name, rule_key, rule_type, hazardous_answer, risk_characteristic_id, record_version, created_at, created_by) VALUES (1, 'Draft', 'draft', 'SAFETY_GATE', 'NO', 101, 0, now(), 1), (2, 'Published', 'published', 'SAFETY_GATE', 'NO', 102, 0, now(), 1), (3, 'Retired', 'retired', 'SAFETY_GATE', 'NO', 103, 0, now(), 1)");
-            s.execute("UPDATE rule SET global = true WHERE id IN (1, 2, 3)");
             s.execute("INSERT INTO configuration_section(id, configuration_version_id, section_definition, override_mode, record_version, created_at, created_by) VALUES (1, 1, 'check', 'MERGE', 0, now(), 1), (2, 2, 'check', 'MERGE', 0, now(), 1), (3, 3, 'check', 'MERGE', 0, now(), 1)");
             s.execute("INSERT INTO config_section_rule(configuration_section_id, rule_id) VALUES (1, 1), (2, 2), (3, 3)");
         }

@@ -251,10 +251,10 @@ class ConfigurationAuthoringPostgresTest {
   void authoringRoundTripsMixedWeightedRulesAndEmptySection() {
     em.getTransaction().begin();
     var safety = write.createRule(100L, new RuleWriteRequest("safety", RuleType.SAFETY_GATE,
-        "Safety", "hazard", true, null, null, HazardousAnswer.NO, EscalationPriority.URGENT),
+        "Safety", "hazard", null, null, HazardousAnswer.NO, EscalationPriority.URGENT),
         null);
     var inspection = write.createRule(100L, new RuleWriteRequest("inspection", RuleType.INSPECTION_POINT,
-        "Inspection", null, true, null, null));
+        "Inspection", null, null, null));
     var mixed = write.createSection(100L, section("mixed", null, "0", "8", false,
         List.of(new SectionRuleWrite(safety.id(), BigDecimal.ZERO),
             new SectionRuleWrite(inspection.id(), new BigDecimal("2.5")))));

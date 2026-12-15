@@ -91,11 +91,6 @@ public class Rule extends AbstractIdentifiable<Long> implements Auditable {
   @Column(name = "handling_instructions", columnDefinition = "text")
   private String handlingInstructions;
 
-
-  /** Whether this rule is global and implicitly linked to all device families. */
-  @Column(name = "global")
-  private boolean global = false;
-
   /** Audit information for the rule definition. */
   @Embedded private Audit audit;
 
@@ -228,14 +223,6 @@ public class Rule extends AbstractIdentifiable<Long> implements Auditable {
 
   public int getVersion() {
     return version;
-  }
-
-  public boolean isGlobal() {
-    return global;
-  }
-
-  public void setGlobal(boolean global) {
-    this.global = global;
   }
 
   public WorkflowSnapshot.HazardousAnswer getHazardousAnswer() { return hazardousAnswer; }

@@ -622,7 +622,6 @@ CREATE TABLE public.rule (
                              modified_at timestamp(6) with time zone,
                              prompt character varying(255),
                              display_name character varying(255) NOT NULL,
-                             global boolean,
                              rule_key character varying(255) NOT NULL,
                              rule_type character varying(255) NOT NULL,
                              record_version integer NOT NULL,

@@ -88,7 +88,6 @@ export default function RulesPage() {
           <Text>{t('configuration.ruleType')}: {detail.ruleType}</Text>
           <Text>{t('ruleCatalog.ownership')}: {detail.organizationId != null ? t('ruleCatalog.organizationOwned') : t('ruleCatalog.globalOwned')}</Text>
           <Text>{t('configuration.organization')}: {detail.organizationId ?? '—'}</Text>
-          <Text>{t('ruleCatalog.globalApplicability')}: {t(detail.global ? 'configuration.yes' : 'configuration.no')}</Text>
           <Text>{t('ruleCatalog.familyId')}: {detail.deviceFamilyId ?? '—'}</Text>
           <Text>{t('configuration.description')}: {detail.prompt ?? '—'}</Text>
           {detail.riskCharacteristicId != null && (

@@ -50,47 +50,47 @@ VALUES (admin_user_id, admin_org_id, 'Admini Strator', 'ra-admin@care2repair.nl'
 
 INSERT INTO public.rule (id, record_version, created_at, created_by, modified_at, modified_by,
                          rule_key, rule_type, display_name, hazardous_answer,
-                         prompt, global, organization_id, device_family_id, risk_characteristic_id)
+                         prompt, organization_id, device_family_id, risk_characteristic_id)
 VALUES  (power_cable_id, 1, now(), supervisor1_user_id, now(), supervisor1_user_id,
          'power_cable', 'SAFETY_GATE', 'Power Cable Damage', 'YES',
-         'Is the power cable, plug, or battery connector damaged?', TRUE, recas_org_id, NULL,
+         'Is the power cable, plug, or battery connector damaged?', recas_org_id, NULL,
          (select id from risk_characteristic where code = 'MAINS_VOLTAGE_EXPOSURE')),
         (burnt_smell_id, 1, now(), supervisor1_user_id, now(), supervisor1_user_id,
          'burnt_smell', 'SAFETY_GATE', 'Burning or Melting Signs', 'YES',
-         'Are there signs of burning, melting, or strong burnt smell?', TRUE, recas_org_id, NULL,
+         'Are there signs of burning, melting, or strong burnt smell?', recas_org_id, NULL,
          (select id from risk_characteristic where code = 'MAINS_VOLTAGE_EXPOSURE')),
         (leaking_battery_id, 1, now(), supervisor1_user_id, now(), supervisor1_user_id,
          'leaking_battery', 'SAFETY_GATE', 'Battery Damage or Leakage', 'YES',
-         'Is the battery swollen, leaking, or cracked?', TRUE,  recas_org_id, NULL,
+         'Is the battery swollen, leaking, or cracked?',  recas_org_id, NULL,
          (select id from risk_characteristic where code = 'BATTERY_PRESENT')),
         (liquid_inside_id, 1, now(), supervisor1_user_id, now(), supervisor1_user_id,
          'liquid_inside', 'SAFETY_GATE', 'Internal Liquid Ingress', 'YES',
-         'Is liquid visible inside the dust compartment or motor area?', TRUE, recas_org_id, NULL,
+         'Is liquid visible inside the dust compartment or motor area?', recas_org_id, NULL,
          (select id from risk_characteristic where code = 'MAINS_VOLTAGE_EXPOSURE')),
         (housing_id, 1, now(), supervisor1_user_id, now(), supervisor1_user_id,
          'housing', 'INSPECTION_POINT', 'Housing (Cracks/Seams)', NULL,
-         'Instructions for housing inspection', TRUE, recas_org_id, NULL, NULL),
+         'Instructions for housing inspection', recas_org_id, NULL, NULL),
         (wheels_id, 1, now(), supervisor1_user_id, now(), supervisor1_user_id,
          'wheels', 'INSPECTION_POINT', 'Wheels (Rotation)', NULL,
-         'Instructions for wheels inspection', TRUE, recas_org_id, NULL, NULL),
+         'Instructions for wheels inspection', recas_org_id, NULL, NULL),
         (buttons_id, 1, now(), supervisor1_user_id, now(), supervisor1_user_id,
          'buttons', 'INSPECTION_POINT', 'Buttons / Switch', NULL,
-         'Instructions for buttons inspection', TRUE, recas_org_id, NULL, NULL),
+         'Instructions for buttons inspection', recas_org_id, NULL, NULL),
         (hose_id, 1, now(), supervisor1_user_id, now(), supervisor1_user_id,
          'hose', 'INSPECTION_POINT', 'Hose / Nozzle (Tears/Blockages)', NULL,
-         'Instructions for hose inspection', FALSE, recas_org_id, vacuum_family_id, NULL),
+         'Instructions for hose inspection', recas_org_id, vacuum_family_id, NULL),
         (clean_container_id, 1, now(), supervisor1_user_id, now(), supervisor1_user_id,
          'clean_container', 'APPROVED_ACTION', 'Clean dust container', NULL,
-         'Details on cleaning', FALSE, recas_org_id, vacuum_family_id, NULL),
+         'Details on cleaning', recas_org_id, vacuum_family_id, NULL),
         (clear_blockage_id, 1, now(), supervisor1_user_id, now(), supervisor1_user_id,
          'clear_blockage', 'APPROVED_ACTION', 'Clear hose and nozzle blockages', NULL,
-         'Details on clearing blockages', FALSE,  recas_org_id, vacuum_family_id, NULL),
+         'Details on clearing blockages',  recas_org_id, vacuum_family_id, NULL),
         (replace_filter_id, 1, now(), supervisor1_user_id, now(), supervisor1_user_id,
          'replace_filter', 'APPROVED_ACTION', 'Replace filter (pre-approved type only)', NULL,
-         'Details on filter replacement', FALSE,  recas_org_id, vacuum_family_id, NULL),
+         'Details on filter replacement',  recas_org_id, vacuum_family_id, NULL),
         (clean_brush_id, 1, now(), supervisor1_user_id, now(), supervisor1_user_id,
          'clean_brush', 'APPROVED_ACTION', 'Remove wrapped debris from brush roll (manual)', NULL,
-         'Details on brush cleaning', FALSE, recas_org_id, vacuum_family_id, NULL);
+         'Details on brush cleaning', recas_org_id, vacuum_family_id, NULL);
 
 INSERT INTO public.config_section_definition (section_key, display_name, record_version, phase_type, created_at, created_by, modified_at, modified_by, organization_id)
 VALUES 
@@ -136,10 +136,10 @@ VALUES (recas_vacuum_safety_section_id, power_cable_id, 10),
 -- Add rule to inspect serial number tag and check with recorded one.
 INSERT INTO public.rule (id, record_version, created_at, created_by, modified_at, modified_by,
                          rule_key, rule_type, display_name,
-                         prompt, global, organization_id, device_family_id)
+                         prompt, organization_id, device_family_id)
 VALUES (serial_number_id, 1, now(), supervisor1_user_id, now(), supervisor1_user_id,
         'serial_number', 'INSPECTION_POINT', 'Serial Number Tag',
-        'Is Serial Number Tag present?', TRUE, recas_org_id, NULL);
+        'Is Serial Number Tag present?', recas_org_id, NULL);
 
 INSERT INTO public.configuration_set (id, created_at, created_by, modified_at, modified_by,
                                       display_name, scope_type, organization_id, device_type_id)

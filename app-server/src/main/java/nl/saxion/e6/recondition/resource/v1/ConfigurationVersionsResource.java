@@ -104,7 +104,6 @@ public class ConfigurationVersionsResource implements ConfigurationVersionsApi {
         return request != null
                 && request.ruleType() != null
                 && request.displayName() != null && !request.displayName().isBlank()
-                && request.global() != null
                 && (request.deviceFamilyId() == null || request.deviceFamilyId() > 0);
     }
 

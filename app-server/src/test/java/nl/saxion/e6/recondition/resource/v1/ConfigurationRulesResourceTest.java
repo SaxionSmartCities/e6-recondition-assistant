@@ -70,11 +70,10 @@ class ConfigurationRulesResourceTest {
         var key = createRequest(); key.setRuleKey(" ");
         var type = createRequest(); type.setRuleType(null);
         var name = createRequest(); name.setDisplayName(" ");
-        var global = createRequest(); global.setGlobal(null);
         var family = createRequest(); family.setDeviceFamilyId(0L);
         return Stream.of(Arguments.of(null, createRequest()), Arguments.of(0L, createRequest()),
                 Arguments.of(1L, null), Arguments.of(1L, key), Arguments.of(1L, type),
-                Arguments.of(1L, name), Arguments.of(1L, global),
+                Arguments.of(1L, name),
                 Arguments.of(1L, family));
     }
 
@@ -103,7 +102,7 @@ class ConfigurationRulesResourceTest {
 
     private static RuleWriteRequest expected(String key, Integer version) {
         return new RuleWriteRequest(key, nl.saxion.e6.recondition.domain.RuleType.SAFETY_GATE,
-                "Cable", "Check", false, 4L, version);
+                "Cable", "Check", 4L, version);
     }
 
     private static RuleExecutionSettings settings() {
@@ -116,7 +115,6 @@ class ConfigurationRulesResourceTest {
         request.setRuleType(RuleType.SAFETY_GATE);
         request.setDisplayName("Cable");
         request.setPrompt("Check");
-        request.setGlobal(false);
         request.setDeviceFamilyId(4L);
         request.setPhotoRequired(true);
         return request;
@@ -127,7 +125,6 @@ class ConfigurationRulesResourceTest {
         request.setRuleType(RuleType.SAFETY_GATE);
         request.setDisplayName("Cable");
         request.setPrompt("Check");
-        request.setGlobal(false);
         request.setDeviceFamilyId(4L);
         request.setRecordVersion(version);
         request.setPhotoRequired(true);

@@ -465,7 +465,6 @@ class ConfigurationWriteServiceTest {
                 type,
                 "Name",
                 null,
-                true,
                 null,
                 token,
                 type == RuleType.SAFETY_GATE ? nl.saxion.e6.recondition.domain.workflow.WorkflowSnapshot.HazardousAnswer.NO : null,
@@ -479,7 +478,6 @@ class ConfigurationWriteServiceTest {
         user.setRoles(Set.of("SUPERVISOR"));
         user.setOrganization(draft.getConfigurationSet().getOrganization());
         Rule original = new Rule();
-        original.setGlobal(true);
         when(ruleDao.find(1L)).thenReturn(Optional.of(original));
         when(ruleDao.findLinksInVersion(7L, 1L)).thenReturn(List.of(new ConfigSectionRule()));
         assertThrows(ForbiddenException.class, () -> service.updateRule(7L, 1L, ruleRequest(RuleType.SAFETY_GATE, 0)));
@@ -498,7 +496,6 @@ class ConfigurationWriteServiceTest {
         when(definitions.find("a")).thenReturn(Optional.of(definition));
         Rule rule = new Rule();
         rule.setId(1L);
-        rule.setGlobal(true);
         rule.setRuleType(RuleType.SAFETY_GATE);
         when(ruleDao.find(1L)).thenReturn(Optional.of(rule));
         doAnswer(invocation -> { ((ConfigurationSection) invocation.getArgument(0)).setId(3L); return invocation.getArgument(0); })
@@ -520,7 +517,6 @@ class ConfigurationWriteServiceTest {
         when(definitions.find("a")).thenReturn(Optional.of(definition));
         Rule rule = new Rule();
         rule.setId(1L);
-        rule.setGlobal(true);
         rule.setRuleType(RuleType.INSPECTION_POINT);
         when(ruleDao.find(1L)).thenReturn(Optional.of(rule));
         doAnswer(invocation -> { ((ConfigurationSection) invocation.getArgument(0)).setId(3L); return invocation.getArgument(0); })
@@ -539,11 +535,9 @@ class ConfigurationWriteServiceTest {
         when(definitions.find("a")).thenReturn(Optional.of(definition));
         Rule first = new Rule();
         first.setId(1L);
-        first.setGlobal(true);
         first.setRuleType(RuleType.INSPECTION_POINT);
         Rule second = new Rule();
         second.setId(2L);
-        second.setGlobal(true);
         second.setRuleType(RuleType.SAFETY_GATE);
         when(ruleDao.find(1L)).thenReturn(Optional.of(first));
         when(ruleDao.find(2L)).thenReturn(Optional.of(second));
@@ -601,7 +595,6 @@ class ConfigurationWriteServiceTest {
         user.setOrganization(draft.getConfigurationSet().getOrganization());
         Rule original = new Rule();
         original.setRuleKey("key");
-        original.setGlobal(true);
         original.setOrganization(draft.getConfigurationSet().getOrganization());
         ConfigSectionDefinition definition = new ConfigSectionDefinition();
         definition.setPhaseType(nl.saxion.e6.recondition.domain.WorkflowPhaseType.SAFETY_CHECK);
@@ -639,7 +632,7 @@ class ConfigurationWriteServiceTest {
     void createsRuleWithHazardousAnswerAndPriority() {
         admin();
         sectionDraft();
-        var request = new RuleWriteRequest("key", RuleType.SAFETY_GATE, "Name", null, true, null, null,
+        var request = new RuleWriteRequest("key", RuleType.SAFETY_GATE, "Name", null, null, null,
                 nl.saxion.e6.recondition.domain.workflow.WorkflowSnapshot.HazardousAnswer.NO,
                 nl.saxion.e6.recondition.domain.workflow.WorkflowSnapshot.EscalationPriority.URGENT);
         service.createRule(7L, request);
@@ -670,7 +663,6 @@ class ConfigurationWriteServiceTest {
         Rule original = new Rule();
         original.setId(1L);
         original.setRuleKey("key");
-        original.setGlobal(true);
         original.setRuleType(RuleType.SAFETY_GATE);
         original.setFixable(false);
         original.setCorrectiveAction("repair");
@@ -718,7 +710,6 @@ class ConfigurationWriteServiceTest {
         sectionDraft();
         Rule original = new Rule();
         original.setRuleKey("key");
-        original.setGlobal(true);
         original.setRuleType(RuleType.INSPECTION_POINT);
         ConfigSectionDefinition definition = new ConfigSectionDefinition();
         definition.setPhaseType(nl.saxion.e6.recondition.domain.WorkflowPhaseType.INSPECTION);
@@ -744,7 +735,6 @@ class ConfigurationWriteServiceTest {
         sectionDraft();
         Rule original = new Rule();
         original.setRuleKey("key");
-        original.setGlobal(true);
         original.setRuleType(RuleType.INSPECTION_POINT);
         original.setFixable(true);
         original.setCorrectiveAction("repair");
@@ -829,7 +819,6 @@ class ConfigurationWriteServiceTest {
         definition.setOrganization(null);
         Rule rule = new Rule();
         rule.setRuleType(RuleType.INSPECTION_POINT);
-        rule.setGlobal(true);
         when(ruleDao.find(1L)).thenReturn(Optional.of(rule));
         service.createSection(7L, sectionRequest(List.of(1L), null));
         verify(sections).save(any());
@@ -912,7 +901,7 @@ class ConfigurationWriteServiceTest {
 
     @Test
     void ruleCreateRejectsSafetyGateMissingHazardousAnswer() {
-        var request = new RuleWriteRequest("key", RuleType.SAFETY_GATE, "Name", null, true, null, null,
+        var request = new RuleWriteRequest("key", RuleType.SAFETY_GATE, "Name", null, null, null,
                 null, null, null, null);
         assertThrows(BadRequestException.class, () -> service.createRule(7L, request));
     }
@@ -935,11 +924,11 @@ class ConfigurationWriteServiceTest {
 
     @Test
     void ruleCreateRejectsInspectionPointWithHazardousAnswerOrSafetyPriority() {
-        var withHazard = new RuleWriteRequest("key", RuleType.INSPECTION_POINT, "Name", null, true, null, null,
+        var withHazard = new RuleWriteRequest("key", RuleType.INSPECTION_POINT, "Name", null, null, null,
                 nl.saxion.e6.recondition.domain.workflow.WorkflowSnapshot.HazardousAnswer.NO, null);
-        var withPriority = new RuleWriteRequest("key", RuleType.INSPECTION_POINT, "Name", null, true, null, null,
+        var withPriority = new RuleWriteRequest("key", RuleType.INSPECTION_POINT, "Name", null, null, null,
                 null, nl.saxion.e6.recondition.domain.workflow.WorkflowSnapshot.EscalationPriority.NORMAL);
-        var withScrap = new RuleWriteRequest("key", RuleType.INSPECTION_POINT, "Name", null, true, null, null,
+        var withScrap = new RuleWriteRequest("key", RuleType.INSPECTION_POINT, "Name", null, null, null,
                 null, null, true, null);
         assertThrows(BadRequestException.class, () -> service.createRule(7L, withHazard));
         assertThrows(BadRequestException.class, () -> service.createRule(7L, withPriority));
@@ -959,7 +948,7 @@ class ConfigurationWriteServiceTest {
 
     @Test
     void ruleCreateRejectsApprovedActionWithSafetyOrDefectSettings() {
-        var withHazard = new RuleWriteRequest("key", RuleType.APPROVED_ACTION, "Name", null, true, null, null,
+        var withHazard = new RuleWriteRequest("key", RuleType.APPROVED_ACTION, "Name", null, null, null,
                 nl.saxion.e6.recondition.domain.workflow.WorkflowSnapshot.HazardousAnswer.NO, null);
         var withFixable = new ConfigurationWriteService.RuleExecutionSettings(true, null, null);
         var withPhoto = new ConfigurationWriteService.RuleExecutionSettings(null, null, true);
@@ -976,7 +965,7 @@ class ConfigurationWriteServiceTest {
         rc.setId(50L);
         when(riskCharacteristics.find(50L)).thenReturn(Optional.of(rc));
 
-        var safetyRequest = new RuleWriteRequest("key", RuleType.SAFETY_GATE, "Name", null, true, null, null,
+        var safetyRequest = new RuleWriteRequest("key", RuleType.SAFETY_GATE, "Name", null, null, null,
                 nl.saxion.e6.recondition.domain.workflow.WorkflowSnapshot.HazardousAnswer.NO, null, false, null, 50L, null);
         service.createRule(7L, safetyRequest);
         ArgumentCaptor<Rule> saved = ArgumentCaptor.forClass(Rule.class);
@@ -984,11 +973,11 @@ class ConfigurationWriteServiceTest {
         assertSame(rc, saved.getValue().getRiskCharacteristic());
         assertTrue(saved.getValue().isSafetyRelated());
 
-        var inspectionRequest = new RuleWriteRequest("insp", RuleType.INSPECTION_POINT, "Insp", null, true, null, null,
+        var inspectionRequest = new RuleWriteRequest("insp", RuleType.INSPECTION_POINT, "Insp", null, null, null,
                 null, null, false, null, 50L, null);
         assertThrows(BadRequestException.class, () -> service.createRule(7L, inspectionRequest));
 
-        var badIdRequest = new RuleWriteRequest("key2", RuleType.SAFETY_GATE, "Name", null, true, null, null,
+        var badIdRequest = new RuleWriteRequest("key2", RuleType.SAFETY_GATE, "Name", null, null, null,
                 nl.saxion.e6.recondition.domain.workflow.WorkflowSnapshot.HazardousAnswer.NO, null, false, null, -1L, null);
         assertThrows(BadRequestException.class, () -> service.createRule(7L, badIdRequest));
     }
@@ -999,7 +988,6 @@ class ConfigurationWriteServiceTest {
         sectionDraft();
         Rule original = new Rule();
         original.setRuleKey("key");
-        original.setGlobal(true);
         original.setRuleType(RuleType.SAFETY_GATE);
         original.setHazardousAnswer(nl.saxion.e6.recondition.domain.workflow.WorkflowSnapshot.HazardousAnswer.YES);
         var rc = new RiskCharacteristic();
@@ -1018,7 +1006,7 @@ class ConfigurationWriteServiceTest {
         when(ruleDao.findLinksInVersion(7L, 1L)).thenReturn(List.of(link));
         when(sections.incrementVersion(section, 0)).thenReturn(true);
 
-        var resetRequest = new RuleWriteRequest("key", RuleType.SAFETY_GATE, "Name", null, true, null, 0,
+        var resetRequest = new RuleWriteRequest("key", RuleType.SAFETY_GATE, "Name", null, null, 0,
                 nl.saxion.e6.recondition.domain.workflow.WorkflowSnapshot.HazardousAnswer.YES, null, false, null, null, true);
         service.updateRule(7L, 1L, resetRequest);
         ArgumentCaptor<Rule> saved = ArgumentCaptor.forClass(Rule.class);

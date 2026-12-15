@@ -5,7 +5,7 @@ import nl.saxion.e6.recondition.domain.workflow.WorkflowSnapshot;
 
 public record RuleWriteRequest(
         String ruleKey, RuleType ruleType, String displayName, String prompt,
-        Boolean global, Long deviceFamilyId, Integer recordVersion,
+        Long deviceFamilyId, Integer recordVersion,
         WorkflowSnapshot.HazardousAnswer hazardousAnswer,
         WorkflowSnapshot.EscalationPriority safetyPriority,
         Boolean scrapOnFailure,
@@ -13,21 +13,21 @@ public record RuleWriteRequest(
         Long riskCharacteristicId,
         Boolean resetRiskCharacteristic) {
     public RuleWriteRequest(String key, RuleType type, String name, String prompt,
-            Boolean global, Long family, Integer version) {
-        this(key, type, name, prompt, global, family, version, null, null, null, null, null, null);
+            Long family, Integer version) {
+        this(key, type, name, prompt, family, version, null, null, null, null, null, null);
     }
     public RuleWriteRequest(String key, RuleType type, String name, String prompt,
-            Boolean global, Long family, Integer version,
+            Long family, Integer version,
             WorkflowSnapshot.HazardousAnswer hazardousAnswer,
             WorkflowSnapshot.EscalationPriority safetyPriority) {
-        this(key, type, name, prompt, global, family, version, hazardousAnswer, safetyPriority, null, null, null, null);
+        this(key, type, name, prompt, family, version, hazardousAnswer, safetyPriority, null, null, null, null);
     }
     public RuleWriteRequest(String key, RuleType type, String name, String prompt,
-            Boolean global, Long family, Integer version,
+            Long family, Integer version,
             WorkflowSnapshot.HazardousAnswer hazardousAnswer,
             WorkflowSnapshot.EscalationPriority safetyPriority,
             Boolean scrapOnFailure,
             String handlingInstructions) {
-        this(key, type, name, prompt, global, family, version, hazardousAnswer, safetyPriority, scrapOnFailure, handlingInstructions, null, null);
+        this(key, type, name, prompt, family, version, hazardousAnswer, safetyPriority, scrapOnFailure, handlingInstructions, null, null);
     }
 }

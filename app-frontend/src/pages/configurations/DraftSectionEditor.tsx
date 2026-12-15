@@ -224,7 +224,7 @@ export function DraftSectionEditor({
           data={catalogRules
             .filter(
               (item) =>
-                (item.global ||
+                (item.deviceFamilyId == null ||
                   (effectiveFamilyId != null &&
                     item.deviceFamilyId === effectiveFamilyId)) &&
                 (item.organizationId == null ||

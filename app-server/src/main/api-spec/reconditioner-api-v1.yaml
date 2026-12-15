@@ -1987,8 +1987,6 @@ components:
         prompt:
           type: string
           description: Question or instruction presented to the operator.
-        global:
-          type: boolean
         organization:
           $ref: '#/components/schemas/Organization'
         deviceFamily:
@@ -2084,14 +2082,13 @@ components:
     CreateRuleRequest:
       type: object
       additionalProperties: false
-      required: [ruleKey, ruleType, displayName, global]
+      required: [ruleKey, ruleType, displayName]
       properties:
         ruleKey: {type: string, minLength: 1}
         ruleType:
           $ref: '#/components/schemas/RuleType'
         displayName: {type: string, minLength: 1, description: Short header about the risk factor or check being performed.}
         prompt: {type: string, description: Question or instruction presented to the operator.}
-        global: {type: boolean}
         deviceFamilyId: {type: integer, format: int64, minimum: 1}
         riskCharacteristicId: {type: integer, format: int64, minimum: 1, nullable: true, description: Optional associated risk characteristic for safety gates.}
         hazardousAnswer: {$ref: '#/components/schemas/HazardousAnswer'}
@@ -2105,13 +2102,12 @@ components:
       type: object
       description: Omitted execution settings retain their existing values.
       additionalProperties: false
-      required: [ruleType, displayName, global, recordVersion]
+      required: [ruleType, displayName, recordVersion]
       properties:
         ruleType:
           $ref: '#/components/schemas/RuleType'
         displayName: {type: string, minLength: 1, description: Short header about the risk factor or check being performed.}
         prompt: {type: string, description: Question or instruction presented to the operator.}
-        global: {type: boolean}
         deviceFamilyId: {type: integer, format: int64, minimum: 1}
         recordVersion: {type: integer, format: int32, minimum: 0}
         riskCharacteristicId: {type: integer, format: int64, minimum: 1, nullable: true, description: Associated risk characteristic; omit to retain or null to clear.}
@@ -2241,7 +2237,7 @@ components:
         organizationId: {type: integer, format: int64, nullable: true}
     ConfigurationRuleRead:
       type: object
-      required: [id, recordVersion, ruleKey, ruleType, displayName, global]
+      required: [id, recordVersion, ruleKey, ruleType, displayName]
       properties:
         id: {type: integer, format: int64}
         recordVersion: {type: integer, format: int32}
@@ -2249,7 +2245,6 @@ components:
         ruleType: {$ref: '#/components/schemas/RuleType'}
         displayName: {type: string, description: Short header about the risk factor or check being performed.}
         prompt: {type: string, description: Question or instruction presented to the operator.}
-        global: {type: boolean}
         organizationId: {type: integer, format: int64}
         deviceFamilyId: {type: integer, format: int64}
         riskCharacteristicId: {type: integer, format: int64, nullable: true}

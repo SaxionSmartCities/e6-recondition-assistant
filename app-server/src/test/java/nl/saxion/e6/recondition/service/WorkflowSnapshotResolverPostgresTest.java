@@ -115,7 +115,7 @@ class WorkflowSnapshotResolverPostgresTest {
         if (mutation != Mutation.CREATE) s.execute("INSERT INTO configuration_version(id, configuration_set_id, version_number, status, record_version, schema_version, intake_photo_required, final_photo_required, created_at, created_by) VALUES (2, 1, 2, 'DRAFT', 0, '1.0.0', false, false, now(), 1)");
         s.execute("UPDATE configuration_version SET type_uses_family = false");
         s.execute("INSERT INTO config_section_definition(section_key, display_name, phase_type, record_version, created_at, created_by) VALUES ('check', 'Check', 'SAFETY_CHECK', 0, now(), 1)");
-        s.execute("INSERT INTO rule(id, display_name, rule_key, rule_type, photo_required, hazardous_answer, record_version, created_at, created_by, global) VALUES (1, 'Old', 'old', 'SAFETY_GATE', false, 'YES', 0, now(), 1, true), (2, 'New', 'new', 'SAFETY_GATE', false, 'YES', 0, now(), 1, true)");
+        s.execute("INSERT INTO rule(id, display_name, rule_key, rule_type, photo_required, hazardous_answer, record_version, created_at, created_by) VALUES (1, 'Old', 'old', 'SAFETY_GATE', false, 'YES', 0, now(), 1), (2, 'New', 'new', 'SAFETY_GATE', false, 'YES', 0, now(), 1)");
         s.execute("INSERT INTO configuration_section(id, configuration_version_id, section_definition, override_mode, sort_order, record_version, created_at, created_by) VALUES (1, 1, 'check', 'REPLACE', 1, 0, now(), 1)");
         s.execute("INSERT INTO config_section_rule(configuration_section_id, rule_id, sort_order) VALUES (1, 1, 1)");
         if (mutation != Mutation.CREATE) {
@@ -308,7 +308,7 @@ class WorkflowSnapshotResolverPostgresTest {
         s.execute("INSERT INTO configuration_set(id, device_type_id, scope_type, organization_id, display_name, created_at, created_by) VALUES (2, 1, 'ORGANIZATION', 1, 'type', now(), 1), (3, 1, 'ORGANIZATION', 2, 'other', now(), 1), (4, 1, 'GLOBAL', null, 'global', now(), 1), (5, 2, 'ORGANIZATION', 1, 'unrelated', now(), 1)");
         s.execute("INSERT INTO configuration_version(id, configuration_set_id, version_number, status, record_version, intake_photo_required, final_photo_required, created_at, created_by) VALUES (1, 1, 1, 'PUBLISHED', 0, false, false, now(), 1), (2, 2, 1, 'PUBLISHED', 0, false, false, now(), 1), (3, 2, 2, 'DRAFT', 0, false, false, now(), 1), (4, 2, 3, 'DRAFT', 0, false, false, now(), 1), (5, 3, 100, 'DRAFT', 0, false, false, now(), 1), (6, 4, 100, 'DRAFT', 0, false, false, now(), 1), (7, 5, 100, 'DRAFT', 0, false, false, now(), 1)");
         s.execute("INSERT INTO config_section_definition(section_key, display_name, phase_type, record_version, created_at, created_by) VALUES ('check', 'Check', 'SAFETY_CHECK', 0, now(), 1)");
-        s.execute("INSERT INTO rule(id, display_name, rule_key, rule_type, photo_required, hazardous_answer, record_version, created_at, created_by, global) VALUES (1, 'Check', 'check', 'SAFETY_GATE', false, 'YES', 0, now(), 1, true)");
+        s.execute("INSERT INTO rule(id, display_name, rule_key, rule_type, photo_required, hazardous_answer, record_version, created_at, created_by) VALUES (1, 'Check', 'check', 'SAFETY_GATE', false, 'YES', 0, now(), 1)");
         s.execute("INSERT INTO configuration_section(id, configuration_version_id, section_definition, override_mode, sort_order, record_version, created_at, created_by) VALUES (1, 1, 'check', 'REPLACE', 1, 0, now(), 1)");
         s.execute("INSERT INTO config_section_rule(configuration_section_id, rule_id, sort_order) VALUES (1, 1, 1)");
       }
@@ -353,7 +353,7 @@ class WorkflowSnapshotResolverPostgresTest {
             s.execute("INSERT INTO configuration_set(id, device_type_id, scope_type, organization_id, display_name, created_at, created_by) VALUES (2, 1, 'ORGANIZATION', 1, 'type', now(), 1)");
             s.execute("INSERT INTO configuration_version(id, configuration_set_id, version_number, status, record_version, intake_photo_required, final_photo_required, published_at, created_at, created_by) VALUES (1, 1, 1, 'PUBLISHED', 0, false, false, '2025-02-01', now(), 1), (2, 2, 1, 'DRAFT', 0, false, false, '2025-01-01', now(), 1)");
             s.execute("INSERT INTO config_section_definition(section_key, display_name, phase_type, record_version, created_at, created_by) VALUES ('check', 'Check', 'SAFETY_CHECK', 0, now(), 1)");
-            s.execute("INSERT INTO rule(id, display_name, rule_key, rule_type, photo_required, hazardous_answer, record_version, created_at, created_by, global) VALUES (1, 'Check', 'check', 'SAFETY_GATE', false, 'YES', 0, now(), 1, true)");
+            s.execute("INSERT INTO rule(id, display_name, rule_key, rule_type, photo_required, hazardous_answer, record_version, created_at, created_by) VALUES (1, 'Check', 'check', 'SAFETY_GATE', false, 'YES', 0, now(), 1)");
             s.execute("INSERT INTO configuration_section(id, configuration_version_id, section_definition, override_mode, sort_order, record_version, created_at, created_by) VALUES (1, 1, 'check', 'REPLACE', 1, 0, now(), 1), (2, 2, 'check', 'REPLACE', 1, 0, now(), 1)");
             s.execute("INSERT INTO config_section_rule(configuration_section_id, rule_id, sort_order) VALUES (1, 1, 1), (2, 1, 1)");
             s.execute("INSERT INTO media_asset(id, media_type, storage_uri) VALUES (1, 'IMAGE', 'test')");
@@ -446,7 +446,6 @@ class WorkflowSnapshotResolverPostgresTest {
         s.execute("UPDATE configuration_version SET type_uses_family = false WHERE id = 2");
         s.execute("INSERT INTO config_section_definition(section_key, display_name, phase_type, record_version, created_at, created_by) VALUES ('check', 'Check', 'SAFETY_CHECK', 0, now(), 1), ('unused', 'Unused', 'SAFETY_CHECK', 0, now(), 1)");
         s.execute("INSERT INTO rule(id, display_name, rule_key, rule_type, photo_required, hazardous_answer, record_version, created_at, created_by) VALUES (1, 'Base', 'base', 'SAFETY_GATE', false, 'YES', 0, now(), 1), (2, 'Override', 'override', 'SAFETY_GATE', false, 'YES', 0, now(), 1), (3, 'Unrelated', 'unrelated', 'SAFETY_GATE', false, 'YES', 0, now(), 1)");
-        s.execute("UPDATE rule SET global = true");
         s.execute("INSERT INTO configuration_section(id, configuration_version_id, section_definition, override_mode, sort_order, record_version, created_at, created_by) VALUES (1, 1, 'check', 'MERGE', 1, 0, now(), 1), (2, 2, 'check', 'REPLACE', 1, 0, now(), 1)");
         s.execute("INSERT INTO config_section_rule(configuration_section_id, rule_id, sort_order) VALUES (1, 1, 1), (2, 2, 1)");
         s.execute("INSERT INTO media_asset(id, media_type, storage_uri) VALUES (1, 'IMAGE', 'test')");
@@ -521,7 +520,6 @@ class WorkflowSnapshotResolverPostgresTest {
         s.execute("UPDATE configuration_version SET schema_version = '1.0.0', type_uses_family = false");
         s.execute("INSERT INTO config_section_definition(section_key, display_name, phase_type, record_version, created_at, created_by) VALUES ('check', 'Check', 'SAFETY_CHECK', 0, now(), 1)");
         s.execute("INSERT INTO rule(id, display_name, rule_key, rule_type, photo_required, hazardous_answer, record_version, created_at, created_by) VALUES (1, 'Old', 'old', 'SAFETY_GATE', false, 'YES', 0, now(), 1), (2, 'New', 'new', 'SAFETY_GATE', false, 'YES', 0, now(), 1)");
-        s.execute("UPDATE rule SET global = true");
         s.execute("INSERT INTO configuration_section(id, configuration_version_id, section_definition, override_mode, sort_order, record_version, created_at, created_by) VALUES (1, 1, 'check', 'REPLACE', 1, 0, now(), 1), (2, 2, 'check', 'REPLACE', 1, 0, now(), 1)");
         s.execute("INSERT INTO config_section_rule(configuration_section_id, rule_id, sort_order) VALUES (1, 1, 1), (2, 2, 1)");
       }

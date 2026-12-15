@@ -188,7 +188,7 @@ The rule entity uses a unified data model across all three rule types, but each 
 | Attribute | `SAFETY_GATE` | `INSPECTION_POINT` | `APPROVED_ACTION` | Description and Workflow Behavior |
 |---|:---:|:---:|:---:|---|
 | `ruleKey`, `displayName`, `prompt` | **Yes** | **Yes** | **Yes** | Core definition: stable unique business key, display header, and operator-facing question or instruction. |
-| `global`, `deviceFamily`, `organization` | **Yes** | **Yes** | **Yes** | Scoping & ownership: governs inheritance, applicability across device families, and organizational boundaries. |
+| `deviceFamily`, `organization` | **Yes** | **Yes** | **Yes** | Scoping & ownership: governs inheritance, applicability across device families, and organizational boundaries. |
 | `hazardousAnswer` | **Yes** (Mandatory) | No | No | Defines which operator response (`YES` or `NO`) indicates a detected hazard (`FAIL`). Forbidden on other rule types. |
 | `safetyPriority` | **Yes** | No | No | Escalation priority (`NORMAL` or `URGENT`) assigned to the job when the safety gate fails. |
 | `scrapOnFailure` | **Yes** | No | No | If `true`, failure transitions the job immediately to `SCRAPPED` (`EV_SCRAP`) instead of `ESCALATED` (`EV_REVIEW`). |
