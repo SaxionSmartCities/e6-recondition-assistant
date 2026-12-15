@@ -61,6 +61,8 @@ export function DraftEditor() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const [publishModalOpen, setPublishModalOpen] = useState(false);
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const load = useCallback(async () => {
     const version = (await configurationVersions.getConfigurationVersion(Number(versionId))).data;
     const sets = (await configurationSets.listConfigurationSets()).data;
@@ -257,6 +259,23 @@ export function DraftEditor() {
       setRuleIds([...ruleIds, ruleId]);
       setDirty(true);
       toast.success(t('configuration.ruleLinked', 'Rule linked successfully.'));
+    }
+  }
+
+  async function handleDeleteDraft() {
+    if (!result.data?.version) return;
+    setDeleting(true);
+    try {
+      await configurationVersions.deleteConfigurationVersion(Number(versionId));
+      toast.success(t('configuration.draftDeleted', 'Draft configuration deleted successfully.'));
+      navigate(
+        `/configurations/sets/${result.data.version.configurationSetId}${params.toString() ? `?${params}` : ''}`,
+      );
+    } catch (e) {
+      result.setError(e);
+      setDeleteModalOpen(false);
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -538,9 +557,19 @@ export function DraftEditor() {
                 {t('configuration.previewWorkflow', 'Preview workflow')}
               </Button>
               {writable && (
-                <Button color="green" size="sm" onClick={() => setPublishModalOpen(true)}>
-                  {t('configuration.reviewAndPublish', 'Review Impact & Publish')}
-                </Button>
+                <>
+                  <Button
+                    color="red"
+                    variant="subtle"
+                    size="sm"
+                    onClick={() => setDeleteModalOpen(true)}
+                  >
+                    {t('configuration.deleteDraft', 'Delete draft')}
+                  </Button>
+                  <Button color="green" size="sm" onClick={() => setPublishModalOpen(true)}>
+                    {t('configuration.reviewAndPublish', 'Review Impact & Publish')}
+                  </Button>
+                </>
               )}
             </Group>
           )}
@@ -1067,6 +1096,35 @@ export function DraftEditor() {
               </Tabs.Panel>
             </Tabs>
           </>
+        )}
+        {writable && result.data && (
+          <Modal
+            opened={deleteModalOpen}
+            onClose={() => setDeleteModalOpen(false)}
+            title={t('configuration.deleteDraftTitle', 'Delete Draft Configuration')}
+            centered
+          >
+            <Stack gap="md">
+              <Text size="sm">
+                {t(
+                  'configuration.deleteDraftConfirm',
+                  'Are you sure you want to delete this draft configuration version? All uncommitted sections and rule changes in this draft will be permanently removed. This action cannot be undone.',
+                )}
+              </Text>
+              <Group justify="flex-end" gap="sm">
+                <Button
+                  variant="default"
+                  onClick={() => setDeleteModalOpen(false)}
+                  disabled={deleting}
+                >
+                  {t('cancel', 'Cancel')}
+                </Button>
+                <Button color="red" loading={deleting} onClick={() => void handleDeleteDraft()}>
+                  {t('delete', 'Delete')}
+                </Button>
+              </Group>
+            </Stack>
+          </Modal>
         )}
         {writable && result.data && (
           <Modal

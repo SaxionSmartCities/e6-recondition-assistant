@@ -63,6 +63,15 @@ public class ConfigurationVersionsResource implements ConfigurationVersionsApi {
     }
 
     @Override
+    public Response deleteConfigurationVersion(Long versionId) {
+        if (versionId == null || versionId <= 0) {
+            return Response.status(Status.BAD_REQUEST).build();
+        }
+        configurationWriteService.deleteDraft(versionId);
+        return Response.noContent().build();
+    }
+
+    @Override
     public Response listConfigurationVersionSectionDefinitions(Long versionId) {
         if (versionId == null || versionId <= 0) {
             return Response.status(Status.BAD_REQUEST).build();

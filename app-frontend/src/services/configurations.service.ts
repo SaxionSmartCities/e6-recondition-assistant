@@ -29,3 +29,11 @@ export async function sectionDefinitions(versionId: number) {
     await appServerApi.configurationVersions.listConfigurationVersionSectionDefinitions(versionId)
   ).data;
 }
+
+export async function deleteDraftVersion(versionId: number, setId?: number) {
+  if (setId != null) {
+    await appServerApi.configurationSets.deleteConfigurationSetDraftVersion(setId, versionId);
+  } else {
+    await appServerApi.configurationVersions.deleteConfigurationVersion(versionId);
+  }
+}

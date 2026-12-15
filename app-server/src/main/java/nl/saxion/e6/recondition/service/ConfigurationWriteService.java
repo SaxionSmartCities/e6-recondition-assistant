@@ -277,6 +277,29 @@ public class ConfigurationWriteService {
         return new DraftVersionWriteResult(draft.getId(), draft.getVersionNumber());
     }
 
+    public void deleteDraft(Long versionId) {
+        deleteDraft(null, versionId);
+    }
+
+    public void deleteDraft(Long setId, Long versionId) {
+        if (versionId == null || versionId <= 0 || (setId != null && setId <= 0)) {
+            throw new BadRequestException("Invalid version ID");
+        }
+        ConfigurationVersion version = draftForUpdate(versionId);
+        if (setId != null && !Objects.equals(version.getConfigurationSet().getId(), setId)) {
+            throw new BadRequestException("Version does not belong to configuration set");
+        }
+        for (ConfigurationSection section : sections.findByVersion(version.getId())) {
+            for (ConfigSectionRule link : links.findBySection(section.getId())) {
+                links.remove(link);
+            }
+            sections.remove(section);
+        }
+        versions.deleteDraftDependencies(version.getId());
+        versions.remove(version);
+        versions.flush();
+    }
+
     public SectionWriteResult createSection(Long versionId, SectionWriteRequest request) {
         validateSectionRequest(versionId, null, request, false);
         ConfigurationVersion version = draftForUpdate(versionId);

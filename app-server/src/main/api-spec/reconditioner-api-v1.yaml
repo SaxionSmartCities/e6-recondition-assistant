@@ -878,6 +878,21 @@ paths:
         '400': {description: Invalid candidate.}
         '403': {description: Not authorized.}
         '404': {description: Version not found.}
+  '/configuration-sets/{setId}/versions/{versionId}':
+    delete:
+      tags: [ConfigurationSets]
+      operationId: deleteConfigurationSetDraftVersion
+      summary: Delete a draft configuration version
+      description: Deletes an uncommitted draft configuration version belonging to the specified set. Only drafts can be deleted.
+      parameters:
+        - {name: setId, in: path, required: true, schema: {type: integer, format: int64, minimum: 1}}
+        - {name: versionId, in: path, required: true, schema: {type: integer, format: int64, minimum: 1}}
+      responses:
+        '204': {description: Draft configuration version deleted.}
+        '400': {description: Invalid ID or version does not belong to set.}
+        '403': {description: Not authorized.}
+        '404': {description: Configuration set or version not found.}
+        '409': {description: The version is not a draft and cannot be deleted.}
   '/configuration-sets/{setId}/versions/{versionId}/publish':
     post:
       tags: [ConfigurationSets]
@@ -940,6 +955,19 @@ paths:
         '400': {description: Invalid ID.}
         '403': {description: Not authorized.}
         '404': {description: Configuration version not found.}
+    delete:
+      tags: [ConfigurationVersions]
+      operationId: deleteConfigurationVersion
+      summary: Delete a draft configuration version
+      description: Deletes an uncommitted draft configuration version and its sections and rule associations. Only drafts can be deleted. Requires authorization for the configuration set.
+      parameters:
+        - {name: versionId, in: path, required: true, schema: {type: integer, format: int64, minimum: 1}}
+      responses:
+        '204': {description: Draft configuration version deleted.}
+        '400': {description: Invalid ID.}
+        '403': {description: Not authorized.}
+        '404': {description: Configuration version not found.}
+        '409': {description: The version is not a draft and cannot be deleted.}
   '/configuration-versions/{versionId}/section-definitions':
     get:
       tags: [ConfigurationVersions]

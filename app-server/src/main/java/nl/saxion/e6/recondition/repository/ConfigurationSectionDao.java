@@ -4,6 +4,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Typed;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
+import java.util.List;
 import nl.saxion.e6.recondition.domain.entity.ConfigurationSection;
 
 @ApplicationScoped
@@ -18,6 +19,14 @@ public class ConfigurationSectionDao extends AbstractDao<ConfigurationSection, L
   @Override
   protected EntityManager getEntityManager() {
     return em;
+  }
+
+  public List<ConfigurationSection> findByVersion(Long versionId) {
+    return em.createQuery(
+            "select s from ConfigurationSection s where s.configurationVersion.id = :version order by s.sortOrder",
+            ConfigurationSection.class)
+        .setParameter("version", versionId)
+        .getResultList();
   }
 
   public boolean definitionExists(Long versionId, String key, Long exceptId) {

@@ -1014,4 +1014,69 @@ class ConfigurationWriteServiceTest {
         assertNull(saved.getValue().getRiskCharacteristic());
     }
 
+    @Test
+    void deleteDraftValidatesIds() {
+        assertThrows(BadRequestException.class, () -> service.deleteDraft(null));
+        assertThrows(BadRequestException.class, () -> service.deleteDraft(0L));
+        assertThrows(BadRequestException.class, () -> service.deleteDraft(-1L));
+        assertThrows(BadRequestException.class, () -> service.deleteDraft(1L, null));
+        assertThrows(BadRequestException.class, () -> service.deleteDraft(0L, 1L));
+    }
+
+    @Test
+    void deleteDraftRejectsNonDraftOrSite() {
+        admin();
+        ConfigurationSet set = new ConfigurationSet();
+        set.setId(10L);
+        set.setScopeType(ConfigSetScopeType.GLOBAL);
+        ConfigurationVersion published = new ConfigurationVersion();
+        published.setId(20L);
+        published.setConfigurationSet(set);
+        published.setStatus(ConfigVersionStateType.PUBLISHED);
+        when(versions.findForUpdate(20L)).thenReturn(Optional.of(published));
+
+        assertEquals(409, assertThrows(ClientErrorException.class, () -> service.deleteDraft(20L)).getResponse().getStatus());
+    }
+
+    @Test
+    void deleteDraftRejectsMismatchedSetId() {
+        admin();
+        ConfigurationSet set = new ConfigurationSet();
+        set.setId(10L);
+        set.setScopeType(ConfigSetScopeType.GLOBAL);
+        ConfigurationVersion draft = new ConfigurationVersion();
+        draft.setId(20L);
+        draft.setConfigurationSet(set);
+        draft.setStatus(ConfigVersionStateType.DRAFT);
+        when(versions.findForUpdate(20L)).thenReturn(Optional.of(draft));
+
+        assertThrows(BadRequestException.class, () -> service.deleteDraft(99L, 20L));
+    }
+
+    @Test
+    void deleteDraftRemovesSectionsLinksAndVersion() {
+        admin();
+        ConfigurationSet set = new ConfigurationSet();
+        set.setId(10L);
+        set.setScopeType(ConfigSetScopeType.GLOBAL);
+        ConfigurationVersion draft = new ConfigurationVersion();
+        draft.setId(20L);
+        draft.setConfigurationSet(set);
+        draft.setStatus(ConfigVersionStateType.DRAFT);
+        when(versions.findForUpdate(20L)).thenReturn(Optional.of(draft));
+
+        ConfigurationSection section = new ConfigurationSection();
+        section.setId(30L);
+        ConfigSectionRule link = new ConfigSectionRule();
+        when(sections.findByVersion(20L)).thenReturn(List.of(section));
+        when(links.findBySection(30L)).thenReturn(List.of(link));
+
+        service.deleteDraft(10L, 20L);
+
+        verify(links).remove(link);
+        verify(sections).remove(section);
+        verify(versions).deleteDraftDependencies(20L);
+        verify(versions).remove(draft);
+        verify(versions).flush();
+    }
 }

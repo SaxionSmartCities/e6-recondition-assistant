@@ -105,4 +105,13 @@ public class ConfigurationSetsResource implements ConfigurationSetsApi {
         : configurationWriteService.createDraft(setId, sourceVersionId, instructions);
     return Response.status(Status.CREATED).entity(mapper.map(result)).build();
   }
+
+  @Override
+  public Response deleteConfigurationSetDraftVersion(Long setId, Long versionId) {
+    if (setId == null || setId <= 0 || versionId == null || versionId <= 0) {
+      return Response.status(Status.BAD_REQUEST).build();
+    }
+    configurationWriteService.deleteDraft(setId, versionId);
+    return Response.noContent().build();
+  }
 }

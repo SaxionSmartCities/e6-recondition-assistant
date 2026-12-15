@@ -42,6 +42,21 @@ class ConfigurationSetsResourceTest {
     private ConfigurationSetsResource resource;
 
     @Test
+    void deleteDraftVersionValidatesIdsAndDelegates() {
+        assertEquals(400, resource.deleteConfigurationSetDraftVersion(null, 2L).getStatus());
+        assertEquals(400, resource.deleteConfigurationSetDraftVersion(0L, 2L).getStatus());
+        assertEquals(400, resource.deleteConfigurationSetDraftVersion(-1L, 2L).getStatus());
+        assertEquals(400, resource.deleteConfigurationSetDraftVersion(1L, null).getStatus());
+        assertEquals(400, resource.deleteConfigurationSetDraftVersion(1L, 0L).getStatus());
+        assertEquals(400, resource.deleteConfigurationSetDraftVersion(1L, -1L).getStatus());
+        verifyNoInteractions(configurationWriteService);
+
+        Response response = resource.deleteConfigurationSetDraftVersion(1L, 2L);
+        assertEquals(204, response.getStatus());
+        verify(configurationWriteService).deleteDraft(1L, 2L);
+    }
+
+    @Test
     void testCreateConfigurationSet_Success() {
         CreateConfigurationSetRequest request = createRequest(1L, 2L, ConfigSetScope.ORGANIZATION, "Set");
         ConfigurationSetWriteResult result = new ConfigurationSetWriteResult(3L, "Set", 0L);

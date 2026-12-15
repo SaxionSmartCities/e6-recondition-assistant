@@ -7,6 +7,7 @@ import {
   Button,
   Container,
   Group,
+  Modal,
   Select,
   Stack,
   Table,
@@ -15,9 +16,10 @@ import {
   Title,
 } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
+import { toast } from 'react-toastify';
 import type { ConfigurationSetRead } from '@api/model';
 import { useAuth } from '../../context/useAuth';
-import { configurationSets } from '../../services/configurations.service';
+import { configurationSets, deleteDraftVersion } from '../../services/configurations.service';
 import { useRequest } from './useRequest';
 import { errorKey, Message, useCapabilities, useUnsavedChanges } from './configurationShared';
 
@@ -41,6 +43,10 @@ export function VersionsPage() {
     COMPLETED: '',
     SCRAPPED: '',
   });
+  const [draftToDelete, setDraftToDelete] = useState<{ id: number; versionNumber: number } | null>(
+    null,
+  );
+  const [deletingDraft, setDeletingDraft] = useState(false);
   useUnsavedChanges(!!name.trim());
   const load = useCallback(async () => {
     const [sets, versions] = await Promise.all([
@@ -77,6 +83,21 @@ export function VersionsPage() {
       result.setError(e);
     } finally {
       setSaving(false);
+    }
+  }
+  async function handleDeleteDraft() {
+    if (!draftToDelete) return;
+    setDeletingDraft(true);
+    try {
+      await deleteDraftVersion(draftToDelete.id, Number(setId));
+      toast.success(t('configuration.draftDeleted', 'Draft configuration deleted successfully.'));
+      setDraftToDelete(null);
+      await result.reload();
+    } catch (e) {
+      result.setError(e);
+      setDraftToDelete(null);
+    } finally {
+      setDeletingDraft(false);
     }
   }
   async function rename(set: ConfigurationSetRead) {
@@ -163,6 +184,7 @@ export function VersionsPage() {
                     <Table.Tr>
                       <Table.Th>{t('configuration.version')}</Table.Th>
                       <Table.Th>{t('configuration.status')}</Table.Th>
+                      {writable && <Table.Th>{t('configuration.actions', 'Actions')}</Table.Th>}
                     </Table.Tr>
                   </Table.Thead>
                   <Table.Tbody>
@@ -178,6 +200,20 @@ export function VersionsPage() {
                         <Table.Td>
                           <Badge>{v.status}</Badge>
                         </Table.Td>
+                        {writable && (
+                          <Table.Td>
+                            {v.status === 'DRAFT' && (
+                              <Button
+                                size="xs"
+                                color="red"
+                                variant="subtle"
+                                onClick={() => setDraftToDelete(v)}
+                              >
+                                {t('configuration.deleteDraft', 'Delete draft')}
+                              </Button>
+                            )}
+                          </Table.Td>
+                        )}
                       </Table.Tr>
                     ))}
                   </Table.Tbody>
@@ -234,6 +270,37 @@ export function VersionsPage() {
                 )}
               </Stack>
             )}
+            <Modal
+              opened={draftToDelete != null}
+              onClose={() => setDraftToDelete(null)}
+              title={t('configuration.deleteDraftTitle', 'Delete Draft Configuration')}
+              centered
+            >
+              <Stack gap="md">
+                <Text size="sm">
+                  {t(
+                    'configuration.deleteDraftConfirm',
+                    'Are you sure you want to delete this draft configuration version? All uncommitted sections and rule changes in this draft will be permanently removed. This action cannot be undone.',
+                  )}
+                </Text>
+                <Group justify="flex-end" gap="sm">
+                  <Button
+                    variant="default"
+                    onClick={() => setDraftToDelete(null)}
+                    disabled={deletingDraft}
+                  >
+                    {t('cancel', 'Cancel')}
+                  </Button>
+                  <Button
+                    color="red"
+                    loading={deletingDraft}
+                    onClick={() => void handleDeleteDraft()}
+                  >
+                    {t('delete', 'Delete')}
+                  </Button>
+                </Group>
+              </Stack>
+            </Modal>
           </>
         )}
       </Stack>

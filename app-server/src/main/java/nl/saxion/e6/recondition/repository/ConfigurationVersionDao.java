@@ -118,6 +118,15 @@ public class ConfigurationVersionDao extends AbstractDao<ConfigurationVersion, L
     return max == null ? 1 : Math.incrementExact(max);
   }
 
+  public void deleteDraftDependencies(Long versionId) {
+    em.createQuery("delete from ConfigurationMediaAsset m where m.configurationVersion.id = :version")
+        .setParameter("version", versionId)
+        .executeUpdate();
+    em.createQuery("delete from ConfigurationChangeLog c where c.configurationVersion.id = :version")
+        .setParameter("version", versionId)
+        .executeUpdate();
+  }
+
   public Optional<ConfigurationVersion> findEffective(
       DeviceType deviceType, Organization organization, ConfigSetScopeType scopeType) {
     throw selectionUnavailable();
