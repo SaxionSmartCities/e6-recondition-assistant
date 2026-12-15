@@ -93,4 +93,44 @@ describe('effective configuration', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
     expect(await screen.findByText('No resolved sections.')).toBeInTheDocument();
   });
+
+  it('supports search, rule type filtering, and safety-critical toggle', async () => {
+    show('/configurations/effective?type=2&organization=5');
+    expect(await screen.findByText('Check cable')).toBeInTheDocument();
+    expect(screen.getByText('Check plug')).toBeInTheDocument();
+
+    const searchInput = screen.getByPlaceholderText('Search sections and rules...');
+    fireEvent.change(searchInput, { target: { value: 'cable' } });
+    expect(screen.getByText('Check cable')).toBeInTheDocument();
+    expect(screen.queryByText('Check plug')).not.toBeInTheDocument();
+
+    fireEvent.change(searchInput, { target: { value: '' } });
+    expect(screen.getByText('Check plug')).toBeInTheDocument();
+
+    const safetyToggle = screen.getByRole('switch', { name: 'Safety critical only' });
+    fireEvent.click(safetyToggle);
+    expect(screen.getByText('Check cable')).toBeInTheDocument();
+    expect(screen.queryByText('Check plug')).not.toBeInTheDocument();
+  });
+
+  it('provides workflow preview link, configuration set links, and collapsible sections', async () => {
+    show('/configurations/effective?type=2&organization=5');
+    expect(await screen.findByText('Check cable')).toBeInTheDocument();
+
+    const previewLink = screen.getByRole('link', { name: 'Preview workflow' });
+    expect(previewLink).toHaveAttribute('href', '/configurations/preview?type=2');
+
+    const familyLink = screen.getByRole('link', { name: 'Family: 1' });
+    expect(familyLink).toHaveAttribute('href', '/configurations/sets/1');
+    const typeLink = screen.getByRole('link', { name: 'Type: 2' });
+    expect(typeLink).toHaveAttribute('href', '/configurations/sets/2');
+
+    const collapseButtons = screen.getAllByRole('button', { name: 'Collapse' });
+    fireEvent.click(collapseButtons[0]);
+    expect(screen.queryByText('Check cable')).not.toBeInTheDocument();
+
+    const expandButton = screen.getByRole('button', { name: 'Expand' });
+    fireEvent.click(expandButton);
+    expect(screen.getByText('Check cable')).toBeInTheDocument();
+  });
 });

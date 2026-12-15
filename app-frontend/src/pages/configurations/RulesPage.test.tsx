@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
+import { theme } from '../../theme/theme';
 import RulesPage from './RulesPage';
 import { rulesCatalog } from '../../services/configurations.service';
 
@@ -66,7 +67,7 @@ const rules = [
 
 function show(url = '/configurations/rules') {
   const router = createMemoryRouter([{ path: '/configurations/rules', element: <RulesPage /> }], { initialEntries: [url] });
-  render(<MantineProvider><RouterProvider router={router} /></MantineProvider>);
+  render(<MantineProvider theme={theme}><RouterProvider router={router} /></MantineProvider>);
   return router;
 }
 
