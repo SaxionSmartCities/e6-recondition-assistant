@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { VersionPage } from './VersionPage';
@@ -29,6 +29,7 @@ vi.mock('../../services/configurations.service', () => ({
   configurationSets: {
     listConfigurationSets: vi.fn(),
     listConfigurationVersions: vi.fn(),
+    createDraftVersion: vi.fn(),
   },
   configurationVersions: {
     getConfigurationVersion: vi.fn(),
@@ -242,5 +243,58 @@ describe('version inspection', () => {
       screen.getByText('Allow starting jobs with family configuration only:'),
     ).toBeInTheDocument();
     expect(screen.getByText('Yes')).toBeInTheDocument();
+  });
+
+  it('displays published read-only banner and allows creating new draft from published version', async () => {
+    role.administrator = true;
+    vi.mocked(configurationSets.listConfigurationSets).mockResolvedValue({
+      data: [{ id: 1, displayName: 'Vacuum configuration', scopeType: 'GLOBAL', deviceTypeId: 42 }],
+    } as never);
+    vi.mocked(configurationVersions.getConfigurationVersion).mockResolvedValue({
+      data: {
+        id: 2,
+        configurationSetId: 1,
+        versionNumber: 3,
+        status: 'PUBLISHED',
+        sections: [],
+      },
+    } as never);
+    vi.mocked(configurationSets.createDraftVersion).mockResolvedValue({
+      data: { id: 3, versionNumber: 4 },
+    } as never);
+    const router = createMemoryRouter(
+      [
+        { path: '/configurations/versions/:versionId', element: <VersionPage /> },
+        { path: '/configurations/versions/:versionId/edit', element: <div>Draft editor 3</div> },
+      ],
+      { initialEntries: ['/configurations/versions/2'] },
+    );
+    render(
+      <MantineProvider>
+        <RouterProvider router={router} />
+      </MantineProvider>,
+    );
+
+    expect(await screen.findByText('Published Version (Read-Only)')).toBeInTheDocument();
+    const createDraftBtn = screen.getByRole('button', { name: 'Create New Draft from this Version' });
+    expect(createDraftBtn).toBeInTheDocument();
+    fireEvent.click(createDraftBtn);
+
+    await waitFor(() => {
+      expect(configurationSets.createDraftVersion).toHaveBeenCalledWith(1, {
+        sourceVersionId: 2,
+      });
+    });
+    expect(await screen.findByText('Draft editor 3')).toBeInTheDocument();
+  });
+
+  it('opens publication review in modal on draft version when review button clicked', async () => {
+    role.administrator = true;
+    inspect('DRAFT', 'GLOBAL');
+    expect(await screen.findByText('Draft Version (In Progress)')).toBeInTheDocument();
+    const reviewBtn = screen.getByRole('button', { name: 'Review Impact & Publish' });
+    expect(reviewBtn).toBeInTheDocument();
+    fireEvent.click(reviewBtn);
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
   });
 });

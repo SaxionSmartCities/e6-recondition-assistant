@@ -1,19 +1,24 @@
-import { useCallback } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { useCallback, useEffect, useState } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
+  Alert,
   Badge,
   Breadcrumbs,
   Button,
   Container,
   Grid,
   Group,
+  Modal,
   Stack,
   Text,
   Title,
 } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
+import { toast } from 'react-toastify';
 import { useAuth } from '../../context/useAuth';
 import { configurationSets, configurationVersions } from '../../services/configurations.service';
+import { deviceTypesService } from '../../services/device-types.service';
+import { deviceFamiliesService } from '../../services/device-families.service';
 import { useRequest } from './useRequest';
 import { Message, useCapabilities } from './configurationShared';
 import { PublicationReview } from './PublicationReview';
@@ -25,6 +30,11 @@ export function VersionPage() {
   const { t } = useTranslation();
   const { versionId } = useParams();
   const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
+  const [targetName, setTargetName] = useState<string | null>(null);
+  const [creatingDraft, setCreatingDraft] = useState(false);
+  const [publishModalOpened, setPublishModalOpened] = useState(false);
+
   const load = useCallback(async () => {
     const version = (await configurationVersions.getConfigurationVersion(Number(versionId))).data;
     const sets = (await configurationSets.listConfigurationSets()).data;
@@ -37,6 +47,47 @@ export function VersionPage() {
   );
   const writable =
     result.data?.version.status === 'DRAFT' && capabilities.canWriteSet(result.data.set);
+
+  useEffect(() => {
+    const s = result.data?.set;
+    if (!s) return;
+    const currentSet = s;
+    let active = true;
+    async function loadTarget() {
+      try {
+        if (currentSet.deviceTypeId != null && typeof deviceTypesService?.getDeviceType === 'function') {
+          const dt = await deviceTypesService.getDeviceType(currentSet.deviceTypeId);
+          if (active && dt?.displayName) setTargetName(dt.displayName);
+        } else if (currentSet.deviceFamilyId != null && typeof deviceFamiliesService?.getDeviceFamily === 'function') {
+          const df = await deviceFamiliesService.getDeviceFamily(currentSet.deviceFamilyId);
+          if (active && df?.displayName) setTargetName(df.displayName);
+        }
+      } catch {
+        // Fallback to ID
+      }
+    }
+    void loadTarget();
+    return () => {
+      active = false;
+    };
+  }, [result.data?.set]);
+
+  async function handleCreateDraftFromThis() {
+    if (!result.data?.set) return;
+    setCreatingDraft(true);
+    try {
+      const resp = await configurationSets.createDraftVersion(result.data.set.id, {
+        sourceVersionId: result.data.version.id,
+      });
+      toast.success(t('configuration.draftCreated', 'Draft version created successfully.'));
+      navigate(`/configurations/versions/${resp.data.id}/edit${query}`);
+    } catch (e) {
+      result.setError(e);
+    } finally {
+      setCreatingDraft(false);
+    }
+  }
+
   function selectSection(id: number) {
     setParams((current) => {
       const next = new URLSearchParams(current);
@@ -65,23 +116,130 @@ export function VersionPage() {
             {t('configuration.backVersions')}
           </Link>
         )}
-        <Group align="center">
-          <Title>
-            {t('configuration.version')} {result.data?.version.versionNumber}
-          </Title>
-          {result.data?.set &&
-            (result.data.set.deviceFamilyId != null ? (
-              <Badge color="indigo">{t('configuration.familySet')}</Badge>
-            ) : (
-              <Badge color="teal">{t('configuration.typeSet')}</Badge>
-            ))}
+        <Group justify="space-between" align="flex-start" wrap="wrap" gap="md">
+          <Stack gap="xs">
+            <Group align="center" gap="sm">
+              <Title>
+                {t('configuration.version')} {result.data?.version.versionNumber}
+              </Title>
+              {result.data?.version && (
+                <Badge
+                  color={
+                    result.data.version.status === 'PUBLISHED'
+                      ? 'green'
+                      : result.data.version.status === 'DRAFT'
+                        ? 'yellow'
+                        : 'gray'
+                  }
+                >
+                  {result.data.version.status}
+                </Badge>
+              )}
+              {result.data?.set &&
+                (result.data.set.deviceFamilyId != null ? (
+                  <Badge color="indigo">{t('configuration.familySet')}</Badge>
+                ) : (
+                  <Badge color="teal">{t('configuration.typeSet')}</Badge>
+                ))}
+              {result.data?.set && (
+                <Badge variant="outline">
+                  {result.data.set.scopeType === 'GLOBAL'
+                    ? t('configuration.globalScope', 'Global')
+                    : `${t('configuration.organizationScope', 'Organization')} (${result.data.set.organizationId ?? ''})`}
+                </Badge>
+              )}
+            </Group>
+            {result.data?.set && (
+              <Text size="sm" c="dimmed">
+                {t('configuration.target', 'Target')}:{' '}
+                <Text span fw={500} c="var(--mantine-color-text)">
+                  {targetName ??
+                    (result.data.set.deviceFamilyId != null
+                      ? `#${result.data.set.deviceFamilyId}`
+                      : `#${result.data.set.deviceTypeId}`)}
+                </Text>
+                {' · '}
+                {t('configuration.name', 'Set')}:{' '}
+                <Text span fw={500} c="var(--mantine-color-text)">
+                  {result.data.set.displayName}
+                </Text>
+              </Text>
+            )}
+          </Stack>
+
+          {result.data && (
+            <Group gap="xs">
+              <Button
+                variant="default"
+                size="sm"
+                component={Link}
+                to={`/configurations/preview?${result.data.set?.deviceFamilyId != null ? `deviceFamily=${result.data.set.deviceFamilyId}` : `deviceType=${result.data.set?.deviceTypeId}`}`}
+              >
+                {t('configuration.previewWorkflow', 'Preview workflow')}
+              </Button>
+              {writable && (
+                <Button
+                  color="green"
+                  size="sm"
+                  onClick={() => setPublishModalOpened(true)}
+                >
+                  {t('configuration.reviewAndPublish', 'Review Impact & Publish')}
+                </Button>
+              )}
+            </Group>
+          )}
         </Group>
+
         {result.loading && <Text>{t('busy')}</Text>}
         <Message error={result.error} retry={() => void result.reload()} />
         {result.data && (
           <>
+            {result.data.version.status === 'PUBLISHED' && (
+              <Alert color="green" variant="light" title={t('configuration.publishedVersionTitle', 'Published Version (Read-Only)')}>
+                <Group justify="space-between" align="center" wrap="wrap" gap="sm">
+                  <Text size="sm">
+                    {t(
+                      'configuration.publishedVersionDesc',
+                      'This version is active in production. Create a new draft version to make changes.',
+                    )}
+                  </Text>
+                  {capabilities.canWriteSet(result.data.set) && (
+                    <Button
+                      size="xs"
+                      color="teal"
+                      loading={creatingDraft}
+                      onClick={() => void handleCreateDraftFromThis()}
+                    >
+                      {t('configuration.createDraftFromVersion', 'Create New Draft from this Version')}
+                    </Button>
+                  )}
+                </Group>
+              </Alert>
+            )}
+
+            {result.data.version.status === 'RETIRED' && (
+              <Alert color="gray" variant="light" title={t('configuration.archivedVersionTitle', 'Archived Version (Read-Only)')}>
+                <Text size="sm">
+                  {t(
+                    'configuration.archivedVersionDesc',
+                    'This version is archived and cannot be modified.',
+                  )}
+                </Text>
+              </Alert>
+            )}
+
+            {result.data.version.status === 'DRAFT' && (
+              <Alert color="yellow" variant="light" title={t('configuration.draftVersionTitle', 'Draft Version (In Progress)')}>
+                <Text size="sm">
+                  {t(
+                    'configuration.draftVersionDesc',
+                    'This version is currently being edited and is not yet active in production.',
+                  )}
+                </Text>
+              </Alert>
+            )}
+
             <Group>
-              <Badge>{result.data.version.status}</Badge>
               <Text>{t('configuration.readOnly')}</Text>
               {writable && (
                 <Button component={Link} to={`/configurations/versions/${versionId}/edit${query}`}>
@@ -234,6 +392,25 @@ export function VersionPage() {
               </Grid>
             )}
           </>
+        )}
+        {writable && result.data && (
+          <Modal
+            opened={publishModalOpened}
+            onClose={() => setPublishModalOpened(false)}
+            title={t('publication.title', 'Publication impact')}
+            size="lg"
+          >
+            <PublicationReview
+              key={`modal-${result.data.version.id}`}
+              setId={result.data.version.configurationSetId}
+              versionId={result.data.version.id}
+              onPublished={() => {
+                setPublishModalOpened(false);
+                toast.success(t('configuration.versionPublished', 'Version published successfully.'));
+                void result.reload();
+              }}
+            />
+          </Modal>
         )}
       </Stack>
     </Container>

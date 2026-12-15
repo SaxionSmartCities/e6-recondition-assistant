@@ -431,7 +431,19 @@
     "statusUnconfigured": "Unconfigured",
     "autoCreateDraft": "Automatically create initial Draft Version #1",
     "draftCreated": "Draft version created successfully.",
-    "configurationCreated": "Configuration set created successfully."
+    "configurationCreated": "Configuration set created successfully.",
+    "reviewAndPublish": "Review Impact & Publish",
+    "versionPublished": "Version published successfully.",
+    "publishedVersionTitle": "Published Version (Read-Only)",
+    "publishedVersionDesc": "This version is active in production. Create a new draft version to make changes.",
+    "createDraftFromVersion": "Create New Draft from this Version",
+    "archivedVersionTitle": "Archived Version (Read-Only)",
+    "archivedVersionDesc": "This version is archived and cannot be modified.",
+    "draftVersionTitle": "Draft Version (In Progress)",
+    "draftVersionDesc": "This version is currently being edited and is not yet active in production.",
+    "contentAndRules": "Content & Rules",
+    "draft": "Draft",
+    "testInSimulator": "Test in Simulator"
   },
   "landing": {
     "heroTitle": "Standardized, Traceable & Guided Reconditioning",

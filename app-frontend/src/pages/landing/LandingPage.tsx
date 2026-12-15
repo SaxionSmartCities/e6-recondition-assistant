@@ -4,7 +4,11 @@ import { ExclamationCircleIcon } from '@heroicons/react/24/outline';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { useTranslation } from 'react-i18next';
-import type { WorkflowDashboardJob, WorkflowDashboardStats, WorkflowReviewRequest } from '@api/model';
+import type {
+  WorkflowDashboardJob,
+  WorkflowDashboardStats,
+  WorkflowReviewRequest,
+} from '@api/model';
 import { useAuth } from '../../context/useAuth';
 import type { RolePerspective } from './role-perspective';
 import LandingHero from './components/LandingHero';
@@ -146,7 +150,7 @@ export const LandingPage: React.FC = () => {
   }
 
   return (
-    <Container fluid py="lg" pos="relative">
+    <Container size="xl" py="lg" pos="relative">
       <LoadingOverlay visible={authLoading} overlayProps={{ blur: 2 }} />
 
       <Stack gap="lg">

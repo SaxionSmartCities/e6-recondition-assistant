@@ -82,6 +82,7 @@ describe('versions overview', () => {
       [
         { path: '/configurations/sets/:setId', element: <VersionsPage /> },
         { path: '/configurations/versions/:versionId', element: <div>Version page</div> },
+        { path: '/configurations/versions/:versionId/edit', element: <div>Draft editor</div> },
       ],
       { initialEntries: ['/configurations/sets/1'] },
     );

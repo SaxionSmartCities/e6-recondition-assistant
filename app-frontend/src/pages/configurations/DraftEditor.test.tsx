@@ -721,4 +721,17 @@ describe('version workspace', () => {
 
     role.supervisor = false;
   });
+
+  it('renders breadcrumbs and opens publication review modal when review button clicked', async () => {
+    role.administrator = true;
+    show('DRAFT');
+    expect(await screen.findByRole('link', { name: 'Configurations' })).toHaveAttribute(
+      'href',
+      '/configurations',
+    );
+    const reviewBtn = screen.getByRole('button', { name: 'Review Impact & Publish' });
+    expect(reviewBtn).toBeInTheDocument();
+    fireEvent.click(reviewBtn);
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
 });

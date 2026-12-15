@@ -431,7 +431,19 @@
     "statusUnconfigured": "Niet geconfigureerd",
     "autoCreateDraft": "Automatisch initiële conceptversie #1 aanmaken",
     "draftCreated": "Conceptversie succesvol aangemaakt.",
-    "configurationCreated": "Configuratieset succesvol aangemaakt."
+    "configurationCreated": "Configuratieset succesvol aangemaakt.",
+    "reviewAndPublish": "Publicatie-impact beoordelen & publiceren",
+    "versionPublished": "Versie succesvol gepubliceerd.",
+    "publishedVersionTitle": "Gepubliceerde versie (alleen-lezen)",
+    "publishedVersionDesc": "Deze versie is actief in productie. Maak een nieuwe conceptversie om wijzigingen aan te brengen.",
+    "createDraftFromVersion": "Nieuw concept maken van deze versie",
+    "archivedVersionTitle": "Gearchiveerde versie (alleen-lezen)",
+    "archivedVersionDesc": "Deze versie is gearchiveerd en kan niet worden gewijzigd.",
+    "draftVersionTitle": "Conceptversie (in bewerking)",
+    "draftVersionDesc": "Deze versie wordt momenteel bewerkt en is nog niet actief in productie.",
+    "contentAndRules": "Inhoud & regels",
+    "draft": "Concept",
+    "testInSimulator": "Testen in simulator"
   },
   "landing": {
     "heroTitle": "Gestandaardiseerde, Traceerbare & Begeleide Revisie",

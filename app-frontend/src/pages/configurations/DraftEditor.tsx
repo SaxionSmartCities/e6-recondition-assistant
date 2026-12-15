@@ -1,18 +1,22 @@
 import { useCallback, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   Alert,
   Badge,
+  Breadcrumbs,
   Button,
   Container,
   Grid,
   Group,
+  Modal,
   Select,
   Stack,
+  Tabs,
   Text,
   Title,
 } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
+import { toast } from 'react-toastify';
 import type {
   ConfigurationRuleRead,
   ConfigurationVersionRead,
@@ -42,6 +46,7 @@ import {
 import { VersionSettingsCard } from './VersionSettingsCard';
 import { DraftSectionEditor } from './DraftSectionEditor';
 import { DraftRuleEditor } from './DraftRuleEditor';
+import { PublicationReview } from './PublicationReview';
 
 export function DraftEditor() {
   const { user } = useAuth();
@@ -49,6 +54,8 @@ export function DraftEditor() {
   const { t } = useTranslation();
   const { versionId } = useParams();
   const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const [publishModalOpen, setPublishModalOpen] = useState(false);
   const load = useCallback(async () => {
     const version = (await configurationVersions.getConfigurationVersion(Number(versionId))).data;
     const sets = (await configurationSets.listConfigurationSets()).data;
@@ -378,6 +385,23 @@ export function DraftEditor() {
   return (
     <Container size="md" ml={0} py="xl">
       <Stack>
+        <Breadcrumbs>
+          <Link to={`/configurations${params.toString() ? `?${params}` : ''}`}>
+            {t('configuration.title')}
+          </Link>
+          {result.data?.set && (
+            <Link
+              to={`/configurations/sets/${result.data.set.id}${params.toString() ? `?${params}` : ''}`}
+            >
+              {result.data.set.displayName}
+            </Link>
+          )}
+          {result.data && (
+            <Text>
+              {t('configuration.version')} {result.data.version.versionNumber}
+            </Text>
+          )}
+        </Breadcrumbs>
         {result.data && (
           <Link
             to={`/configurations/sets/${result.data.version.configurationSetId}${params.toString() ? `?${params}` : ''}`}
@@ -385,16 +409,64 @@ export function DraftEditor() {
             {t('configuration.backVersions')}
           </Link>
         )}
-        <Group align="center">
-          <Title>
-            {t('configuration.version')} {result.data?.version.versionNumber}
-          </Title>
-          {result.data?.set &&
-            (result.data.set.deviceFamilyId != null ? (
-              <Badge color="indigo">{t('configuration.familySet')}</Badge>
-            ) : (
-              <Badge color="teal">{t('configuration.typeSet')}</Badge>
-            ))}
+        <Group justify="space-between" align="flex-start" wrap="wrap" gap="md">
+          <Stack gap="xs">
+            <Group align="center" gap="sm">
+              <Title>
+                {t('configuration.version')} {result.data?.version.versionNumber}
+              </Title>
+              {result.data?.set &&
+                (isFamilySet ? (
+                  <Badge color="indigo">{t('configuration.familySet')}</Badge>
+                ) : (
+                  <Badge color="teal">{t('configuration.typeSet')}</Badge>
+                ))}
+              {result.data?.set && (
+                <Badge variant="outline">
+                  {result.data.set.scopeType === 'GLOBAL'
+                    ? t('configuration.globalScope', 'Global')
+                    : `${t('configuration.organizationScope', 'Organization')} (${result.data.set.organizationId ?? ''})`}
+                </Badge>
+              )}
+            </Group>
+            {result.data?.set && (
+              <Text size="sm" c="dimmed">
+                {t('configuration.target', 'Target')}:{' '}
+                <Text span fw={500} c="var(--mantine-color-text)">
+                  {isFamilySet
+                    ? (familyInfo.data?.displayName ?? `#${result.data.set.deviceFamilyId}`)
+                    : (device.data?.displayName ?? `#${result.data.set.deviceTypeId}`)}
+                </Text>
+                {' · '}
+                {t('configuration.name', 'Set')}:{' '}
+                <Text span fw={500} c="var(--mantine-color-text)">
+                  {result.data.set.displayName}
+                </Text>
+              </Text>
+            )}
+          </Stack>
+
+          {result.data && (
+            <Group gap="xs">
+              <Button
+                variant="default"
+                size="sm"
+                component={Link}
+                to={`/configurations/preview?${isFamilySet ? `deviceFamily=${result.data.set?.deviceFamilyId}` : `deviceType=${result.data.set?.deviceTypeId}`}`}
+              >
+                {t('configuration.previewWorkflow', 'Preview workflow')}
+              </Button>
+              {writable && (
+                <Button
+                  color="green"
+                  size="sm"
+                  onClick={() => setPublishModalOpen(true)}
+                >
+                  {t('configuration.reviewAndPublish', 'Review Impact & Publish')}
+                </Button>
+              )}
+            </Group>
+          )}
         </Group>
         {result.loading && <Text>{t('busy')}</Text>}
         <Message
@@ -427,210 +499,266 @@ export function DraftEditor() {
               {result.data.version.status} —{' '}
               {writable ? t('configuration.editable') : t('configuration.readOnly')}
             </Text>
-            {result.data.set && (
-              <VersionSettingsCard
-                version={result.data.version}
-                set={result.data.set}
-                writable={writable}
-                onUpdated={() => void result.reload()}
-              />
-            )}
-            {writable && (
-              <Group align="end">
-                <Select
-                  label={t('configuration.definition')}
-                  value={definition}
-                  onChange={setDefinition}
-                  data={(definitions.data ?? [])
-                    .filter(
-                      (d) =>
-                        (d.organizationId == null ||
-                          (result.data!.set?.scopeType === 'ORGANIZATION' &&
-                            d.organizationId === result.data!.set.organizationId)) &&
-                        !result.data!.version.sections.some(
-                          (s) => s.sectionDefinitionKey === d.key,
-                        ),
-                    )
-                    .map((d) => ({ value: d.key, label: d.displayName }))}
-                />
-                <Button
-                  disabled={!definition || dirty}
-                  loading={saving}
-                  onClick={() => void createSection()}
-                >
-                  {t('configuration.addSection')}
-                </Button>
-                <Message error={definitions.error} retry={() => void definitions.reload()} />
-              </Group>
-            )}
-            {result.data.version.sections.length === 0 && (
-              <Text>{t('configuration.emptySections')}</Text>
-            )}
-            <Grid>
-              <Grid.Col span={{ base: 12, md: 4 }}>
-                <Stack>
-                  <Title order={2}>{t('configuration.sections')}</Title>
-                  {[...result.data.version.sections]
-                    .sort((a, b) => a.sortOrder - b.sortOrder)
-                    .map((section) => (
+            <Tabs defaultValue="content">
+              <Tabs.List mb="md">
+                <Tabs.Tab value="content">
+                  {t('configuration.contentAndRules', 'Content & Rules')}
+                </Tabs.Tab>
+                <Tabs.Tab value="settings">
+                  {t('configuration.versionSettings', 'Version settings')}
+                </Tabs.Tab>
+              </Tabs.List>
+
+              <Tabs.Panel value="content" keepMounted>
+                <Stack gap="md">
+                  {writable && (
+                    <Group align="end">
+                      <Select
+                        label={t('configuration.definition')}
+                        value={definition}
+                        onChange={setDefinition}
+                        data={(definitions.data ?? [])
+                          .filter(
+                            (d) =>
+                              (d.organizationId == null ||
+                                (result.data!.set?.scopeType === 'ORGANIZATION' &&
+                                  d.organizationId === result.data!.set.organizationId)) &&
+                              !result.data!.version.sections.some(
+                                (s) => s.sectionDefinitionKey === d.key,
+                              ),
+                          )
+                          .map((d) => ({ value: d.key, label: d.displayName }))}
+                      />
                       <Button
-                        key={section.id}
-                        variant={editing === section.id ? 'filled' : 'light'}
-                        aria-pressed={editing === section.id}
-                        disabled={!writable || saving}
-                        onClick={() => choose(section)}
+                        disabled={!definition || dirty}
+                        loading={saving}
+                        onClick={() => void createSection()}
                       >
-                        {section.sortOrder}. {section.sectionDefinitionKey}
+                        {t('configuration.addSection')}
                       </Button>
-                    ))}
-                </Stack>
-              </Grid.Col>
-              <Grid.Col span={{ base: 12, md: 8 }}>
-                {editing == null && <Text>{t('configuration.selectSection')}</Text>}
-                {writable &&
-                  result.data.version.sections
-                    .filter((section) => editing === section.id)
-                    .map((section) => (
-                      <Stack key={section.id} gap="xs">
-                        <Group>
-                          <Text fw={600}>
-                            {section.sortOrder}. {section.sectionDefinitionKey}
-                          </Text>
-                        </Group>
-                        {section.rules.map(({ rule: item, scoreWeight }) => (
-                          <Group key={item.id}>
-                            <Text>
-                              • {item.displayName} ({item.ruleKey}, {item.ruleType}
-                              {scoreWeight != null
-                                ? `, ${t('configuration.ruleWeight', { weight: scoreWeight })}`
-                                : ''}
-                              )
-                            </Text>
-                            {writable && capabilities.canWriteRule(item.organizationId) && (
-                              <Button size="xs" onClick={() => chooseRule(item)}>
-                                {t('configuration.editRule')}
-                              </Button>
-                            )}
-                          </Group>
-                        ))}
-                        {editing === section.id && !rule && currentEditingSection && (
-                          <DraftSectionEditor
-                            section={currentEditingSection}
-                            isFamilySet={isFamilySet}
-                            order={order}
-                            setOrder={setOrder}
-                            required={required}
-                            setRequired={setRequired}
-                            mode={mode}
-                            setMode={setMode}
-                            lowerCutoff={lowerCutoff}
-                            setLowerCutoff={setLowerCutoff}
-                            upperCutoff={upperCutoff}
-                            setUpperCutoff={setUpperCutoff}
-                            resetCutoffs={resetCutoffs}
-                            setResetCutoffs={setResetCutoffs}
-                            scrapOnAllScoredRulesFail={scrapOnAllScoredRulesFail}
-                            setScrapOnAllScoredRulesFail={setScrapOnAllScoredRulesFail}
-                            ruleIds={ruleIds}
-                            ruleWeights={ruleWeights}
-                            setRuleWeights={setRuleWeights}
-                            moveRule={move}
-                            removeRule={(id) => {
-                              setRuleIds(ruleIds.filter((item) => item !== id));
-                              setDirty(true);
-                            }}
-                            linkRule={(id) => {
-                              setRuleIds([...ruleIds, id]);
-                              setDirty(true);
-                            }}
-                            catalogRules={catalog.data ?? []}
-                            catalogError={catalog.error}
-                            reloadCatalog={() => void catalog.reload()}
-                            deviceOrFamilyError={isFamilySet ? familyInfo.error : device.error}
-                            reloadDeviceOrFamily={() =>
-                              void (isFamilySet ? familyInfo.reload() : device.reload())
-                            }
-                            effectiveFamilyId={effectiveFamilyId}
-                            scopeType={result.data?.set?.scopeType}
-                            organizationId={result.data?.set?.organizationId}
-                            sectionPhaseType={
-                              definitions.data?.find((d) => d.key === section.sectionDefinitionKey)
-                                ?.phaseType
-                            }
-                            conflicted={conflicted}
-                            dirty={dirty}
-                            saving={saving}
-                            setDirty={setDirty}
-                            onSave={() => void save()}
-                          />
-                        )}
-                        {editing === section.id && (
-                          <>
-                            <Button size="xs" onClick={() => chooseRule('new')}>
-                              {t('configuration.addRule')}
+                      <Message error={definitions.error} retry={() => void definitions.reload()} />
+                    </Group>
+                  )}
+                  {result.data.version.sections.length === 0 && (
+                    <Text>{t('configuration.emptySections')}</Text>
+                  )}
+                  <Grid>
+                    <Grid.Col span={{ base: 12, md: 4 }}>
+                      <Stack>
+                        <Title order={2}>{t('configuration.sections')}</Title>
+                        {[...result.data.version.sections]
+                          .sort((a, b) => a.sortOrder - b.sortOrder)
+                          .map((section) => (
+                            <Button
+                              key={section.id}
+                              variant={editing === section.id ? 'filled' : 'light'}
+                              aria-pressed={editing === section.id}
+                              disabled={!writable || saving}
+                              onClick={() => choose(section)}
+                            >
+                              {section.sortOrder}. {section.sectionDefinitionKey}
                             </Button>
-                            {rule && (
-                              <DraftRuleEditor
-                                rule={rule}
-                                createdRuleId={createdRuleId}
-                                conflicted={conflicted}
-                                saving={saving}
-                                ruleKey={ruleKey}
-                                setRuleKey={setRuleKey}
-                                ruleName={ruleName}
-                                setRuleName={setRuleName}
-                                ruleType={ruleType}
-                                setRuleType={setRuleType}
-                                prompt={prompt}
-                                setPrompt={setPrompt}
-                                family={family}
-                                setFamily={setFamily}
-                                handlingInstructions={handlingInstructions}
-                                setHandlingInstructions={setHandlingInstructions}
-                                hazardousAnswer={hazardousAnswer}
-                                setHazardousAnswer={setHazardousAnswer}
-                                safetyPriority={safetyPriority}
-                                setSafetyPriority={setSafetyPriority}
-                                riskCharacteristicId={riskCharacteristicId}
-                                setRiskCharacteristicId={setRiskCharacteristicId}
-                                riskCharacteristics={riskCharacteristics.data ?? []}
-                                scrapOnFailure={scrapOnFailure}
-                                setScrapOnFailure={setScrapOnFailure}
-                                photoRequired={photoRequired}
-                                setPhotoRequired={setPhotoRequired}
-                                fixable={fixable}
-                                setFixable={setFixable}
-                                correctiveAction={correctiveAction}
-                                setCorrectiveAction={setCorrectiveAction}
-                                setDirty={setDirty}
-                                onSave={() => void saveRule()}
-                              />
-                            )}
-                          </>
-                        )}
-                        <Button
-                          variant="default"
-                          disabled={saving}
-                          onClick={() => {
-                            if (
-                              (dirty || createdRuleId) &&
-                              !window.confirm(t('configuration.discard'))
-                            )
-                              return;
-                            setEditing(null);
-                            setRule(null);
-                            setDirty(false);
-                            setCreatedRuleId(null);
-                            setConflicted(false);
-                          }}
-                        >
-                          {t('cancel')}
-                        </Button>
+                          ))}
                       </Stack>
-                    ))}
-              </Grid.Col>
-            </Grid>
+                    </Grid.Col>
+                    <Grid.Col span={{ base: 12, md: 8 }}>
+                      {editing == null && <Text>{t('configuration.selectSection')}</Text>}
+                      {writable &&
+                        result.data.version.sections
+                          .filter((section) => editing === section.id)
+                          .map((section) => (
+                            <Stack key={section.id} gap="xs">
+                              <Group>
+                                <Text fw={600}>
+                                  {section.sortOrder}. {section.sectionDefinitionKey}
+                                </Text>
+                              </Group>
+                              {section.rules.map(({ rule: item, scoreWeight }) => (
+                                <Group key={item.id}>
+                                  <Text>
+                                    • {item.displayName} ({item.ruleKey}, {item.ruleType}
+                                    {scoreWeight != null
+                                      ? `, ${t('configuration.ruleWeight', { weight: scoreWeight })}`
+                                      : ''}
+                                    )
+                                  </Text>
+                                  {writable && capabilities.canWriteRule(item.organizationId) && (
+                                    <Button size="xs" onClick={() => chooseRule(item)}>
+                                      {t('configuration.editRule')}
+                                    </Button>
+                                  )}
+                                </Group>
+                              ))}
+                              {editing === section.id && !rule && currentEditingSection && (
+                                <DraftSectionEditor
+                                  section={currentEditingSection}
+                                  isFamilySet={isFamilySet}
+                                  order={order}
+                                  setOrder={setOrder}
+                                  required={required}
+                                  setRequired={setRequired}
+                                  mode={mode}
+                                  setMode={setMode}
+                                  lowerCutoff={lowerCutoff}
+                                  setLowerCutoff={setLowerCutoff}
+                                  upperCutoff={upperCutoff}
+                                  setUpperCutoff={setUpperCutoff}
+                                  resetCutoffs={resetCutoffs}
+                                  setResetCutoffs={setResetCutoffs}
+                                  scrapOnAllScoredRulesFail={scrapOnAllScoredRulesFail}
+                                  setScrapOnAllScoredRulesFail={setScrapOnAllScoredRulesFail}
+                                  ruleIds={ruleIds}
+                                  ruleWeights={ruleWeights}
+                                  setRuleWeights={setRuleWeights}
+                                  moveRule={move}
+                                  removeRule={(id) => {
+                                    setRuleIds(ruleIds.filter((item) => item !== id));
+                                    setDirty(true);
+                                  }}
+                                  linkRule={(id) => {
+                                    setRuleIds([...ruleIds, id]);
+                                    setDirty(true);
+                                  }}
+                                  catalogRules={catalog.data ?? []}
+                                  catalogError={catalog.error}
+                                  reloadCatalog={() => void catalog.reload()}
+                                  deviceOrFamilyError={isFamilySet ? familyInfo.error : device.error}
+                                  reloadDeviceOrFamily={() =>
+                                    void (isFamilySet ? familyInfo.reload() : device.reload())
+                                  }
+                                  effectiveFamilyId={effectiveFamilyId}
+                                  scopeType={result.data?.set?.scopeType}
+                                  organizationId={result.data?.set?.organizationId}
+                                  sectionPhaseType={
+                                    definitions.data?.find((d) => d.key === section.sectionDefinitionKey)
+                                      ?.phaseType
+                                  }
+                                  conflicted={conflicted}
+                                  dirty={dirty}
+                                  saving={saving}
+                                  setDirty={setDirty}
+                                  onSave={() => void save()}
+                                />
+                              )}
+                              {editing === section.id && (
+                                <>
+                                  <Button size="xs" onClick={() => chooseRule('new')}>
+                                    {t('configuration.addRule')}
+                                  </Button>
+                                  {rule && (
+                                    <DraftRuleEditor
+                                      rule={rule}
+                                      createdRuleId={createdRuleId}
+                                      conflicted={conflicted}
+                                      saving={saving}
+                                      ruleKey={ruleKey}
+                                      setRuleKey={setRuleKey}
+                                      ruleName={ruleName}
+                                      setRuleName={setRuleName}
+                                      ruleType={ruleType}
+                                      setRuleType={setRuleType}
+                                      prompt={prompt}
+                                      setPrompt={setPrompt}
+                                      family={family}
+                                      setFamily={setFamily}
+                                      handlingInstructions={handlingInstructions}
+                                      setHandlingInstructions={setHandlingInstructions}
+                                      hazardousAnswer={hazardousAnswer}
+                                      setHazardousAnswer={setHazardousAnswer}
+                                      safetyPriority={safetyPriority}
+                                      setSafetyPriority={setSafetyPriority}
+                                      riskCharacteristicId={riskCharacteristicId}
+                                      setRiskCharacteristicId={setRiskCharacteristicId}
+                                      riskCharacteristics={riskCharacteristics.data ?? []}
+                                      scrapOnFailure={scrapOnFailure}
+                                      setScrapOnFailure={setScrapOnFailure}
+                                      photoRequired={photoRequired}
+                                      setPhotoRequired={setPhotoRequired}
+                                      fixable={fixable}
+                                      setFixable={setFixable}
+                                      correctiveAction={correctiveAction}
+                                      setCorrectiveAction={setCorrectiveAction}
+                                      setDirty={setDirty}
+                                      onSave={() => void saveRule()}
+                                    />
+                                  )}
+                                </>
+                              )}
+                              <Button
+                                variant="default"
+                                disabled={saving}
+                                onClick={() => {
+                                  if (
+                                    (dirty || createdRuleId) &&
+                                    !window.confirm(t('configuration.discard'))
+                                  )
+                                    return;
+                                  setEditing(null);
+                                  setRule(null);
+                                  setDirty(false);
+                                  setCreatedRuleId(null);
+                                  setConflicted(false);
+                                }}
+                              >
+                                {t('cancel')}
+                              </Button>
+                            </Stack>
+                          ))}
+                    </Grid.Col>
+                  </Grid>
+                </Stack>
+              </Tabs.Panel>
+
+              <Tabs.Panel value="settings" keepMounted>
+                <Stack gap="md">
+                  {result.data.set && (
+                    <VersionSettingsCard
+                      version={result.data.version}
+                      set={result.data.set}
+                      writable={writable}
+                      onUpdated={() => void result.reload()}
+                    />
+                  )}
+                  {result.data.version.metadata?.statusInstructions &&
+                    typeof result.data.version.metadata.statusInstructions === 'object' &&
+                    Object.keys(result.data.version.metadata.statusInstructions).length > 0 && (
+                      <Stack gap="xs">
+                        <Title order={3}>{t('configuration.statusInstructions')}</Title>
+                        {Object.entries(
+                          result.data.version.metadata.statusInstructions as Record<string, string>,
+                        ).map(([st, text]) => (
+                          <Text key={st}>
+                            <Text span fw={600}>
+                              {st}:
+                            </Text>{' '}
+                            {text}
+                          </Text>
+                        ))}
+                      </Stack>
+                    )}
+                </Stack>
+              </Tabs.Panel>
+            </Tabs>
           </>
+        )}
+        {writable && result.data && (
+          <Modal
+            opened={publishModalOpen}
+            onClose={() => setPublishModalOpen(false)}
+            title={t('publication.title', 'Publication impact')}
+            size="lg"
+          >
+            <PublicationReview
+              key={`publish-modal-${result.data.version.id}`}
+              setId={result.data.version.configurationSetId}
+              versionId={result.data.version.id}
+              onPublished={() => {
+                setPublishModalOpen(false);
+                toast.success(t('configuration.versionPublished', 'Version published successfully.'));
+                navigate(`/configurations/versions/${result.data?.version.id}${params.toString() ? `?${params}` : ''}`);
+              }}
+            />
+          </Modal>
         )}
       </Stack>
     </Container>

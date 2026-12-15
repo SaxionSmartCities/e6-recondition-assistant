@@ -71,7 +71,7 @@ export function VersionsPage() {
           : {},
       );
       navigate(
-        `/configurations/versions/${response.data.id}${params.toString() ? `?${params}` : ''}`,
+        `/configurations/versions/${response.data.id}/edit${params.toString() ? `?${params}` : ''}`,
       );
     } catch (e) {
       result.setError(e);
