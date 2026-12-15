@@ -86,7 +86,7 @@ export default function EffectiveConfigurationPage() {
   const configuration = ready && result?.key === key ? result.value : undefined;
 
   return (
-    <Container size="lg" py="lg">
+    <Container size="lg" ml={0} py="lg">
       <Stack>
         <Title order={1}>{t('configuration.effective', 'Effective configuration')}</Title>
         <Group align="end">
@@ -123,7 +123,13 @@ export default function EffectiveConfigurationPage() {
         {!!error && (
           <Alert color="red" role="alert">
             {t(errorMessage)}{' '}
-            <Button size="xs" onClick={() => { void referencesReq.reload(); void resultReq.reload(); }}>
+            <Button
+              size="xs"
+              onClick={() => {
+                void referencesReq.reload();
+                void resultReq.reload();
+              }}
+            >
               {t('configuration.retry')}
             </Button>
           </Alert>
@@ -172,24 +178,32 @@ export default function EffectiveConfigurationPage() {
             </Text>
             <Title order={3}>{t('effectiveView.sources')}</Title>
             {configuration.sourceConfigurations.map((source) => (
-              <Text key={source.id}>{source.configurationSet.displayName}: {source.versionNumber}</Text>
+              <Text key={source.id}>
+                {source.configurationSet.displayName}: {source.versionNumber}
+              </Text>
             ))}
-            {configuration.sections.length === 0 && (
-              <Text>{t('effectiveView.emptySections')}</Text>
-            )}
+            {configuration.sections.length === 0 && <Text>{t('effectiveView.emptySections')}</Text>}
             {configuration.sections.map((section) => (
               <Stack key={section.occurrenceId} gap="xs">
                 <Title order={3}>{section.displayName}</Title>
                 <Text>Phase: {section.phase}</Text>
                 {section.scrapCutoff != null && <Text>Scrap cutoff: {section.scrapCutoff}</Text>}
-                {section.escalationCutoff != null && <Text>Escalation cutoff: {section.escalationCutoff}</Text>}
-                <Text>Scrap on all scored rules fail: {String(section.scrapOnAllScoredRulesFail)}</Text>
+                {section.escalationCutoff != null && (
+                  <Text>Escalation cutoff: {section.escalationCutoff}</Text>
+                )}
+                <Text>
+                  Scrap on all scored rules fail: {String(section.scrapOnAllScoredRulesFail)}
+                </Text>
                 {section.rules.length === 0 && <Text>{t('effectiveView.emptyRules')}</Text>}
                 {section.rules.map((rule) => (
                   <Stack key={rule.ruleId} gap={0}>
                     <Text fw={600}>{rule.displayName}</Text>
-                    <Text>{t('configuration.ruleKey')}: {rule.ruleId}</Text>
-                    <Text>{t('configuration.ruleType')}: {rule.type}</Text>
+                    <Text>
+                      {t('configuration.ruleKey')}: {rule.ruleId}
+                    </Text>
+                    <Text>
+                      {t('configuration.ruleType')}: {rule.type}
+                    </Text>
                     <Text>Weight: {rule.weight}</Text>
                     {rule.instructions && <Text>{rule.instructions}</Text>}
                     {rule.hazardousAnswer && <Text>Hazardous answer: {rule.hazardousAnswer}</Text>}

@@ -46,7 +46,11 @@ export function SetsPage() {
   const loadFamilies = useCallback(() => deviceFamiliesService.searchDeviceFamilies(), []);
   const effectiveTypeSearch = search.trim().length >= 2 ? search.trim() : '';
   const loadTypes = useCallback(
-    () => deviceTypesService.searchDeviceTypes(effectiveTypeSearch, family ? Number(family) : undefined),
+    () =>
+      deviceTypesService.searchDeviceTypes(
+        effectiveTypeSearch,
+        family ? Number(family) : undefined,
+      ),
     [effectiveTypeSearch, family],
   );
   const sets = useRequest(loadSets, !!user);
@@ -65,10 +69,7 @@ export function SetsPage() {
       return next;
     });
   }
-  const {
-    input: searchInput,
-    handleChange: handleSearchChange,
-  } = useDebouncedSearch(search, {
+  const { input: searchInput, handleChange: handleSearchChange } = useDebouncedSearch(search, {
     delay: 250,
     minChars: 2,
     onSearchChange: (value) => updateParam('search', value),
@@ -133,7 +134,7 @@ export function SetsPage() {
   );
 
   return (
-    <Container size="xl" py="xl">
+    <Container size="xl" ml={0} py="xl">
       <Stack>
         <Group justify="space-between" align="center">
           <Title>{t('configuration.title')}</Title>

@@ -253,7 +253,9 @@ export function DraftEditor() {
         ...fields,
         ...(photoRequired ? { photoRequired: true } : {}),
         ...(fixable ? { fixable: true } : {}),
-        ...(fixable && correctiveAction.trim() ? { correctiveAction: correctiveAction.trim() } : {}),
+        ...(fixable && correctiveAction.trim()
+          ? { correctiveAction: correctiveAction.trim() }
+          : {}),
       };
     } else if (ruleType === 'APPROVED_ACTION') {
       // only base fields
@@ -374,7 +376,7 @@ export function DraftEditor() {
   const currentEditingSection = result.data?.version.sections.find((s) => s.id === editing);
 
   return (
-    <Container size="md" py="xl">
+    <Container size="md" ml={0} py="xl">
       <Stack>
         {result.data && (
           <Link

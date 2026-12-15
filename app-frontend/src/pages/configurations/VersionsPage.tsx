@@ -100,7 +100,7 @@ export function VersionsPage() {
     }
   }
   return (
-    <Container size="md" py="xl">
+    <Container size="md" ml={0} py="xl">
       <Stack>
         <Breadcrumbs>
           <Link to={`/configurations${params.toString() ? `?${params}` : ''}`}>
