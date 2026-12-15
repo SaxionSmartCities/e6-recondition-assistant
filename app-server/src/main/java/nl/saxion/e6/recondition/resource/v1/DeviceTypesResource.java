@@ -81,7 +81,6 @@ public class DeviceTypesResource implements DeviceTypesApi {
   @PermitAll
   @Override
   public Response getDeviceType(Long deviceTypeId) {
-    logger.debug("Getting device type id {}", deviceTypeId);
     try {
       var deviceTypeOpt = deviceService.findDeviceType(deviceTypeId);
       if (deviceTypeOpt.isEmpty()) {
@@ -98,7 +97,6 @@ public class DeviceTypesResource implements DeviceTypesApi {
   @PermitAll
   @Override
   public Response searchDeviceTypes(String search, Integer familyId) {
-    logger.debug("Searching device types with query {} and family id {}", search, familyId);
     try {
       var filter = new DeviceTypeFilter();
       if (familyId != null) {
@@ -122,7 +120,6 @@ public class DeviceTypesResource implements DeviceTypesApi {
   @RolesAllowed({"operator", "technician", "supervisor", "administrator", "service-worker"})
   @Override
   public Response getEffectiveConfiguration(Long deviceTypeId, Long organizationId) {
-    logger.debug("Getting effective configuration for device type id {}", deviceTypeId);
     try {
       boolean worker = securityIdentity.isWorker();
       if (!worker && (securityIdentity.isAnonymous() || securityIdentity.getRealUser() == null)) {
