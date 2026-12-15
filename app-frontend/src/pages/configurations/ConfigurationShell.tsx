@@ -22,6 +22,7 @@ import {
   CpuChipIcon,
   EyeIcon,
   HomeIcon,
+  RectangleStackIcon,
   ShieldCheckIcon,
   Squares2X2Icon,
 } from '@heroicons/react/24/outline';
@@ -34,23 +35,34 @@ export default function ConfigurationShell() {
   const [mobileOpened, { toggle: toggleMobile, close: closeMobile }] = useDisclosure(false);
 
   const isFamilies = params.get('view') === 'families';
-  const isSetsRoute =
-    location.pathname === '/configurations' ||
+  const isTypes = params.get('view') === 'types';
+  const isDevicesRoute = location.pathname === '/configurations/devices';
+  const isSetsDetailsRoute =
     location.pathname.startsWith('/configurations/sets') ||
     location.pathname.startsWith('/configurations/versions');
+  const isConfigurationsHub =
+    location.pathname === '/configurations' && !isFamilies && !isTypes;
 
   const navItems = [
     {
       to: '/configurations',
-      label: t('configuration.deviceTypes', 'Device types'),
-      icon: <CpuChipIcon style={{ width: 20, height: 20 }} aria-hidden="true" />,
-      active: isSetsRoute && !isFamilies,
+      label: t('configuration.title', 'Configurations'),
+      icon: <RectangleStackIcon style={{ width: 20, height: 20 }} aria-hidden="true" />,
+      active: isConfigurationsHub || isSetsDetailsRoute,
     },
     {
-      to: '/configurations?view=families',
+      to: '/configurations/devices',
+      label: t('configuration.deviceTypes', 'Device types'),
+      icon: <CpuChipIcon style={{ width: 20, height: 20 }} aria-hidden="true" />,
+      active:
+        (isDevicesRoute && !isFamilies) || (location.pathname === '/configurations' && isTypes),
+    },
+    {
+      to: '/configurations/devices?view=families',
       label: t('configuration.deviceFamilies', 'Device families'),
       icon: <Squares2X2Icon style={{ width: 20, height: 20 }} aria-hidden="true" />,
-      active: isSetsRoute && isFamilies,
+      active:
+        (isDevicesRoute && isFamilies) || (location.pathname === '/configurations' && isFamilies),
     },
     {
       to: '/configurations/rules',

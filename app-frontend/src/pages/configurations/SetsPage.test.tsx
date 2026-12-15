@@ -272,4 +272,14 @@ describe('device overview', () => {
     expect(screen.getByRole('button', { name: 'Create' })).toBeDisabled();
     role.supervisor = false;
   });
+
+  it('displays status column and status badges for device types and device families', async () => {
+    role.administrator = false;
+    showSets();
+
+    expect(await screen.findByRole('button', { name: 'Vacuum' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Status' })).toBeInTheDocument();
+    // Vacuum and Toaster have configured sets in mock
+    expect(screen.getAllByText('Configured').length).toBeGreaterThanOrEqual(1);
+  });
 });

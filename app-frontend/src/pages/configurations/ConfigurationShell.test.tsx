@@ -13,6 +13,7 @@ describe('ConfigurationShell vertical sidebar navigation', () => {
           children: [
             { path: '/', element: <div>Home Page Content</div> },
             { path: '/configurations', element: <div>Sets Page Content</div> },
+            { path: '/configurations/devices', element: <div>Device Types Content</div> },
             { path: '/configurations/rules', element: <div>Rules Page Content</div> },
             { path: '/configurations/effective', element: <div>Effective Config Content</div> },
             { path: '/configurations/preview', element: <div>Preview Page Content</div> },
@@ -42,13 +43,17 @@ describe('ConfigurationShell vertical sidebar navigation', () => {
       'href',
       '/',
     );
-    expect(within(nav).getByRole('link', { name: 'Device types' })).toHaveAttribute(
+    expect(within(nav).getByRole('link', { name: 'Configurations' })).toHaveAttribute(
       'href',
       '/configurations',
     );
+    expect(within(nav).getByRole('link', { name: 'Device types' })).toHaveAttribute(
+      'href',
+      '/configurations/devices',
+    );
     expect(within(nav).getByRole('link', { name: 'Device families' })).toHaveAttribute(
       'href',
-      '/configurations?view=families',
+      '/configurations/devices?view=families',
     );
     expect(within(nav).getByRole('link', { name: 'Rules' })).toHaveAttribute(
       'href',
@@ -66,19 +71,30 @@ describe('ConfigurationShell vertical sidebar navigation', () => {
     expect(screen.getByText('Sets Page Content')).toBeInTheDocument();
   });
 
-  it('sets active state on Device types by default when at /configurations', () => {
+  it('sets active state on Configurations by default when at /configurations', () => {
     renderShell('/configurations');
+
+    const configurationsLink = screen.getByRole('link', { name: 'Configurations' });
+    expect(configurationsLink).toHaveAttribute('data-active', 'true');
+    expect(configurationsLink).toHaveAttribute('aria-current', 'page');
+
+    const deviceTypesLink = screen.getByRole('link', { name: 'Device types' });
+    expect(deviceTypesLink).not.toHaveAttribute('data-active');
+  });
+
+  it('sets active state on Device types when at /configurations/devices', () => {
+    renderShell('/configurations/devices');
 
     const deviceTypesLink = screen.getByRole('link', { name: 'Device types' });
     expect(deviceTypesLink).toHaveAttribute('data-active', 'true');
     expect(deviceTypesLink).toHaveAttribute('aria-current', 'page');
 
-    const deviceFamiliesLink = screen.getByRole('link', { name: 'Device families' });
-    expect(deviceFamiliesLink).not.toHaveAttribute('data-active');
+    const configurationsLink = screen.getByRole('link', { name: 'Configurations' });
+    expect(configurationsLink).not.toHaveAttribute('data-active');
   });
 
   it('sets active state on Device families when ?view=families', () => {
-    renderShell('/configurations?view=families');
+    renderShell('/configurations/devices?view=families');
 
     const deviceFamiliesLink = screen.getByRole('link', { name: 'Device families' });
     expect(deviceFamiliesLink).toHaveAttribute('data-active', 'true');

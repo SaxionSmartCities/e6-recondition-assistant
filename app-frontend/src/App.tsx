@@ -7,6 +7,7 @@ import { ToastContainer } from 'react-toastify';
 import WorkflowPage from './pages/workflow/WorkflowPage';
 import {
   SetsPage,
+  ConfigurationsPage,
   VersionsPage,
   VersionPage,
   DraftEditor,
@@ -31,7 +32,8 @@ const router = createBrowserRouter([
           {
             element: <ConfigurationShell />,
             children: [
-              { path: '/configurations', element: <SetsPage /> },
+              { path: '/configurations', element: <ConfigurationsPage /> },
+              { path: '/configurations/devices', element: <SetsPage /> },
               { path: '/configurations/rules', element: <RulesPage /> },
               { path: '/configurations/effective', element: <EffectiveConfigurationPage /> },
               { path: '/configurations/preview', element: <WorkflowPreviewPage /> },
