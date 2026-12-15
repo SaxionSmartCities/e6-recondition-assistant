@@ -105,7 +105,7 @@ export default function RulesPage() {
         : 'configuration.network';
 
   return (
-    <Container fluid py="lg">
+    <Container size="xxl" ml={0} py="lg">
       <Stack>
         <Title order={1}>{t('configuration.rules')}</Title>
         <Group align="end">
