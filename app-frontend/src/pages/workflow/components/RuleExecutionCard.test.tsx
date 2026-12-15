@@ -25,8 +25,8 @@ const payload: WorkflowPayload = {
         {
           ruleId: 'r1',
           type: 'SAFETY_GATE',
-          displayName: 'Is battery damaged?',
-          instructions: 'Inspect battery casing for swelling.',
+          displayName: 'Battery Damage',
+          instructions: 'Is the battery swollen, leaking, or cracked?',
           hazardousAnswer: 'YES',
         },
       ],
@@ -67,8 +67,8 @@ describe('RuleExecutionCard', () => {
     );
 
     expect(screen.getAllByText('Safety Inspection').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Is battery damaged?').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Inspect battery casing for swelling.').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Battery Damage').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Is the battery swollen, leaking, or cracked?').length).toBeGreaterThan(0);
 
     const yesRadio = screen.getByLabelText('Yes');
     const noRadio = screen.getByLabelText('No');

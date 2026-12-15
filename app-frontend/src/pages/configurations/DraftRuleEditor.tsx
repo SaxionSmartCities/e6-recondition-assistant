@@ -91,6 +91,12 @@ export function DraftRuleEditor({
       />
       <TextInput
         label={t('configuration.ruleName')}
+        placeholder={ruleType === 'SAFETY_GATE' ? t('configuration.riskFactorPlaceholder', 'e.g. Power Cable Damage') : undefined}
+        description={
+          ruleType === 'SAFETY_GATE'
+            ? t('configuration.riskFactorHeaderDesc', 'Short header about the risk factor being checked')
+            : undefined
+        }
         disabled={!!createdRuleId}
         value={ruleName}
         onChange={(e) => {
@@ -131,6 +137,12 @@ export function DraftRuleEditor({
       />
       <TextInput
         label={t('configuration.description')}
+        placeholder={ruleType === 'SAFETY_GATE' ? t('configuration.safetyQuestionPlaceholder', 'e.g. Is the power cable, plug, or battery connector damaged?') : undefined}
+        description={
+          ruleType === 'SAFETY_GATE'
+            ? t('configuration.safetyQuestionDesc', 'Safety question presented to the operator')
+            : undefined
+        }
         disabled={!!createdRuleId}
         value={prompt}
         onChange={(e) => {

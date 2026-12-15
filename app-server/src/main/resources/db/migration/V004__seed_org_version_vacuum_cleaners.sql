@@ -52,20 +52,20 @@ INSERT INTO public.rule (id, record_version, created_at, created_by, modified_at
                          rule_key, rule_type, display_name, hazardous_answer,
                          prompt, global, organization_id, device_family_id, risk_characteristic_id)
 VALUES  (power_cable_id, 1, now(), supervisor1_user_id, now(), supervisor1_user_id,
-         'power_cable', 'SAFETY_GATE', 'Is the power cable, plug, or battery connector damaged?', 'YES',
-         NULL, TRUE, recas_org_id, NULL,
+         'power_cable', 'SAFETY_GATE', 'Power Cable Damage', 'YES',
+         'Is the power cable, plug, or battery connector damaged?', TRUE, recas_org_id, NULL,
          (select id from risk_characteristic where code = 'MAINS_VOLTAGE_EXPOSURE')),
         (burnt_smell_id, 1, now(), supervisor1_user_id, now(), supervisor1_user_id,
-         'burnt_smell', 'SAFETY_GATE', 'Are there signs of burning, melting, or strong burnt smell?', 'YES',
-         NULL, TRUE, recas_org_id, NULL,
+         'burnt_smell', 'SAFETY_GATE', 'Burning or Melting Signs', 'YES',
+         'Are there signs of burning, melting, or strong burnt smell?', TRUE, recas_org_id, NULL,
          (select id from risk_characteristic where code = 'MAINS_VOLTAGE_EXPOSURE')),
         (leaking_battery_id, 1, now(), supervisor1_user_id, now(), supervisor1_user_id,
-         'leaking_battery', 'SAFETY_GATE', 'Is the battery swollen, leaking, or cracked?', 'YES',
-         NULL, TRUE,  recas_org_id, NULL,
+         'leaking_battery', 'SAFETY_GATE', 'Battery Damage or Leakage', 'YES',
+         'Is the battery swollen, leaking, or cracked?', TRUE,  recas_org_id, NULL,
          (select id from risk_characteristic where code = 'BATTERY_PRESENT')),
         (liquid_inside_id, 1, now(), supervisor1_user_id, now(), supervisor1_user_id,
-         'liquid_inside', 'SAFETY_GATE', 'Is liquid visible inside the dust compartment or motor area?', 'YES',
-         NULL, TRUE, recas_org_id, NULL,
+         'liquid_inside', 'SAFETY_GATE', 'Internal Liquid Ingress', 'YES',
+         'Is liquid visible inside the dust compartment or motor area?', TRUE, recas_org_id, NULL,
          (select id from risk_characteristic where code = 'MAINS_VOLTAGE_EXPOSURE')),
         (housing_id, 1, now(), supervisor1_user_id, now(), supervisor1_user_id,
          'housing', 'INSPECTION_POINT', 'Housing (Cracks/Seams)', NULL,
@@ -138,8 +138,8 @@ INSERT INTO public.rule (id, record_version, created_at, created_by, modified_at
                          rule_key, rule_type, display_name,
                          prompt, global, organization_id, device_family_id)
 VALUES (serial_number_id, 1, now(), supervisor1_user_id, now(), supervisor1_user_id,
-        'serial_number', 'INSPECTION_POINT', 'Is Serial Number Tag present?',
-        NULL, TRUE, recas_org_id, NULL);
+        'serial_number', 'INSPECTION_POINT', 'Serial Number Tag',
+        'Is Serial Number Tag present?', TRUE, recas_org_id, NULL);
 
 INSERT INTO public.configuration_set (id, created_at, created_by, modified_at, modified_by,
                                       display_name, scope_type, organization_id, device_type_id)

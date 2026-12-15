@@ -65,11 +65,11 @@ public class Rule extends AbstractIdentifiable<Long> implements Auditable {
   @Column(name = "corrective_action")
   private String correctiveAction;
 
-  /** Display name or question text of the rule. */
+  /** Short header about the risk factor or check. */
   @Column(name = "display_name", nullable = false)
   private String displayName;
 
-  /** Detailed description or instructions for the rule. */
+  /** Question or instruction presented to the operator for the rule. */
   private String prompt;
 
 

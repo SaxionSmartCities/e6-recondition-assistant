@@ -1983,8 +1983,10 @@ components:
           type: string
         displayName:
           type: string
+          description: Short header about the risk factor or check being performed.
         prompt:
           type: string
+          description: Question or instruction presented to the operator.
         global:
           type: boolean
         organization:
@@ -2087,8 +2089,8 @@ components:
         ruleKey: {type: string, minLength: 1}
         ruleType:
           $ref: '#/components/schemas/RuleType'
-        displayName: {type: string, minLength: 1}
-        prompt: {type: string}
+        displayName: {type: string, minLength: 1, description: Short header about the risk factor or check being performed.}
+        prompt: {type: string, description: Question or instruction presented to the operator.}
         global: {type: boolean}
         deviceFamilyId: {type: integer, format: int64, minimum: 1}
         riskCharacteristicId: {type: integer, format: int64, minimum: 1, nullable: true, description: Optional associated risk characteristic for safety gates.}
@@ -2107,8 +2109,8 @@ components:
       properties:
         ruleType:
           $ref: '#/components/schemas/RuleType'
-        displayName: {type: string, minLength: 1}
-        prompt: {type: string}
+        displayName: {type: string, minLength: 1, description: Short header about the risk factor or check being performed.}
+        prompt: {type: string, description: Question or instruction presented to the operator.}
         global: {type: boolean}
         deviceFamilyId: {type: integer, format: int64, minimum: 1}
         recordVersion: {type: integer, format: int32, minimum: 0}
@@ -2245,8 +2247,8 @@ components:
         recordVersion: {type: integer, format: int32}
         ruleKey: {type: string}
         ruleType: {$ref: '#/components/schemas/RuleType'}
-        displayName: {type: string}
-        prompt: {type: string}
+        displayName: {type: string, description: Short header about the risk factor or check being performed.}
+        prompt: {type: string, description: Question or instruction presented to the operator.}
         global: {type: boolean}
         organizationId: {type: integer, format: int64}
         deviceFamilyId: {type: integer, format: int64}
