@@ -1,4 +1,4 @@
-import { createTheme, MantineColorsTuple } from '@mantine/core';
+import { Container, createTheme, MantineColorsTuple, rem } from '@mantine/core';
 
 export const brand: MantineColorsTuple = [
   '#eef4ff',
@@ -78,6 +78,10 @@ export const warning: MantineColorsTuple = [
   '#78350f',
 ];
 
+const CONTAINER_SIZES: Record<string, string> = {
+  xxl: rem(1800),
+};
+
 export const theme = createTheme({
   primaryColor: 'brand',
   fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
@@ -91,4 +95,14 @@ export const theme = createTheme({
   },
   defaultRadius: 'md',
   cursorType: 'pointer',
+  components: {
+    Container: Container.extend({
+      vars: (_, { size }) => ({
+        root: {
+          '--container-size':
+            size !== undefined && size in CONTAINER_SIZES ? CONTAINER_SIZES[size] : undefined,
+        },
+      }),
+    }),
+  },
 });
