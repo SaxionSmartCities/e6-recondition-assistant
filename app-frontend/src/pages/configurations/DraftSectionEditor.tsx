@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Button, Checkbox, Group, Select, Stack, Text, TextInput } from '@mantine/core';
+import { Button, Checkbox, Group, Select, Stack, Table, Text, TextInput } from '@mantine/core';
+import { LinkIcon } from '@heroicons/react/24/outline';
 import { useTranslation } from 'react-i18next';
 import type {
   ConfigurationRuleRead,
@@ -45,6 +46,7 @@ export interface DraftSectionEditorProps {
   saving: boolean;
   setDirty: (v: boolean) => void;
   onSave: () => void;
+  onOpenLinkModal?: () => void;
 }
 
 export function DraftSectionEditor({
@@ -84,6 +86,7 @@ export function DraftSectionEditor({
   saving,
   setDirty,
   onSave,
+  onOpenLinkModal,
 }: DraftSectionEditorProps) {
   const { t } = useTranslation();
   const [selectedRule, setSelectedRule] = useState<string | null>(null);
@@ -172,50 +175,93 @@ export function DraftSectionEditor({
           setDirty(true);
         }}
       />
-      {ruleIds.map((id, index) => (
-        <Group key={id}>
-          <Text>
-            {section.rules.find((r) => r.rule.id === id)?.rule.displayName ??
-              catalogRules.find((r) => r.id === id)?.displayName ??
-              id}
-          </Text>
-          <TextInput
-            style={{ width: 120 }}
-            type="number"
-            min={0}
-            max={10}
-            step={0.1}
-            placeholder={t('configuration.scoreWeight')}
-            value={ruleWeights[id] ?? ''}
-            onChange={(e) => {
-              setRuleWeights({ ...ruleWeights, [id]: e.currentTarget.value });
-              setDirty(true);
-            }}
-          />
+      {ruleIds.length > 0 && (
+        <Table.ScrollContainer minWidth={480}>
+          <Table withTableBorder withRowBorders verticalSpacing="xs">
+            <Table.Thead>
+              <Table.Tr>
+                <Table.Th>{t('configuration.rule', 'Rule')}</Table.Th>
+                <Table.Th style={{ width: 140 }}>{t('configuration.scoreWeight')}</Table.Th>
+                <Table.Th style={{ width: 280, textAlign: 'right' }}>
+                  {t('configuration.actions', 'Actions')}
+                </Table.Th>
+              </Table.Tr>
+            </Table.Thead>
+            <Table.Tbody>
+              {ruleIds.map((id, index) => (
+                <Table.Tr key={id}>
+                  <Table.Td>
+                    <Text size="sm" fw={500}>
+                      {section.rules.find((r) => r.rule.id === id)?.rule.displayName ??
+                        catalogRules.find((r) => r.id === id)?.displayName ??
+                        id}
+                    </Text>
+                  </Table.Td>
+                  <Table.Td>
+                    <TextInput
+                      style={{ width: 120 }}
+                      size="xs"
+                      type="number"
+                      min={0}
+                      max={10}
+                      step={0.1}
+                      placeholder={t('configuration.scoreWeight')}
+                      value={ruleWeights[id] ?? ''}
+                      onChange={(e) => {
+                        setRuleWeights({ ...ruleWeights, [id]: e.currentTarget.value });
+                        setDirty(true);
+                      }}
+                    />
+                  </Table.Td>
+                  <Table.Td>
+                    <Group gap="xs" justify="flex-end" wrap="nowrap">
+                      <Button
+                        size="xs"
+                        variant="default"
+                        style={{ minWidth: 85 }}
+                        disabled={index === 0}
+                        onClick={() => moveRule(index, -1)}
+                      >
+                        {t('configuration.up')}
+                      </Button>
+                      <Button
+                        size="xs"
+                        variant="default"
+                        style={{ minWidth: 85 }}
+                        disabled={index === ruleIds.length - 1}
+                        onClick={() => moveRule(index, 1)}
+                      >
+                        {t('configuration.down')}
+                      </Button>
+                      <Button
+                        size="xs"
+                        color="red"
+                        variant="light"
+                        onClick={() => {
+                          removeRule(id);
+                        }}
+                      >
+                        {t('configuration.removeRule')}
+                      </Button>
+                    </Group>
+                  </Table.Td>
+                </Table.Tr>
+              ))}
+            </Table.Tbody>
+          </Table>
+        </Table.ScrollContainer>
+      )}
+      {onOpenLinkModal && (
+        <Group justify="flex-start">
           <Button
-            size="xs"
-            disabled={index === 0}
-            onClick={() => moveRule(index, -1)}
+            variant="light"
+            leftSection={<LinkIcon className="h-4 w-4" />}
+            onClick={onOpenLinkModal}
           >
-            {t('configuration.up')}
-          </Button>
-          <Button
-            size="xs"
-            disabled={index === ruleIds.length - 1}
-            onClick={() => moveRule(index, 1)}
-          >
-            {t('configuration.down')}
-          </Button>
-          <Button
-            size="xs"
-            onClick={() => {
-              removeRule(id);
-            }}
-          >
-            {t('configuration.removeRule')}
+            {t('configuration.browseCatalog', 'Browse Catalog & Link...')}
           </Button>
         </Group>
-      ))}
+      )}
       <Group align="end">
         <Select
           label={t('configuration.existingRule')}

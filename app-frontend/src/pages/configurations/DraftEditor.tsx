@@ -1,20 +1,24 @@
 import { useCallback, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
+  ActionIcon,
   Alert,
   Badge,
   Breadcrumbs,
   Button,
+  Card,
   Container,
   Grid,
   Group,
   Modal,
+  Paper,
   Select,
   Stack,
   Tabs,
   Text,
   Title,
 } from '@mantine/core';
+import { ChevronDownIcon, ChevronUpIcon, LinkIcon, PlusIcon } from '@heroicons/react/24/outline';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'react-toastify';
 import type {
@@ -47,6 +51,7 @@ import { VersionSettingsCard } from './VersionSettingsCard';
 import { DraftSectionEditor } from './DraftSectionEditor';
 import { DraftRuleEditor } from './DraftRuleEditor';
 import { PublicationReview } from './PublicationReview';
+import { LinkCatalogRuleModal } from './LinkCatalogRuleModal';
 
 export function DraftEditor() {
   const { user } = useAuth();
@@ -130,6 +135,10 @@ export function DraftEditor() {
   const [createdRuleId, setCreatedRuleId] = useState<number | null>(null);
   const [conflicted, setConflicted] = useState(false);
   const [reviewing, setReviewing] = useState(false);
+  const [linkModalOpen, setLinkModalOpen] = useState(false);
+  const [modalSection, setModalSection] = useState<
+    ConfigurationVersionRead['sections'][number] | null
+  >(null);
   useUnsavedChanges(dirty || !!createdRuleId);
   const writable =
     result.data?.version.status === 'DRAFT' && capabilities.canWriteSet(result.data.set);
@@ -179,8 +188,35 @@ export function DraftEditor() {
     }
   }
 
-  function chooseRule(selected: ConfigurationRuleRead | 'new') {
+  function chooseRule(
+    selected: ConfigurationRuleRead | 'new',
+    sectionOverride?: ConfigurationVersionRead['sections'][number],
+  ) {
     if ((dirty || createdRuleId) && !window.confirm(t('configuration.discard'))) return;
+    const targetSection =
+      sectionOverride ?? result.data?.version.sections.find((s) => s.id === editing);
+    if (targetSection && editing !== targetSection.id) {
+      setEditing(targetSection.id);
+      setOrder(String(targetSection.sortOrder));
+      setRequired(targetSection.required);
+      setMode(targetSection.overrideMode);
+      setRuleIds(targetSection.rules.map((r) => r.rule.id));
+      setLowerCutoff(
+        targetSection.scoreLowerCutoff != null ? String(targetSection.scoreLowerCutoff) : '',
+      );
+      setUpperCutoff(
+        targetSection.scoreUpperCutoff != null ? String(targetSection.scoreUpperCutoff) : '',
+      );
+      setResetCutoffs(false);
+      setScrapOnAllScoredRulesFail(!!targetSection.scrapOnAllScoredRulesFail);
+      const weights: Record<number, string> = {};
+      targetSection.rules.forEach((r) => {
+        if (r.scoreWeight != null) {
+          weights[r.rule.id] = String(r.scoreWeight);
+        }
+      });
+      setRuleWeights(weights);
+    }
     setRule(selected);
     setCreatedRuleId(null);
     setRuleKey(selected === 'new' ? '' : selected.ruleKey);
@@ -205,7 +241,7 @@ export function DraftEditor() {
     setPhotoRequired(selected === 'new' ? false : !!selected.photoRequired);
     setFixable(selected === 'new' ? false : !!selected.fixable);
     setCorrectiveAction(selected === 'new' ? '' : (selected.correctiveAction ?? ''));
-    const section = result.data?.version.sections.find((s) => s.id === editing);
+    const section = targetSection ?? result.data?.version.sections.find((s) => s.id === editing);
     setRuleType(
       selected === 'new'
         ? (ruleTypeForPhase(
@@ -214,6 +250,51 @@ export function DraftEditor() {
         : selected.ruleType,
     );
     setDirty(false);
+  }
+
+  function handleLinkRuleFromModal(ruleId: number) {
+    if (!ruleIds.includes(ruleId)) {
+      setRuleIds([...ruleIds, ruleId]);
+      setDirty(true);
+      toast.success(t('configuration.ruleLinked', 'Rule linked successfully.'));
+    }
+  }
+
+  async function moveSection(sectionId: number, delta: -1 | 1) {
+    if (!result.data || !writable || saving) return;
+    const sorted = [...result.data.version.sections].sort((a, b) => a.sortOrder - b.sortOrder);
+    const index = sorted.findIndex((s) => s.id === sectionId);
+    if (index < 0) return;
+    const targetIndex = index + delta;
+    if (targetIndex < 0 || targetIndex >= sorted.length) return;
+
+    const currentSec = sorted[index];
+    const targetSec = sorted[targetIndex];
+
+    setSaving(true);
+    try {
+      await configurationVersions.updateSection(Number(versionId), currentSec.id, {
+        sectionDefinitionKey: currentSec.sectionDefinitionKey,
+        overrideMode: currentSec.overrideMode,
+        required: currentSec.required,
+        sortOrder: targetSec.sortOrder,
+        ruleIds: currentSec.rules.map((r) => r.rule.id),
+        recordVersion: currentSec.recordVersion,
+      });
+      await configurationVersions.updateSection(Number(versionId), targetSec.id, {
+        sectionDefinitionKey: targetSec.sectionDefinitionKey,
+        overrideMode: targetSec.overrideMode,
+        required: targetSec.required,
+        sortOrder: currentSec.sortOrder,
+        ruleIds: targetSec.rules.map((r) => r.rule.id),
+        recordVersion: targetSec.recordVersion,
+      });
+      await result.reload();
+    } catch (e) {
+      result.setError(e);
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function saveRule() {
@@ -383,7 +464,7 @@ export function DraftEditor() {
   const currentEditingSection = result.data?.version.sections.find((s) => s.id === editing);
 
   return (
-    <Container size="md" ml={0} py="xl">
+    <Container size="xl" ml={0} py="xl">
       <Stack>
         <Breadcrumbs>
           <Link to={`/configurations${params.toString() ? `?${params}` : ''}`}>
@@ -457,11 +538,7 @@ export function DraftEditor() {
                 {t('configuration.previewWorkflow', 'Preview workflow')}
               </Button>
               {writable && (
-                <Button
-                  color="green"
-                  size="sm"
-                  onClick={() => setPublishModalOpen(true)}
-                >
+                <Button color="green" size="sm" onClick={() => setPublishModalOpen(true)}>
                   {t('configuration.reviewAndPublish', 'Review Impact & Publish')}
                 </Button>
               )}
@@ -543,147 +620,296 @@ export function DraftEditor() {
                     <Text>{t('configuration.emptySections')}</Text>
                   )}
                   <Grid>
-                    <Grid.Col span={{ base: 12, md: 4 }}>
-                      <Stack>
-                        <Title order={2}>{t('configuration.sections')}</Title>
+                    <Grid.Col span={{ base: 12, md: 5 }}>
+                      <Stack gap="md">
+                        <Group justify="space-between" align="center">
+                          <Title order={2}>
+                            {t('configuration.sectionsAndRules', 'Sections & Rules')}
+                          </Title>
+                          <Badge variant="light">
+                            {result.data.version.sections.length}{' '}
+                            {t('configuration.sections', 'Sections')}
+                          </Badge>
+                        </Group>
                         {[...result.data.version.sections]
                           .sort((a, b) => a.sortOrder - b.sortOrder)
-                          .map((section) => (
-                            <Button
-                              key={section.id}
-                              variant={editing === section.id ? 'filled' : 'light'}
-                              aria-pressed={editing === section.id}
-                              disabled={!writable || saving}
-                              onClick={() => choose(section)}
-                            >
-                              {section.sortOrder}. {section.sectionDefinitionKey}
-                            </Button>
-                          ))}
+                          .map((section, sIndex, sArray) => {
+                            const isSelectedSection = editing === section.id;
+                            return (
+                              <Card
+                                key={section.id}
+                                withBorder
+                                p="sm"
+                                radius="md"
+                                style={{
+                                  borderColor: isSelectedSection
+                                    ? 'var(--mantine-color-blue-filled)'
+                                    : undefined,
+                                }}
+                              >
+                                <Stack gap="xs">
+                                  <Group justify="space-between" align="center" wrap="nowrap">
+                                    <Group gap="xs" align="center" style={{ flex: 1 }}>
+                                      <Button
+                                        variant={isSelectedSection && !rule ? 'filled' : 'light'}
+                                        aria-pressed={isSelectedSection}
+                                        disabled={!writable || saving}
+                                        onClick={() => choose(section)}
+                                        size="xs"
+                                      >
+                                        {section.sortOrder}. {section.sectionDefinitionKey}
+                                      </Button>
+                                      {section.required && (
+                                        <Badge size="xs" color="blue">
+                                          {t('configuration.required')}
+                                        </Badge>
+                                      )}
+                                      {section.scoreLowerCutoff != null && (
+                                        <Badge size="xs" color="violet">
+                                          {section.scoreLowerCutoff} - {section.scoreUpperCutoff}
+                                        </Badge>
+                                      )}
+                                      {!isFamilySet && section.overrideMode && (
+                                        <Badge size="xs" variant="outline">
+                                          {section.overrideMode}
+                                        </Badge>
+                                      )}
+                                    </Group>
+
+                                    {writable && (
+                                      <Group gap={4}>
+                                        <ActionIcon
+                                          size="xs"
+                                          variant="subtle"
+                                          disabled={saving || sIndex === 0}
+                                          onClick={() => void moveSection(section.id, -1)}
+                                          aria-label={t('configuration.up')}
+                                        >
+                                          <ChevronUpIcon className="h-3.5 w-3.5" />
+                                        </ActionIcon>
+                                        <ActionIcon
+                                          size="xs"
+                                          variant="subtle"
+                                          disabled={saving || sIndex === sArray.length - 1}
+                                          onClick={() => void moveSection(section.id, 1)}
+                                          aria-label={t('configuration.down')}
+                                        >
+                                          <ChevronDownIcon className="h-3.5 w-3.5" />
+                                        </ActionIcon>
+                                      </Group>
+                                    )}
+                                  </Group>
+
+                                  <Stack gap="xs" ml="xs" mt="xs">
+                                    {section.rules.length === 0 ? (
+                                      <Text size="xs" c="dimmed">
+                                        {t('configuration.emptyRules', 'No rules in this section.')}
+                                      </Text>
+                                    ) : (
+                                      section.rules.map(({ rule: item, scoreWeight }) => {
+                                        const isRuleSelected =
+                                          isSelectedSection &&
+                                          rule &&
+                                          rule !== 'new' &&
+                                          rule.id === item.id;
+                                        return (
+                                          <Paper
+                                            key={item.id}
+                                            withBorder
+                                            p="xs"
+                                            radius="sm"
+                                            bg={
+                                              isRuleSelected
+                                                ? 'var(--mantine-color-blue-light)'
+                                                : 'var(--mantine-color-gray-0)'
+                                            }
+                                            style={{
+                                              borderColor: isRuleSelected
+                                                ? 'var(--mantine-color-blue-filled)'
+                                                : undefined,
+                                            }}
+                                          >
+                                            <Group
+                                              justify="space-between"
+                                              align="center"
+                                              wrap="nowrap"
+                                            >
+                                              <Stack gap={2} style={{ flex: 1, minWidth: 0 }}>
+                                                <Group gap="xs" align="center">
+                                                  <Text size="xs" fw={600} truncate>
+                                                    • {item.displayName}
+                                                  </Text>
+                                                  <Badge
+                                                    size="xs"
+                                                    color={
+                                                      item.ruleType === 'SAFETY_GATE'
+                                                        ? 'red'
+                                                        : item.ruleType === 'INSPECTION_POINT'
+                                                          ? 'blue'
+                                                          : 'teal'
+                                                    }
+                                                  >
+                                                    {t(
+                                                      `configuration.ruleTypes.${item.ruleType}`,
+                                                      item.ruleType,
+                                                    )}
+                                                  </Badge>
+                                                  {scoreWeight != null && (
+                                                    <Badge size="xs" variant="outline">
+                                                      {t('configuration.ruleWeight', {
+                                                        weight: scoreWeight,
+                                                      })}
+                                                    </Badge>
+                                                  )}
+                                                </Group>
+                                                <Text size="xs" c="dimmed" truncate>
+                                                  {item.ruleKey}
+                                                  {item.prompt ? ` · ${item.prompt}` : ''}
+                                                </Text>
+                                              </Stack>
+
+                                              {writable &&
+                                                capabilities.canWriteRule(item.organizationId) && (
+                                                  <Button
+                                                    size="xs"
+                                                    variant={isRuleSelected ? 'filled' : 'light'}
+                                                    onClick={() => chooseRule(item, section)}
+                                                  >
+                                                    {t('configuration.editRule')}
+                                                  </Button>
+                                                )}
+                                            </Group>
+                                          </Paper>
+                                        );
+                                      })
+                                    )}
+
+                                    {writable && (
+                                      <Group gap="xs" mt={4}>
+                                        <Button
+                                          size="xs"
+                                          variant="light"
+                                          leftSection={<LinkIcon className="h-3.5 w-3.5" />}
+                                          onClick={() => {
+                                            if (editing !== section.id) choose(section);
+                                            setModalSection(section);
+                                            setLinkModalOpen(true);
+                                          }}
+                                        >
+                                          {t('configuration.linkFromCatalog', 'Link from Catalog')}
+                                        </Button>
+                                        <Button
+                                          size="xs"
+                                          variant="light"
+                                          leftSection={<PlusIcon className="h-3.5 w-3.5" />}
+                                          onClick={() => chooseRule('new', section)}
+                                        >
+                                          {t('configuration.addRule')}
+                                        </Button>
+                                      </Group>
+                                    )}
+                                  </Stack>
+                                </Stack>
+                              </Card>
+                            );
+                          })}
                       </Stack>
                     </Grid.Col>
-                    <Grid.Col span={{ base: 12, md: 8 }}>
-                      {editing == null && <Text>{t('configuration.selectSection')}</Text>}
-                      {writable &&
-                        result.data.version.sections
-                          .filter((section) => editing === section.id)
-                          .map((section) => (
-                            <Stack key={section.id} gap="xs">
-                              <Group>
-                                <Text fw={600}>
-                                  {section.sortOrder}. {section.sectionDefinitionKey}
-                                </Text>
+
+                    <Grid.Col span={{ base: 12, md: 7 }}>
+                      {editing == null && !rule && (
+                        <Paper withBorder p="xl" radius="md" ta="center">
+                          <Stack align="center" gap="xs">
+                            <Title order={3}>
+                              {t('configuration.configurationInspector', 'Configuration Inspector')}
+                            </Title>
+                            <Text c="dimmed" size="sm">
+                              {t(
+                                'configuration.selectToInspect',
+                                'Select a section or rule from the tree on the left to view and edit its details.',
+                              )}
+                            </Text>
+                          </Stack>
+                        </Paper>
+                      )}
+
+                      {writable && editing != null && rule && (
+                        <Paper withBorder p="md" radius="md">
+                          <Stack gap="md">
+                            <Group justify="space-between" align="center">
+                              <Group gap="xs">
+                                <Title order={3}>
+                                  {rule === 'new'
+                                    ? t('configuration.addRule')
+                                    : `${t('configuration.ruleInspector', 'Rule Inspector')}: ${rule.displayName}`}
+                                </Title>
+                                <Badge
+                                  color={
+                                    ruleType === 'SAFETY_GATE'
+                                      ? 'red'
+                                      : ruleType === 'INSPECTION_POINT'
+                                        ? 'blue'
+                                        : 'teal'
+                                  }
+                                >
+                                  {t(`configuration.ruleTypes.${ruleType}`, ruleType)}
+                                </Badge>
                               </Group>
-                              {section.rules.map(({ rule: item, scoreWeight }) => (
-                                <Group key={item.id}>
-                                  <Text>
-                                    • {item.displayName} ({item.ruleKey}, {item.ruleType}
-                                    {scoreWeight != null
-                                      ? `, ${t('configuration.ruleWeight', { weight: scoreWeight })}`
-                                      : ''}
-                                    )
-                                  </Text>
-                                  {writable && capabilities.canWriteRule(item.organizationId) && (
-                                    <Button size="xs" onClick={() => chooseRule(item)}>
-                                      {t('configuration.editRule')}
-                                    </Button>
-                                  )}
-                                </Group>
-                              ))}
-                              {editing === section.id && !rule && currentEditingSection && (
-                                <DraftSectionEditor
-                                  section={currentEditingSection}
-                                  isFamilySet={isFamilySet}
-                                  order={order}
-                                  setOrder={setOrder}
-                                  required={required}
-                                  setRequired={setRequired}
-                                  mode={mode}
-                                  setMode={setMode}
-                                  lowerCutoff={lowerCutoff}
-                                  setLowerCutoff={setLowerCutoff}
-                                  upperCutoff={upperCutoff}
-                                  setUpperCutoff={setUpperCutoff}
-                                  resetCutoffs={resetCutoffs}
-                                  setResetCutoffs={setResetCutoffs}
-                                  scrapOnAllScoredRulesFail={scrapOnAllScoredRulesFail}
-                                  setScrapOnAllScoredRulesFail={setScrapOnAllScoredRulesFail}
-                                  ruleIds={ruleIds}
-                                  ruleWeights={ruleWeights}
-                                  setRuleWeights={setRuleWeights}
-                                  moveRule={move}
-                                  removeRule={(id) => {
-                                    setRuleIds(ruleIds.filter((item) => item !== id));
-                                    setDirty(true);
-                                  }}
-                                  linkRule={(id) => {
-                                    setRuleIds([...ruleIds, id]);
-                                    setDirty(true);
-                                  }}
-                                  catalogRules={catalog.data ?? []}
-                                  catalogError={catalog.error}
-                                  reloadCatalog={() => void catalog.reload()}
-                                  deviceOrFamilyError={isFamilySet ? familyInfo.error : device.error}
-                                  reloadDeviceOrFamily={() =>
-                                    void (isFamilySet ? familyInfo.reload() : device.reload())
-                                  }
-                                  effectiveFamilyId={effectiveFamilyId}
-                                  scopeType={result.data?.set?.scopeType}
-                                  organizationId={result.data?.set?.organizationId}
-                                  sectionPhaseType={
-                                    definitions.data?.find((d) => d.key === section.sectionDefinitionKey)
-                                      ?.phaseType
-                                  }
-                                  conflicted={conflicted}
-                                  dirty={dirty}
-                                  saving={saving}
-                                  setDirty={setDirty}
-                                  onSave={() => void save()}
-                                />
-                              )}
-                              {editing === section.id && (
-                                <>
-                                  <Button size="xs" onClick={() => chooseRule('new')}>
-                                    {t('configuration.addRule')}
-                                  </Button>
-                                  {rule && (
-                                    <DraftRuleEditor
-                                      rule={rule}
-                                      createdRuleId={createdRuleId}
-                                      conflicted={conflicted}
-                                      saving={saving}
-                                      ruleKey={ruleKey}
-                                      setRuleKey={setRuleKey}
-                                      ruleName={ruleName}
-                                      setRuleName={setRuleName}
-                                      ruleType={ruleType}
-                                      setRuleType={setRuleType}
-                                      prompt={prompt}
-                                      setPrompt={setPrompt}
-                                      family={family}
-                                      setFamily={setFamily}
-                                      handlingInstructions={handlingInstructions}
-                                      setHandlingInstructions={setHandlingInstructions}
-                                      hazardousAnswer={hazardousAnswer}
-                                      setHazardousAnswer={setHazardousAnswer}
-                                      safetyPriority={safetyPriority}
-                                      setSafetyPriority={setSafetyPriority}
-                                      riskCharacteristicId={riskCharacteristicId}
-                                      setRiskCharacteristicId={setRiskCharacteristicId}
-                                      riskCharacteristics={riskCharacteristics.data ?? []}
-                                      scrapOnFailure={scrapOnFailure}
-                                      setScrapOnFailure={setScrapOnFailure}
-                                      photoRequired={photoRequired}
-                                      setPhotoRequired={setPhotoRequired}
-                                      fixable={fixable}
-                                      setFixable={setFixable}
-                                      correctiveAction={correctiveAction}
-                                      setCorrectiveAction={setCorrectiveAction}
-                                      setDirty={setDirty}
-                                      onSave={() => void saveRule()}
-                                    />
-                                  )}
-                                </>
-                              )}
+                              <Button
+                                variant="subtle"
+                                size="xs"
+                                onClick={() => {
+                                  if (
+                                    (dirty || createdRuleId) &&
+                                    !window.confirm(t('configuration.discard'))
+                                  )
+                                    return;
+                                  setRule(null);
+                                  setDirty(false);
+                                  setCreatedRuleId(null);
+                                }}
+                              >
+                                {t('configuration.inspectSection', 'Back to Section')}
+                              </Button>
+                            </Group>
+
+                            <DraftRuleEditor
+                              rule={rule}
+                              createdRuleId={createdRuleId}
+                              conflicted={conflicted}
+                              saving={saving}
+                              ruleKey={ruleKey}
+                              setRuleKey={setRuleKey}
+                              ruleName={ruleName}
+                              setRuleName={setRuleName}
+                              ruleType={ruleType}
+                              setRuleType={setRuleType}
+                              prompt={prompt}
+                              setPrompt={setPrompt}
+                              family={family}
+                              setFamily={setFamily}
+                              handlingInstructions={handlingInstructions}
+                              setHandlingInstructions={setHandlingInstructions}
+                              hazardousAnswer={hazardousAnswer}
+                              setHazardousAnswer={setHazardousAnswer}
+                              safetyPriority={safetyPriority}
+                              setSafetyPriority={setSafetyPriority}
+                              riskCharacteristicId={riskCharacteristicId}
+                              setRiskCharacteristicId={setRiskCharacteristicId}
+                              riskCharacteristics={riskCharacteristics.data ?? []}
+                              scrapOnFailure={scrapOnFailure}
+                              setScrapOnFailure={setScrapOnFailure}
+                              photoRequired={photoRequired}
+                              setPhotoRequired={setPhotoRequired}
+                              fixable={fixable}
+                              setFixable={setFixable}
+                              correctiveAction={correctiveAction}
+                              setCorrectiveAction={setCorrectiveAction}
+                              setDirty={setDirty}
+                              onSave={() => void saveRule()}
+                            />
+
+                            <Group justify="flex-end" gap="xs">
                               <Button
                                 variant="default"
                                 disabled={saving}
@@ -693,7 +919,6 @@ export function DraftEditor() {
                                     !window.confirm(t('configuration.discard'))
                                   )
                                     return;
-                                  setEditing(null);
                                   setRule(null);
                                   setDirty(false);
                                   setCreatedRuleId(null);
@@ -702,8 +927,110 @@ export function DraftEditor() {
                               >
                                 {t('cancel')}
                               </Button>
-                            </Stack>
-                          ))}
+                            </Group>
+                          </Stack>
+                        </Paper>
+                      )}
+
+                      {writable && editing != null && !rule && currentEditingSection && (
+                        <Paper withBorder p="md" radius="md">
+                          <Stack gap="md">
+                            <Group justify="space-between" align="center">
+                              <Group gap="xs">
+                                <Title order={3}>
+                                  {t('configuration.sectionInspector', 'Section Inspector')}:{' '}
+                                  {currentEditingSection.sortOrder}.{' '}
+                                  {currentEditingSection.sectionDefinitionKey}
+                                </Title>
+                                {currentEditingSection.required && (
+                                  <Badge color="blue">{t('configuration.required')}</Badge>
+                                )}
+                              </Group>
+                              <Button
+                                variant="subtle"
+                                size="xs"
+                                onClick={() => {
+                                  if (dirty && !window.confirm(t('configuration.discard'))) return;
+                                  setEditing(null);
+                                  setDirty(false);
+                                }}
+                              >
+                                {t('configuration.closeInspector', 'Close')}
+                              </Button>
+                            </Group>
+
+                            <DraftSectionEditor
+                              section={currentEditingSection}
+                              isFamilySet={isFamilySet}
+                              order={order}
+                              setOrder={setOrder}
+                              required={required}
+                              setRequired={setRequired}
+                              mode={mode}
+                              setMode={setMode}
+                              lowerCutoff={lowerCutoff}
+                              setLowerCutoff={setLowerCutoff}
+                              upperCutoff={upperCutoff}
+                              setUpperCutoff={setUpperCutoff}
+                              resetCutoffs={resetCutoffs}
+                              setResetCutoffs={setResetCutoffs}
+                              scrapOnAllScoredRulesFail={scrapOnAllScoredRulesFail}
+                              setScrapOnAllScoredRulesFail={setScrapOnAllScoredRulesFail}
+                              ruleIds={ruleIds}
+                              ruleWeights={ruleWeights}
+                              setRuleWeights={setRuleWeights}
+                              moveRule={move}
+                              removeRule={(id) => {
+                                setRuleIds(ruleIds.filter((item) => item !== id));
+                                setDirty(true);
+                              }}
+                              linkRule={(id) => {
+                                setRuleIds([...ruleIds, id]);
+                                setDirty(true);
+                              }}
+                              catalogRules={catalog.data ?? []}
+                              catalogError={catalog.error}
+                              reloadCatalog={() => void catalog.reload()}
+                              deviceOrFamilyError={isFamilySet ? familyInfo.error : device.error}
+                              reloadDeviceOrFamily={() =>
+                                void (isFamilySet ? familyInfo.reload() : device.reload())
+                              }
+                              effectiveFamilyId={effectiveFamilyId}
+                              scopeType={result.data?.set?.scopeType}
+                              organizationId={result.data?.set?.organizationId}
+                              sectionPhaseType={
+                                definitions.data?.find(
+                                  (d) => d.key === currentEditingSection.sectionDefinitionKey,
+                                )?.phaseType
+                              }
+                              conflicted={conflicted}
+                              dirty={dirty}
+                              saving={saving}
+                              setDirty={setDirty}
+                              onSave={() => void save()}
+                              onOpenLinkModal={() => {
+                                setModalSection(currentEditingSection);
+                                setLinkModalOpen(true);
+                              }}
+                            />
+
+                            <Group justify="flex-end" gap="xs">
+                              <Button
+                                variant="default"
+                                disabled={saving}
+                                onClick={() => {
+                                  if (dirty && !window.confirm(t('configuration.discard'))) return;
+                                  setEditing(null);
+                                  setDirty(false);
+                                  setConflicted(false);
+                                }}
+                              >
+                                {t('cancel')}
+                              </Button>
+                            </Group>
+                          </Stack>
+                        </Paper>
+                      )}
                     </Grid.Col>
                   </Grid>
                 </Stack>
@@ -754,11 +1081,34 @@ export function DraftEditor() {
               versionId={result.data.version.id}
               onPublished={() => {
                 setPublishModalOpen(false);
-                toast.success(t('configuration.versionPublished', 'Version published successfully.'));
-                navigate(`/configurations/versions/${result.data?.version.id}${params.toString() ? `?${params}` : ''}`);
+                toast.success(
+                  t('configuration.versionPublished', 'Version published successfully.'),
+                );
+                navigate(
+                  `/configurations/versions/${result.data?.version.id}${params.toString() ? `?${params}` : ''}`,
+                );
               }}
             />
           </Modal>
+        )}
+        {writable && result.data && modalSection && (
+          <LinkCatalogRuleModal
+            opened={linkModalOpen}
+            onClose={() => {
+              setLinkModalOpen(false);
+              setModalSection(null);
+            }}
+            sectionTitle={`${modalSection.sortOrder}. ${modalSection.sectionDefinitionKey}`}
+            sectionPhaseType={
+              definitions.data?.find((d) => d.key === modalSection.sectionDefinitionKey)?.phaseType
+            }
+            catalogRules={catalog.data ?? []}
+            alreadyLinkedRuleIds={ruleIds}
+            effectiveFamilyId={effectiveFamilyId}
+            scopeType={result.data.set?.scopeType}
+            organizationId={result.data.set?.organizationId}
+            onLinkRule={handleLinkRuleFromModal}
+          />
         )}
       </Stack>
     </Container>

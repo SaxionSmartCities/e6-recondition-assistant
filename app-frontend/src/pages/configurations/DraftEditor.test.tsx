@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { DraftEditor } from './DraftEditor';
@@ -86,7 +86,7 @@ vi.mock('../../services/device-families.service', () => ({
   deviceFamiliesService: { searchDeviceFamilies: vi.fn(), getDeviceFamily: vi.fn() },
 }));
 
-function show(status: string, sectionKey = 'safety') {
+function show(status: string, sectionKey = 'safety', initialRules: Array<{ rule: any; scoreWeight?: number }> = []) {
   vi.mocked(configurationSets.listConfigurationSets).mockResolvedValue({
     data: [{ id: 1, scopeType: 'GLOBAL' }],
   } as never);
@@ -104,7 +104,7 @@ function show(status: string, sectionKey = 'safety') {
           sortOrder: 1,
           required: true,
           overrideMode: 'INHERIT',
-          rules: [],
+          rules: initialRules,
         },
       ],
     },
@@ -430,6 +430,37 @@ describe('version workspace', () => {
     );
   });
 
+  it('moves rules up and down in section inspector table', async () => {
+    role.administrator = true;
+    vi.mocked(configurationVersions.updateSection).mockResolvedValue({ data: {} } as never);
+    show('DRAFT', 'safety', [
+      { rule: { id: 7, ruleKey: 'first', displayName: 'First rule', ruleType: 'SAFETY_GATE' } },
+      { rule: { id: 8, ruleKey: 'second', displayName: 'Second rule', ruleType: 'SAFETY_GATE' } },
+    ]);
+    fireEvent.click(await screen.findByRole('button', { name: '1. safety' }));
+
+    const table = screen.getByRole('table');
+    const upButtons = within(table).getAllByRole('button', { name: 'Move up' });
+    const downButtons = within(table).getAllByRole('button', { name: 'Move down' });
+    expect(upButtons).toHaveLength(2);
+    expect(downButtons).toHaveLength(2);
+    expect(upButtons[0]).toBeDisabled();
+    expect(downButtons[0]).toBeEnabled();
+    expect(upButtons[1]).toBeEnabled();
+    expect(downButtons[1]).toBeDisabled();
+
+    // Move first rule down
+    fireEvent.click(downButtons[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(configurationVersions.updateSection).toHaveBeenCalledWith(
+        2,
+        3,
+        expect.objectContaining({ ruleIds: [8, 7] }),
+      ),
+    );
+  });
+
   it('requires review after a conflict and preserves inputs', async () => {
     role.administrator = true;
     vi.mocked(configurationVersions.updateSection).mockRejectedValueOnce({
@@ -733,5 +764,58 @@ describe('version workspace', () => {
     expect(reviewBtn).toBeInTheDocument();
     fireEvent.click(reviewBtn);
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('renders two-panel master-detail builder with sections tree and contextual inspectors', async () => {
+    role.administrator = true;
+    show('DRAFT');
+    // Initially shows placeholder inspector
+    expect(await screen.findByText('Configuration Inspector')).toBeInTheDocument();
+    expect(
+      screen.getByText('Select a section or rule from the tree on the left to view and edit its details.'),
+    ).toBeInTheDocument();
+
+    // Clicking section button opens Section Inspector
+    fireEvent.click(screen.getByRole('button', { name: '1. safety' }));
+    expect(await screen.findByText('Section Inspector: 1. safety')).toBeInTheDocument();
+    expect(screen.getByLabelText('Order')).toHaveValue(1);
+
+    // Clicking Add rule opens Rule Inspector
+    fireEvent.click(screen.getByRole('button', { name: 'Add rule' }));
+    expect(await screen.findByText('Rule type')).toBeInTheDocument();
+    expect(screen.getByLabelText('Rule name')).toBeInTheDocument();
+
+    // Clicking Back to Section returns to Section Inspector
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Section' }));
+    expect(await screen.findByText('Section Inspector: 1. safety')).toBeInTheDocument();
+  });
+
+  it('opens LinkCatalogRuleModal and allows linking rule from catalog', async () => {
+    role.administrator = true;
+    show('DRAFT');
+    expect(await screen.findByRole('button', { name: '1. safety' })).toBeInTheDocument();
+
+    // Click Link from Catalog on the tree node
+    const linkCatalogBtn = screen.getByRole('button', { name: 'Link from Catalog' });
+    fireEvent.click(linkCatalogBtn);
+
+    // Modal opens
+    const modal = await screen.findByRole('dialog');
+    expect(within(modal).getByText('Link Rule from Catalog')).toBeInTheDocument();
+    expect(
+      within(modal).getByPlaceholderText('Search rules by name, key, or prompt...'),
+    ).toBeInTheDocument();
+
+    // Existing check rule from catalog is available to link
+    expect(within(modal).getByText('Existing check')).toBeInTheDocument();
+    const linkBtn = within(modal).getByRole('button', { name: 'Link rule' });
+    fireEvent.click(linkBtn);
+    expect(within(modal).getByText('Already linked')).toBeInTheDocument();
+
+    // Click close
+    fireEvent.click(within(modal).getByRole('button', { name: 'Close' }));
+    await waitFor(() => {
+      expect(screen.queryByText('Link Rule from Catalog')).not.toBeInTheDocument();
+    });
   });
 });
