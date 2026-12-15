@@ -181,6 +181,25 @@ Safety-gate outcomes are enforced immediately; other rule outcomes are evaluated
 rule may specify a flag to scrap the device on failure, default set to false. Otherwise, a failed safety issue will 
 escalate so that a technician can check. The application cannot and does not prevent the operator from continuing with a different job.
 
+#### Rule attributes by rule type
+
+The rule entity uses a unified data model across all three rule types, but each type restricts and utilizes a specific subset of attributes. The table below defines which attributes apply to each rule type and how they govern workflow authoring and execution:
+
+| Attribute | `SAFETY_GATE` | `INSPECTION_POINT` | `APPROVED_ACTION` | Description and Workflow Behavior |
+|---|:---:|:---:|:---:|---|
+| `ruleKey`, `displayName`, `prompt` | **Yes** | **Yes** | **Yes** | Core definition: stable unique business key, display header, and operator-facing question or instruction. |
+| `global`, `deviceFamily`, `organization` | **Yes** | **Yes** | **Yes** | Scoping & ownership: governs inheritance, applicability across device families, and organizational boundaries. |
+| `hazardousAnswer` | **Yes** (Mandatory) | No | No | Defines which operator response (`YES` or `NO`) indicates a detected hazard (`FAIL`). Forbidden on other rule types. |
+| `safetyPriority` | **Yes** | No | No | Escalation priority (`NORMAL` or `URGENT`) assigned to the job when the safety gate fails. |
+| `scrapOnFailure` | **Yes** | No | No | If `true`, failure transitions the job immediately to `SCRAPPED` (`EV_SCRAP`) instead of `ESCALATED` (`EV_REVIEW`). |
+| `handlingInstructions` | **Yes** | No | No | Physical safety and disposal handling instructions presented immediately to the operator upon failure. |
+| `riskCharacteristic` | **Yes** | No | No | Traceable risk category checked by this safety gate (e.g., mains voltage, battery hazard). |
+| `photoRequired` | No | **Yes** (Enforced on `FAIL`) | No | If `true`, operator must capture defect photo evidence before a `FAIL` outcome can be submitted. Forbidden on safety gates and actions. |
+| `fixable` | No | **Yes** | No | Indicates whether an identified defect can be repaired before retesting. Forbidden on safety gates and actions. |
+| `correctiveAction` | No | **Yes** (Requires `fixable`) | No | Remediation guidance for repairable defects. Strictly requires `fixable == true`. |
+| `scoreWeight` *(section link)* | **Ignored** (Never scored) | **Yes** | **Yes** | Section score contribution. Safety gates are pure pass/fail gates and are strictly excluded from section scoring. |
+| `sortOrder` *(section link)* | **Yes** | **Yes** | **Yes** | Execution order within the containing section. |
+
 
 ## Job statuses
 
