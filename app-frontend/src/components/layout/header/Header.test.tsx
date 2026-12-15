@@ -29,18 +29,19 @@ afterEach(() => {
 });
 
 describe('Header', () => {
-  it('offers sign-in and hides navigation without a user', () => {
+  it('offers sign-in when not authenticated and does not render navigation links', () => {
     renderHeader();
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Sign In' }));
     expect(auth.login).toHaveBeenCalled();
   });
 
-  it('marks the active navigation link for a signed-in user', () => {
+  it('renders application branding and user avatar without navigation links for signed-in user', () => {
     auth.user = { name: 'Test User', email: 'test.user@example.test' };
     renderHeader('/configurations/sets/1');
-    expect(screen.getByRole('link', { name: 'Configurations' })).toHaveAttribute('aria-current', 'page');
-    expect(screen.getByRole('link', { name: 'Home' })).not.toHaveAttribute('aria-current');
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Configurations' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Home' })).not.toBeInTheDocument();
   });
 
   it('shows the user and logs out from the user menu', async () => {

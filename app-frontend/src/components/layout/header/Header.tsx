@@ -1,28 +1,9 @@
-import { NavLink, useMatch } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Avatar, Box, Button, Group, Menu, Text, Title, UnstyledButton } from '@mantine/core';
 import Logo from '../../logo/Logo';
 import useAuth from '../../../context/useAuth';
 import LanguageSwitcher from '../../languageSwitcher/LanguageSwitcher';
 import classes from '../AppLayout.module.css';
-
-function HeaderNavLink({ to, end, children }: { to: string; end?: boolean; children: React.ReactNode }) {
-  const active = useMatch({ path: to, end: end ?? false }) !== null;
-  return (
-    <Button
-      component={NavLink}
-      to={to}
-      end={end}
-      variant={active ? 'light' : 'subtle'}
-      color={active ? 'brand' : 'slate'}
-      size="md"
-      px={{ base: 'xs', sm: 'md' }}
-      fw={active ? 700 : 600}
-    >
-      {children}
-    </Button>
-  );
-}
 
 function Header() {
   const { t } = useTranslation();
@@ -50,15 +31,6 @@ function Header() {
             {t('applicationName')}
           </Title>
         </Group>
-
-        {user && (
-          <Group component="nav" gap="xs" wrap="nowrap">
-            <HeaderNavLink to="/" end>
-              {t('menuHome')}
-            </HeaderNavLink>
-            <HeaderNavLink to="/configurations">{t('configuration.title')}</HeaderNavLink>
-          </Group>
-        )}
 
         <Group gap="md" wrap="nowrap">
           <LanguageSwitcher />

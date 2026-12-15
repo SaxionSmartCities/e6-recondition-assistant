@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import ConfigurationShell from './ConfigurationShell';
@@ -11,6 +11,7 @@ describe('ConfigurationShell vertical sidebar navigation', () => {
         {
           element: <ConfigurationShell />,
           children: [
+            { path: '/', element: <div>Home Page Content</div> },
             { path: '/configurations', element: <div>Sets Page Content</div> },
             { path: '/configurations/rules', element: <div>Rules Page Content</div> },
             { path: '/configurations/effective', element: <div>Effective Config Content</div> },
@@ -31,29 +32,33 @@ describe('ConfigurationShell vertical sidebar navigation', () => {
     return router;
   }
 
-  it('renders all configuration navigation links in the sidebar and displays outlet content', () => {
+  it('renders home and all configuration navigation links in the sidebar and displays outlet content', () => {
     renderShell('/configurations');
 
     const nav = screen.getByRole('navigation', { name: 'Configurations' });
     expect(nav).toBeInTheDocument();
 
-    expect(screen.getByRole('link', { name: 'Device types' })).toHaveAttribute(
+    expect(within(nav).getByRole('link', { name: 'Home' })).toHaveAttribute(
+      'href',
+      '/',
+    );
+    expect(within(nav).getByRole('link', { name: 'Device types' })).toHaveAttribute(
       'href',
       '/configurations',
     );
-    expect(screen.getByRole('link', { name: 'Device families' })).toHaveAttribute(
+    expect(within(nav).getByRole('link', { name: 'Device families' })).toHaveAttribute(
       'href',
       '/configurations?view=families',
     );
-    expect(screen.getByRole('link', { name: 'Rules' })).toHaveAttribute(
+    expect(within(nav).getByRole('link', { name: 'Rules' })).toHaveAttribute(
       'href',
       '/configurations/rules',
     );
-    expect(screen.getByRole('link', { name: 'Effective configuration' })).toHaveAttribute(
+    expect(within(nav).getByRole('link', { name: 'Effective configuration' })).toHaveAttribute(
       'href',
       '/configurations/effective',
     );
-    expect(screen.getByRole('link', { name: 'Workflow preview' })).toHaveAttribute(
+    expect(within(nav).getByRole('link', { name: 'Workflow preview' })).toHaveAttribute(
       'href',
       '/configurations/preview',
     );

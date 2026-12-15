@@ -3,6 +3,7 @@ import {
   ActionIcon,
   Box,
   Burger,
+  Divider,
   Drawer,
   Flex,
   Group,
@@ -20,6 +21,7 @@ import {
   ChevronRightIcon,
   CpuChipIcon,
   EyeIcon,
+  HomeIcon,
   ShieldCheckIcon,
   Squares2X2Icon,
 } from '@heroicons/react/24/outline';
@@ -96,6 +98,16 @@ export default function ConfigurationShell() {
               {currentActive.label}
             </Text>
           </Group>
+          <ActionIcon
+            component={Link}
+            to="/"
+            variant="subtle"
+            color="slate"
+            size="sm"
+            aria-label={t('menuHome', 'Home')}
+          >
+            <HomeIcon style={{ width: 18, height: 18 }} />
+          </ActionIcon>
         </Group>
       </Box>
 
@@ -108,6 +120,22 @@ export default function ConfigurationShell() {
         size="xs"
       >
         <Stack gap="xs">
+          <NavLink
+            component={Link}
+            to="/"
+            label={t('menuHome', 'Home')}
+            leftSection={<HomeIcon style={{ width: 20, height: 20 }} aria-hidden="true" />}
+            active={location.pathname === '/'}
+            color="brand"
+            variant={location.pathname === '/' ? 'light' : 'subtle'}
+            fw={location.pathname === '/' ? 700 : 500}
+            style={{ borderRadius: 'var(--mantine-radius-md)' }}
+            aria-label={t('menuHome', 'Home')}
+            onClick={closeMobile}
+          />
+
+          <Divider my={4} />
+
           {navItems.map((item) => (
             <NavLink
               key={item.to}
@@ -180,6 +208,37 @@ export default function ConfigurationShell() {
         </Group>
 
         <Stack gap="xs">
+          {collapsed ? (
+            <Tooltip label={t('menuHome', 'Home')} position="right" withArrow>
+              <NavLink
+                component={Link}
+                to="/"
+                leftSection={<HomeIcon style={{ width: 20, height: 20 }} aria-hidden="true" />}
+                active={location.pathname === '/'}
+                color="brand"
+                variant={location.pathname === '/' ? 'light' : 'subtle'}
+                fw={location.pathname === '/' ? 700 : 500}
+                style={{ borderRadius: 'var(--mantine-radius-md)' }}
+                aria-label={t('menuHome', 'Home')}
+              />
+            </Tooltip>
+          ) : (
+            <NavLink
+              component={Link}
+              to="/"
+              label={t('menuHome', 'Home')}
+              leftSection={<HomeIcon style={{ width: 20, height: 20 }} aria-hidden="true" />}
+              active={location.pathname === '/'}
+              color="brand"
+              variant={location.pathname === '/' ? 'light' : 'subtle'}
+              fw={location.pathname === '/' ? 700 : 500}
+              style={{ borderRadius: 'var(--mantine-radius-md)' }}
+              aria-label={t('menuHome', 'Home')}
+            />
+          )}
+
+          <Divider my={4} />
+
           {navItems.map((item) => {
             const navLink = (
               <NavLink
