@@ -1158,4 +1158,64 @@ class ConfigurationWriteServiceTest {
         verify(sections).flush();
         verify(versions).incrementRevision(draft);
     }
+
+    @Test
+    void deleteRuleValidatesId() {
+        assertThrows(BadRequestException.class, () -> service.deleteRule(null));
+        assertThrows(BadRequestException.class, () -> service.deleteRule(0L));
+        assertThrows(BadRequestException.class, () -> service.deleteRule(-1L));
+    }
+
+    @Test
+    void deleteRuleRejectsNotFound() {
+        when(ruleDao.find(10L)).thenReturn(Optional.empty());
+        assertThrows(NotFoundException.class, () -> service.deleteRule(10L));
+    }
+
+    @Test
+    void deleteRuleRejectsInUseRuleWithConflict() {
+        admin();
+        Rule rule = new Rule();
+        rule.setId(10L);
+        when(ruleDao.find(10L)).thenReturn(Optional.of(rule));
+        when(ruleDao.countActiveUsages(10L)).thenReturn(2L);
+
+        ClientErrorException ex = assertThrows(ClientErrorException.class, () -> service.deleteRule(10L));
+        assertEquals(409, ex.getResponse().getStatus());
+        verify(ruleDao, never()).remove(any());
+    }
+
+    @Test
+    void deleteRuleSoftDeletesWhenReferencedInRetiredVersionsOnly() {
+        admin();
+        Rule rule = new Rule();
+        rule.setId(10L);
+        when(ruleDao.find(10L)).thenReturn(Optional.of(rule));
+        when(ruleDao.countActiveUsages(10L)).thenReturn(0L);
+        when(ruleDao.countTotalUsages(10L)).thenReturn(3L);
+
+        service.deleteRule(10L);
+
+        assertTrue(rule.isRetired());
+        verify(ruleDao).flush();
+        verify(ruleDao, never()).remove(any());
+        verify(ruleDao, never()).deleteRuleMedia(any());
+    }
+
+    @Test
+    void deleteRuleHardDeletesWhenCompletelyUnused() {
+        admin();
+        Rule rule = new Rule();
+        rule.setId(10L);
+        when(ruleDao.find(10L)).thenReturn(Optional.of(rule));
+        when(ruleDao.countActiveUsages(10L)).thenReturn(0L);
+        when(ruleDao.countTotalUsages(10L)).thenReturn(0L);
+
+        service.deleteRule(10L);
+
+        assertFalse(rule.isRetired());
+        verify(ruleDao).deleteRuleMedia(10L);
+        verify(ruleDao).remove(rule);
+        verify(ruleDao).flush();
+    }
 }

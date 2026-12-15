@@ -462,6 +462,28 @@ public class ConfigurationWriteService {
         return new RuleWriteResult(copy.getId(), copy.getVersion());
     }
 
+    public void deleteRule(Long ruleId) {
+        if (ruleId == null || ruleId <= 0) {
+            throw new BadRequestException("Invalid rule ID");
+        }
+        Rule rule = ruleDao.find(ruleId).orElseThrow(() -> new NotFoundException("Rule not found"));
+        authorization.authorizeRuleOwner(rule.getOrganization());
+        long activeUsages = ruleDao.countActiveUsages(ruleId);
+        if (activeUsages > 0) {
+            throw new ClientErrorException(Response.status(Response.Status.CONFLICT)
+                    .entity("Rule is currently in use in an active or draft configuration version").build());
+        }
+        long totalUsages = ruleDao.countTotalUsages(ruleId);
+        if (totalUsages > 0) {
+            rule.setRetired(true);
+            ruleDao.flush();
+        } else {
+            ruleDao.deleteRuleMedia(ruleId);
+            ruleDao.remove(rule);
+            ruleDao.flush();
+        }
+    }
+
     private void applyExecutionSettings(Rule rule, RuleExecutionSettings settings) {
         if (rule.getRuleType() == RuleType.SAFETY_GATE) {
             rule.setFixable(null);

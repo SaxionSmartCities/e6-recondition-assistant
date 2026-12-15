@@ -637,6 +637,7 @@ CREATE TABLE public.rule (
                              safety_priority varchar,
                              scrap_on_failure boolean DEFAULT false NOT NULL,
                              handling_instructions text,
+                             retired boolean DEFAULT false NOT NULL,
                              CONSTRAINT rule_rule_type_check CHECK (((rule_type)::text = ANY ((ARRAY['SAFETY_GATE'::character varying, 'INSPECTION_POINT'::character varying, 'APPROVED_ACTION'::character varying])::text[])))
 );
 

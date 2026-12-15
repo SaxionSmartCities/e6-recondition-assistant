@@ -75,6 +75,10 @@ public class ConfigurationReadService {
   }
 
   public List<ConfigurationRuleRead> listRules(String scope, Long organizationId, Long deviceFamilyId, String ruleType) {
+    return listRules(scope, organizationId, deviceFamilyId, ruleType, null);
+  }
+
+  public List<ConfigurationRuleRead> listRules(String scope, Long organizationId, Long deviceFamilyId, String ruleType, Boolean includeRetired) {
     Access access = authorization.access();
     if ((scope != null && !Set.of("GLOBAL", "ORGANIZATION").contains(scope))
         || (organizationId != null && organizationId <= 0)
@@ -85,7 +89,7 @@ public class ConfigurationReadService {
       throw new ForbiddenException();
     }
     return ruleDao.listVisible(access.admin(), access.organizationId(), scope, organizationId,
-        deviceFamilyId, ruleType == null ? null : RuleType.valueOf(ruleType)).stream()
+        deviceFamilyId, ruleType == null ? null : RuleType.valueOf(ruleType), includeRetired).stream()
         .map(this::mapRule).toList();
   }
 
@@ -109,6 +113,7 @@ public class ConfigurationReadService {
         .photoRequired(rule.getPhotoRequired())
         .scrapOnFailure(rule.isScrapOnFailure())
         .handlingInstructions(rule.getHandlingInstructions())
+        .retired(rule.isRetired())
         .organizationId(rule.getOrganization() == null ? null : rule.getOrganization().getId())
         .deviceFamilyId(rule.getDeviceFamily() == null ? null : rule.getDeviceFamily().getId());
   }

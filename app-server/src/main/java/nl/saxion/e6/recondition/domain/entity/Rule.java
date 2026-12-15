@@ -91,6 +91,10 @@ public class Rule extends AbstractIdentifiable<Long> implements Auditable {
   @Column(name = "handling_instructions", columnDefinition = "text")
   private String handlingInstructions;
 
+  /** Whether the rule has been retired (soft-deleted). */
+  @Column(name = "retired", nullable = false)
+  private boolean retired = false;
+
   /** Audit information for the rule definition. */
   @Embedded private Audit audit;
 
@@ -244,6 +248,14 @@ public class Rule extends AbstractIdentifiable<Long> implements Auditable {
 
   public void setHandlingInstructions(String handlingInstructions) {
     this.handlingInstructions = handlingInstructions;
+  }
+
+  public boolean isRetired() {
+    return retired;
+  }
+
+  public void setRetired(boolean retired) {
+    this.retired = retired;
   }
 
 }

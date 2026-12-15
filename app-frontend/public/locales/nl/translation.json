@@ -283,7 +283,18 @@
     "organizationOwned": "Organisatie",
     "globalOwned": "Globaal",
     "globalApplicability": "Globaal van toepassing",
-    "recordVersion": "Recordversie"
+    "recordVersion": "Recordversie",
+    "includeRetired": "Toon gearchiveerde regels",
+    "retiredBadge": "Gearchiveerd",
+    "actions": "Acties",
+    "removeRule": "Regel verwijderen",
+    "deleteTitle": "Regel verwijderen",
+    "deleteConfirm": "Weet u zeker dat u regel \"{{displayName}}\" ({{ruleKey}}) wilt verwijderen? Indien volledig ongebruikt, wordt deze definitief verwijderd. Indien gebruikt in gearchiveerde configuraties, wordt deze gemarkeerd als gearchiveerd.",
+    "deleteRetiredConfirm": "Weet u zeker dat u de gearchiveerde regel \"{{displayName}}\" ({{ruleKey}}) definitief wilt verwijderen? Indien volledig ongebruikt in alle configuraties, wordt deze verwijderd.",
+    "ruleDeleted": "Regel succesvol verwijderd.",
+    "ruleInUse": "Kan regel niet verwijderen: deze is momenteel in gebruik in een actieve of conceptconfiguratie.",
+    "denied": "U bent niet bevoegd om deze regel te verwijderen.",
+    "deleteError": "Kan regel niet verwijderen."
   },
   "publication": {
     "availability": "Verwachte beschikbaarheid van werkstromen",

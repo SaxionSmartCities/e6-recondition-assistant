@@ -1,4 +1,5 @@
-import { Table, Text, Tooltip } from '@mantine/core';
+import { ActionIcon, Badge, Group, Table, Text, Tooltip } from '@mantine/core';
+import { TrashIcon } from '@heroicons/react/24/outline';
 import { useTranslation } from 'react-i18next';
 import type { ConfigurationRuleRead, DeviceFamily, RiskCharacteristic, RuleType } from '@api/model';
 
@@ -22,6 +23,7 @@ export interface RulesTableProps {
   ruleType: RuleType;
   riskCharacteristics?: RiskCharacteristic[];
   deviceFamilies?: DeviceFamily[];
+  onDeleteRule?: (rule: ConfigurationRuleRead) => void;
 }
 
 export function RulesTable({
@@ -29,6 +31,7 @@ export function RulesTable({
   ruleType,
   riskCharacteristics,
   deviceFamilies,
+  onDeleteRule,
 }: RulesTableProps) {
   const { t } = useTranslation();
 
@@ -62,6 +65,7 @@ export function RulesTable({
             )}
             <Table.Th>{t('configuration.handlingInstructions')}</Table.Th>
             <Table.Th>{t('ruleCatalog.recordVersion')}</Table.Th>
+            <Table.Th>{t('ruleCatalog.actions', 'Actions')}</Table.Th>
           </Table.Tr>
         </Table.Thead>
         <Table.Tbody>
@@ -119,6 +123,26 @@ export function RulesTable({
               )}
               <Table.Td>{rule.handlingInstructions ?? '—'}</Table.Td>
               <Table.Td>{rule.recordVersion}</Table.Td>
+              <Table.Td>
+                <Group gap="xs" wrap="nowrap">
+                  {rule.retired && (
+                    <Badge color="gray" size="sm">
+                      {t('ruleCatalog.retiredBadge', 'Retired')}
+                    </Badge>
+                  )}
+                  {onDeleteRule && (
+                    <ActionIcon
+                      size="sm"
+                      variant="subtle"
+                      color="red"
+                      onClick={() => onDeleteRule(rule)}
+                      aria-label={t('ruleCatalog.removeRule', 'Remove rule')}
+                    >
+                      <TrashIcon className="h-4 w-4" />
+                    </ActionIcon>
+                  )}
+                </Group>
+              </Table.Td>
             </Table.Tr>
           ))}
         </Table.Tbody>

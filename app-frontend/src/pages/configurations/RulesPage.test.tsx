@@ -14,7 +14,7 @@ vi.mock('../../services/device-families.service', () => ({
   },
 }));
 vi.mock('../../services/configurations.service', () => ({
-  rulesCatalog: { listRules: vi.fn() },
+  rulesCatalog: { listRules: vi.fn(), deleteRule: vi.fn() },
   riskManagement: {
     listRiskManagementCharacteristics: vi.fn().mockResolvedValue({
       data: [{ id: 101, code: 'ELEC_01', characteristic: 'Electrical Shock Hazard' }],
@@ -72,13 +72,16 @@ function show(url = '/configurations/rules') {
 }
 
 describe('rules catalog', () => {
-  beforeEach(() => vi.mocked(rulesCatalog.listRules).mockReset());
+  beforeEach(() => {
+    vi.mocked(rulesCatalog.listRules).mockReset();
+    vi.mocked(rulesCatalog.deleteRule).mockReset();
+  });
 
   it('restores URL filters and tab selection, displays rule attributes in table and preserves unrelated parameters', async () => {
     vi.mocked(rulesCatalog.listRules).mockResolvedValue({ data: rules } as never);
     const router = show('/configurations/rules?search=safety&scope=ORGANIZATION&organization=5&family=7&type=SAFETY_GATE&rule=8&other=keep');
     expect(await screen.findByText('Safety check')).toBeInTheDocument();
-    expect(rulesCatalog.listRules).toHaveBeenCalledWith();
+    expect(rulesCatalog.listRules).toHaveBeenCalledWith(undefined, undefined, undefined, undefined, false);
     expect(screen.queryByLabelText('Scope')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Organization ID')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Device family ID')).not.toBeInTheDocument();
@@ -188,5 +191,40 @@ describe('rules catalog', () => {
     const alphaInspectIndex = inspectTexts.findIndex((t) => t?.includes('Alpha inspect'));
     const zebraInspectIndex = inspectTexts.findIndex((t) => t?.includes('Zebra inspect'));
     expect(alphaInspectIndex).toBeLessThan(zebraInspectIndex);
+  });
+
+  it('toggles retired rules and displays retired badge', async () => {
+    const retiredRules = [
+      { id: 11, ruleKey: 'ret1', displayName: 'Old retired rule', ruleType: 'SAFETY_GATE', retired: true },
+    ];
+    vi.mocked(rulesCatalog.listRules).mockResolvedValue({ data: retiredRules } as never);
+    const router = show('/configurations/rules');
+    await screen.findByText('Old retired rule');
+    expect(screen.getByText('Retired')).toBeInTheDocument();
+
+    const switchInput = screen.getByLabelText('Show retired rules');
+    fireEvent.click(switchInput);
+    expect(router.state.location.search).toContain('retired=true');
+    await waitFor(() => {
+      expect(rulesCatalog.listRules).toHaveBeenCalledWith(undefined, undefined, undefined, undefined, true);
+    });
+  });
+
+  it('opens confirmation modal and deletes rule on confirm', async () => {
+    vi.mocked(rulesCatalog.listRules).mockResolvedValue({ data: rules } as never);
+    vi.mocked(rulesCatalog.deleteRule).mockResolvedValue({} as never);
+    show('/configurations/rules');
+    await screen.findByText('Safety check');
+
+    const removeButtons = screen.getAllByRole('button', { name: 'Remove rule' });
+    fireEvent.click(removeButtons[0]);
+
+    expect(await screen.findByText('Remove Rule')).toBeInTheDocument();
+    expect(screen.getByText(/Are you sure you want to remove rule "Safety check"/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    await waitFor(() => {
+      expect(rulesCatalog.deleteRule).toHaveBeenCalledWith(8);
+    });
   });
 });

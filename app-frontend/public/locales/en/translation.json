@@ -283,7 +283,18 @@
     "organizationOwned": "Organization",
     "globalOwned": "Global",
     "globalApplicability": "Globally applicable",
-    "recordVersion": "Record version"
+    "recordVersion": "Record version",
+    "includeRetired": "Show retired rules",
+    "retiredBadge": "Retired",
+    "actions": "Actions",
+    "removeRule": "Remove rule",
+    "deleteTitle": "Remove Rule",
+    "deleteConfirm": "Are you sure you want to remove rule \"{{displayName}}\" ({{ruleKey}})? If completely unused, it will be permanently deleted. If referenced by retired configurations, it will be marked as retired.",
+    "deleteRetiredConfirm": "Are you sure you want to permanently remove retired rule \"{{displayName}}\" ({{ruleKey}})? If completely unused across all configurations, it will be deleted.",
+    "ruleDeleted": "Rule removed successfully.",
+    "ruleInUse": "Cannot remove rule: it is currently in use in an active or draft configuration.",
+    "denied": "You are not authorized to remove this rule.",
+    "deleteError": "Failed to remove rule."
   },
   "publication": {
     "availability": "Prospective workflow availability",

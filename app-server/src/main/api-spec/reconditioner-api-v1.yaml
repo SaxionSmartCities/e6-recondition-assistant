@@ -998,6 +998,7 @@ paths:
         - {name: organizationId, in: query, schema: {type: integer, format: int64, minimum: 1}}
         - {name: deviceFamilyId, in: query, schema: {type: integer, format: int64, minimum: 1}}
         - {name: ruleType, in: query, schema: {type: string, enum: [SAFETY_GATE, INSPECTION_POINT, APPROVED_ACTION]}}
+        - {name: includeRetired, in: query, schema: {type: boolean}}
       responses:
         '200':
           description: Visible rules matching all supplied filters.
@@ -1008,6 +1009,31 @@ paths:
                 items: {$ref: '#/components/schemas/ConfigurationRuleRead'}
         '400': {description: Invalid filter.}
         '403': {description: Not authorized.}
+  '/rules/{ruleId}':
+    delete:
+      tags: [Rules]
+      operationId: deleteRule
+      summary: Delete or retire an unused rule
+      description: Deletes an unused rule. Completely unused rules are hard-deleted. Rules referenced only in retired versions are soft-deleted. Rules in use in active or draft versions cannot be removed.
+      parameters:
+        - name: ruleId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        '204':
+          description: Rule deleted or retired.
+        '400':
+          description: Invalid rule ID.
+        '403':
+          description: Not authorized to delete this rule.
+        '404':
+          description: Rule not found.
+        '409':
+          description: The rule is currently in use in an active or draft configuration version.
   '/configuration-versions/{versionId}/sections':
     post:
       tags: [ConfigurationVersions]
@@ -2314,6 +2340,7 @@ components:
         photoRequired: {type: boolean, default: false, description: Whether a defect requires a photo.}
         scrapOnFailure: {type: boolean, default: false}
         handlingInstructions: {type: string, nullable: true}
+        retired: {type: boolean, default: false, description: Whether the rule has been retired (soft-deleted).}
     ConfigurationSectionRuleRead:
       type: object
       required: [sortOrder, rule]
