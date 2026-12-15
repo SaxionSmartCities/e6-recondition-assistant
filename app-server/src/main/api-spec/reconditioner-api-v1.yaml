@@ -1083,6 +1083,37 @@ paths:
           description: Version, section, section definition or rule not found.
         '409':
           description: The version is not a draft, the token is stale or the write conflicts.
+    delete:
+      tags: [ConfigurationVersions]
+      operationId: deleteSection
+      summary: Delete a section from a draft version
+      description: Deletes a section and its rule associations from an uncommitted draft configuration version. Only sections in drafts can be deleted.
+      parameters:
+        - name: versionId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: sectionId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        '204':
+          description: Section deleted.
+        '400':
+          description: Invalid version or section ID.
+        '403':
+          description: Not authorized to write this configuration.
+        '404':
+          description: Configuration version or section not found.
+        '409':
+          description: The version is not a draft.
   '/configuration-versions/{versionId}/rules':
     post:
       tags: [ConfigurationVersions]

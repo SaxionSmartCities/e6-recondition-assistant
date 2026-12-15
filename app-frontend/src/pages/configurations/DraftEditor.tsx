@@ -18,11 +18,12 @@ import {
   Text,
   Title,
 } from '@mantine/core';
-import { ChevronDownIcon, ChevronUpIcon, LinkIcon, PlusIcon } from '@heroicons/react/24/outline';
+import { ChevronDownIcon, ChevronUpIcon, LinkIcon, PlusIcon, TrashIcon } from '@heroicons/react/24/outline';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'react-toastify';
 import type {
   ConfigurationRuleRead,
+  ConfigurationSectionRead,
   ConfigurationVersionRead,
   CreateRuleRequest,
   OverrideMode,
@@ -63,6 +64,8 @@ export function DraftEditor() {
   const [publishModalOpen, setPublishModalOpen] = useState(false);
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [sectionToDelete, setSectionToDelete] = useState<ConfigurationSectionRead | null>(null);
+  const [deletingSection, setDeletingSection] = useState(false);
   const load = useCallback(async () => {
     const version = (await configurationVersions.getConfigurationVersion(Number(versionId))).data;
     const sets = (await configurationSets.listConfigurationSets()).data;
@@ -276,6 +279,27 @@ export function DraftEditor() {
       setDeleteModalOpen(false);
     } finally {
       setDeleting(false);
+    }
+  }
+
+  async function handleDeleteSection() {
+    if (!sectionToDelete) return;
+    setDeletingSection(true);
+    try {
+      await configurationVersions.deleteSection(Number(versionId), sectionToDelete.id);
+      toast.success(t('configuration.sectionDeleted', 'Section removed successfully.'));
+      if (editing === sectionToDelete.id) {
+        setEditing(null);
+        setRule(null);
+        setDirty(false);
+      }
+      setSectionToDelete(null);
+      await result.reload();
+    } catch (e) {
+      result.setError(e);
+      setSectionToDelete(null);
+    } finally {
+      setDeletingSection(false);
     }
   }
 
@@ -725,6 +749,19 @@ export function DraftEditor() {
                                         >
                                           <ChevronDownIcon className="h-3.5 w-3.5" />
                                         </ActionIcon>
+                                        <ActionIcon
+                                          size="xs"
+                                          variant="subtle"
+                                          color="red"
+                                          disabled={saving || deletingSection}
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            setSectionToDelete(section);
+                                          }}
+                                          aria-label={t('configuration.removeSection', 'Remove section')}
+                                        >
+                                          <TrashIcon className="h-3.5 w-3.5" />
+                                        </ActionIcon>
                                       </Group>
                                     )}
                                   </Group>
@@ -975,17 +1012,28 @@ export function DraftEditor() {
                                   <Badge color="blue">{t('configuration.required')}</Badge>
                                 )}
                               </Group>
-                              <Button
-                                variant="subtle"
-                                size="xs"
-                                onClick={() => {
-                                  if (dirty && !window.confirm(t('configuration.discard'))) return;
-                                  setEditing(null);
-                                  setDirty(false);
-                                }}
-                              >
-                                {t('configuration.closeInspector', 'Close')}
-                              </Button>
+                              <Group gap="xs">
+                                <Button
+                                  color="red"
+                                  variant="subtle"
+                                  size="xs"
+                                  disabled={saving || deletingSection}
+                                  onClick={() => setSectionToDelete(currentEditingSection)}
+                                >
+                                  {t('configuration.removeSection', 'Remove section')}
+                                </Button>
+                                <Button
+                                  variant="subtle"
+                                  size="xs"
+                                  onClick={() => {
+                                    if (dirty && !window.confirm(t('configuration.discard'))) return;
+                                    setEditing(null);
+                                    setDirty(false);
+                                  }}
+                                >
+                                  {t('configuration.closeInspector', 'Close')}
+                                </Button>
+                              </Group>
                             </Group>
 
                             <DraftSectionEditor
@@ -1120,6 +1168,39 @@ export function DraftEditor() {
                   {t('cancel', 'Cancel')}
                 </Button>
                 <Button color="red" loading={deleting} onClick={() => void handleDeleteDraft()}>
+                  {t('delete', 'Delete')}
+                </Button>
+              </Group>
+            </Stack>
+          </Modal>
+        )}
+        {writable && result.data && (
+          <Modal
+            opened={sectionToDelete != null}
+            onClose={() => setSectionToDelete(null)}
+            title={t('configuration.deleteSectionTitle', 'Remove Section')}
+            centered
+          >
+            <Stack gap="md">
+              <Text size="sm">
+                {t(
+                  'configuration.deleteSectionConfirm',
+                  'Are you sure you want to remove this section from the draft configuration? The section and its rule associations will be removed from this draft.',
+                )}
+              </Text>
+              <Group justify="flex-end" gap="sm">
+                <Button
+                  variant="default"
+                  onClick={() => setSectionToDelete(null)}
+                  disabled={deletingSection}
+                >
+                  {t('cancel', 'Cancel')}
+                </Button>
+                <Button
+                  color="red"
+                  loading={deletingSection}
+                  onClick={() => void handleDeleteSection()}
+                >
                   {t('delete', 'Delete')}
                 </Button>
               </Group>

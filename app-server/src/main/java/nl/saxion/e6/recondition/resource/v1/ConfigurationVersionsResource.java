@@ -144,6 +144,15 @@ public class ConfigurationVersionsResource implements ConfigurationVersionsApi {
                 .build();
     }
 
+    @Override
+    public Response deleteSection(Long versionId, Long sectionId) {
+        if (versionId == null || versionId <= 0 || sectionId == null || sectionId <= 0) {
+            return Response.status(Status.BAD_REQUEST).build();
+        }
+        configurationWriteService.deleteSection(versionId, sectionId);
+        return Response.noContent().build();
+    }
+
     private boolean valid(SectionWriteRequest request) {
         return request != null
                 && request.sectionDefinitionKey() != null

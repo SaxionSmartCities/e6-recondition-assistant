@@ -64,6 +64,21 @@ class ConfigurationVersionsResourceTest {
     }
 
     @Test
+    void deleteSectionValidatesIdsAndDelegates() {
+        assertEquals(400, resource.deleteSection(null, 1L).getStatus());
+        assertEquals(400, resource.deleteSection(0L, 1L).getStatus());
+        assertEquals(400, resource.deleteSection(-1L, 1L).getStatus());
+        assertEquals(400, resource.deleteSection(1L, null).getStatus());
+        assertEquals(400, resource.deleteSection(1L, 0L).getStatus());
+        assertEquals(400, resource.deleteSection(1L, -1L).getStatus());
+        verifyNoInteractions(service);
+
+        Response response = resource.deleteSection(1L, 2L);
+        assertEquals(204, response.getStatus());
+        verify(service).deleteSection(1L, 2L);
+    }
+
+    @Test
     void settingsUpdateRejectsInvalidIdAndRevisionWithoutDelegating() {
         var valid = new UpdateVersionSettingsRequest().recordVersion(0).familyOnlyStart(false);
         assertEquals(400, resource.updateConfigurationVersionSettings(null, valid).getStatus());

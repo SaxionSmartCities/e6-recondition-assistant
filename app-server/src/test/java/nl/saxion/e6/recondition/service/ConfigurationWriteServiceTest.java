@@ -1079,4 +1079,83 @@ class ConfigurationWriteServiceTest {
         verify(versions).remove(draft);
         verify(versions).flush();
     }
+
+    @Test
+    void deleteSectionValidatesIds() {
+        assertThrows(BadRequestException.class, () -> service.deleteSection(null, 1L));
+        assertThrows(BadRequestException.class, () -> service.deleteSection(0L, 1L));
+        assertThrows(BadRequestException.class, () -> service.deleteSection(-1L, 1L));
+        assertThrows(BadRequestException.class, () -> service.deleteSection(1L, null));
+        assertThrows(BadRequestException.class, () -> service.deleteSection(1L, 0L));
+        assertThrows(BadRequestException.class, () -> service.deleteSection(1L, -1L));
+    }
+
+    @Test
+    void deleteSectionRejectsNonDraft() {
+        admin();
+        ConfigurationSet set = new ConfigurationSet();
+        set.setId(10L);
+        set.setScopeType(ConfigSetScopeType.GLOBAL);
+        ConfigurationVersion published = new ConfigurationVersion();
+        published.setId(20L);
+        published.setConfigurationSet(set);
+        published.setStatus(ConfigVersionStateType.PUBLISHED);
+        when(versions.findForUpdate(20L)).thenReturn(Optional.of(published));
+
+        assertEquals(409, assertThrows(ClientErrorException.class, () -> service.deleteSection(20L, 1L)).getResponse().getStatus());
+    }
+
+    @Test
+    void deleteSectionRejectsNotFoundOrMismatchedVersion() {
+        admin();
+        ConfigurationSet set = new ConfigurationSet();
+        set.setId(10L);
+        set.setScopeType(ConfigSetScopeType.GLOBAL);
+        ConfigurationVersion draft = new ConfigurationVersion();
+        draft.setId(20L);
+        draft.setConfigurationSet(set);
+        draft.setStatus(ConfigVersionStateType.DRAFT);
+        when(versions.findForUpdate(20L)).thenReturn(Optional.of(draft));
+
+        when(sections.find(30L)).thenReturn(Optional.empty());
+        assertThrows(NotFoundException.class, () -> service.deleteSection(20L, 30L));
+
+        ConfigurationVersion otherDraft = new ConfigurationVersion();
+        otherDraft.setId(99L);
+        ConfigurationSection section = new ConfigurationSection();
+        section.setId(30L);
+        section.setConfigurationVersion(otherDraft);
+        when(sections.find(30L)).thenReturn(Optional.of(section));
+        assertThrows(NotFoundException.class, () -> service.deleteSection(20L, 30L));
+    }
+
+    @Test
+    void deleteSectionRemovesLinksSectionAndIncrementsRevision() {
+        admin();
+        ConfigurationSet set = new ConfigurationSet();
+        set.setId(10L);
+        set.setScopeType(ConfigSetScopeType.GLOBAL);
+        ConfigurationVersion draft = new ConfigurationVersion();
+        draft.setId(20L);
+        draft.setConfigurationSet(set);
+        draft.setStatus(ConfigVersionStateType.DRAFT);
+        when(versions.findForUpdate(20L)).thenReturn(Optional.of(draft));
+
+        ConfigSectionDefinition definition = new ConfigSectionDefinition();
+        ConfigurationSection section = new ConfigurationSection();
+        section.setId(30L);
+        section.setConfigurationVersion(draft);
+        section.setSectionDefinition(definition);
+        when(sections.find(30L)).thenReturn(Optional.of(section));
+
+        ConfigSectionRule link = new ConfigSectionRule();
+        when(links.findBySection(30L)).thenReturn(List.of(link));
+
+        service.deleteSection(20L, 30L);
+
+        verify(links).remove(link);
+        verify(sections).remove(section);
+        verify(sections).flush();
+        verify(versions).incrementRevision(draft);
+    }
 }

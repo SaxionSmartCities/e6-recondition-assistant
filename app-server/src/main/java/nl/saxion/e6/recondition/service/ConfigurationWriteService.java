@@ -351,6 +351,25 @@ public class ConfigurationWriteService {
         return new SectionWriteResult(section.getId(), section.getVersion());
     }
 
+    public void deleteSection(Long versionId, Long sectionId) {
+        if (versionId == null || versionId <= 0 || sectionId == null || sectionId <= 0) {
+            throw new BadRequestException("Invalid version or section ID");
+        }
+        ConfigurationVersion version = draftForUpdate(versionId);
+        ConfigurationSection section = sections.find(sectionId)
+                .orElseThrow(() -> new NotFoundException("Section not found"));
+        if (!Objects.equals(section.getConfigurationVersion().getId(), versionId)) {
+            throw new NotFoundException("Section not found in version");
+        }
+        checkOrganization(version.getConfigurationSet(), section.getSectionDefinition().getOrganization());
+        for (ConfigSectionRule link : links.findBySection(sectionId)) {
+            links.remove(link);
+        }
+        sections.remove(section);
+        sections.flush();
+        versions.incrementRevision(version);
+    }
+
     public RuleWriteResult createRule(Long versionId, RuleWriteRequest request) {
         return createRule(versionId, request, null);
     }
