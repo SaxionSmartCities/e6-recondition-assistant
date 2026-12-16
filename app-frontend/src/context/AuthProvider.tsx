@@ -182,9 +182,12 @@ export function AuthProvider({ children }: AuthProviderProps) {
       } else {
         await initAuth();
       }
+      // Guard against accidently passing of Click Events
+      const cleanOptions =
+        options && !(options instanceof Event || 'nativeEvent' in options) ? options : undefined;
       const kcOptions = {
         ...authConfig,
-        ...options,
+        ...cleanOptions,
       };
       if (!keycloak.authenticated) {
         return keycloak.login(kcOptions);
@@ -213,7 +216,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
       } else {
         await initPromiseRef.current;
       }
-      return keycloak.logout(options);
+      // Guard against accidently passing of Click Events
+      const cleanOptions =
+        options && !(options instanceof Event || 'nativeEvent' in options) ? options : undefined;
+      return keycloak.logout(cleanOptions);
     },
     [closeKeycloakSession, initAuth],
   );

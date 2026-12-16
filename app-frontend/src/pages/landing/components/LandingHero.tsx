@@ -1,5 +1,16 @@
 import React from 'react';
-import { Badge, Button, Container, Group, Paper, SimpleGrid, Stack, Text, ThemeIcon, Title } from '@mantine/core';
+import {
+  Badge,
+  Button,
+  Container,
+  Group,
+  Paper,
+  SimpleGrid,
+  Stack,
+  Text,
+  ThemeIcon,
+  Title,
+} from '@mantine/core';
 import {
   ArrowRightIcon,
   ShieldCheckIcon,
@@ -59,7 +70,8 @@ export const LandingHero: React.FC<LandingHeroProps> = ({ onLogin, loading = fal
           p={{ base: 'lg', md: '2.5rem' }}
           radius="lg"
           shadow="md"
-          w="100%" className={classes.heroCard}
+          w="100%"
+          className={classes.heroCard}
         >
           <Stack gap="md" align="center" maw={760} mx="auto">
             <Badge color="brand" variant="light" size="lg" radius="xl" tt="none" fw={600}>
@@ -68,7 +80,10 @@ export const LandingHero: React.FC<LandingHeroProps> = ({ onLogin, loading = fal
 
             <Title
               order={1}
-              fz={{ base: '1.875rem', sm: '2.25rem', md: '3rem' }} fw={800} lts="-0.025em" c="bright"
+              fz={{ base: '1.875rem', sm: '2.25rem', md: '3rem' }}
+              fw={800}
+              lts="-0.025em"
+              c="bright"
             >
               {t('landing.heroTitle', 'Standardized, Traceable & Guided Reconditioning')}
             </Title>
@@ -85,7 +100,7 @@ export const LandingHero: React.FC<LandingHeroProps> = ({ onLogin, loading = fal
                 size="lg"
                 color="brand"
                 radius="md"
-                onClick={onLogin}
+                onClick={() => onLogin()}
                 loading={loading}
                 rightSection={<ArrowRightIcon width={20} height={20} />}
                 className={classes.liftButton}
@@ -106,14 +121,7 @@ export const LandingHero: React.FC<LandingHeroProps> = ({ onLogin, loading = fal
         {/* Feature Cards Grid */}
         <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="lg" w="100%" ta="left">
           {features.map((f) => (
-            <Paper
-              key={f.id}
-              withBorder
-              p="lg"
-              radius="md"
-              shadow="xs"
-              className={classes.frosted}
-            >
+            <Paper key={f.id} withBorder p="lg" radius="md" shadow="xs" className={classes.frosted}>
               <ThemeIcon color={f.color} variant="light" size="xl" radius="md" mb="md">
                 {f.icon}
               </ThemeIcon>
