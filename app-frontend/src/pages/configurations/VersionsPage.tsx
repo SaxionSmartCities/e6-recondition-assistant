@@ -17,24 +17,77 @@ import {
 } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'react-toastify';
-import type { ConfigurationSetRead } from '@api/model';
+import type { ConfigurationSetRead, ConfigurationVersionRead } from '@api/model';
 import { useAuth } from '../../context/useAuth';
 import { configurationSets, deleteDraftVersion } from '../../services/configurations.service';
 import { useRequest } from './useRequest';
 import { errorKey, Message, useCapabilities, useUnsavedChanges } from './configurationShared';
 
-export function VersionsPage() {
-  const { user } = useAuth();
-  const capabilities = useCapabilities();
+interface RenameSetSectionProps {
+  set: ConfigurationSetRead;
+  renameConflict: boolean;
+  onRename: (newName: string) => Promise<void>;
+  onDirtyChange: (dirty: boolean) => void;
+}
+
+function RenameSetSection({
+  set: _set,
+  renameConflict,
+  onRename,
+  onDirtyChange,
+}: RenameSetSectionProps) {
   const { t } = useTranslation();
-  const { setId } = useParams();
-  const [params] = useSearchParams();
-  const navigate = useNavigate();
-  const [source, setSource] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
   const [name, setName] = useState('');
-  const [renameConflict, setRenameConflict] = useState(false);
-  const [renameReview, setRenameReview] = useState(false);
+  const [saving, setSaving] = useState(false);
+  useUnsavedChanges(!!name.trim());
+
+  const handleNameChange = (val: string) => {
+    setName(val);
+    onDirtyChange(!!val.trim());
+  };
+
+  const handleRename = async () => {
+    if (!name.trim()) return;
+    setSaving(true);
+    try {
+      await onRename(name.trim());
+      setName('');
+      onDirtyChange(false);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Group align="end">
+      <TextInput
+        label={t('configuration.rename')}
+        value={name}
+        onChange={(e) => handleNameChange(e.currentTarget.value)}
+      />
+      <Button
+        disabled={renameConflict || !name.trim()}
+        loading={saving}
+        onClick={() => void handleRename()}
+      >
+        {t('configuration.save')}
+      </Button>
+    </Group>
+  );
+}
+
+interface CreateDraftSectionProps {
+  versions: ConfigurationVersionRead[];
+  disabled: boolean;
+  onCreate: (
+    source: string | null,
+    statusInstructions: Record<string, string>,
+  ) => Promise<void>;
+}
+
+function CreateDraftSection({ versions, disabled, onCreate }: CreateDraftSectionProps) {
+  const { t } = useTranslation();
+  const [source, setSource] = useState<string | null>(null);
   const [showInstructions, setShowInstructions] = useState(false);
   const [instructions, setInstructions] = useState<Record<string, string>>({
     ON_HOLD: '',
@@ -43,11 +96,84 @@ export function VersionsPage() {
     COMPLETED: '',
     SCRAPPED: '',
   });
+  const [saving, setSaving] = useState(false);
+
+  const handleCreate = async () => {
+    setSaving(true);
+    const activeInstructions = Object.fromEntries(
+      Object.entries(instructions).filter(([_, v]) => v.trim()),
+    );
+    try {
+      await onCreate(source, activeInstructions);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Stack gap="xs">
+      <Group align="end">
+        <Select
+          label={t('configuration.copy')}
+          clearable
+          value={source}
+          onChange={setSource}
+          data={versions.map((v) => ({
+            value: String(v.id),
+            label: `#${v.versionNumber} — ${v.status}`,
+          }))}
+        />
+        <Button
+          variant="subtle"
+          size="sm"
+          onClick={() => setShowInstructions((prev) => !prev)}
+        >
+          {t('configuration.statusInstructions')} {showInstructions ? '▲' : '▼'}
+        </Button>
+        <Button disabled={disabled} loading={saving} onClick={() => void handleCreate()}>
+          {t('configuration.createDraft')}
+        </Button>
+      </Group>
+      {showInstructions && (
+        <Stack
+          gap="xs"
+          p="xs"
+          style={{
+            border: '1px solid var(--mantine-color-gray-3)',
+            borderRadius: 'var(--mantine-radius-sm)',
+          }}
+        >
+          <Text fw={600}>{t('configuration.statusInstructions')}</Text>
+          {['ON_HOLD', 'ESCALATED', 'IN_REPAIR', 'COMPLETED', 'SCRAPPED'].map((status) => (
+            <TextInput
+              key={status}
+              label={t('configuration.statusInstruction', { status })}
+              value={instructions[status] ?? ''}
+              onChange={(e) =>
+                setInstructions((prev) => ({ ...prev, [status]: e.currentTarget.value }))
+              }
+            />
+          ))}
+        </Stack>
+      )}
+    </Stack>
+  );
+}
+
+export function VersionsPage() {
+  const { user } = useAuth();
+  const capabilities = useCapabilities();
+  const { t } = useTranslation();
+  const { setId } = useParams();
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const [isRenameDirty, setIsRenameDirty] = useState(false);
+  const [renameConflict, setRenameConflict] = useState(false);
+  const [renameReview, setRenameReview] = useState(false);
   const [draftToDelete, setDraftToDelete] = useState<{ id: number; versionNumber: number } | null>(
     null,
   );
   const [deletingDraft, setDeletingDraft] = useState(false);
-  useUnsavedChanges(!!name.trim());
   const load = useCallback(async () => {
     const [sets, versions] = await Promise.all([
       configurationSets.listConfigurationSets(),
@@ -59,17 +185,17 @@ export function VersionsPage() {
   }, [setId]);
   const result = useRequest(load, !!user && !!setId);
   const writable = capabilities.canWriteSet(result.data?.set);
-  async function create() {
-    setSaving(true);
-    const activeInstructions = Object.fromEntries(
-      Object.entries(instructions).filter(([_, v]) => v.trim()),
-    );
+
+  async function create(
+    sourceVersionId: string | null,
+    activeInstructions: Record<string, string>,
+  ) {
     try {
       const response = await configurationSets.createDraftVersion(
         Number(setId),
-        source || Object.keys(activeInstructions).length > 0
+        sourceVersionId || Object.keys(activeInstructions).length > 0
           ? {
-              ...(source ? { sourceVersionId: Number(source) } : {}),
+              ...(sourceVersionId ? { sourceVersionId: Number(sourceVersionId) } : {}),
               ...(Object.keys(activeInstructions).length > 0
                 ? { statusInstructions: activeInstructions }
                 : {}),
@@ -81,10 +207,9 @@ export function VersionsPage() {
       );
     } catch (e) {
       result.setError(e);
-    } finally {
-      setSaving(false);
     }
   }
+
   async function handleDeleteDraft() {
     if (!draftToDelete) return;
     setDeletingDraft(true);
@@ -104,15 +229,15 @@ export function VersionsPage() {
       setDeletingDraft(false);
     }
   }
-  async function rename(set: ConfigurationSetRead) {
-    if (!name.trim()) return;
-    setSaving(true);
+
+  async function rename(newName: string) {
+    if (!result.data?.set) return;
+    const currentSet = result.data.set;
     try {
-      await configurationSets.updateConfigurationSet(set.id, {
-        displayName: name.trim(),
-        recordVersion: set.recordVersion,
+      await configurationSets.updateConfigurationSet(currentSet.id, {
+        displayName: newName,
+        recordVersion: currentSet.recordVersion,
       });
-      setName('');
       await result.reload();
     } catch (e) {
       result.setError(e);
@@ -120,8 +245,6 @@ export function VersionsPage() {
         setRenameConflict(true);
         setRenameReview(false);
       }
-    } finally {
-      setSaving(false);
     }
   }
   return (
@@ -165,20 +288,12 @@ export function VersionsPage() {
           <>
             <Text>{result.data.set.scopeType}</Text>
             {writable && (
-              <Group align="end">
-                <TextInput
-                  label={t('configuration.rename')}
-                  value={name}
-                  onChange={(e) => setName(e.currentTarget.value)}
-                />
-                <Button
-                  disabled={renameConflict || !name.trim()}
-                  loading={saving}
-                  onClick={() => void rename(result.data!.set)}
-                >
-                  {t('configuration.save')}
-                </Button>
-              </Group>
+              <RenameSetSection
+                set={result.data.set}
+                renameConflict={renameConflict}
+                onRename={rename}
+                onDirtyChange={setIsRenameDirty}
+              />
             )}
             {result.data.versions.length === 0 && <Text>{t('configuration.emptyVersions')}</Text>}
             {result.data.versions.length > 0 && (
@@ -225,54 +340,11 @@ export function VersionsPage() {
               </Table.ScrollContainer>
             )}
             {writable && (
-              <Stack gap="xs">
-                <Group align="end">
-                  <Select
-                    label={t('configuration.copy')}
-                    clearable
-                    value={source}
-                    onChange={setSource}
-                    data={result.data.versions.map((v) => ({
-                      value: String(v.id),
-                      label: `#${v.versionNumber} — ${v.status}`,
-                    }))}
-                  />
-                  <Button
-                    variant="subtle"
-                    size="sm"
-                    onClick={() => setShowInstructions((prev) => !prev)}
-                  >
-                    {t('configuration.statusInstructions')} {showInstructions ? '▲' : '▼'}
-                  </Button>
-                  <Button disabled={!!name.trim()} loading={saving} onClick={() => void create()}>
-                    {t('configuration.createDraft')}
-                  </Button>
-                </Group>
-                {showInstructions && (
-                  <Stack
-                    gap="xs"
-                    p="xs"
-                    style={{
-                      border: '1px solid var(--mantine-color-gray-3)',
-                      borderRadius: 'var(--mantine-radius-sm)',
-                    }}
-                  >
-                    <Text fw={600}>{t('configuration.statusInstructions')}</Text>
-                    {['ON_HOLD', 'ESCALATED', 'IN_REPAIR', 'COMPLETED', 'SCRAPPED'].map(
-                      (status) => (
-                        <TextInput
-                          key={status}
-                          label={t('configuration.statusInstruction', { status })}
-                          value={instructions[status] ?? ''}
-                          onChange={(e) =>
-                            setInstructions({ ...instructions, [status]: e.currentTarget.value })
-                          }
-                        />
-                      ),
-                    )}
-                  </Stack>
-                )}
-              </Stack>
+              <CreateDraftSection
+                versions={result.data.versions}
+                disabled={isRenameDirty}
+                onCreate={create}
+              />
             )}
             <Modal
               opened={draftToDelete != null}

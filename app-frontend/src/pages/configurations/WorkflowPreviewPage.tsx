@@ -23,6 +23,115 @@ import { appServerApi } from '../../services/api';
 import { deviceTypesService } from '../../services/device-types.service';
 import { usersService } from '../../services/users.service';
 
+interface PreviewReviewPanelProps {
+  cursor: WorkflowPreviewState['cursor'];
+  busy: boolean;
+  onApply: (event: WorkflowPreviewEvent) => Promise<void>;
+}
+
+function PreviewReviewPanel({ cursor, busy, onApply }: PreviewReviewPanelProps) {
+  const { t } = useTranslation();
+  const [justification, setJustification] = useState('');
+
+  if (!cursor) return null;
+
+  return (
+    <>
+      <Textarea
+        label={t('preview.justification')}
+        maxLength={4096}
+        value={justification}
+        onChange={(e) => setJustification(e.currentTarget.value)}
+      />
+      <Group>
+        {(['RESUME', 'REPAIR', 'SCRAP_DEVICE', 'TERMINATE'] as const).map((decision) => (
+          <Button
+            key={decision}
+            disabled={busy || !justification.trim()}
+            onClick={() =>
+              void onApply({
+                type: 'REVIEW',
+                cursor,
+                decision,
+                justification: justification.trim(),
+              })
+            }
+          >
+            {t(`preview.values.${decision}`)}
+          </Button>
+        ))}
+      </Group>
+    </>
+  );
+}
+
+interface PreviewRepairPanelProps {
+  cursor: WorkflowPreviewState['cursor'];
+  busy: boolean;
+  onApply: (event: WorkflowPreviewEvent) => Promise<void>;
+}
+
+function PreviewRepairPanel({ cursor, busy, onApply }: PreviewRepairPanelProps) {
+  const { t } = useTranslation();
+  const [justification, setJustification] = useState('');
+
+  if (!cursor) return null;
+
+  return (
+    <Stack gap="xs">
+      <Title order={3}>{t('preview.repairTitle')}</Title>
+      <Textarea
+        label={t('preview.repairJustification')}
+        maxLength={4096}
+        value={justification}
+        onChange={(e) => setJustification(e.currentTarget.value)}
+      />
+      <Group>
+        <Button
+          disabled={busy || !justification.trim()}
+          onClick={() =>
+            void onApply({
+              type: 'REPAIR_DECISION',
+              cursor,
+              repairDecision: 'REPAIR_DONE',
+              justification: justification.trim(),
+            })
+          }
+        >
+          {t('preview.repairDone')}
+        </Button>
+        <Button
+          disabled={busy || !justification.trim()}
+          onClick={() =>
+            void onApply({
+              type: 'REPAIR_DECISION',
+              cursor,
+              repairDecision: 'HOLD',
+              justification: justification.trim(),
+            })
+          }
+        >
+          {t('preview.repairHold')}
+        </Button>
+        <Button
+          color="red"
+          disabled={busy || !justification.trim()}
+          onClick={() =>
+            void onApply({
+              type: 'REPAIR_DECISION',
+              cursor,
+              repairDecision: 'SCRAP_DEVICE',
+              justification: justification.trim(),
+            })
+          }
+        >
+          {t('preview.repairScrap')}
+        </Button>
+      </Group>
+    </Stack>
+  );
+}
+
 export default function WorkflowPreviewPage() {
   const { t } = useTranslation();
   const { user } = useAuth();
@@ -33,7 +142,6 @@ export default function WorkflowPreviewPage() {
   const [preview, setPreview] = useState<WorkflowPreviewCreated>();
   const [state, setState] = useState<WorkflowPreviewState>();
   const [events, setEvents] = useState<WorkflowPreviewEvent[]>([]);
-  const [justification, setJustification] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<'' | 'loadError' | 'startError' | 'actionError'>('');
   const [reload, setReload] = useState(0);
@@ -68,7 +176,6 @@ export default function WorkflowPreviewPage() {
         .data;
       setPreview(result);
       setState(result.state);
-      setJustification('');
     } catch {
       setError('startError');
     } finally {
@@ -90,7 +197,6 @@ export default function WorkflowPreviewPage() {
       ).data;
       setEvents(next);
       setState(result);
-      setJustification('');
     } catch {
       setError('actionError');
     } finally {
@@ -302,85 +408,20 @@ export default function WorkflowPreviewPage() {
               </Button>
             )}
             {cursor && state.status === 'ESCALATED' && (
-              <>
-                <Textarea
-                  label={t('preview.justification')}
-                  maxLength={4096}
-                  value={justification}
-                  onChange={(e) => setJustification(e.currentTarget.value)}
-                />
-                <Group>
-                  {(['RESUME', 'REPAIR', 'SCRAP_DEVICE', 'TERMINATE'] as const).map((decision) => (
-                    <Button
-                      key={decision}
-                      disabled={busy || !justification.trim()}
-                      onClick={() =>
-                        void apply({
-                          type: 'REVIEW',
-                          cursor,
-                          decision,
-                          justification: justification.trim(),
-                        })
-                      }
-                    >
-                      {t(`preview.values.${decision}`)}
-                    </Button>
-                  ))}
-                </Group>
-              </>
+              <PreviewReviewPanel
+                key={`${cursor.occurrenceId}:${cursor.ruleId}`}
+                cursor={cursor}
+                busy={busy}
+                onApply={apply}
+              />
             )}
             {cursor && state.status === 'IN_REPAIR' && (
-              <Stack gap="xs">
-                <Title order={3}>{t('preview.repairTitle')}</Title>
-                <Textarea
-                  label={t('preview.repairJustification')}
-                  maxLength={4096}
-                  value={justification}
-                  onChange={(e) => setJustification(e.currentTarget.value)}
-                />
-                <Group>
-                  <Button
-                    disabled={busy || !justification.trim()}
-                    onClick={() =>
-                      void apply({
-                        type: 'REPAIR_DECISION',
-                        cursor,
-                        repairDecision: 'REPAIR_DONE',
-                        justification: justification.trim(),
-                      })
-                    }
-                  >
-                    {t('preview.repairDone')}
-                  </Button>
-                  <Button
-                    disabled={busy || !justification.trim()}
-                    onClick={() =>
-                      void apply({
-                        type: 'REPAIR_DECISION',
-                        cursor,
-                        repairDecision: 'HOLD',
-                        justification: justification.trim(),
-                      })
-                    }
-                  >
-                    {t('preview.repairHold')}
-                  </Button>
-                  <Button
-                    color="red"
-                    disabled={busy || !justification.trim()}
-                    onClick={() =>
-                      void apply({
-                        type: 'REPAIR_DECISION',
-                        cursor,
-                        repairDecision: 'SCRAP_DEVICE',
-                        justification: justification.trim(),
-                      })
-                    }
-                  >
-                    {t('preview.repairScrap')}
-                  </Button>
-                </Group>
-              </Stack>
+              <PreviewRepairPanel
+                key={`${cursor.occurrenceId}:${cursor.ruleId}`}
+                cursor={cursor}
+                busy={busy}
+                onApply={apply}
+              />
             )}
             {cursor && state.status === 'REPAIRED' && (
               <Group>

@@ -1,32 +1,62 @@
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Card, Group, NativeSelect, Stack, Textarea, Title } from '@mantine/core';
 import type { WorkflowRepairRequest } from '@api/model';
 import { PhotoCapture, type Photo } from '../PhotoCapture';
 
 export interface RepairResolutionCardProps {
-  repairDecision: WorkflowRepairRequest['decision'];
-  onRepairDecisionChange: (decision: WorkflowRepairRequest['decision']) => void;
-  justification: string;
-  onJustificationChange: (justification: string) => void;
-  finalPhotos: Photo[];
-  onFinalPhotosChange: React.Dispatch<React.SetStateAction<Photo[]>>;
+  repairDecision?: WorkflowRepairRequest['decision'];
+  onRepairDecisionChange?: (decision: WorkflowRepairRequest['decision']) => void;
+  justification?: string;
+  onJustificationChange?: (justification: string) => void;
+  finalPhotos?: Photo[];
+  onFinalPhotosChange?: React.Dispatch<React.SetStateAction<Photo[]>>;
   busy: boolean;
   blocked: boolean;
-  onRepair: () => void;
+  onRepair: (
+    repairDecision: WorkflowRepairRequest['decision'],
+    justification: string,
+    finalPhotos: Photo[],
+  ) => void;
 }
 
 export function RepairResolutionCard({
-  repairDecision,
+  repairDecision: controlledRepairDecision,
   onRepairDecisionChange,
-  justification,
+  justification: controlledJustification,
   onJustificationChange,
-  finalPhotos,
+  finalPhotos: controlledFinalPhotos,
   onFinalPhotosChange,
   busy,
   blocked,
   onRepair,
 }: RepairResolutionCardProps) {
   const { t } = useTranslation();
+  const [internalRepairDecision, setInternalRepairDecision] =
+    useState<WorkflowRepairRequest['decision']>('REPAIR_DONE');
+  const [internalJustification, setInternalJustification] = useState('');
+  const [internalFinalPhotos, setInternalFinalPhotos] = useState<Photo[]>([]);
+
+  const repairDecision = controlledRepairDecision ?? internalRepairDecision;
+  const justification = controlledJustification ?? internalJustification;
+  const finalPhotos = controlledFinalPhotos ?? internalFinalPhotos;
+
+  const handleDecisionChange = (d: WorkflowRepairRequest['decision']) => {
+    setInternalRepairDecision(d);
+    onRepairDecisionChange?.(d);
+    setInternalFinalPhotos([]);
+    onFinalPhotosChange?.([]);
+  };
+
+  const handleJustificationChange = (j: string) => {
+    setInternalJustification(j);
+    onJustificationChange?.(j);
+  };
+
+  const handleFinalPhotosChange: React.Dispatch<React.SetStateAction<Photo[]>> = (action) => {
+    setInternalFinalPhotos(action);
+    onFinalPhotosChange?.(action);
+  };
 
   return (
     <Card withBorder shadow="sm" radius="md" p="md" mb="md">
@@ -40,10 +70,9 @@ export function RepairResolutionCard({
             id="repair-decision"
             size="md"
             value={repairDecision}
-            onChange={(e) => {
-              onRepairDecisionChange(e.target.value as WorkflowRepairRequest['decision']);
-              onFinalPhotosChange([]);
-            }}
+            onChange={(e) =>
+              handleDecisionChange(e.target.value as WorkflowRepairRequest['decision'])
+            }
           >
             <option value="REPAIR_DONE">{t('repair.complete')}</option>
             <option value="HOLD">{t('repair.cancel')}</option>
@@ -57,14 +86,14 @@ export function RepairResolutionCard({
             minRows={3}
             placeholder="Enter repair details and actions taken"
             value={justification}
-            onChange={(e) => onJustificationChange(e.target.value)}
+            onChange={(e) => handleJustificationChange(e.target.value)}
           />
 
           {repairDecision === 'SCRAP_DEVICE' && (
             <PhotoCapture
               label={t('photo.final')}
               photos={finalPhotos}
-              onChange={onFinalPhotosChange}
+              onChange={handleFinalPhotosChange}
               disabled={busy || blocked}
             />
           )}
@@ -74,9 +103,10 @@ export function RepairResolutionCard({
               type="button"
               color="brand"
               size="lg"
-              mih={52} w={{ base: '100%', sm: 'auto' }}
+              mih={52}
+              w={{ base: '100%', sm: 'auto' }}
               disabled={busy || blocked || !justification.trim()}
-              onClick={onRepair}
+              onClick={() => onRepair(repairDecision, justification, finalPhotos)}
             >
               {t('repair.apply')}
             </Button>

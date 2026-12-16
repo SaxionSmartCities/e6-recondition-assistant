@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Alert,
@@ -45,6 +45,67 @@ export function NewConfigurationModal(props: NewConfigurationModalProps) {
     </Modal>
   );
 }
+
+interface DeviceTargetSelectorProps {
+  targetType: 'types' | 'families';
+  onTargetTypeChange: (val: 'types' | 'families') => void;
+  selectedDeviceTypeId: string | null;
+  onDeviceTypeChange: (val: string | null) => void;
+  typeOptions: Array<{ value: string; label: string }>;
+  selectedDeviceFamilyId: string | null;
+  onDeviceFamilyChange: (val: string | null) => void;
+  familyOptions: Array<{ value: string; label: string }>;
+}
+
+const DeviceTargetSelector = memo(function DeviceTargetSelector({
+  targetType,
+  onTargetTypeChange,
+  selectedDeviceTypeId,
+  onDeviceTypeChange,
+  typeOptions,
+  selectedDeviceFamilyId,
+  onDeviceFamilyChange,
+  familyOptions,
+}: DeviceTargetSelectorProps) {
+  const { t } = useTranslation();
+
+  return (
+    <>
+      <SegmentedControl
+        value={targetType}
+        onChange={(val) => onTargetTypeChange(val as 'types' | 'families')}
+        data={[
+          { label: t('configuration.deviceType', 'Device type'), value: 'types' },
+          { label: t('configuration.deviceFamily', 'Device family'), value: 'families' },
+        ]}
+      />
+
+      {targetType === 'types' ? (
+        <Select
+          label={t('configuration.deviceType', 'Device type')}
+          placeholder={t('configuration.selectDevice', 'Select a device type')}
+          searchable
+          clearable
+          data={typeOptions}
+          value={selectedDeviceTypeId}
+          onChange={onDeviceTypeChange}
+          required
+        />
+      ) : (
+        <Select
+          label={t('configuration.deviceFamily', 'Device family')}
+          placeholder={t('configuration.selectFamily', 'Select a device family')}
+          searchable
+          clearable
+          data={familyOptions}
+          value={selectedDeviceFamilyId}
+          onChange={onDeviceFamilyChange}
+          required
+        />
+      )}
+    </>
+  );
+});
 
 function NewConfigurationForm({
   onClose,
@@ -116,48 +177,55 @@ function NewConfigurationForm({
   const orgId = capabilities.admin ? Number(organization) : capabilities.organizationId;
   const isOrganizationScope = !capabilities.admin || scope === 'ORGANIZATION';
 
+  const handleTargetTypeChange = useCallback((val: 'types' | 'families') => {
+    setTargetType(val);
+  }, []);
+
   // Auto-generate a suggested name when target changes if user hasn't typed their own
   const handleDeviceTypeChange = useCallback(
     (val: string | null) => {
       setSelectedDeviceTypeId(val);
-      if (val && !displayName) {
+      if (val) {
         const matched = deviceTypes.find((d) => String(d.id) === val);
         if (matched?.displayName) {
           const suffix = isOrganizationScope ? 'Org' : 'Global';
-          setDisplayName(`${matched.displayName} - ${suffix}`);
+          setDisplayName((prev) => (!prev ? `${matched.displayName} - ${suffix}` : prev));
         }
       }
     },
-    [deviceTypes, displayName, isOrganizationScope],
+    [deviceTypes, isOrganizationScope],
   );
 
   const handleDeviceFamilyChange = useCallback(
     (val: string | null) => {
       setSelectedDeviceFamilyId(val);
-      if (val && !displayName) {
+      if (val) {
         const matched = deviceFamilies.find((f) => String(f.id) === val);
         if (matched?.displayName) {
           const suffix = isOrganizationScope ? 'Org' : 'Global';
-          setDisplayName(`${matched.displayName} - ${suffix}`);
+          setDisplayName((prev) => (!prev ? `${matched.displayName} - ${suffix}` : prev));
         }
       }
     },
-    [deviceFamilies, displayName, isOrganizationScope],
+    [deviceFamilies, isOrganizationScope],
   );
 
   // Check if family set exists
-  const familySetExists =
-    targetType === 'families' &&
-    Boolean(selectedDeviceFamilyId) &&
-    allSets.some(
-      (s) =>
-        s.deviceFamilyId === Number(selectedDeviceFamilyId) &&
-        ((isOrganizationScope &&
-          Boolean(orgId) &&
-          s.scopeType === 'ORGANIZATION' &&
-          s.organizationId === orgId) ||
-          (!isOrganizationScope && s.scopeType === 'GLOBAL')),
-    );
+  const familySetExists = useMemo(
+    () =>
+      targetType === 'families' &&
+      Boolean(selectedDeviceFamilyId) &&
+      allSets.some(
+        (s) =>
+          s.deviceFamilyId === Number(selectedDeviceFamilyId) &&
+          ((isOrganizationScope &&
+            Boolean(orgId) &&
+            s.scopeType === 'ORGANIZATION' &&
+            s.organizationId === orgId) ||
+            (!isOrganizationScope && s.scopeType === 'GLOBAL')),
+      ),
+    [targetType, selectedDeviceFamilyId, allSets, isOrganizationScope, orgId],
+  );
 
   const canSubmit =
     Boolean(displayName.trim()) &&
@@ -219,19 +287,27 @@ function NewConfigurationForm({
     }
   }
 
-  const typeOptions = deviceTypes
-    .filter((d) => d.id != null)
-    .map((d) => ({
-      value: String(d.id),
-      label: d.displayName ? `${d.displayName} (#${d.id})` : `#${d.id}`,
-    }));
+  const typeOptions = useMemo(
+    () =>
+      deviceTypes
+        .filter((d) => d.id != null)
+        .map((d) => ({
+          value: String(d.id),
+          label: d.displayName ? `${d.displayName} (#${d.id})` : `#${d.id}`,
+        })),
+    [deviceTypes],
+  );
 
-  const familyOptions = deviceFamilies
-    .filter((f) => f.id != null)
-    .map((f) => ({
-      value: String(f.id),
-      label: f.displayName ? `${f.displayName} (#${f.id})` : `#${f.id}`,
-    }));
+  const familyOptions = useMemo(
+    () =>
+      deviceFamilies
+        .filter((f) => f.id != null)
+        .map((f) => ({
+          value: String(f.id),
+          label: f.displayName ? `${f.displayName} (#${f.id})` : `#${f.id}`,
+        })),
+    [deviceFamilies],
+  );
 
   return (
     <Stack gap="md">
@@ -241,38 +317,16 @@ function NewConfigurationForm({
           </Alert>
         ) : null}
 
-        <SegmentedControl
-          value={targetType}
-          onChange={(val) => setTargetType(val as 'types' | 'families')}
-          data={[
-            { label: t('configuration.deviceType', 'Device type'), value: 'types' },
-            { label: t('configuration.deviceFamily', 'Device family'), value: 'families' },
-          ]}
+        <DeviceTargetSelector
+          targetType={targetType}
+          onTargetTypeChange={handleTargetTypeChange}
+          selectedDeviceTypeId={selectedDeviceTypeId}
+          onDeviceTypeChange={handleDeviceTypeChange}
+          typeOptions={typeOptions}
+          selectedDeviceFamilyId={selectedDeviceFamilyId}
+          onDeviceFamilyChange={handleDeviceFamilyChange}
+          familyOptions={familyOptions}
         />
-
-        {targetType === 'types' ? (
-          <Select
-            label={t('configuration.deviceType', 'Device type')}
-            placeholder={t('configuration.selectDevice', 'Select a device type')}
-            searchable
-            clearable
-            data={typeOptions}
-            value={selectedDeviceTypeId}
-            onChange={handleDeviceTypeChange}
-            required
-          />
-        ) : (
-          <Select
-            label={t('configuration.deviceFamily', 'Device family')}
-            placeholder={t('configuration.selectFamily', 'Select a device family')}
-            searchable
-            clearable
-            data={familyOptions}
-            value={selectedDeviceFamilyId}
-            onChange={handleDeviceFamilyChange}
-            required
-          />
-        )}
 
         {familySetExists ? (
           <Alert color="yellow">{t('configuration.familySetExists')}</Alert>

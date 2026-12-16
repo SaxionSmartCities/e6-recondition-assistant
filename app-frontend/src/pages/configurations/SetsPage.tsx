@@ -17,6 +17,7 @@ import {
 } from '@mantine/core';
 import { PlusIcon } from '@heroicons/react/24/outline';
 import { useTranslation } from 'react-i18next';
+import type { ConfigurationSetRead } from '@api/model';
 import { useAuth } from '../../context/useAuth';
 import { deviceTypesService } from '../../services/device-types.service';
 import { deviceFamiliesService } from '../../services/device-families.service';
@@ -25,6 +26,127 @@ import { useDebouncedSearch } from '../../hooks/useDebouncedSearch';
 import { useRequest } from './useRequest';
 import { Message, useCapabilities, useUnsavedChanges } from './configurationShared';
 import { NewConfigurationModal } from './NewConfigurationModal';
+
+interface CreateSetFormProps {
+  view: 'types' | 'families';
+  selected: string;
+  selectedFamily: string;
+  filteredSets?: ConfigurationSetRead[];
+  admin: boolean;
+  userOrganizationId?: number;
+  onCreated: () => Promise<unknown> | void;
+}
+
+function CreateSetForm({
+  view,
+  selected,
+  selectedFamily,
+  filteredSets,
+  admin,
+  userOrganizationId,
+  onCreated,
+}: CreateSetFormProps) {
+  const { t } = useTranslation();
+  const [name, setName] = useState('');
+  const [scope, setScope] = useState('GLOBAL');
+  const [organization, setOrganization] = useState('');
+  const [saving, setSaving] = useState(false);
+  useUnsavedChanges(!!name.trim());
+
+  const orgId = admin ? Number(organization) : userOrganizationId;
+  const organizationScope = !admin || scope === 'ORGANIZATION';
+  const familySetExists =
+    view === 'families' &&
+    Boolean(selectedFamily) &&
+    ((organizationScope &&
+      Boolean(orgId) &&
+      filteredSets?.some((s) => s.scopeType === 'ORGANIZATION' && s.organizationId === orgId)) ||
+      (!organizationScope && filteredSets?.some((s) => s.scopeType === 'GLOBAL')));
+
+  async function create() {
+    if (organizationScope && (!orgId || !Number.isInteger(orgId) || orgId <= 0)) return;
+    if (!name.trim()) return;
+    if (view === 'families') {
+      if (!selectedFamily || familySetExists) return;
+    } else {
+      if (!selected) return;
+    }
+    setSaving(true);
+    try {
+      if (view === 'families') {
+        await configurationSets.createConfigurationSet({
+          deviceFamilyId: Number(selectedFamily),
+          scopeType: organizationScope ? 'ORGANIZATION' : 'GLOBAL',
+          ...(organizationScope ? { organizationId: orgId } : {}),
+          displayName: name.trim(),
+        });
+      } else {
+        await configurationSets.createConfigurationSet({
+          deviceTypeId: Number(selected),
+          scopeType: organizationScope ? 'ORGANIZATION' : 'GLOBAL',
+          ...(organizationScope ? { organizationId: orgId } : {}),
+          displayName: name.trim(),
+        });
+      }
+      setName('');
+      await onCreated();
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (!admin && userOrganizationId == null) {
+    return null;
+  }
+
+  return (
+    <>
+      {familySetExists && <Alert color="yellow">{t('configuration.familySetExists')}</Alert>}
+      <Group align="end">
+        {admin && (
+          <>
+            <Select
+              label={t('configuration.scope')}
+              value={scope}
+              onChange={(v) => setScope(v ?? 'GLOBAL')}
+              data={['GLOBAL', 'ORGANIZATION']}
+            />
+            {scope === 'ORGANIZATION' && (
+              <TextInput
+                type="number"
+                label={t('configuration.organization')}
+                value={organization}
+                onChange={(e) => setOrganization(e.currentTarget.value)}
+              />
+            )}
+          </>
+        )}
+        <TextInput
+          label={t(
+            admin && scope === 'GLOBAL'
+              ? 'configuration.newGlobal'
+              : 'configuration.newOrganization',
+          )}
+          value={name}
+          onChange={(e) => setName(e.currentTarget.value)}
+        />
+        <Button
+          disabled={
+            (view === 'types' ? !selected : !selectedFamily || familySetExists) ||
+            !name.trim() ||
+            (admin &&
+              scope === 'ORGANIZATION' &&
+              (!Number.isInteger(Number(organization)) || Number(organization) <= 0))
+          }
+          loading={saving}
+          onClick={() => void create()}
+        >
+          {t('configuration.create')}
+        </Button>
+      </Group>
+    </>
+  );
+}
 
 export function SetsPage() {
   const { user } = useAuth();
@@ -37,15 +159,10 @@ export function SetsPage() {
   const selected = params.get('deviceType') ?? '';
   const selectedFamily = params.get('deviceFamily') ?? '';
   const authenticated = !!user;
-  const [name, setName] = useState('');
-  const [scope, setScope] = useState('GLOBAL');
-  const [organization, setOrganization] = useState('');
-  const [saving, setSaving] = useState(false);
   const [modalOpened, setModalOpened] = useState(false);
   const [versionStatusMap, setVersionStatusMap] = useState<
     Map<number, { hasPublished: boolean; hasDraft: boolean }>
   >(() => new Map());
-  useUnsavedChanges(!!name.trim());
   const loadSets = useCallback(
     async () => (await configurationSets.listConfigurationSets()).data,
     [],
@@ -111,49 +228,6 @@ export function SetsPage() {
     minChars: 2,
     onSearchChange: (value) => updateParam('search', value),
   });
-  const orgId = capabilities.admin ? Number(organization) : capabilities.organizationId;
-  const organizationScope = !capabilities.admin || scope === 'ORGANIZATION';
-  const familySetExists =
-    view === 'families' &&
-    Boolean(selectedFamily) &&
-    ((organizationScope &&
-      Boolean(orgId) &&
-      filtered?.some((s) => s.scopeType === 'ORGANIZATION' && s.organizationId === orgId)) ||
-      (!organizationScope && filtered?.some((s) => s.scopeType === 'GLOBAL')));
-
-  async function create() {
-    if (organizationScope && (!orgId || !Number.isInteger(orgId) || orgId <= 0)) return;
-    if (!name.trim()) return;
-    if (view === 'families') {
-      if (!selectedFamily || familySetExists) return;
-    } else {
-      if (!selected) return;
-    }
-    setSaving(true);
-    try {
-      if (view === 'families') {
-        await configurationSets.createConfigurationSet({
-          deviceFamilyId: Number(selectedFamily),
-          scopeType: organizationScope ? 'ORGANIZATION' : 'GLOBAL',
-          ...(organizationScope ? { organizationId: orgId } : {}),
-          displayName: name.trim(),
-        });
-      } else {
-        await configurationSets.createConfigurationSet({
-          deviceTypeId: Number(selected),
-          scopeType: organizationScope ? 'ORGANIZATION' : 'GLOBAL',
-          ...(organizationScope ? { organizationId: orgId } : {}),
-          displayName: name.trim(),
-        });
-      }
-      setName('');
-      await sets.reload();
-    } catch (e) {
-      sets.setError(e);
-    } finally {
-      setSaving(false);
-    }
-  }
 
   const familySearch = (search.trim().length >= 2 ? search.trim() : '').toLowerCase();
   const filteredFamilies = (families.data ?? [])
@@ -414,53 +488,15 @@ export function SetsPage() {
                     : ''}
                 </Link>
               ))}
-              {familySetExists && (
-                <Alert color="yellow">{t('configuration.familySetExists')}</Alert>
-              )}
-              {(capabilities.admin || capabilities.organizationId != null) && (
-                <Group align="end">
-                  {capabilities.admin && (
-                    <>
-                      <Select
-                        label={t('configuration.scope')}
-                        value={scope}
-                        onChange={(v) => setScope(v ?? 'GLOBAL')}
-                        data={['GLOBAL', 'ORGANIZATION']}
-                      />
-                      {scope === 'ORGANIZATION' && (
-                        <TextInput
-                          type="number"
-                          label={t('configuration.organization')}
-                          value={organization}
-                          onChange={(e) => setOrganization(e.currentTarget.value)}
-                        />
-                      )}
-                    </>
-                  )}
-                  <TextInput
-                    label={t(
-                      capabilities.admin && scope === 'GLOBAL'
-                        ? 'configuration.newGlobal'
-                        : 'configuration.newOrganization',
-                    )}
-                    value={name}
-                    onChange={(e) => setName(e.currentTarget.value)}
-                  />
-                  <Button
-                    disabled={
-                      (view === 'types' ? !selected : !selectedFamily || familySetExists) ||
-                      !name.trim() ||
-                      (capabilities.admin &&
-                        scope === 'ORGANIZATION' &&
-                        (!Number.isInteger(Number(organization)) || Number(organization) <= 0))
-                    }
-                    loading={saving}
-                    onClick={() => void create()}
-                  >
-                    {t('configuration.create')}
-                  </Button>
-                </Group>
-              )}
+              <CreateSetForm
+                view={view}
+                selected={selected}
+                selectedFamily={selectedFamily}
+                filteredSets={filtered}
+                admin={capabilities.admin}
+                userOrganizationId={capabilities.organizationId}
+                onCreated={() => sets.reload()}
+              />
             </Stack>
           </Grid.Col>
         </Grid>

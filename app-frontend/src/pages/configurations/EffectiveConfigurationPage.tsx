@@ -60,6 +60,238 @@ function ruleTypeColor(type: string): string {
   }
 }
 
+type EffectiveSection = NonNullable<
+  Awaited<ReturnType<typeof deviceTypesService.getEffectiveConfiguration>>
+>['sections'][number];
+
+interface EffectiveSectionsViewerProps {
+  sections: EffectiveSection[];
+}
+
+function EffectiveSectionsViewer({ sections }: EffectiveSectionsViewerProps) {
+  const { t } = useTranslation();
+  const [searchQuery, setSearchQuery] = useState('');
+  const [ruleTypeFilter, setRuleTypeFilter] = useState('ALL');
+  const [safetyCriticalOnly, setSafetyCriticalOnly] = useState(false);
+  const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
+
+  const handleExpandAll = useCallback(() => {
+    setCollapsedSections({});
+  }, []);
+
+  const handleCollapseAll = useCallback(() => {
+    const allCollapsed: Record<string, boolean> = {};
+    for (const section of sections) {
+      allCollapsed[section.occurrenceId] = true;
+    }
+    setCollapsedSections(allCollapsed);
+  }, [sections]);
+
+  const toggleSection = (occurrenceId: string) => {
+    setCollapsedSections((prev) => ({
+      ...prev,
+      [occurrenceId]: !prev[occurrenceId],
+    }));
+  };
+
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+
+  return (
+    <>
+      {sections.length > 0 && (
+        <Paper withBorder p="sm" radius="md" shadow="xs">
+          <Group justify="space-between" align="center" wrap="wrap" gap="md">
+            <Group gap="sm" style={{ flex: 1, minWidth: 280 }} wrap="wrap">
+              <TextInput
+                placeholder={t('effectiveView.searchPlaceholder', 'Search sections and rules...')}
+                leftSection={<MagnifyingGlassIcon style={{ width: 16, height: 16 }} />}
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.currentTarget.value)}
+                style={{ minWidth: 220, flex: 1 }}
+              />
+              <Select
+                value={ruleTypeFilter}
+                onChange={(val) => setRuleTypeFilter(val ?? 'ALL')}
+                data={[
+                  { value: 'ALL', label: t('effectiveView.allRuleTypes', 'All rule types') },
+                  {
+                    value: 'SAFETY_GATE',
+                    label: t('configuration.ruleTypes.SAFETY_GATE', 'Safety Gate'),
+                  },
+                  {
+                    value: 'INSPECTION_POINT',
+                    label: t('configuration.ruleTypes.INSPECTION_POINT', 'Inspection Point'),
+                  },
+                  {
+                    value: 'APPROVED_ACTION',
+                    label: t('configuration.ruleTypes.APPROVED_ACTION', 'Approved Action'),
+                  },
+                ]}
+                style={{ width: 180 }}
+              />
+              <Switch
+                label={t('effectiveView.urgentOnly', 'Safety critical only')}
+                checked={safetyCriticalOnly}
+                onChange={(e) => setSafetyCriticalOnly(e.currentTarget.checked)}
+              />
+            </Group>
+            <Group gap="xs">
+              <Button size="xs" variant="subtle" onClick={handleExpandAll}>
+                {t('effectiveView.expandAll', 'Expand all')}
+              </Button>
+              <Button size="xs" variant="subtle" onClick={handleCollapseAll}>
+                {t('effectiveView.collapseAll', 'Collapse all')}
+              </Button>
+            </Group>
+          </Group>
+        </Paper>
+      )}
+
+      {sections.length === 0 && <Text>{t('effectiveView.emptySections')}</Text>}
+
+      {sections.map((section) => {
+        const isCollapsed = !!collapsedSections[section.occurrenceId];
+        const sectionMatches = normalizedQuery
+          ? section.displayName.toLowerCase().includes(normalizedQuery) ||
+            section.sectionKey.toLowerCase().includes(normalizedQuery)
+          : false;
+
+        const filteredRules = section.rules.filter((rule) => {
+          if (ruleTypeFilter !== 'ALL' && rule.type !== ruleTypeFilter) return false;
+          if (
+            safetyCriticalOnly &&
+            rule.safetyPriority !== 'URGENT' &&
+            !rule.hazardousAnswer &&
+            !rule.scrapOnFailure
+          ) {
+            return false;
+          }
+          if (normalizedQuery && !sectionMatches) {
+            const matchName = rule.displayName.toLowerCase().includes(normalizedQuery);
+            const matchId = rule.ruleId.toLowerCase().includes(normalizedQuery);
+            const matchInst = rule.instructions?.toLowerCase().includes(normalizedQuery);
+            if (!matchName && !matchId && !matchInst) return false;
+          }
+          return true;
+        });
+
+        return (
+          <Card key={section.occurrenceId} withBorder radius="md" p="md" shadow="xs">
+            <Stack gap="md">
+              <Group justify="space-between" align="flex-start" wrap="wrap">
+                <Group gap="sm" wrap="wrap">
+                  <Title order={3}>{section.displayName}</Title>
+                  <Badge color={phaseColor(section.phase)} variant="light">
+                    Phase: {section.phase}
+                  </Badge>
+                  <Code>{section.occurrenceId}</Code>
+                  <Badge variant="outline" color="gray">
+                    {section.rules.length} {t('configuration.rules', 'Rules')}
+                  </Badge>
+                </Group>
+                <Group gap="xs" wrap="wrap">
+                  {section.scrapCutoff != null && (
+                    <Badge color="red" variant="light">
+                      Scrap cutoff: {section.scrapCutoff}
+                    </Badge>
+                  )}
+                  {section.escalationCutoff != null && (
+                    <Badge color="yellow" variant="light">
+                      Escalation cutoff: {section.escalationCutoff}
+                    </Badge>
+                  )}
+                  <Badge color="gray" variant="light">
+                    Scrap on all scored rules fail: {String(section.scrapOnAllScoredRulesFail)}
+                  </Badge>
+                  <Button
+                    variant="subtle"
+                    size="xs"
+                    onClick={() => toggleSection(section.occurrenceId)}
+                    rightSection={
+                      isCollapsed ? (
+                        <ChevronDownIcon style={{ width: 14, height: 14 }} />
+                      ) : (
+                        <ChevronUpIcon style={{ width: 14, height: 14 }} />
+                      )
+                    }
+                  >
+                    {isCollapsed
+                      ? t('effectiveView.expand', 'Expand')
+                      : t('effectiveView.collapse', 'Collapse')}
+                  </Button>
+                </Group>
+              </Group>
+
+              {!isCollapsed && (
+                <Stack gap="sm">
+                  {section.rules.length === 0 && <Text>{t('effectiveView.emptyRules')}</Text>}
+                  {section.rules.length > 0 && filteredRules.length === 0 && (
+                    <Text c="dimmed" fs="italic">
+                      {t('effectiveView.noMatchingRules', 'No rules match the current filters.')}
+                    </Text>
+                  )}
+                  {filteredRules.map((rule) => (
+                    <Paper key={rule.ruleId} withBorder p="sm" radius="sm">
+                      <Stack gap="xs">
+                        <Group justify="space-between" align="flex-start" wrap="wrap">
+                          <Stack gap={2}>
+                            <Text fw={600}>{rule.displayName}</Text>
+                            <Text size="xs" c="dimmed">
+                              {t('configuration.ruleKey')}: <Code>{rule.ruleId}</Code>
+                            </Text>
+                          </Stack>
+                          <Group gap="xs" wrap="wrap">
+                            <Badge color={ruleTypeColor(rule.type)} variant="filled">
+                              {t('configuration.ruleType')}: {rule.type}
+                            </Badge>
+                            <Badge variant="outline" color="gray">
+                              Weight: {rule.weight}
+                            </Badge>
+                            {rule.hazardousAnswer && (
+                              <Badge color="red" variant="outline">
+                                Hazardous answer: {rule.hazardousAnswer}
+                              </Badge>
+                            )}
+                            {rule.safetyPriority && (
+                              <Badge
+                                color={rule.safetyPriority === 'URGENT' ? 'red' : 'blue'}
+                                variant={rule.safetyPriority === 'URGENT' ? 'filled' : 'light'}
+                              >
+                                Safety priority: {rule.safetyPriority}
+                              </Badge>
+                            )}
+                            {rule.scrapOnFailure && (
+                              <Badge color="red" variant="filled">
+                                Scrap on failure
+                              </Badge>
+                            )}
+                          </Group>
+                        </Group>
+
+                        {rule.instructions && (
+                          <Paper withBorder p="xs" bg="var(--mantine-color-gray-0)" radius="xs">
+                            <Text size="sm">{rule.instructions}</Text>
+                          </Paper>
+                        )}
+
+                        {rule.handlingInstructions && (
+                          <Text size="xs" c="red.8" fw={500}>
+                            {rule.handlingInstructions}
+                          </Text>
+                        )}
+                      </Stack>
+                    </Paper>
+                  ))}
+                </Stack>
+              )}
+            </Stack>
+          </Card>
+        );
+      })}
+    </>
+  );
+}
+
 export default function EffectiveConfigurationPage() {
   const { user } = useAuth();
   const { t } = useTranslation();
@@ -68,11 +300,6 @@ export default function EffectiveConfigurationPage() {
   const organizationId = params.get('organization') ?? '';
   const admin = !!user?.hasRole('administrator');
   const supervisor = !!user?.hasRole('supervisor');
-
-  const [searchQuery, setSearchQuery] = useState('');
-  const [ruleTypeFilter, setRuleTypeFilter] = useState('ALL');
-  const [safetyCriticalOnly, setSafetyCriticalOnly] = useState(false);
-  const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
 
   const loadReferences = useCallback(
     () =>
@@ -140,26 +367,6 @@ export default function EffectiveConfigurationPage() {
     }
   }, [configuration, t]);
 
-  const toggleSection = useCallback((occurrenceId: string) => {
-    setCollapsedSections((prev) => ({
-      ...prev,
-      [occurrenceId]: !prev[occurrenceId],
-    }));
-  }, []);
-
-  const handleExpandAll = useCallback(() => {
-    setCollapsedSections({});
-  }, []);
-
-  const handleCollapseAll = useCallback(() => {
-    if (!configuration) return;
-    const allCollapsed: Record<string, boolean> = {};
-    for (const section of configuration.sections) {
-      allCollapsed[section.occurrenceId] = true;
-    }
-    setCollapsedSections(allCollapsed);
-  }, [configuration]);
-
   const summaryMetrics = useMemo(() => {
     if (!configuration) return null;
     let totalRules = 0;
@@ -191,8 +398,6 @@ export default function EffectiveConfigurationPage() {
       : axios.isAxiosError(error) && error.response?.status === 400
         ? 'configuration.validation'
         : 'configuration.network';
-
-  const normalizedQuery = searchQuery.trim().toLowerCase();
 
   return (
     <Container size="lg" ml={0} py="lg">
@@ -400,187 +605,7 @@ export default function EffectiveConfigurationPage() {
               </Stack>
             </Card>
 
-            {configuration.sections.length > 0 && (
-              <Paper withBorder p="sm" radius="md" shadow="xs">
-                <Group justify="space-between" align="center" wrap="wrap" gap="md">
-                  <Group gap="sm" style={{ flex: 1, minWidth: 280 }} wrap="wrap">
-                    <TextInput
-                      placeholder={t('effectiveView.searchPlaceholder', 'Search sections and rules...')}
-                      leftSection={<MagnifyingGlassIcon style={{ width: 16, height: 16 }} />}
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.currentTarget.value)}
-                      style={{ minWidth: 220, flex: 1 }}
-                    />
-                    <Select
-                      value={ruleTypeFilter}
-                      onChange={(val) => setRuleTypeFilter(val ?? 'ALL')}
-                      data={[
-                        { value: 'ALL', label: t('effectiveView.allRuleTypes', 'All rule types') },
-                        { value: 'SAFETY_GATE', label: t('configuration.ruleTypes.SAFETY_GATE', 'Safety Gate') },
-                        { value: 'INSPECTION_POINT', label: t('configuration.ruleTypes.INSPECTION_POINT', 'Inspection Point') },
-                        { value: 'APPROVED_ACTION', label: t('configuration.ruleTypes.APPROVED_ACTION', 'Approved Action') },
-                      ]}
-                      style={{ width: 180 }}
-                    />
-                    <Switch
-                      label={t('effectiveView.urgentOnly', 'Safety critical only')}
-                      checked={safetyCriticalOnly}
-                      onChange={(e) => setSafetyCriticalOnly(e.currentTarget.checked)}
-                    />
-                  </Group>
-                  <Group gap="xs">
-                    <Button size="xs" variant="subtle" onClick={handleExpandAll}>
-                      {t('effectiveView.expandAll', 'Expand all')}
-                    </Button>
-                    <Button size="xs" variant="subtle" onClick={handleCollapseAll}>
-                      {t('effectiveView.collapseAll', 'Collapse all')}
-                    </Button>
-                  </Group>
-                </Group>
-              </Paper>
-            )}
-
-            {configuration.sections.length === 0 && <Text>{t('effectiveView.emptySections')}</Text>}
-
-            {configuration.sections.map((section) => {
-              const isCollapsed = !!collapsedSections[section.occurrenceId];
-              const sectionMatches = normalizedQuery
-                ? section.displayName.toLowerCase().includes(normalizedQuery) ||
-                  section.sectionKey.toLowerCase().includes(normalizedQuery)
-                : false;
-
-              const filteredRules = section.rules.filter((rule) => {
-                if (ruleTypeFilter !== 'ALL' && rule.type !== ruleTypeFilter) return false;
-                if (
-                  safetyCriticalOnly &&
-                  rule.safetyPriority !== 'URGENT' &&
-                  !rule.hazardousAnswer &&
-                  !rule.scrapOnFailure
-                ) {
-                  return false;
-                }
-                if (normalizedQuery && !sectionMatches) {
-                  const matchName = rule.displayName.toLowerCase().includes(normalizedQuery);
-                  const matchId = rule.ruleId.toLowerCase().includes(normalizedQuery);
-                  const matchInst = rule.instructions?.toLowerCase().includes(normalizedQuery);
-                  if (!matchName && !matchId && !matchInst) return false;
-                }
-                return true;
-              });
-
-              return (
-                <Card key={section.occurrenceId} withBorder radius="md" p="md" shadow="xs">
-                  <Stack gap="md">
-                    <Group justify="space-between" align="flex-start" wrap="wrap">
-                      <Group gap="sm" wrap="wrap">
-                        <Title order={3}>{section.displayName}</Title>
-                        <Badge color={phaseColor(section.phase)} variant="light">
-                          Phase: {section.phase}
-                        </Badge>
-                        <Code>{section.occurrenceId}</Code>
-                        <Badge variant="outline" color="gray">
-                          {section.rules.length} {t('configuration.rules', 'Rules')}
-                        </Badge>
-                      </Group>
-                      <Group gap="xs" wrap="wrap">
-                        {section.scrapCutoff != null && (
-                          <Badge color="red" variant="light">
-                            Scrap cutoff: {section.scrapCutoff}
-                          </Badge>
-                        )}
-                        {section.escalationCutoff != null && (
-                          <Badge color="yellow" variant="light">
-                            Escalation cutoff: {section.escalationCutoff}
-                          </Badge>
-                        )}
-                        <Badge color="gray" variant="light">
-                          Scrap on all scored rules fail: {String(section.scrapOnAllScoredRulesFail)}
-                        </Badge>
-                        <Button
-                          variant="subtle"
-                          size="xs"
-                          onClick={() => toggleSection(section.occurrenceId)}
-                          rightSection={
-                            isCollapsed ? (
-                              <ChevronDownIcon style={{ width: 14, height: 14 }} />
-                            ) : (
-                              <ChevronUpIcon style={{ width: 14, height: 14 }} />
-                            )
-                          }
-                        >
-                          {isCollapsed
-                            ? t('effectiveView.expand', 'Expand')
-                            : t('effectiveView.collapse', 'Collapse')}
-                        </Button>
-                      </Group>
-                    </Group>
-
-                    {!isCollapsed && (
-                      <Stack gap="sm">
-                        {section.rules.length === 0 && <Text>{t('effectiveView.emptyRules')}</Text>}
-                        {section.rules.length > 0 && filteredRules.length === 0 && (
-                          <Text c="dimmed" fs="italic">
-                            {t('effectiveView.noMatchingRules', 'No rules match the current filters.')}
-                          </Text>
-                        )}
-                        {filteredRules.map((rule) => (
-                          <Paper key={rule.ruleId} withBorder p="sm" radius="sm">
-                            <Stack gap="xs">
-                              <Group justify="space-between" align="flex-start" wrap="wrap">
-                                <Stack gap={2}>
-                                  <Text fw={600}>{rule.displayName}</Text>
-                                  <Text size="xs" c="dimmed">
-                                    {t('configuration.ruleKey')}: <Code>{rule.ruleId}</Code>
-                                  </Text>
-                                </Stack>
-                                <Group gap="xs" wrap="wrap">
-                                  <Badge color={ruleTypeColor(rule.type)} variant="filled">
-                                    {t('configuration.ruleType')}: {rule.type}
-                                  </Badge>
-                                  <Badge variant="outline" color="gray">
-                                    Weight: {rule.weight}
-                                  </Badge>
-                                  {rule.hazardousAnswer && (
-                                    <Badge color="red" variant="outline">
-                                      Hazardous answer: {rule.hazardousAnswer}
-                                    </Badge>
-                                  )}
-                                  {rule.safetyPriority && (
-                                    <Badge
-                                      color={rule.safetyPriority === 'URGENT' ? 'red' : 'blue'}
-                                      variant={rule.safetyPriority === 'URGENT' ? 'filled' : 'light'}
-                                    >
-                                      Safety priority: {rule.safetyPriority}
-                                    </Badge>
-                                  )}
-                                  {rule.scrapOnFailure && (
-                                    <Badge color="red" variant="filled">
-                                      Scrap on failure
-                                    </Badge>
-                                  )}
-                                </Group>
-                              </Group>
-
-                              {rule.instructions && (
-                                <Paper withBorder p="xs" bg="var(--mantine-color-gray-0)" radius="xs">
-                                  <Text size="sm">{rule.instructions}</Text>
-                                </Paper>
-                              )}
-
-                              {rule.handlingInstructions && (
-                                <Text size="xs" c="red.8" fw={500}>
-                                  {rule.handlingInstructions}
-                                </Text>
-                              )}
-                            </Stack>
-                          </Paper>
-                        ))}
-                      </Stack>
-                    )}
-                  </Stack>
-                </Card>
-              );
-            })}
+            <EffectiveSectionsViewer sections={configuration.sections} />
           </Stack>
         )}
       </Stack>

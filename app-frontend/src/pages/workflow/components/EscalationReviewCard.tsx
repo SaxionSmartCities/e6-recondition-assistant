@@ -1,32 +1,60 @@
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Card, Group, NativeSelect, Stack, Textarea, Title } from '@mantine/core';
 import type { WorkflowReviewRequest } from '@api/model';
 import { PhotoCapture, type Photo } from '../PhotoCapture';
 
 export interface EscalationReviewCardProps {
-  decision: WorkflowReviewRequest['decision'];
-  onDecisionChange: (decision: WorkflowReviewRequest['decision']) => void;
-  justification: string;
-  onJustificationChange: (justification: string) => void;
-  finalPhotos: Photo[];
-  onFinalPhotosChange: React.Dispatch<React.SetStateAction<Photo[]>>;
+  decision?: WorkflowReviewRequest['decision'];
+  onDecisionChange?: (decision: WorkflowReviewRequest['decision']) => void;
+  justification?: string;
+  onJustificationChange?: (justification: string) => void;
+  finalPhotos?: Photo[];
+  onFinalPhotosChange?: React.Dispatch<React.SetStateAction<Photo[]>>;
   busy: boolean;
   blocked: boolean;
-  onReview: () => void;
+  onReview: (
+    decision: WorkflowReviewRequest['decision'],
+    justification: string,
+    finalPhotos: Photo[],
+  ) => void;
 }
 
 export function EscalationReviewCard({
-  decision,
+  decision: controlledDecision,
   onDecisionChange,
-  justification,
+  justification: controlledJustification,
   onJustificationChange,
-  finalPhotos,
+  finalPhotos: controlledFinalPhotos,
   onFinalPhotosChange,
   busy,
   blocked,
   onReview,
 }: EscalationReviewCardProps) {
   const { t } = useTranslation();
+  const [internalDecision, setInternalDecision] =
+    useState<WorkflowReviewRequest['decision']>('RESUME');
+  const [internalJustification, setInternalJustification] = useState('');
+  const [internalFinalPhotos, setInternalFinalPhotos] = useState<Photo[]>([]);
+
+  const decision = controlledDecision ?? internalDecision;
+  const justification = controlledJustification ?? internalJustification;
+  const finalPhotos = controlledFinalPhotos ?? internalFinalPhotos;
+
+  const handleDecisionChange = (d: WorkflowReviewRequest['decision']) => {
+    setInternalDecision(d);
+    onDecisionChange?.(d);
+  };
+
+  const handleJustificationChange = (j: string) => {
+    setInternalJustification(j);
+    onJustificationChange?.(j);
+  };
+
+  const handleFinalPhotosChange: React.Dispatch<React.SetStateAction<Photo[]>> = (action) => {
+    setInternalFinalPhotos(action);
+    onFinalPhotosChange?.(action);
+  };
 
   return (
     <Card withBorder shadow="sm" radius="md" p="md" mb="md">
@@ -40,7 +68,9 @@ export function EscalationReviewCard({
             id="review-decision"
             size="md"
             value={decision}
-            onChange={(e) => onDecisionChange(e.target.value as WorkflowReviewRequest['decision'])}
+            onChange={(e) =>
+              handleDecisionChange(e.target.value as WorkflowReviewRequest['decision'])
+            }
           >
             <option value="RESUME">Resume</option>
             <option value="REPAIR">Repair</option>
@@ -55,14 +85,14 @@ export function EscalationReviewCard({
             minRows={3}
             placeholder="Enter reason or findings for this review decision"
             value={justification}
-            onChange={(e) => onJustificationChange(e.target.value)}
+            onChange={(e) => handleJustificationChange(e.target.value)}
           />
 
           {['SCRAP_DEVICE', 'TERMINATE'].includes(decision) && (
             <PhotoCapture
               label={t('photo.final')}
               photos={finalPhotos}
-              onChange={onFinalPhotosChange}
+              onChange={handleFinalPhotosChange}
               disabled={busy || blocked}
             />
           )}
@@ -72,9 +102,10 @@ export function EscalationReviewCard({
               type="button"
               color="brand"
               size="lg"
-              mih={52} w={{ base: '100%', sm: 'auto' }}
+              mih={52}
+              w={{ base: '100%', sm: 'auto' }}
               disabled={busy || blocked || !justification.trim()}
-              onClick={onReview}
+              onClick={() => onReview(decision, justification, finalPhotos)}
             >
               Apply review decision
             </Button>

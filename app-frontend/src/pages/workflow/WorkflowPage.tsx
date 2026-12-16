@@ -99,29 +99,21 @@ export default function WorkflowPage() {
 
                   {job.state.lifecycle === 'ESCALATED' && canReview && (
                     <EscalationReviewCard
-                      decision={job.decision}
-                      onDecisionChange={job.setDecision}
-                      justification={job.justification}
-                      onJustificationChange={job.setJustification}
-                      finalPhotos={job.finalPhotos}
-                      onFinalPhotosChange={job.setFinalPhotos}
                       busy={job.busy}
                       blocked={job.blocked}
-                      onReview={() => void job.submitReview()}
+                      onReview={(decision, justification, finalPhotos) =>
+                        void job.submitReview(decision, justification, finalPhotos)
+                      }
                     />
                   )}
 
                   {job.state.lifecycle === 'IN_REPAIR' && canReview && (
                     <RepairResolutionCard
-                      repairDecision={job.repairDecision}
-                      onRepairDecisionChange={job.setRepairDecision}
-                      justification={job.justification}
-                      onJustificationChange={job.setJustification}
-                      finalPhotos={job.finalPhotos}
-                      onFinalPhotosChange={job.setFinalPhotos}
                       busy={job.busy}
                       blocked={job.blocked}
-                      onRepair={() => void job.submitRepair()}
+                      onRepair={(repairDecision, justification, finalPhotos) =>
+                        void job.submitRepair(repairDecision, justification, finalPhotos)
+                      }
                     />
                   )}
 
@@ -132,8 +124,6 @@ export default function WorkflowPage() {
                     canReview={canReview}
                     busy={job.busy}
                     blocked={job.blocked}
-                    terminationJustification={job.terminationJustification}
-                    onTerminationJustificationChange={job.setTerminationJustification}
                     onCommand={job.executeCommand}
                   />
                 </Fieldset>

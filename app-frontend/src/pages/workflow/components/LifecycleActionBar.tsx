@@ -12,8 +12,8 @@ export interface LifecycleActionBarProps {
   canReview: boolean;
   busy: boolean;
   blocked: boolean;
-  terminationJustification: string;
-  onTerminationJustificationChange: (justification: string) => void;
+  terminationJustification?: string;
+  onTerminationJustificationChange?: (justification: string) => void;
   onCommand: (cmd: WorkflowCommand['command'], justification?: string) => Promise<void>;
 }
 
@@ -24,12 +24,21 @@ export function LifecycleActionBar({
   canReview,
   busy,
   blocked,
-  terminationJustification,
+  terminationJustification: controlledTerminationJustification,
   onTerminationJustificationChange,
   onCommand,
 }: LifecycleActionBarProps) {
   const { t } = useTranslation();
   const [isTerminatingOpen, setIsTerminatingOpen] = useState(false);
+  const [internalTerminationJustification, setInternalTerminationJustification] = useState('');
+
+  const terminationJustification =
+    controlledTerminationJustification ?? internalTerminationJustification;
+
+  const handleTerminationJustificationChange = (val: string) => {
+    setInternalTerminationJustification(val);
+    onTerminationJustificationChange?.(val);
+  };
 
   const hasCursor = !!state.cursor?.occurrenceId && !!state.cursor.ruleId;
   const showInProgressActions = state.lifecycle === 'IN_PROGRESS';
@@ -136,7 +145,7 @@ export function LifecycleActionBar({
                 minRows={2}
                 placeholder="Enter justification for terminating this workflow..."
                 value={terminationJustification}
-                onChange={(e) => onTerminationJustificationChange(e.target.value)}
+                onChange={(e) => handleTerminationJustificationChange(e.target.value)}
               />
               <Group gap="sm">
                 <Button
@@ -147,8 +156,13 @@ export function LifecycleActionBar({
                   mih={48}
                   disabled={busy || blocked || !terminationJustification.trim() || !hasCursor}
                   onClick={async () => {
-                    await onCommand('TERMINATE');
+                    if (controlledTerminationJustification !== undefined) {
+                      await onCommand('TERMINATE');
+                    } else {
+                      await onCommand('TERMINATE', terminationJustification);
+                    }
                     setIsTerminatingOpen(false);
+                    handleTerminationJustificationChange('');
                   }}
                 >
                   {t('lifecycleActions.confirmTerminate', 'Confirm termination')}
@@ -160,7 +174,7 @@ export function LifecycleActionBar({
                   mih={48}
                   onClick={() => {
                     setIsTerminatingOpen(false);
-                    onTerminationJustificationChange('');
+                    handleTerminationJustificationChange('');
                   }}
                 >
                   {t('cancel')}
