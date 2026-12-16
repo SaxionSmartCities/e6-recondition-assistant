@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { VersionPage } from './VersionPage';
@@ -102,10 +102,17 @@ describe('version inspection', () => {
     return router;
   }
 
-  it('restores a deep-linked section and browser back while preserving other parameters', async () => {
+  it('renders accordion list of sections and supports collapse/expand while preserving query parameters', async () => {
     role.administrator = true;
     const router = inspect();
     expect(await screen.findByText('Inspect cable (cable)')).toBeInTheDocument();
+    expect(screen.getByText('No rules in this section.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'safety' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'inspection' })).toBeInTheDocument();
+    expect(screen.getByText('Order: 1')).toBeInTheDocument();
+    expect(screen.getByText('Order: 2')).toBeInTheDocument();
+    expect(screen.getByText('Override mode: INHERIT')).toBeInTheDocument();
+    expect(screen.getByText('Override mode: REPLACE')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Vacuum configuration' })).toHaveAttribute(
       'href',
       '/configurations/sets/1?section=4&other=keep',
@@ -115,13 +122,26 @@ describe('version inspection', () => {
       '/configurations/versions/2/edit?section=4&other=keep',
     );
     expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '1. safety' }));
-    expect(await screen.findByText('No rules in this section.')).toBeInTheDocument();
+
+    const collapseButtons = screen.getAllByRole('button', { name: 'Collapse' });
+    // Collapse 'inspection' (second section)
+    fireEvent.click(collapseButtons[1]);
+    expect(screen.queryByText('Inspect cable (cable)')).not.toBeInTheDocument();
+
+    const expandButton = screen.getByRole('button', { name: 'Expand' });
+    fireEvent.click(expandButton);
+    expect(screen.getByText('Inspect cable (cable)')).toBeInTheDocument();
+
+    // Collapse all
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse all' }));
+    expect(screen.queryByText('Inspect cable (cable)')).not.toBeInTheDocument();
+    expect(screen.queryByText('No rules in this section.')).not.toBeInTheDocument();
+
+    // Expand all
+    fireEvent.click(screen.getByRole('button', { name: 'Expand all' }));
+    expect(screen.getByText('Inspect cable (cable)')).toBeInTheDocument();
+    expect(screen.getByText('No rules in this section.')).toBeInTheDocument();
     expect(router.state.location.search).toContain('other=keep');
-    await act(async () => {
-      await router.navigate(-1);
-    });
-    expect(await screen.findByText('Inspect cable (cable)')).toBeInTheDocument();
   });
 
   it.each([

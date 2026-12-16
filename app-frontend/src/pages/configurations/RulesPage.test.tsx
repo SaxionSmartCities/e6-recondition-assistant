@@ -77,7 +77,7 @@ describe('rules catalog', () => {
     vi.mocked(rulesCatalog.deleteRule).mockReset();
   });
 
-  it('restores URL filters and tab selection, displays rule attributes in table and preserves unrelated parameters', async () => {
+  it('restores URL filters and tab selection, displays rule attributes in cards and preserves unrelated parameters', async () => {
     vi.mocked(rulesCatalog.listRules).mockResolvedValue({ data: rules } as never);
     const router = show('/configurations/rules?search=safety&scope=ORGANIZATION&organization=5&family=7&type=SAFETY_GATE&rule=8&other=keep');
     expect(await screen.findByText('Safety check')).toBeInTheDocument();
@@ -89,7 +89,7 @@ describe('rules catalog', () => {
     expect(screen.queryByRole('columnheader', { name: 'Rule type' })).not.toBeInTheDocument();
     expect(screen.queryByRole('columnheader', { name: 'Ownership' })).not.toBeInTheDocument();
     expect(screen.queryByRole('columnheader', { name: 'Organization' })).not.toBeInTheDocument();
-    expect(screen.getByRole('columnheader', { name: 'Prompt' })).toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'Prompt' })).not.toBeInTheDocument();
     expect(screen.getByText('Check first')).toBeInTheDocument();
     expect(screen.getByText('Appliances')).toBeInTheDocument();
     fireEvent.mouseEnter(screen.getByText('Appliances'));
@@ -98,8 +98,8 @@ describe('rules catalog', () => {
     expect(await screen.findByText('safety')).toBeInTheDocument();
     expect(screen.getByText('Electrical Shock Hazard')).toBeInTheDocument();
     expect(screen.getByText('Quarantine immediately.')).toBeInTheDocument();
-    expect(screen.getByText('YES')).toBeInTheDocument();
-    expect(screen.getByText('URGENT')).toBeInTheDocument();
+    expect(screen.getByText('Hazardous answer: YES')).toBeInTheDocument();
+    expect(screen.getByText('Safety priority: URGENT')).toBeInTheDocument();
     expect(screen.queryByText(/Schema version:/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Metadata/)).not.toBeInTheDocument();
     expect(screen.queryByText('Inspection')).not.toBeInTheDocument();
@@ -110,7 +110,7 @@ describe('rules catalog', () => {
     expect(router.state.location.search).toContain('type=INSPECTION_POINT');
     expect(router.state.location.search).toContain('other=keep');
     expect(await screen.findByText('Inspection')).toBeInTheDocument();
-    expect(screen.getByText('Replace thermal fuse')).toBeInTheDocument();
+    expect(screen.getByText(/Replace thermal fuse/)).toBeInTheDocument();
     expect(screen.getByText('Handle with care.')).toBeInTheDocument();
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
   });
@@ -176,22 +176,18 @@ describe('rules catalog', () => {
     vi.mocked(rulesCatalog.listRules).mockResolvedValue({ data: unorderedRules } as never);
     show('/configurations/rules');
     await screen.findByText('Alpha safety');
-    const safetyRows = screen.getAllByRole('row');
-    const textContents = safetyRows.map((r) => r.textContent);
-    const alphaIndex = textContents.findIndex((t) => t?.includes('Alpha safety'));
-    const betaIndex = textContents.findIndex((t) => t?.includes('Beta safety'));
-    const zebraIndex = textContents.findIndex((t) => t?.includes('Zebra safety'));
-    expect(alphaIndex).toBeLessThan(betaIndex);
-    expect(betaIndex).toBeLessThan(zebraIndex);
+    const alphaEl = screen.getByText('Alpha safety');
+    const betaEl = screen.getByText('Beta safety');
+    const zebraEl = screen.getByText('Zebra safety');
+    expect(alphaEl.compareDocumentPosition(betaEl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(betaEl.compareDocumentPosition(zebraEl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
     // Switch to Inspection Point tab
     fireEvent.click(screen.getByRole('tab', { name: /Inspection Point/i }));
     await screen.findByText('Alpha inspect');
-    const inspectRows = screen.getAllByRole('row');
-    const inspectTexts = inspectRows.map((r) => r.textContent);
-    const alphaInspectIndex = inspectTexts.findIndex((t) => t?.includes('Alpha inspect'));
-    const zebraInspectIndex = inspectTexts.findIndex((t) => t?.includes('Zebra inspect'));
-    expect(alphaInspectIndex).toBeLessThan(zebraInspectIndex);
+    const alphaInspectEl = screen.getByText('Alpha inspect');
+    const zebraInspectEl = screen.getByText('Zebra inspect');
+    expect(alphaInspectEl.compareDocumentPosition(zebraInspectEl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('toggles retired rules and displays retired badge', async () => {

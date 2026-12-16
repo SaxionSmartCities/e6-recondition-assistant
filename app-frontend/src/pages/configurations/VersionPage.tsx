@@ -6,7 +6,6 @@ import {
   Breadcrumbs,
   Button,
   Container,
-  Grid,
   Group,
   Modal,
   Stack,
@@ -23,19 +22,22 @@ import { useRequest } from './useRequest';
 import { Message, useCapabilities } from './configurationShared';
 import { PublicationReview } from './PublicationReview';
 import { VersionSettingsCard } from './VersionSettingsCard';
+import { fromConfigurationSectionRule, RuleCard } from './RuleCard';
+import { SectionCard } from './SectionCard';
 
 export function VersionPage() {
   const { user } = useAuth();
   const capabilities = useCapabilities();
   const { t } = useTranslation();
   const { versionId } = useParams();
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
   const navigate = useNavigate();
   const [targetName, setTargetName] = useState<string | null>(null);
   const [creatingDraft, setCreatingDraft] = useState(false);
   const [publishModalOpened, setPublishModalOpened] = useState(false);
   const [deleteModalOpened, setDeleteModalOpened] = useState(false);
   const [deletingDraft, setDeletingDraft] = useState(false);
+  const [collapsedSections, setCollapsedSections] = useState<Record<number, boolean>>({});
 
   const load = useCallback(async () => {
     const version = (await configurationVersions.getConfigurationVersion(Number(versionId))).data;
@@ -44,11 +46,28 @@ export function VersionPage() {
   }, [versionId]);
   const result = useRequest(load, !!user && !!versionId);
   const query = params.toString() ? `?${params}` : '';
-  const selected = result.data?.version.sections.find(
-    (s) => String(s.id) === params.get('section'),
-  );
   const writable =
     result.data?.version.status === 'DRAFT' && capabilities.canWriteSet(result.data.set);
+
+  const handleExpandAll = useCallback(() => {
+    setCollapsedSections({});
+  }, []);
+
+  const handleCollapseAll = useCallback(() => {
+    if (!result.data?.version.sections) return;
+    const allCollapsed: Record<number, boolean> = {};
+    for (const section of result.data.version.sections) {
+      allCollapsed[section.id] = true;
+    }
+    setCollapsedSections(allCollapsed);
+  }, [result.data?.version.sections]);
+
+  const toggleSection = (id: number) => {
+    setCollapsedSections((prev) => ({
+      ...prev,
+      [id]: !prev[id],
+    }));
+  };
 
   useEffect(() => {
     const s = result.data?.set;
@@ -117,13 +136,6 @@ export function VersionPage() {
     }
   }
 
-  function selectSection(id: number) {
-    setParams((current) => {
-      const next = new URLSearchParams(current);
-      next.set('section', String(id));
-      return next;
-    });
-  }
   return (
     <Container size="xl" ml={0} py="xl">
       <Stack>
@@ -345,113 +357,50 @@ export function VersionPage() {
             {result.data.version.sections.length === 0 ? (
               <Text>{t('configuration.emptySections')}</Text>
             ) : (
-              <Grid>
-                <Grid.Col span={{ base: 12, md: 4 }}>
-                  <Stack>
-                    <Title order={2}>{t('configuration.sections')}</Title>
-                    {[...result.data.version.sections]
-                      .sort((a, b) => a.sortOrder - b.sortOrder)
-                      .map((section) => (
-                        <Button
-                          key={section.id}
-                          variant={selected?.id === section.id ? 'filled' : 'light'}
-                          aria-pressed={selected?.id === section.id}
-                          onClick={() => selectSection(section.id)}
-                        >
-                          {section.sortOrder}. {section.sectionDefinitionKey}
-                        </Button>
-                      ))}
-                  </Stack>
-                </Grid.Col>
-                <Grid.Col span={{ base: 12, md: 8 }}>
-                  <Stack>
-                    {!selected ? (
-                      <Text>{t('configuration.selectSection')}</Text>
-                    ) : (
-                      <>
-                        <Title order={2}>{selected.sectionDefinitionKey}</Title>
-                        <Text>
-                          {t('configuration.order')}: {selected.sortOrder}
-                        </Text>
-                        <Text>
-                          {t('configuration.required')}:{' '}
-                          {t(selected.required ? 'configuration.yes' : 'configuration.no')}
-                        </Text>
-                        <Text>
-                          {t('configuration.mode')}: {selected.overrideMode}
-                        </Text>
-                        {(selected.scoreLowerCutoff != null ||
-                          selected.scoreUpperCutoff != null) && (
-                          <Text>
-                            {t('configuration.scoreCutoffs')}: {selected.scoreLowerCutoff ?? '—'} –{' '}
-                            {selected.scoreUpperCutoff ?? '—'}
-                          </Text>
-                        )}
-                        {selected.scrapOnAllScoredRulesFail != null && (
-                          <Text>
-                            {t('configuration.scrapOnAllScoredRulesFail')}:{' '}
-                            {t(
-                              selected.scrapOnAllScoredRulesFail
-                                ? 'configuration.yes'
-                                : 'configuration.no',
-                            )}
-                          </Text>
-                        )}
-                        <Title order={3}>{t('configuration.rules')}</Title>
-                        {selected.rules.length === 0 && (
+              <Stack gap="md">
+                <Group justify="space-between" align="center" wrap="wrap" gap="md">
+                  <Title order={2}>{t('configuration.sections')}</Title>
+                  <Group gap="xs">
+                    <Button size="xs" variant="subtle" onClick={handleExpandAll}>
+                      {t('effectiveView.expandAll', 'Expand all')}
+                    </Button>
+                    <Button size="xs" variant="subtle" onClick={handleCollapseAll}>
+                      {t('effectiveView.collapseAll', 'Collapse all')}
+                    </Button>
+                  </Group>
+                </Group>
+                {[...result.data.version.sections]
+                  .sort((a, b) => a.sortOrder - b.sortOrder)
+                  .map((section) => (
+                    <SectionCard
+                      key={section.id}
+                      displayName={section.sectionDefinitionKey}
+                      sortOrder={section.sortOrder}
+                      required={section.required}
+                      overrideMode={section.overrideMode}
+                      rulesCount={section.rules.length}
+                      scoreLowerCutoff={section.scoreLowerCutoff}
+                      scoreUpperCutoff={section.scoreUpperCutoff}
+                      scrapOnAllScoredRulesFail={section.scrapOnAllScoredRulesFail}
+                      booleanCutoffFormat="yesNo"
+                      isCollapsed={!!collapsedSections[section.id]}
+                      onToggleCollapse={() => toggleSection(section.id)}
+                    >
+                      <Stack gap="sm">
+                        {section.rules.length === 0 && (
                           <Text>{t('configuration.emptyRules')}</Text>
                         )}
-                        {selected.rules.map(({ rule: item, scoreWeight }) => (
-                          <Stack key={item.id} gap={0}>
-                            <Text fw={600}>
-                              {item.displayName} ({item.ruleKey})
-                            </Text>
-                            <Text>
-                              {item.ruleType}
-                              {scoreWeight != null
-                                ? ` — ${t('configuration.ruleWeight', { weight: scoreWeight })}`
-                                : ''}
-                            </Text>
-                            {item.prompt && <Text>{item.prompt}</Text>}
-                            {item.scrapOnFailure && (
-                              <Text>
-                                {t('configuration.scrapOnFailure')}: {t('configuration.yes')}
-                              </Text>
-                            )}
-                            {item.handlingInstructions && (
-                              <Text>
-                                {t('configuration.handlingInstructions')}:{' '}
-                                {item.handlingInstructions}
-                              </Text>
-                            )}
-                            {item.hazardousAnswer && (
-                              <Text>
-                                {t('configuration.hazardousAnswer')}: {item.hazardousAnswer}
-                              </Text>
-                            )}
-                            {item.safetyPriority && (
-                              <Text>
-                                {t('configuration.safetyPriority')}: {item.safetyPriority}
-                              </Text>
-                            )}
-                            {item.photoRequired && (
-                              <Text>
-                                {t('configuration.photoRequired')}: {t('configuration.yes')}
-                              </Text>
-                            )}
-                            {item.fixable && (
-                              <Text>
-                                {t('configuration.fixable')}: {t('configuration.yes')}
-                                {item.correctiveAction ? ` (${item.correctiveAction})` : ''}
-                              </Text>
-                            )}
-                          </Stack>
+                        {section.rules.map((sectionRule) => (
+                          <RuleCard
+                            key={sectionRule.rule.id}
+                            rule={fromConfigurationSectionRule(sectionRule)}
+                            inlineKey
+                          />
                         ))}
-                      </>
-                    )}
-                  </Stack>
-                </Grid.Col>
-              </Grid>
+                      </Stack>
+                    </SectionCard>
+                  ))}
+              </Stack>
             )}
           </>
         )}

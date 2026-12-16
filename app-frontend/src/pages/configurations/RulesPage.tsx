@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import {
+  ActionIcon,
   Alert,
   Button,
   Container,
@@ -12,6 +13,7 @@ import {
   TextInput,
   Title,
 } from '@mantine/core';
+import { TrashIcon } from '@heroicons/react/24/outline';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 import axios from 'axios';
@@ -22,7 +24,7 @@ import { rulesCatalog, riskManagement } from '../../services/configurations.serv
 import { deviceFamiliesService } from '../../services/device-families.service';
 import { useDebouncedSearch } from '../../hooks/useDebouncedSearch';
 import { useRequest } from './useRequest';
-import { RulesTable } from './RulesTable';
+import { fromConfigurationRule, RuleCard } from './RuleCard';
 
 export default function RulesPage() {
   const { user } = useAuth();
@@ -137,6 +139,33 @@ export default function RulesPage() {
     }
   }
 
+  const renderRuleList = (ruleList: ConfigurationRuleRead[]) => {
+    if (ruleList.length === 0) {
+      return <Text>{t('ruleCatalog.empty')}</Text>;
+    }
+    return (
+      <Stack gap="sm">
+        {ruleList.map((rule) => (
+          <RuleCard
+            key={rule.id}
+            rule={fromConfigurationRule(rule, riskCharacteristics, deviceFamilies)}
+            actions={
+              <ActionIcon
+                size="sm"
+                variant="subtle"
+                color="red"
+                onClick={() => setRuleToDelete(rule)}
+                aria-label={t('ruleCatalog.removeRule', 'Remove rule')}
+              >
+                <TrashIcon className="h-4 w-4" />
+              </ActionIcon>
+            }
+          />
+        ))}
+      </Stack>
+    );
+  };
+
   if (!user) return null;
 
   const errorMessage =
@@ -189,33 +218,15 @@ export default function RulesPage() {
               </Tabs.List>
 
               <Tabs.Panel value="SAFETY_GATE" pt="md">
-                <RulesTable
-                  rules={safetyGateRules}
-                  ruleType="SAFETY_GATE"
-                  riskCharacteristics={riskCharacteristics}
-                  deviceFamilies={deviceFamilies}
-                  onDeleteRule={setRuleToDelete}
-                />
+                {renderRuleList(safetyGateRules)}
               </Tabs.Panel>
 
               <Tabs.Panel value="INSPECTION_POINT" pt="md">
-                <RulesTable
-                  rules={inspectionPointRules}
-                  ruleType="INSPECTION_POINT"
-                  riskCharacteristics={riskCharacteristics}
-                  deviceFamilies={deviceFamilies}
-                  onDeleteRule={setRuleToDelete}
-                />
+                {renderRuleList(inspectionPointRules)}
               </Tabs.Panel>
 
               <Tabs.Panel value="APPROVED_ACTION" pt="md">
-                <RulesTable
-                  rules={approvedActionRules}
-                  ruleType="APPROVED_ACTION"
-                  riskCharacteristics={riskCharacteristics}
-                  deviceFamilies={deviceFamilies}
-                  onDeleteRule={setRuleToDelete}
-                />
+                {renderRuleList(approvedActionRules)}
               </Tabs.Panel>
             </Tabs>
           ))}
