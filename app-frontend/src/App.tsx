@@ -11,11 +11,11 @@ import {
   VersionsPage,
   VersionPage,
   DraftEditor,
-} from './pages/configurations/ConfigurationPages';
-import ConfigurationShell from './pages/configurations/ConfigurationShell';
-import RulesPage from './pages/configurations/RulesPage';
-import EffectiveConfigurationPage from './pages/configurations/EffectiveConfigurationPage';
-import WorkflowPreviewPage from './pages/configurations/WorkflowPreviewPage';
+  ConfigurationShell,
+  RulesPage,
+  EffectiveConfigurationPage,
+  WorkflowPreviewPage,
+} from './pages/configurations';
 import ProtectedRoute from './features/authentication/ProtectedRoute';
 
 const router = createBrowserRouter([
