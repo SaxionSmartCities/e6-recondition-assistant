@@ -52,12 +52,8 @@ export function DraftRuleEditor({
     rule === 'new' ? defaultRuleType : rule.ruleType,
   );
   const [prompt, setPrompt] = useState(() => (rule === 'new' ? '' : (rule.prompt ?? '')));
-  const [family, setFamily] = useState(() =>
-    rule === 'new'
-      ? defaultFamilyId != null
-        ? String(defaultFamilyId)
-        : ''
-      : String(rule.deviceFamilyId ?? ''),
+  const [limitToFamily, setLimitToFamily] = useState(() =>
+    rule === 'new' ? true : rule.deviceFamilyId != null,
   );
   const [handlingInstructions, setHandlingInstructions] = useState(() =>
     rule === 'new' ? '' : (rule.handlingInstructions ?? ''),
@@ -164,12 +160,12 @@ export function DraftRuleEditor({
           markDirty();
         }}
       />
-      <TextInput
-        label={t('configuration.family')}
+      <Checkbox
+        label={t('configuration.limitToFamily', 'Limit to device family')}
         disabled={!!createdRuleId}
-        value={family}
+        checked={limitToFamily}
         onChange={(e) => {
-          setFamily(e.currentTarget.value);
+          setLimitToFamily(e.currentTarget.checked);
           markDirty();
         }}
       />
@@ -272,7 +268,12 @@ export function DraftRuleEditor({
           (rule === 'new' && !ruleKey.trim()) ||
           (ruleType === 'SAFETY_GATE' && !hazardousAnswer)
         }
-        onClick={() =>
+        onClick={() => {
+          const targetFamilyId =
+            rule !== 'new' && rule.deviceFamilyId != null
+              ? rule.deviceFamilyId
+              : defaultFamilyId;
+          const family = limitToFamily && targetFamilyId != null ? String(targetFamilyId) : '';
           onSave({
             ruleKey,
             ruleName,
@@ -287,8 +288,8 @@ export function DraftRuleEditor({
             photoRequired,
             fixable,
             correctiveAction,
-          })
-        }
+          });
+        }}
       >
         {createdRuleId ? t('configuration.retryLink') : t('configuration.saveRule')}
       </Button>

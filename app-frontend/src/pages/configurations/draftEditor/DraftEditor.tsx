@@ -302,7 +302,7 @@ export function DraftEditor() {
     }
     const targetFamilyId = data.family
       ? Number(data.family)
-      : (result.data?.set?.deviceFamilyId ?? undefined);
+      : undefined;
 
     let fields: Record<string, unknown> = {
       ruleType: data.ruleType,
@@ -897,7 +897,7 @@ export function DraftEditor() {
                               saving={saving}
                               riskCharacteristics={riskCharacteristics.data ?? []}
                               defaultRuleType={currentRuleType}
-                              defaultFamilyId={result.data?.set?.deviceFamilyId}
+                              defaultFamilyId={effectiveFamilyId}
                               onRuleTypeChange={setCurrentRuleType}
                               setDirty={setDirty}
                               onSave={(data) => void saveRule(data)}

@@ -33,11 +33,11 @@ describe('DraftRuleEditor', () => {
 
     const ruleKeyInput = screen.getByLabelText('Rule key');
     const ruleNameInput = screen.getByLabelText('Rule name');
-    const familyInput = screen.getByLabelText('Device family ID (optional)');
+    const familyCheckbox = screen.getByLabelText('Limit to device family');
 
     expect(ruleKeyInput).toHaveValue('');
     expect(ruleNameInput).toHaveValue('');
-    expect(familyInput).toHaveValue('42');
+    expect(familyCheckbox).toBeChecked();
 
     fireEvent.change(ruleKeyInput, { target: { value: 'my_rule' } });
     expect(ruleKeyInput).toHaveValue('my_rule');
@@ -45,6 +45,10 @@ describe('DraftRuleEditor', () => {
 
     fireEvent.change(ruleNameInput, { target: { value: 'My Rule Display' } });
     expect(ruleNameInput).toHaveValue('My Rule Display');
+
+    fireEvent.click(familyCheckbox);
+    expect(familyCheckbox).not.toBeChecked();
+    expect(setDirty).toHaveBeenCalledWith(true);
   });
 
   it('initializes local state from existing rule and submits form data on save', () => {
@@ -86,6 +90,7 @@ describe('DraftRuleEditor', () => {
     expect(screen.getByLabelText('Prompt')).toHaveValue('Is it safe?');
     expect(screen.getByLabelText('Physical handling instructions')).toHaveValue('Be careful');
     expect(screen.getByLabelText('Scrap directly on failure')).toBeChecked();
+    expect(screen.getByLabelText('Limit to device family')).toBeChecked();
 
     fireEvent.change(screen.getByLabelText('Rule name'), {
       target: { value: 'Updated Check Rule' },
@@ -102,11 +107,96 @@ describe('DraftRuleEditor', () => {
         ruleName: 'Updated Check Rule',
         ruleType: 'SAFETY_GATE',
         prompt: 'Is it safe?',
+        family: '5',
         handlingInstructions: 'Be careful',
         hazardousAnswer: 'YES',
         safetyPriority: 'URGENT',
         riskCharacteristicId: '101',
         scrapOnFailure: true,
+      }),
+    );
+  });
+
+  it('submits empty family string when checkbox is unchecked on a new rule', () => {
+    const onSave = vi.fn();
+
+    render(
+      <MantineProvider>
+        <DraftRuleEditor
+          rule="new"
+          createdRuleId={null}
+          conflicted={false}
+          saving={false}
+          riskCharacteristics={mockRiskCharacteristics}
+          defaultRuleType="APPROVED_ACTION"
+          defaultFamilyId={42}
+          setDirty={vi.fn()}
+          onSave={onSave}
+        />
+      </MantineProvider>,
+    );
+
+    fireEvent.change(screen.getByLabelText('Rule key'), { target: { value: 'rule_no_fam' } });
+    fireEvent.change(screen.getByLabelText('Rule name'), { target: { value: 'No Family Rule' } });
+
+    const familyCheckbox = screen.getByLabelText('Limit to device family');
+    expect(familyCheckbox).toBeChecked();
+    fireEvent.click(familyCheckbox);
+    expect(familyCheckbox).not.toBeChecked();
+
+    const saveButton = screen.getByRole('button', { name: 'Save rule' });
+    expect(saveButton).toBeEnabled();
+    fireEvent.click(saveButton);
+
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining<Partial<DraftRuleFormData>>({
+        ruleKey: 'rule_no_fam',
+        ruleName: 'No Family Rule',
+        family: '',
+      }),
+    );
+  });
+
+  it('initializes checkbox as unchecked for existing rule without family ID', () => {
+    const onSave = vi.fn();
+
+    const existingRule: ConfigurationRuleRead = {
+      id: 20,
+      recordVersion: 1,
+      ruleKey: 'global_check',
+      displayName: 'Global Check Rule',
+      ruleType: 'APPROVED_ACTION',
+      prompt: 'Check all',
+      deviceFamilyId: undefined,
+      scrapOnFailure: false,
+    };
+
+    render(
+      <MantineProvider>
+        <DraftRuleEditor
+          rule={existingRule}
+          createdRuleId={null}
+          conflicted={false}
+          saving={false}
+          riskCharacteristics={mockRiskCharacteristics}
+          setDirty={vi.fn()}
+          onSave={onSave}
+        />
+      </MantineProvider>,
+    );
+
+    const familyCheckbox = screen.getByLabelText('Limit to device family');
+    expect(familyCheckbox).not.toBeChecked();
+
+    const saveButton = screen.getByRole('button', { name: 'Save rule' });
+    expect(saveButton).toBeEnabled();
+    fireEvent.click(saveButton);
+
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining<Partial<DraftRuleFormData>>({
+        ruleKey: 'global_check',
+        ruleName: 'Global Check Rule',
+        family: '',
       }),
     );
   });
