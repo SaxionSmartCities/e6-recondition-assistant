@@ -18,7 +18,13 @@ import {
   Text,
   Title,
 } from '@mantine/core';
-import { ChevronDownIcon, ChevronUpIcon, LinkIcon, PlusIcon, TrashIcon } from '@heroicons/react/24/outline';
+import {
+  ChevronDownIcon,
+  ChevronUpIcon,
+  LinkIcon,
+  PlusIcon,
+  TrashIcon,
+} from '@heroicons/react/24/outline';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'react-toastify';
 import type {
@@ -29,29 +35,29 @@ import type {
   RuleType,
   UpdateRuleRequest,
 } from '@api/model';
-import { useAuth } from '../../context/useAuth';
-import { deviceTypesService } from '../../services/device-types.service';
-import { deviceFamiliesService } from '../../services/device-families.service';
+import { useAuth } from '../../../context/useAuth';
+import { deviceTypesService } from '../../../services/device-types.service';
+import { deviceFamiliesService } from '../../../services/device-families.service';
 import {
   configurationSets,
   configurationVersions,
   riskManagement,
   rulesCatalog,
   sectionDefinitions,
-} from '../../services/configurations.service';
-import { useRequest } from './useRequest';
+} from '../../../services/configurations.service';
+import { useRequest } from '../useRequest';
 import {
   errorKey,
   Message,
   ruleTypeForPhase,
   useCapabilities,
   useUnsavedChanges,
-} from './configurationShared';
-import { VersionSettingsCard } from './VersionSettingsCard';
+} from '../configurationShared';
+import { VersionSettingsCard } from '../VersionSettingsCard';
 import { DraftSectionEditor, type DraftSectionFormData } from './DraftSectionEditor';
 import { DraftRuleEditor, type DraftRuleFormData } from './DraftRuleEditor';
-import { PublicationReview } from './PublicationReview';
-import { LinkCatalogRuleModal } from './LinkCatalogRuleModal';
+import { PublicationReview } from '../PublicationReview';
+import { LinkCatalogRuleModal } from '../LinkCatalogRuleModal';
 
 export function DraftEditor() {
   const { user } = useAuth();
@@ -210,9 +216,7 @@ export function DraftEditor() {
       if (setVersions.data.length <= 1) {
         navigate(`/configurations${params.toString() ? `?${params}` : ''}`);
       } else {
-        navigate(
-          `/configurations/sets/${setId}${params.toString() ? `?${params}` : ''}`,
-        );
+        navigate(`/configurations/sets/${setId}${params.toString() ? `?${params}` : ''}`);
       }
     } catch (e) {
       result.setError(e);
@@ -305,16 +309,22 @@ export function DraftEditor() {
       displayName: data.ruleName.trim(),
       prompt: data.prompt,
       deviceFamilyId: targetFamilyId,
-      ...(data.handlingInstructions.trim() ? { handlingInstructions: data.handlingInstructions.trim() } : {}),
+      ...(data.handlingInstructions.trim()
+        ? { handlingInstructions: data.handlingInstructions.trim() }
+        : {}),
     };
 
     if (data.ruleType === 'SAFETY_GATE') {
       fields = {
         ...fields,
         hazardousAnswer: data.hazardousAnswer as 'YES' | 'NO',
-        ...(data.safetyPriority ? { safetyPriority: data.safetyPriority as 'NORMAL' | 'URGENT' } : {}),
+        ...(data.safetyPriority
+          ? { safetyPriority: data.safetyPriority as 'NORMAL' | 'URGENT' }
+          : {}),
         ...(data.scrapOnFailure ? { scrapOnFailure: true } : {}),
-        ...(data.riskCharacteristicId ? { riskCharacteristicId: Number(data.riskCharacteristicId) } : {}),
+        ...(data.riskCharacteristicId
+          ? { riskCharacteristicId: Number(data.riskCharacteristicId) }
+          : {}),
       };
       if (rule !== 'new' && !data.riskCharacteristicId && rule.riskCharacteristicId != null) {
         fields.resetRiskCharacteristic = true;
@@ -380,7 +390,8 @@ export function DraftEditor() {
 
   async function save(data: DraftSectionFormData) {
     const section = result.data?.version.sections.find((s) => s.id === editing);
-    if (!writable || !section || !Number.isInteger(Number(data.order)) || !data.order.trim()) return;
+    if (!writable || !section || !Number.isInteger(Number(data.order)) || !data.order.trim())
+      return;
     const hasLower = data.lowerCutoff.trim() !== '';
     const hasUpper = data.upperCutoff.trim() !== '';
     if (
@@ -395,7 +406,9 @@ export function DraftEditor() {
       result.setError({ response: { status: 400 }, isAxiosError: true });
       return;
     }
-    const hasCustomWeights = Object.values(data.ruleWeights).some((w) => w != null && w.trim() !== '');
+    const hasCustomWeights = Object.values(data.ruleWeights).some(
+      (w) => w != null && w.trim() !== '',
+    );
     setSaving(true);
     try {
       await configurationVersions.updateSection(Number(versionId), section.id, {
@@ -406,7 +419,10 @@ export function DraftEditor() {
         recordVersion: section.recordVersion,
         ...(data.resetCutoffs ? { resetScoreCutoffs: true } : {}),
         ...(hasLower && hasUpper
-          ? { scoreLowerCutoff: Number(data.lowerCutoff), scoreUpperCutoff: Number(data.upperCutoff) }
+          ? {
+              scoreLowerCutoff: Number(data.lowerCutoff),
+              scoreUpperCutoff: Number(data.upperCutoff),
+            }
           : {}),
         scrapOnAllScoredRulesFail: data.scrapOnAllScoredRulesFail,
         ...(hasCustomWeights
@@ -689,7 +705,10 @@ export function DraftEditor() {
                                             e.stopPropagation();
                                             setSectionToDelete(section);
                                           }}
-                                          aria-label={t('configuration.removeSection', 'Remove section')}
+                                          aria-label={t(
+                                            'configuration.removeSection',
+                                            'Remove section',
+                                          )}
                                         >
                                           <TrashIcon className="h-3.5 w-3.5" />
                                         </ActionIcon>

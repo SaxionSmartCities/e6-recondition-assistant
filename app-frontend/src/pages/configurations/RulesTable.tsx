@@ -46,7 +46,7 @@ export function RulesTable({
           <Table.Tr>
             <Table.Th>{t('landing.escalationModal.ruleId', 'Rule ID')}</Table.Th>
             <Table.Th>{t('configuration.ruleName')}</Table.Th>
-            <Table.Th>{t('configuration.description')}</Table.Th>
+            <Table.Th>{t('configuration.prompt', 'Prompt')}</Table.Th>
             <Table.Th>{t('configuration.deviceFamily', 'Device family')}</Table.Th>
             {ruleType === 'SAFETY_GATE' && (
               <>

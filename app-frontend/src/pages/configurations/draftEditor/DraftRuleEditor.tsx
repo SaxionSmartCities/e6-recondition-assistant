@@ -150,7 +150,7 @@ export function DraftRuleEditor({
         }}
       />
       <TextInput
-        label={t('configuration.description')}
+        label={t('configuration.prompt', 'Prompt')}
         placeholder={ruleType === 'SAFETY_GATE' ? t('configuration.safetyQuestionPlaceholder', 'e.g. Is the power cable, plug, or battery connector damaged?') : undefined}
         description={
           ruleType === 'SAFETY_GATE'

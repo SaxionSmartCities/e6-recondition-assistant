@@ -89,6 +89,7 @@ describe('rules catalog', () => {
     expect(screen.queryByRole('columnheader', { name: 'Rule type' })).not.toBeInTheDocument();
     expect(screen.queryByRole('columnheader', { name: 'Ownership' })).not.toBeInTheDocument();
     expect(screen.queryByRole('columnheader', { name: 'Organization' })).not.toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Prompt' })).toBeInTheDocument();
     expect(screen.getByText('Check first')).toBeInTheDocument();
     expect(screen.getByText('Appliances')).toBeInTheDocument();
     fireEvent.mouseEnter(screen.getByText('Appliances'));

@@ -2,12 +2,8 @@ import { useState } from 'react';
 import { Button, Checkbox, Group, Select, Stack, Table, Text, TextInput } from '@mantine/core';
 import { LinkIcon } from '@heroicons/react/24/outline';
 import { useTranslation } from 'react-i18next';
-import type {
-  ConfigurationRuleRead,
-  ConfigurationVersionRead,
-  OverrideMode,
-} from '@api/model';
-import { Message, ruleTypeForPhase } from './configurationShared';
+import type { ConfigurationRuleRead, ConfigurationVersionRead, OverrideMode } from '@api/model';
+import { Message, ruleTypeForPhase } from '../configurationShared';
 
 export interface DraftSectionFormData {
   order: string;
@@ -68,11 +64,11 @@ export function DraftSectionEditor({
   const [order, setOrder] = useState(() => String(section.sortOrder));
   const [required, setRequired] = useState(() => section.required);
   const [mode, setMode] = useState<OverrideMode>(() => section.overrideMode);
-  const [lowerCutoff, setLowerCutoff] = useState(
-    () => (section.scoreLowerCutoff != null ? String(section.scoreLowerCutoff) : ''),
+  const [lowerCutoff, setLowerCutoff] = useState(() =>
+    section.scoreLowerCutoff != null ? String(section.scoreLowerCutoff) : '',
   );
-  const [upperCutoff, setUpperCutoff] = useState(
-    () => (section.scoreUpperCutoff != null ? String(section.scoreUpperCutoff) : ''),
+  const [upperCutoff, setUpperCutoff] = useState(() =>
+    section.scoreUpperCutoff != null ? String(section.scoreUpperCutoff) : '',
   );
   const [resetCutoffs, setResetCutoffs] = useState(false);
   const [scrapOnAllScoredRulesFail, setScrapOnAllScoredRulesFail] = useState(
@@ -315,13 +311,10 @@ export function DraftSectionEditor({
             .filter(
               (item) =>
                 (item.deviceFamilyId == null ||
-                  (effectiveFamilyId != null &&
-                    item.deviceFamilyId === effectiveFamilyId)) &&
+                  (effectiveFamilyId != null && item.deviceFamilyId === effectiveFamilyId)) &&
                 (item.organizationId == null ||
-                  (scopeType === 'ORGANIZATION' &&
-                    item.organizationId === organizationId)) &&
-                item.ruleType ===
-                  ruleTypeForPhase(sectionPhaseType) &&
+                  (scopeType === 'ORGANIZATION' && item.organizationId === organizationId)) &&
+                item.ruleType === ruleTypeForPhase(sectionPhaseType) &&
                 !ruleIds.includes(item.id),
             )
             .map((item) => ({
@@ -342,17 +335,9 @@ export function DraftSectionEditor({
         </Button>
       </Group>
       <Message error={catalogError} retry={reloadCatalog} />
-      <Message
-        error={deviceOrFamilyError}
-        retry={reloadDeviceOrFamily}
-      />
+      <Message error={deviceOrFamilyError} retry={reloadDeviceOrFamily} />
       <Button
-        disabled={
-          conflicted ||
-          !localDirty ||
-          !order.trim() ||
-          !Number.isInteger(Number(order))
-        }
+        disabled={conflicted || !localDirty || !order.trim() || !Number.isInteger(Number(order))}
         loading={saving}
         onClick={() =>
           onSave({

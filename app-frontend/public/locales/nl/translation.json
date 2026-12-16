@@ -394,7 +394,7 @@
       "INSPECTION_POINT": "Inspectiepunt",
       "APPROVED_ACTION": "Goedgekeurde actie"
     },
-    "description": "Beschrijving",
+    "prompt": "Prompt",
     "metadata": "Metadata (JSON-object)",
     "schema": "Schemaversie",
     "family": "Apparaatfamilie-ID (optioneel)",

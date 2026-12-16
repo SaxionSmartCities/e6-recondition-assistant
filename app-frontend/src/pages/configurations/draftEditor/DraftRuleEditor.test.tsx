@@ -83,7 +83,7 @@ describe('DraftRuleEditor', () => {
     expect(screen.getByLabelText('Rule key')).toHaveValue('existing_check');
     expect(screen.getByLabelText('Rule key')).toBeDisabled();
     expect(screen.getByLabelText('Rule name')).toHaveValue('Existing Check Rule');
-    expect(screen.getByLabelText('Description')).toHaveValue('Is it safe?');
+    expect(screen.getByLabelText('Prompt')).toHaveValue('Is it safe?');
     expect(screen.getByLabelText('Physical handling instructions')).toHaveValue('Be careful');
     expect(screen.getByLabelText('Scrap directly on failure')).toBeChecked();
 

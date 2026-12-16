@@ -394,7 +394,7 @@
       "INSPECTION_POINT": "Inspection Point",
       "APPROVED_ACTION": "Approved Action"
     },
-    "description": "Description",
+    "prompt": "Prompt",
     "metadata": "Metadata (JSON object)",
     "schema": "Schema version",
     "family": "Device family ID (optional)",

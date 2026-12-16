@@ -4,7 +4,7 @@ export { ConfigurationsPage } from './ConfigurationsPage';
 export { NewConfigurationModal } from './NewConfigurationModal';
 export { VersionsPage } from './VersionsPage';
 export { VersionPage } from './VersionPage';
-export { DraftEditor } from './DraftEditor';
+export { DraftEditor } from './draftEditor/DraftEditor';
 export { PublicationReview } from './PublicationReview';
 export { VersionSettingsCard } from './VersionSettingsCard';
 export {

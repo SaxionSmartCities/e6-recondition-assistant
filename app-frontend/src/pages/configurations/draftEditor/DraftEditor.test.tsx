@@ -8,12 +8,12 @@ import {
   configurationVersions,
   sectionDefinitions,
   updateVersionSettings,
-} from '../../services/configurations.service';
-import { deviceFamiliesService } from '../../services/device-families.service';
+} from '../../../services/configurations.service';
+import { deviceFamiliesService } from '../../../services/device-families.service';
 
 const role = vi.hoisted(() => ({ administrator: false, supervisor: false }));
 window.HTMLElement.prototype.scrollIntoView = vi.fn();
-vi.mock('../../context/useAuth', () => ({
+vi.mock('../../../context/useAuth', () => ({
   useAuth: () => ({
     user: {
       hasRole: (name: string) =>
@@ -23,12 +23,12 @@ vi.mock('../../context/useAuth', () => ({
     loading: false,
   }),
 }));
-vi.mock('../../services/users.service', () => ({
+vi.mock('../../../services/users.service', () => ({
   usersService: {
     whoAmI: vi.fn().mockResolvedValue({ status: 'ACTIVE', organization: { id: 5 } }),
   },
 }));
-vi.mock('../../services/configurations.service', () => ({
+vi.mock('../../../services/configurations.service', () => ({
   configurationSets: {
     listConfigurationSets: vi.fn(),
   },
@@ -65,9 +65,7 @@ vi.mock('../../services/configurations.service', () => ({
   },
   riskManagement: {
     listRiskManagementCharacteristics: vi.fn().mockResolvedValue({
-      data: [
-        { id: 101, code: 'ELEC_01', characteristic: 'Electrical Shock Hazard' },
-      ],
+      data: [{ id: 101, code: 'ELEC_01', characteristic: 'Electrical Shock Hazard' }],
     }),
   },
   sectionDefinitions: vi.fn().mockResolvedValue([
@@ -77,16 +75,20 @@ vi.mock('../../services/configurations.service', () => ({
   ]),
   updateVersionSettings: vi.fn(),
 }));
-vi.mock('../../services/device-types.service', () => ({
+vi.mock('../../../services/device-types.service', () => ({
   deviceTypesService: {
     getDeviceType: vi.fn().mockResolvedValue({ deviceFamilyId: 7 }),
   },
 }));
-vi.mock('../../services/device-families.service', () => ({
+vi.mock('../../../services/device-families.service', () => ({
   deviceFamiliesService: { searchDeviceFamilies: vi.fn(), getDeviceFamily: vi.fn() },
 }));
 
-function show(status: string, sectionKey = 'safety', initialRules: Array<{ rule: any; scoreWeight?: number }> = []) {
+function show(
+  status: string,
+  sectionKey = 'safety',
+  initialRules: Array<{ rule: any; scoreWeight?: number }> = [],
+) {
   vi.mocked(configurationSets.listConfigurationSets).mockResolvedValue({
     data: [{ id: 1, scopeType: 'GLOBAL' }],
   } as never);
@@ -562,7 +564,9 @@ describe('version workspace', () => {
     fireEvent.click(screen.getByRole('textbox', { name: 'Safety priority' }));
     fireEvent.click(await screen.findByRole('option', { name: 'URGENT' }));
     fireEvent.click(screen.getByRole('textbox', { name: 'Risk characteristic' }));
-    fireEvent.click(await screen.findByRole('option', { name: 'Electrical Shock Hazard (ELEC_01)' }));
+    fireEvent.click(
+      await screen.findByRole('option', { name: 'Electrical Shock Hazard (ELEC_01)' }),
+    );
     expect(screen.queryByLabelText('Photo required')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Fixable')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Save rule' }));
@@ -772,7 +776,9 @@ describe('version workspace', () => {
     // Initially shows placeholder inspector
     expect(await screen.findByText('Configuration Inspector')).toBeInTheDocument();
     expect(
-      screen.getByText('Select a section or rule from the tree on the left to view and edit its details.'),
+      screen.getByText(
+        'Select a section or rule from the tree on the left to view and edit its details.',
+      ),
     ).toBeInTheDocument();
 
     // Clicking section button opens Section Inspector
