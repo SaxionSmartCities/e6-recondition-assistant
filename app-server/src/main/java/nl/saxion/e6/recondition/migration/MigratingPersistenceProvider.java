@@ -23,9 +23,8 @@ public class MigratingPersistenceProvider extends HibernatePersistenceProvider {
                 .locations("classpath:db/migration")
                 .failOnMissingLocations(true)
                 .baselineOnMigrate(false)
-                .cleanDisabled(false)
+                .cleanDisabled(true)
                 .load();
-        flyway.clean();
         flyway.migrate();
     }
 
