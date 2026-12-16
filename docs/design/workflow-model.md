@@ -199,6 +199,7 @@ The rule entity uses a unified data model across all three rule types, but each 
 | `correctiveAction` | No | **Yes** (Requires `fixable`) | No | Remediation guidance for repairable defects. Strictly requires `fixable == true`. |
 | `scoreWeight` *(section link)* | **Ignored** (Never scored) | **Yes** | **Yes** | Section score contribution. Safety gates are pure pass/fail gates and are strictly excluded from section scoring. |
 | `sortOrder` *(section link)* | **Yes** | **Yes** | **Yes** | Execution order within the containing section. |
+| `retired` | **Yes** | **Yes** | **Yes** | If set the rule can no longer be used in new sections.|
 
 
 ## Job statuses
