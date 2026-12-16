@@ -40,6 +40,7 @@ export interface UseWorkflowStartReturn {
   searchDevices: () => Promise<void>;
   retryAvailability: () => void;
   start: () => Promise<void>;
+  restartIntake: () => Promise<void>;
   openResumeJob: () => void;
 }
 
@@ -138,7 +139,6 @@ export function useWorkflowStart(): UseWorkflowStartReturn {
           setError(t('photo.startUnreadable'));
           return;
         }
-        const fresh = request === null;
         if (!request) {
           if (!deviceTypes.some((type) => String(type.id) === deviceTypeId) || !deviceIdentifier.trim() || availability?.id !== deviceTypeId || availability.status !== 'available') return;
           const photos = await Promise.all(intakePhotos.map(savePhoto));
@@ -158,6 +158,12 @@ export function useWorkflowStart(): UseWorkflowStartReturn {
             localStorage.setItem(START_PENDING, JSON.stringify(request));
             setPendingStart(request);
           } catch (e) {
+            const status = axios.isAxiosError(e) ? e.response?.status : undefined;
+            if (status && [400, 403, 404, 422].includes(status)) {
+              localStorage.removeItem(START_PENDING);
+              setPendingStart(null);
+              for (const photo of request.intakePhotos ?? []) if (photo.storageKey) void deletePhoto(photo.storageKey).catch(() => {});
+            }
             setError(errorText(e));
             return;
           }
@@ -171,12 +177,43 @@ export function useWorkflowStart(): UseWorkflowStartReturn {
           navigate(`/workflow-jobs/${result.jobId}`);
         } catch (e) {
           const status = axios.isAxiosError(e) ? e.response?.status : undefined;
-          if (fresh && status && [400, 403, 404, 422].includes(status)) {
+          if (status && [400, 403, 404, 422].includes(status)) {
             localStorage.removeItem(START_PENDING);
             setPendingStart(null);
+            for (const photo of request.intakePhotos ?? []) if (photo.storageKey) void deletePhoto(photo.storageKey).catch(() => {});
           }
           setError(status === 409 ? t('photo.startConflict') : errorText(e));
         }
+      });
+    } catch (e) {
+      setError(e instanceof PhotoError ? t(e.key) : t('photo.startStorageError'));
+    } finally {
+      flightRef.current = false;
+      setBusy(false);
+    }
+  };
+
+  const restartIntake = async () => {
+    if (flightRef.current) return;
+    flightRef.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      if (!navigator.locks) throw new PhotoError('photo.startUnsupported');
+      await navigator.locks.request(START_PENDING, { ifAvailable: true }, async (lock) => {
+        if (!lock) {
+          setError(t('photo.startBusy'));
+          return;
+        }
+        const request = readPendingStart();
+        if (request && request !== 'unrecoverable' && request.intakePhotos) {
+          for (const photo of request.intakePhotos) {
+            if (photo.storageKey) void deletePhoto(photo.storageKey).catch(() => {});
+          }
+        }
+        localStorage.removeItem(START_PENDING);
+        setPendingStart(null);
+        setIntakePhotos([]);
       });
     } catch (e) {
       setError(e instanceof PhotoError ? t(e.key) : t('photo.startStorageError'));
@@ -216,6 +253,7 @@ export function useWorkflowStart(): UseWorkflowStartReturn {
     searchDevices,
     retryAvailability,
     start,
+    restartIntake,
     openResumeJob,
   };
 }

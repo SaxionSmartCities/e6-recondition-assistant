@@ -65,6 +65,7 @@
     "startStorageError": "Het startverzoek kon niet veilig worden opgeslagen of gecoördineerd.",
     "startPending": "Het resultaat van de start is mogelijk onbekend. Probeer het opgeslagen verzoek voor apparaat {{device}} (type {{type}}) opnieuw; hetzelfde token wordt gebruikt.",
     "retryStart": "Opgeslagen start opnieuw proberen",
+    "restartStart": "Inname herstarten",
     "uploadLockRequired": "Veilig opnieuw uploaden vereist ondersteuning voor browservergrendeling.",
     "recoveryLockRequired": "Veilig herstel vereist ondersteuning voor browservergrendeling.",
     "uploadBusy": "In een ander tabblad wordt al een upload uitgevoerd.",

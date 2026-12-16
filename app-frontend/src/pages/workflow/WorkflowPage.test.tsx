@@ -748,6 +748,50 @@ describe('workflow', () => {
     expect(start).toHaveBeenCalledTimes(2);
     expect(start.mock.calls[1][0]).toEqual(start.mock.calls[0][0]);
   });
+  it('clears pending start state and leaves fields enabled when intake photo staging fails with a 400 error', async () => {
+    vi.spyOn(deviceTypesService, 'searchDeviceTypes').mockResolvedValue([{ id: 12, displayName: 'Vacuum' }]);
+    const stage = vi.spyOn(workflowService, 'stageIntake').mockRejectedValueOnce(httpError(400));
+    const start = vi.spyOn(workflowService, 'start');
+    renderPage('/workflow-jobs');
+    fireEvent.click(screen.getByText('Search')); await screen.findByText('Vacuum');
+    fireEvent.change(screen.getByLabelText('Device type'), { target: { value: '12' } });
+    fireEvent.change(screen.getByLabelText('Device identifier'), { target: { value: 'device' } });
+    fireEvent.change(screen.getByLabelText('Choose or capture photos'), { target: { files: [new File(['image'], 'bad.png', { type: 'image/png' })] } });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Start workflow' })).toBeEnabled());
+    fireEvent.click(screen.getByText('Start workflow'));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/400/);
+    expect(start).not.toHaveBeenCalled();
+    expect(stage).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem('restricted-workflow-start-pending')).toBeNull();
+    expect(screen.getByLabelText('Device identifier')).toBeEnabled();
+    expect(screen.getByLabelText('Device type')).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Start workflow' })).toBeEnabled();
+  });
+  it('allows restarting intake to discard a pending start and enter new parameters', async () => {
+    const request = { deviceTypeId: 12, deviceIdentifier: 'device-1', idempotencyToken: 'test-token', intakePhotos: [{ id: 'p1', name: 'photo.png', type: 'image/png', storageKey: 'key-1' }] };
+    localStorage.setItem('restricted-workflow-start-pending', JSON.stringify(request));
+    renderPage('/workflow-jobs');
+    expect(screen.getByText('Retry saved start')).toBeInTheDocument();
+    expect(screen.getByText('Restart intake')).toBeInTheDocument();
+    expect(screen.getByLabelText('Device identifier')).toBeDisabled();
+    fireEvent.click(screen.getByText('Restart intake'));
+    await waitFor(() => expect(localStorage.getItem('restricted-workflow-start-pending')).toBeNull());
+    expect(screen.queryByText('Retry saved start')).not.toBeInTheDocument();
+    expect(screen.queryByText('Restart intake')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Device identifier')).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Start workflow' })).toBeDisabled();
+  });
+  it('allows restarting intake when the pending start marker is unrecoverable', async () => {
+    localStorage.setItem('restricted-workflow-start-pending', 'pending');
+    renderPage('/workflow-jobs');
+    expect(screen.getByRole('alert')).toHaveTextContent(en.photo.startUnreadable);
+    expect(screen.getByRole('button', { name: 'Start workflow' })).toBeDisabled();
+    expect(screen.getByText('Restart intake')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Restart intake'));
+    await waitFor(() => expect(localStorage.getItem('restricted-workflow-start-pending')).toBeNull());
+    expect(screen.queryByText('Restart intake')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Device identifier')).toBeEnabled();
+  });
   it('stages defect photos before submitting with the updated revision', async () => {
     const inspection = { ...state, cursor: { occurrenceId: 's2', ruleId: 'r2' } };
     vi.spyOn(workflowService, 'get').mockResolvedValue(inspection);

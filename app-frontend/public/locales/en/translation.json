@@ -66,6 +66,7 @@
     "startStorageError": "Unable to safely save or coordinate the start request.",
     "startPending": "The start result may be unknown. Retry the saved request for device {{device}} (type {{type}}); it will reuse the same token.",
     "retryStart": "Retry saved start",
+    "restartStart": "Restart intake",
     "uploadLockRequired": "Safe upload retry requires browser lock support.",
     "recoveryLockRequired": "Safe recovery requires browser lock support.",
     "uploadBusy": "An upload is already running in another tab.",

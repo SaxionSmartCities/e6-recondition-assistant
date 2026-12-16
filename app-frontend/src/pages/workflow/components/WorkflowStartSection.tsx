@@ -27,6 +27,7 @@ export function WorkflowStartSection() {
     searchDevices,
     retryAvailability,
     start,
+    restartIntake,
     openResumeJob,
   } = useWorkflowStart();
 
@@ -170,6 +171,19 @@ export function WorkflowStartSection() {
             >
               {pendingStart && pendingStart !== 'unrecoverable' ? t('photo.retryStart') : 'Start workflow'}
             </Button>
+            {pendingStart && (
+              <Button
+                type="button"
+                size="lg"
+                variant="light"
+                color="danger"
+                mih={52} w={{ base: '100%', sm: 'auto' }}
+                disabled={busy}
+                onClick={() => void restartIntake()}
+              >
+                {t('photo.restartStart')}
+              </Button>
+            )}
           </Group>
         </Stack>
       </Card>
