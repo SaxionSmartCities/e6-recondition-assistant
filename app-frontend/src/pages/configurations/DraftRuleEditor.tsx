@@ -1,41 +1,35 @@
+import { useState } from 'react';
 import { Alert, Button, Checkbox, Select, Stack, TextInput } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import type { ConfigurationRuleRead, RuleType } from '@api/model';
+
+export interface DraftRuleFormData {
+  ruleKey: string;
+  ruleName: string;
+  ruleType: RuleType;
+  prompt: string;
+  family: string;
+  handlingInstructions: string;
+  hazardousAnswer: string | null;
+  safetyPriority: string | null;
+  riskCharacteristicId: string | null;
+  scrapOnFailure: boolean;
+  photoRequired: boolean;
+  fixable: boolean;
+  correctiveAction: string;
+}
 
 export interface DraftRuleEditorProps {
   rule: ConfigurationRuleRead | 'new';
   createdRuleId: number | null;
   conflicted: boolean;
   saving: boolean;
-  ruleKey: string;
-  setRuleKey: (v: string) => void;
-  ruleName: string;
-  setRuleName: (v: string) => void;
-  ruleType: RuleType;
-  setRuleType: (v: RuleType) => void;
-  prompt: string;
-  setPrompt: (v: string) => void;
-  family: string;
-  setFamily: (v: string) => void;
-  handlingInstructions: string;
-  setHandlingInstructions: (v: string) => void;
-  hazardousAnswer: string | null;
-  setHazardousAnswer: (v: string | null) => void;
-  safetyPriority: string | null;
-  setSafetyPriority: (v: string | null) => void;
-  riskCharacteristicId: string | null;
-  setRiskCharacteristicId: (v: string | null) => void;
   riskCharacteristics: Array<{ id: number; characteristic: string; code: string }>;
-  scrapOnFailure: boolean;
-  setScrapOnFailure: (v: boolean) => void;
-  photoRequired: boolean;
-  setPhotoRequired: (v: boolean) => void;
-  fixable: boolean;
-  setFixable: (v: boolean) => void;
-  correctiveAction: string;
-  setCorrectiveAction: (v: string) => void;
+  defaultRuleType?: RuleType;
+  defaultFamilyId?: number;
+  onRuleTypeChange?: (v: RuleType) => void;
   setDirty: (v: boolean) => void;
-  onSave: () => void;
+  onSave: (data: DraftRuleFormData) => void;
 }
 
 export function DraftRuleEditor({
@@ -43,37 +37,56 @@ export function DraftRuleEditor({
   createdRuleId,
   conflicted,
   saving,
-  ruleKey,
-  setRuleKey,
-  ruleName,
-  setRuleName,
-  ruleType,
-  setRuleType,
-  prompt,
-  setPrompt,
-  family,
-  setFamily,
-  handlingInstructions,
-  setHandlingInstructions,
-  hazardousAnswer,
-  setHazardousAnswer,
-  safetyPriority,
-  setSafetyPriority,
-  riskCharacteristicId,
-  setRiskCharacteristicId,
   riskCharacteristics,
-  scrapOnFailure,
-  setScrapOnFailure,
-  photoRequired,
-  setPhotoRequired,
-  fixable,
-  setFixable,
-  correctiveAction,
-  setCorrectiveAction,
+  defaultRuleType = 'SAFETY_GATE',
+  defaultFamilyId,
+  onRuleTypeChange,
   setDirty,
   onSave,
 }: DraftRuleEditorProps) {
   const { t } = useTranslation();
+
+  const [ruleKey, setRuleKey] = useState(() => (rule === 'new' ? '' : rule.ruleKey));
+  const [ruleName, setRuleName] = useState(() => (rule === 'new' ? '' : rule.displayName));
+  const [ruleType, setRuleType] = useState<RuleType>(() =>
+    rule === 'new' ? defaultRuleType : rule.ruleType,
+  );
+  const [prompt, setPrompt] = useState(() => (rule === 'new' ? '' : (rule.prompt ?? '')));
+  const [family, setFamily] = useState(() =>
+    rule === 'new'
+      ? defaultFamilyId != null
+        ? String(defaultFamilyId)
+        : ''
+      : String(rule.deviceFamilyId ?? ''),
+  );
+  const [handlingInstructions, setHandlingInstructions] = useState(() =>
+    rule === 'new' ? '' : (rule.handlingInstructions ?? ''),
+  );
+  const [hazardousAnswer, setHazardousAnswer] = useState<string | null>(() =>
+    rule === 'new' ? null : (rule.hazardousAnswer ?? null),
+  );
+  const [safetyPriority, setSafetyPriority] = useState<string | null>(() =>
+    rule === 'new' ? null : (rule.safetyPriority ?? null),
+  );
+  const [riskCharacteristicId, setRiskCharacteristicId] = useState<string | null>(() =>
+    rule === 'new' || rule.riskCharacteristicId == null
+      ? null
+      : String(rule.riskCharacteristicId),
+  );
+  const [scrapOnFailure, setScrapOnFailure] = useState(() =>
+    rule === 'new' ? false : !!rule.scrapOnFailure,
+  );
+  const [photoRequired, setPhotoRequired] = useState(() =>
+    rule === 'new' ? false : !!rule.photoRequired,
+  );
+  const [fixable, setFixable] = useState(() => (rule === 'new' ? false : !!rule.fixable));
+  const [correctiveAction, setCorrectiveAction] = useState(() =>
+    rule === 'new' ? '' : (rule.correctiveAction ?? ''),
+  );
+
+  function markDirty() {
+    setDirty(true);
+  }
 
   return (
     <Stack>
@@ -86,7 +99,7 @@ export function DraftRuleEditor({
         value={ruleKey}
         onChange={(e) => {
           setRuleKey(e.currentTarget.value);
-          setDirty(true);
+          markDirty();
         }}
       />
       <TextInput
@@ -101,7 +114,7 @@ export function DraftRuleEditor({
         value={ruleName}
         onChange={(e) => {
           setRuleName(e.currentTarget.value);
-          setDirty(true);
+          markDirty();
         }}
       />
       <Select
@@ -113,7 +126,8 @@ export function DraftRuleEditor({
           if (v) {
             const nextType = v as RuleType;
             setRuleType(nextType);
-            setDirty(true);
+            onRuleTypeChange?.(nextType);
+            markDirty();
             if (nextType === 'SAFETY_GATE') {
               setPhotoRequired(false);
               setFixable(false);
@@ -147,7 +161,7 @@ export function DraftRuleEditor({
         value={prompt}
         onChange={(e) => {
           setPrompt(e.currentTarget.value);
-          setDirty(true);
+          markDirty();
         }}
       />
       <TextInput
@@ -156,7 +170,7 @@ export function DraftRuleEditor({
         value={family}
         onChange={(e) => {
           setFamily(e.currentTarget.value);
-          setDirty(true);
+          markDirty();
         }}
       />
       <TextInput
@@ -165,7 +179,7 @@ export function DraftRuleEditor({
         value={handlingInstructions}
         onChange={(e) => {
           setHandlingInstructions(e.currentTarget.value);
-          setDirty(true);
+          markDirty();
         }}
       />
       {ruleType === 'SAFETY_GATE' && (
@@ -178,7 +192,7 @@ export function DraftRuleEditor({
             data={['YES', 'NO']}
             onChange={(v) => {
               setHazardousAnswer(v);
-              setDirty(true);
+              markDirty();
             }}
           />
           <Select
@@ -189,7 +203,7 @@ export function DraftRuleEditor({
             data={['NORMAL', 'URGENT']}
             onChange={(v) => {
               setSafetyPriority(v);
-              setDirty(true);
+              markDirty();
             }}
           />
           <Select
@@ -203,7 +217,7 @@ export function DraftRuleEditor({
             }))}
             onChange={(v) => {
               setRiskCharacteristicId(v);
-              setDirty(true);
+              markDirty();
             }}
           />
           <Checkbox
@@ -212,7 +226,7 @@ export function DraftRuleEditor({
             checked={scrapOnFailure}
             onChange={(e) => {
               setScrapOnFailure(e.currentTarget.checked);
-              setDirty(true);
+              markDirty();
             }}
           />
         </>
@@ -225,7 +239,7 @@ export function DraftRuleEditor({
             checked={photoRequired}
             onChange={(e) => {
               setPhotoRequired(e.currentTarget.checked);
-              setDirty(true);
+              markDirty();
             }}
           />
           <Checkbox
@@ -234,7 +248,7 @@ export function DraftRuleEditor({
             checked={fixable}
             onChange={(e) => {
               setFixable(e.currentTarget.checked);
-              setDirty(true);
+              markDirty();
             }}
           />
           {fixable && (
@@ -244,7 +258,7 @@ export function DraftRuleEditor({
               value={correctiveAction}
               onChange={(e) => {
                 setCorrectiveAction(e.currentTarget.value);
-                setDirty(true);
+                markDirty();
               }}
             />
           )}
@@ -258,7 +272,23 @@ export function DraftRuleEditor({
           (rule === 'new' && !ruleKey.trim()) ||
           (ruleType === 'SAFETY_GATE' && !hazardousAnswer)
         }
-        onClick={onSave}
+        onClick={() =>
+          onSave({
+            ruleKey,
+            ruleName,
+            ruleType,
+            prompt,
+            family,
+            handlingInstructions,
+            hazardousAnswer,
+            safetyPriority,
+            riskCharacteristicId,
+            scrapOnFailure,
+            photoRequired,
+            fixable,
+            correctiveAction,
+          })
+        }
       >
         {createdRuleId ? t('configuration.retryLink') : t('configuration.saveRule')}
       </Button>

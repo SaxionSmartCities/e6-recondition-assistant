@@ -818,4 +818,75 @@ describe('version workspace', () => {
       expect(screen.queryByText('Link Rule from Catalog')).not.toBeInTheDocument();
     });
   });
+
+  it('opens styled modal when cancelling rule edits with unsaved changes and allows keeping or discarding', async () => {
+    role.administrator = true;
+    show('DRAFT');
+    expect(await screen.findByRole('button', { name: '1. safety' })).toBeInTheDocument();
+
+    // Open Rule Inspector
+    fireEvent.click(screen.getByRole('button', { name: 'Add rule' }));
+    expect(await screen.findByText('Rule type')).toBeInTheDocument();
+
+    // When clean, clicking Cancel immediately returns to Section Inspector without modal
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(await screen.findByText('Section Inspector: 1. safety')).toBeInTheDocument();
+
+    // Re-open Rule Inspector and make changes
+    fireEvent.click(screen.getByRole('button', { name: 'Add rule' }));
+    expect(await screen.findByText('Rule type')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Rule name'), { target: { value: 'Dirty Rule' } });
+
+    // Click Cancel while dirty -> styled Mantine Modal opens
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    const modal = await screen.findByRole('dialog');
+    expect(within(modal).getByText('Discard Unsaved Changes?')).toBeInTheDocument();
+    expect(
+      within(modal).getByText(
+        'You have unsaved changes in this rule. Are you sure you want to discard them? Any modifications will be lost.',
+      ),
+    ).toBeInTheDocument();
+
+    // Click Keep editing -> modal closes and rule inputs remain intact
+    fireEvent.click(within(modal).getByRole('button', { name: 'Keep editing' }));
+    await waitFor(() => {
+      expect(screen.queryByText('Discard Unsaved Changes?')).not.toBeInTheDocument();
+    });
+    expect(screen.getByLabelText('Rule name')).toHaveValue('Dirty Rule');
+
+    // Click Cancel again and click Discard changes
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    const discardModal = await screen.findByRole('dialog');
+    fireEvent.click(within(discardModal).getByRole('button', { name: 'Discard changes' }));
+
+    // Rule inspector closes and returns to Section Inspector
+    expect(await screen.findByText('Section Inspector: 1. safety')).toBeInTheDocument();
+  });
+
+  it('opens styled modal when cancelling section edits with unsaved changes', async () => {
+    role.administrator = true;
+    show('DRAFT');
+    fireEvent.click(await screen.findByRole('button', { name: '1. safety' }));
+    expect(await screen.findByText('Section Inspector: 1. safety')).toBeInTheDocument();
+
+    // Modify order to mark dirty
+    fireEvent.change(screen.getByLabelText('Order'), { target: { value: '99' } });
+
+    // Click Cancel -> styled modal opens with section message
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    const modal = await screen.findByRole('dialog');
+    expect(within(modal).getByText('Discard Unsaved Changes?')).toBeInTheDocument();
+    expect(
+      within(modal).getByText(
+        'You have unsaved changes in this section. Are you sure you want to discard them? Any modifications will be lost.',
+      ),
+    ).toBeInTheDocument();
+
+    // Discard section changes
+    fireEvent.click(within(modal).getByRole('button', { name: 'Discard changes' }));
+    await waitFor(() => {
+      expect(screen.queryByText('Section Inspector: 1. safety')).not.toBeInTheDocument();
+    });
+    expect(screen.getByText('Configuration Inspector')).toBeInTheDocument();
+  });
 });

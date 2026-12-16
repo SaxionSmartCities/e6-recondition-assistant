@@ -26,7 +26,6 @@ import type {
   ConfigurationSectionRead,
   ConfigurationVersionRead,
   CreateRuleRequest,
-  OverrideMode,
   RuleType,
   UpdateRuleRequest,
 } from '@api/model';
@@ -49,8 +48,8 @@ import {
   useUnsavedChanges,
 } from './configurationShared';
 import { VersionSettingsCard } from './VersionSettingsCard';
-import { DraftSectionEditor } from './DraftSectionEditor';
-import { DraftRuleEditor } from './DraftRuleEditor';
+import { DraftSectionEditor, type DraftSectionFormData } from './DraftSectionEditor';
+import { DraftRuleEditor, type DraftRuleFormData } from './DraftRuleEditor';
 import { PublicationReview } from './PublicationReview';
 import { LinkCatalogRuleModal } from './LinkCatalogRuleModal';
 
@@ -111,32 +110,16 @@ export function DraftEditor() {
   );
   const effectiveFamilyId = result.data?.set?.deviceFamilyId ?? device.data?.deviceFamilyId;
   const [editing, setEditing] = useState<number | null>(null);
-  const [order, setOrder] = useState('0');
-  const [required, setRequired] = useState(false);
-  const [mode, setMode] = useState<OverrideMode>('REPLACE');
-  const [ruleIds, setRuleIds] = useState<number[]>([]);
+  const [currentSectionRuleIds, setCurrentSectionRuleIds] = useState<number[]>([]);
+  const [externalRuleToLink, setExternalRuleToLink] = useState<{
+    sectionId: number;
+    ruleId: number;
+  } | null>(null);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [definition, setDefinition] = useState<string | null>(null);
-  const [lowerCutoff, setLowerCutoff] = useState('');
-  const [upperCutoff, setUpperCutoff] = useState('');
-  const [resetCutoffs, setResetCutoffs] = useState(false);
-  const [scrapOnAllScoredRulesFail, setScrapOnAllScoredRulesFail] = useState(false);
-  const [ruleWeights, setRuleWeights] = useState<Record<number, string>>({});
   const [rule, setRule] = useState<ConfigurationRuleRead | 'new' | null>(null);
-  const [ruleKey, setRuleKey] = useState('');
-  const [ruleName, setRuleName] = useState('');
-  const [prompt, setPrompt] = useState('');
-  const [family, setFamily] = useState('');
-  const [ruleType, setRuleType] = useState<RuleType>('SAFETY_GATE');
-  const [scrapOnFailure, setScrapOnFailure] = useState(false);
-  const [handlingInstructions, setHandlingInstructions] = useState('');
-  const [hazardousAnswer, setHazardousAnswer] = useState<string | null>(null);
-  const [safetyPriority, setSafetyPriority] = useState<string | null>(null);
-  const [riskCharacteristicId, setRiskCharacteristicId] = useState<string | null>(null);
-  const [photoRequired, setPhotoRequired] = useState(false);
-  const [fixable, setFixable] = useState(false);
-  const [correctiveAction, setCorrectiveAction] = useState('');
+  const [currentRuleType, setCurrentRuleType] = useState<RuleType>('SAFETY_GATE');
   const [createdRuleId, setCreatedRuleId] = useState<number | null>(null);
   const [conflicted, setConflicted] = useState(false);
   const [reviewing, setReviewing] = useState(false);
@@ -144,6 +127,8 @@ export function DraftEditor() {
   const [modalSection, setModalSection] = useState<
     ConfigurationVersionRead['sections'][number] | null
   >(null);
+  const [discardModalOpen, setDiscardModalOpen] = useState(false);
+  const [discardTarget, setDiscardTarget] = useState<'rule' | 'section'>('rule');
   useUnsavedChanges(dirty || !!createdRuleId);
   const writable =
     result.data?.version.status === 'DRAFT' && capabilities.canWriteSet(result.data.set);
@@ -151,21 +136,8 @@ export function DraftEditor() {
   function choose(section: ConfigurationVersionRead['sections'][number]) {
     if ((dirty || createdRuleId) && !window.confirm(t('configuration.discard'))) return;
     setEditing(section.id);
-    setOrder(String(section.sortOrder));
-    setRequired(section.required);
-    setMode(section.overrideMode);
-    setRuleIds(section.rules.map((r) => r.rule.id));
-    setLowerCutoff(section.scoreLowerCutoff != null ? String(section.scoreLowerCutoff) : '');
-    setUpperCutoff(section.scoreUpperCutoff != null ? String(section.scoreUpperCutoff) : '');
-    setResetCutoffs(false);
-    setScrapOnAllScoredRulesFail(!!section.scrapOnAllScoredRulesFail);
-    const weights: Record<number, string> = {};
-    section.rules.forEach((r) => {
-      if (r.scoreWeight != null) {
-        weights[r.rule.id] = String(r.scoreWeight);
-      }
-    });
-    setRuleWeights(weights);
+    setCurrentSectionRuleIds(section.rules.map((r) => r.rule.id));
+    setExternalRuleToLink(null);
     setRule(null);
     setCreatedRuleId(null);
     setDirty(false);
@@ -202,64 +174,26 @@ export function DraftEditor() {
       sectionOverride ?? result.data?.version.sections.find((s) => s.id === editing);
     if (targetSection && editing !== targetSection.id) {
       setEditing(targetSection.id);
-      setOrder(String(targetSection.sortOrder));
-      setRequired(targetSection.required);
-      setMode(targetSection.overrideMode);
-      setRuleIds(targetSection.rules.map((r) => r.rule.id));
-      setLowerCutoff(
-        targetSection.scoreLowerCutoff != null ? String(targetSection.scoreLowerCutoff) : '',
-      );
-      setUpperCutoff(
-        targetSection.scoreUpperCutoff != null ? String(targetSection.scoreUpperCutoff) : '',
-      );
-      setResetCutoffs(false);
-      setScrapOnAllScoredRulesFail(!!targetSection.scrapOnAllScoredRulesFail);
-      const weights: Record<number, string> = {};
-      targetSection.rules.forEach((r) => {
-        if (r.scoreWeight != null) {
-          weights[r.rule.id] = String(r.scoreWeight);
-        }
-      });
-      setRuleWeights(weights);
+      setCurrentSectionRuleIds(targetSection.rules.map((r) => r.rule.id));
+      setExternalRuleToLink(null);
     }
-    setRule(selected);
-    setCreatedRuleId(null);
-    setRuleKey(selected === 'new' ? '' : selected.ruleKey);
-    setRuleName(selected === 'new' ? '' : selected.displayName);
-    setPrompt(selected === 'new' ? '' : (selected.prompt ?? ''));
-    setFamily(
-      selected === 'new'
-        ? result.data?.set?.deviceFamilyId != null
-          ? String(result.data.set.deviceFamilyId)
-          : ''
-        : String(selected.deviceFamilyId ?? ''),
-    );
-    setScrapOnFailure(selected === 'new' ? false : !!selected.scrapOnFailure);
-    setHandlingInstructions(selected === 'new' ? '' : (selected.handlingInstructions ?? ''));
-    setHazardousAnswer(selected === 'new' ? null : (selected.hazardousAnswer ?? null));
-    setSafetyPriority(selected === 'new' ? null : (selected.safetyPriority ?? null));
-    setRiskCharacteristicId(
-      selected === 'new' || selected.riskCharacteristicId == null
-        ? null
-        : String(selected.riskCharacteristicId),
-    );
-    setPhotoRequired(selected === 'new' ? false : !!selected.photoRequired);
-    setFixable(selected === 'new' ? false : !!selected.fixable);
-    setCorrectiveAction(selected === 'new' ? '' : (selected.correctiveAction ?? ''));
     const section = targetSection ?? result.data?.version.sections.find((s) => s.id === editing);
-    setRuleType(
+    setCurrentRuleType(
       selected === 'new'
         ? (ruleTypeForPhase(
             definitions.data?.find((d) => d.key === section?.sectionDefinitionKey)?.phaseType,
           ) ?? 'SAFETY_GATE')
         : selected.ruleType,
     );
+    setRule(selected);
+    setCreatedRuleId(null);
     setDirty(false);
   }
 
   function handleLinkRuleFromModal(ruleId: number) {
-    if (!ruleIds.includes(ruleId)) {
-      setRuleIds([...ruleIds, ruleId]);
+    if (modalSection) {
+      setCurrentSectionRuleIds((prev) => (prev.includes(ruleId) ? prev : [...prev, ruleId]));
+      setExternalRuleToLink({ sectionId: modalSection.id, ruleId });
       setDirty(true);
       toast.success(t('configuration.ruleLinked', 'Rule linked successfully.'));
     }
@@ -346,55 +280,55 @@ export function DraftEditor() {
     }
   }
 
-  async function saveRule() {
+  async function saveRule(data: DraftRuleFormData) {
     const section = result.data?.version.sections.find((s) => s.id === editing);
     if (
       !writable ||
       !section ||
       !rule ||
       (rule !== 'new' && !capabilities.canWriteRule(rule.organizationId)) ||
-      !ruleName.trim() ||
-      (rule === 'new' && !ruleKey.trim()) ||
-      (ruleType === 'SAFETY_GATE' && !hazardousAnswer)
+      !data.ruleName.trim() ||
+      (rule === 'new' && !data.ruleKey.trim()) ||
+      (data.ruleType === 'SAFETY_GATE' && !data.hazardousAnswer)
     )
       return;
-    if (family && (!Number.isInteger(Number(family)) || Number(family) <= 0)) {
+    if (data.family && (!Number.isInteger(Number(data.family)) || Number(data.family) <= 0)) {
       result.setError({ response: { status: 400 }, isAxiosError: true });
       return;
     }
-    const targetFamilyId = family
-      ? Number(family)
+    const targetFamilyId = data.family
+      ? Number(data.family)
       : (result.data?.set?.deviceFamilyId ?? undefined);
 
     let fields: Record<string, unknown> = {
-      ruleType,
-      displayName: ruleName.trim(),
-      prompt,
+      ruleType: data.ruleType,
+      displayName: data.ruleName.trim(),
+      prompt: data.prompt,
       deviceFamilyId: targetFamilyId,
-      ...(handlingInstructions.trim() ? { handlingInstructions: handlingInstructions.trim() } : {}),
+      ...(data.handlingInstructions.trim() ? { handlingInstructions: data.handlingInstructions.trim() } : {}),
     };
 
-    if (ruleType === 'SAFETY_GATE') {
+    if (data.ruleType === 'SAFETY_GATE') {
       fields = {
         ...fields,
-        hazardousAnswer: hazardousAnswer as 'YES' | 'NO',
-        ...(safetyPriority ? { safetyPriority: safetyPriority as 'NORMAL' | 'URGENT' } : {}),
-        ...(scrapOnFailure ? { scrapOnFailure: true } : {}),
-        ...(riskCharacteristicId ? { riskCharacteristicId: Number(riskCharacteristicId) } : {}),
+        hazardousAnswer: data.hazardousAnswer as 'YES' | 'NO',
+        ...(data.safetyPriority ? { safetyPriority: data.safetyPriority as 'NORMAL' | 'URGENT' } : {}),
+        ...(data.scrapOnFailure ? { scrapOnFailure: true } : {}),
+        ...(data.riskCharacteristicId ? { riskCharacteristicId: Number(data.riskCharacteristicId) } : {}),
       };
-      if (rule !== 'new' && !riskCharacteristicId && rule.riskCharacteristicId != null) {
+      if (rule !== 'new' && !data.riskCharacteristicId && rule.riskCharacteristicId != null) {
         fields.resetRiskCharacteristic = true;
       }
-    } else if (ruleType === 'INSPECTION_POINT') {
+    } else if (data.ruleType === 'INSPECTION_POINT') {
       fields = {
         ...fields,
-        ...(photoRequired ? { photoRequired: true } : {}),
-        ...(fixable ? { fixable: true } : {}),
-        ...(fixable && correctiveAction.trim()
-          ? { correctiveAction: correctiveAction.trim() }
+        ...(data.photoRequired ? { photoRequired: true } : {}),
+        ...(data.fixable ? { fixable: true } : {}),
+        ...(data.fixable && data.correctiveAction.trim()
+          ? { correctiveAction: data.correctiveAction.trim() }
           : {}),
       };
-    } else if (ruleType === 'APPROVED_ACTION') {
+    } else if (data.ruleType === 'APPROVED_ACTION') {
       // only base fields
     }
 
@@ -406,7 +340,7 @@ export function DraftEditor() {
           (
             await configurationVersions.createRule(Number(versionId), {
               ...fields,
-              ruleKey: ruleKey.trim(),
+              ruleKey: data.ruleKey.trim(),
             } as CreateRuleRequest)
           ).data.id;
         setCreatedRuleId(id);
@@ -444,48 +378,48 @@ export function DraftEditor() {
     }
   }
 
-  async function save() {
+  async function save(data: DraftSectionFormData) {
     const section = result.data?.version.sections.find((s) => s.id === editing);
-    if (!writable || !section || !Number.isInteger(Number(order)) || !order.trim()) return;
-    const hasLower = lowerCutoff.trim() !== '';
-    const hasUpper = upperCutoff.trim() !== '';
+    if (!writable || !section || !Number.isInteger(Number(data.order)) || !data.order.trim()) return;
+    const hasLower = data.lowerCutoff.trim() !== '';
+    const hasUpper = data.upperCutoff.trim() !== '';
     if (
       hasLower !== hasUpper ||
       (hasLower &&
-        (isNaN(Number(lowerCutoff)) ||
-          isNaN(Number(upperCutoff)) ||
-          Number(lowerCutoff) < 0 ||
-          Number(upperCutoff) > 10 ||
-          Number(lowerCutoff) > Number(upperCutoff)))
+        (isNaN(Number(data.lowerCutoff)) ||
+          isNaN(Number(data.upperCutoff)) ||
+          Number(data.lowerCutoff) < 0 ||
+          Number(data.upperCutoff) > 10 ||
+          Number(data.lowerCutoff) > Number(data.upperCutoff)))
     ) {
       result.setError({ response: { status: 400 }, isAxiosError: true });
       return;
     }
-    const hasCustomWeights = Object.values(ruleWeights).some((w) => w != null && w.trim() !== '');
+    const hasCustomWeights = Object.values(data.ruleWeights).some((w) => w != null && w.trim() !== '');
     setSaving(true);
     try {
       await configurationVersions.updateSection(Number(versionId), section.id, {
         sectionDefinitionKey: section.sectionDefinitionKey,
-        overrideMode: mode,
-        required,
-        sortOrder: Number(order),
+        overrideMode: data.mode,
+        required: data.required,
+        sortOrder: Number(data.order),
         recordVersion: section.recordVersion,
-        ...(resetCutoffs ? { resetScoreCutoffs: true } : {}),
+        ...(data.resetCutoffs ? { resetScoreCutoffs: true } : {}),
         ...(hasLower && hasUpper
-          ? { scoreLowerCutoff: Number(lowerCutoff), scoreUpperCutoff: Number(upperCutoff) }
+          ? { scoreLowerCutoff: Number(data.lowerCutoff), scoreUpperCutoff: Number(data.upperCutoff) }
           : {}),
-        scrapOnAllScoredRulesFail,
+        scrapOnAllScoredRulesFail: data.scrapOnAllScoredRulesFail,
         ...(hasCustomWeights
           ? {
-              ruleLinks: ruleIds.map((id) => ({
+              ruleLinks: data.ruleIds.map((id) => ({
                 ruleId: id,
                 scoreWeight:
-                  ruleWeights[id] != null && ruleWeights[id].trim() !== ''
-                    ? Number(ruleWeights[id])
+                  data.ruleWeights[id] != null && data.ruleWeights[id].trim() !== ''
+                    ? Number(data.ruleWeights[id])
                     : null,
               })),
             }
-          : { ruleIds }),
+          : { ruleIds: data.ruleIds }),
       });
       setDirty(false);
       setEditing(null);
@@ -499,15 +433,6 @@ export function DraftEditor() {
     } finally {
       setSaving(false);
     }
-  }
-
-  function move(index: number, delta: number) {
-    const target = index + delta;
-    if (target < 0 || target >= ruleIds.length) return;
-    const next = [...ruleIds];
-    [next[index], next[target]] = [next[target], next[index]];
-    setRuleIds(next);
-    setDirty(true);
   }
 
   const currentEditingSection = result.data?.version.sections.find((s) => s.id === editing);
@@ -917,25 +842,25 @@ export function DraftEditor() {
                                 </Title>
                                 <Badge
                                   color={
-                                    ruleType === 'SAFETY_GATE'
+                                    currentRuleType === 'SAFETY_GATE'
                                       ? 'red'
-                                      : ruleType === 'INSPECTION_POINT'
+                                      : currentRuleType === 'INSPECTION_POINT'
                                         ? 'blue'
                                         : 'teal'
                                   }
                                 >
-                                  {t(`configuration.ruleTypes.${ruleType}`, ruleType)}
+                                  {t(`configuration.ruleTypes.${currentRuleType}`, currentRuleType)}
                                 </Badge>
                               </Group>
                               <Button
                                 variant="subtle"
                                 size="xs"
                                 onClick={() => {
-                                  if (
-                                    (dirty || createdRuleId) &&
-                                    !window.confirm(t('configuration.discard'))
-                                  )
+                                  if (dirty || createdRuleId) {
+                                    setDiscardTarget('rule');
+                                    setDiscardModalOpen(true);
                                     return;
+                                  }
                                   setRule(null);
                                   setDirty(false);
                                   setCreatedRuleId(null);
@@ -946,39 +871,17 @@ export function DraftEditor() {
                             </Group>
 
                             <DraftRuleEditor
+                              key={rule === 'new' ? 'new' : rule.id}
                               rule={rule}
                               createdRuleId={createdRuleId}
                               conflicted={conflicted}
                               saving={saving}
-                              ruleKey={ruleKey}
-                              setRuleKey={setRuleKey}
-                              ruleName={ruleName}
-                              setRuleName={setRuleName}
-                              ruleType={ruleType}
-                              setRuleType={setRuleType}
-                              prompt={prompt}
-                              setPrompt={setPrompt}
-                              family={family}
-                              setFamily={setFamily}
-                              handlingInstructions={handlingInstructions}
-                              setHandlingInstructions={setHandlingInstructions}
-                              hazardousAnswer={hazardousAnswer}
-                              setHazardousAnswer={setHazardousAnswer}
-                              safetyPriority={safetyPriority}
-                              setSafetyPriority={setSafetyPriority}
-                              riskCharacteristicId={riskCharacteristicId}
-                              setRiskCharacteristicId={setRiskCharacteristicId}
                               riskCharacteristics={riskCharacteristics.data ?? []}
-                              scrapOnFailure={scrapOnFailure}
-                              setScrapOnFailure={setScrapOnFailure}
-                              photoRequired={photoRequired}
-                              setPhotoRequired={setPhotoRequired}
-                              fixable={fixable}
-                              setFixable={setFixable}
-                              correctiveAction={correctiveAction}
-                              setCorrectiveAction={setCorrectiveAction}
+                              defaultRuleType={currentRuleType}
+                              defaultFamilyId={result.data?.set?.deviceFamilyId}
+                              onRuleTypeChange={setCurrentRuleType}
                               setDirty={setDirty}
-                              onSave={() => void saveRule()}
+                              onSave={(data) => void saveRule(data)}
                             />
 
                             <Group justify="flex-end" gap="xs">
@@ -986,11 +889,11 @@ export function DraftEditor() {
                                 variant="default"
                                 disabled={saving}
                                 onClick={() => {
-                                  if (
-                                    (dirty || createdRuleId) &&
-                                    !window.confirm(t('configuration.discard'))
-                                  )
+                                  if (dirty || createdRuleId) {
+                                    setDiscardTarget('rule');
+                                    setDiscardModalOpen(true);
                                     return;
+                                  }
                                   setRule(null);
                                   setDirty(false);
                                   setCreatedRuleId(null);
@@ -1032,7 +935,11 @@ export function DraftEditor() {
                                   variant="subtle"
                                   size="xs"
                                   onClick={() => {
-                                    if (dirty && !window.confirm(t('configuration.discard'))) return;
+                                    if (dirty) {
+                                      setDiscardTarget('section');
+                                      setDiscardModalOpen(true);
+                                      return;
+                                    }
                                     setEditing(null);
                                     setDirty(false);
                                   }}
@@ -1043,34 +950,9 @@ export function DraftEditor() {
                             </Group>
 
                             <DraftSectionEditor
+                              key={currentEditingSection.id}
                               section={currentEditingSection}
                               isFamilySet={isFamilySet}
-                              order={order}
-                              setOrder={setOrder}
-                              required={required}
-                              setRequired={setRequired}
-                              mode={mode}
-                              setMode={setMode}
-                              lowerCutoff={lowerCutoff}
-                              setLowerCutoff={setLowerCutoff}
-                              upperCutoff={upperCutoff}
-                              setUpperCutoff={setUpperCutoff}
-                              resetCutoffs={resetCutoffs}
-                              setResetCutoffs={setResetCutoffs}
-                              scrapOnAllScoredRulesFail={scrapOnAllScoredRulesFail}
-                              setScrapOnAllScoredRulesFail={setScrapOnAllScoredRulesFail}
-                              ruleIds={ruleIds}
-                              ruleWeights={ruleWeights}
-                              setRuleWeights={setRuleWeights}
-                              moveRule={move}
-                              removeRule={(id) => {
-                                setRuleIds(ruleIds.filter((item) => item !== id));
-                                setDirty(true);
-                              }}
-                              linkRule={(id) => {
-                                setRuleIds([...ruleIds, id]);
-                                setDirty(true);
-                              }}
                               catalogRules={catalog.data ?? []}
                               catalogError={catalog.error}
                               reloadCatalog={() => void catalog.reload()}
@@ -1087,14 +969,15 @@ export function DraftEditor() {
                                 )?.phaseType
                               }
                               conflicted={conflicted}
-                              dirty={dirty}
                               saving={saving}
                               setDirty={setDirty}
-                              onSave={() => void save()}
+                              onSave={(data) => void save(data)}
                               onOpenLinkModal={() => {
                                 setModalSection(currentEditingSection);
                                 setLinkModalOpen(true);
                               }}
+                              externalRuleToLink={externalRuleToLink}
+                              onRuleIdsChange={setCurrentSectionRuleIds}
                             />
 
                             <Group justify="flex-end" gap="xs">
@@ -1102,7 +985,11 @@ export function DraftEditor() {
                                 variant="default"
                                 disabled={saving}
                                 onClick={() => {
-                                  if (dirty && !window.confirm(t('configuration.discard'))) return;
+                                  if (dirty) {
+                                    setDiscardTarget('section');
+                                    setDiscardModalOpen(true);
+                                    return;
+                                  }
                                   setEditing(null);
                                   setDirty(false);
                                   setConflicted(false);
@@ -1215,6 +1102,49 @@ export function DraftEditor() {
         )}
         {writable && result.data && (
           <Modal
+            opened={discardModalOpen}
+            onClose={() => setDiscardModalOpen(false)}
+            title={t('configuration.discardTitle', 'Discard Unsaved Changes?')}
+            centered
+          >
+            <Stack gap="md">
+              <Text size="sm">
+                {discardTarget === 'rule'
+                  ? t(
+                      'configuration.discardRuleConfirm',
+                      'You have unsaved changes in this rule. Are you sure you want to discard them? Any modifications will be lost.',
+                    )
+                  : t(
+                      'configuration.discardSectionConfirm',
+                      'You have unsaved changes in this section. Are you sure you want to discard them? Any modifications will be lost.',
+                    )}
+              </Text>
+              <Group justify="flex-end" gap="sm">
+                <Button variant="default" onClick={() => setDiscardModalOpen(false)}>
+                  {t('configuration.keepEditing', 'Keep editing')}
+                </Button>
+                <Button
+                  color="red"
+                  onClick={() => {
+                    setDiscardModalOpen(false);
+                    if (discardTarget === 'rule') {
+                      setRule(null);
+                      setCreatedRuleId(null);
+                    } else {
+                      setEditing(null);
+                    }
+                    setDirty(false);
+                    setConflicted(false);
+                  }}
+                >
+                  {t('configuration.discardButton', 'Discard changes')}
+                </Button>
+              </Group>
+            </Stack>
+          </Modal>
+        )}
+        {writable && result.data && (
+          <Modal
             opened={publishModalOpen}
             onClose={() => setPublishModalOpen(false)}
             title={t('publication.title', 'Publication impact')}
@@ -1248,7 +1178,7 @@ export function DraftEditor() {
               definitions.data?.find((d) => d.key === modalSection.sectionDefinitionKey)?.phaseType
             }
             catalogRules={catalog.data ?? []}
-            alreadyLinkedRuleIds={ruleIds}
+            alreadyLinkedRuleIds={currentSectionRuleIds}
             effectiveFamilyId={effectiveFamilyId}
             scopeType={result.data.set?.scopeType}
             organizationId={result.data.set?.organizationId}
