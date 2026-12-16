@@ -30,8 +30,23 @@ export interface NewConfigurationModalProps {
   existingSets?: ConfigurationSetRead[];
 }
 
-export function NewConfigurationModal({
-  opened,
+export function NewConfigurationModal(props: NewConfigurationModalProps) {
+  const { opened, onClose } = props;
+  const { t } = useTranslation();
+
+  return (
+    <Modal
+      opened={opened}
+      onClose={onClose}
+      title={t('configuration.newConfiguration', 'New configuration')}
+      size="lg"
+    >
+      {opened ? <NewConfigurationForm {...props} /> : null}
+    </Modal>
+  );
+}
+
+function NewConfigurationForm({
   onClose,
   onSuccess,
   initialTargetType = 'types',
@@ -68,23 +83,8 @@ export function NewConfigurationModal({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Sync initial target if modal opens or initial values change
-  useEffect(() => {
-    if (opened) {
-      setTargetType(initialTargetType);
-      if (initialTargetType === 'types' && initialTargetId) {
-        setSelectedDeviceTypeId(String(initialTargetId));
-      }
-      if (initialTargetType === 'families' && initialTargetId) {
-        setSelectedDeviceFamilyId(String(initialTargetId));
-      }
-      setError(null);
-    }
-  }, [opened, initialTargetType, initialTargetId]);
-
   // Load types, families and sets if not present
   useEffect(() => {
-    if (!opened) return;
     let active = true;
 
     async function loadData() {
@@ -100,7 +100,7 @@ export function NewConfigurationModal({
         if (setsData?.data) {
           setAllSets(setsData.data);
         }
-      } catch (err) {
+      } catch {
         if (active) {
           setError(t('configuration.network', 'Request failed. Check your connection and retry.'));
         }
@@ -111,7 +111,7 @@ export function NewConfigurationModal({
     return () => {
       active = false;
     };
-  }, [opened, existingSets, t]);
+  }, [existingSets, t]);
 
   const orgId = capabilities.admin ? Number(organization) : capabilities.organizationId;
   const isOrganizationScope = !capabilities.admin || scope === 'ORGANIZATION';
@@ -212,7 +212,7 @@ export function NewConfigurationModal({
       } else {
         navigate(`/configurations/sets/${newSetId}`);
       }
-    } catch (err: unknown) {
+    } catch {
       setError(t('configuration.validation', 'Invalid values. Check the form and retry.'));
     } finally {
       setSaving(false);
@@ -234,13 +234,7 @@ export function NewConfigurationModal({
     }));
 
   return (
-    <Modal
-      opened={opened}
-      onClose={onClose}
-      title={t('configuration.newConfiguration', 'New configuration')}
-      size="lg"
-    >
-      <Stack gap="md">
+    <Stack gap="md">
         {error ? (
           <Alert color="red" role="alert">
             {error}
@@ -373,6 +367,5 @@ export function NewConfigurationModal({
           </Button>
         </Group>
       </Stack>
-    </Modal>
   );
 }

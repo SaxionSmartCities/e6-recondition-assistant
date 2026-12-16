@@ -117,7 +117,7 @@ export default function RulesPage() {
       toast.success(t('ruleCatalog.ruleDeleted', 'Rule removed successfully.'));
       setRuleToDelete(null);
       await reload();
-    } catch (err: any) {
+    } catch (err: unknown) {
       if (axios.isAxiosError(err) && err.response?.status === 409) {
         toast.error(
           t(

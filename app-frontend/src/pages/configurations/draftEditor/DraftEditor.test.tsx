@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { MantineProvider } from '@mantine/core';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { DraftEditor } from './DraftEditor';
+import type { ConfigurationRuleRead } from '@api/model';
 import {
   configurationSets,
   configurationVersions,
@@ -87,7 +88,7 @@ vi.mock('../../../services/device-families.service', () => ({
 function show(
   status: string,
   sectionKey = 'safety',
-  initialRules: Array<{ rule: any; scoreWeight?: number }> = [],
+  initialRules: Array<{ rule: Partial<ConfigurationRuleRead>; scoreWeight?: number }> = [],
 ) {
   vi.mocked(configurationSets.listConfigurationSets).mockResolvedValue({
     data: [{ id: 1, scopeType: 'GLOBAL' }],

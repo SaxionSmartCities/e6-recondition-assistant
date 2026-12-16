@@ -44,7 +44,7 @@ export function SetsPage() {
   const [modalOpened, setModalOpened] = useState(false);
   const [versionStatusMap, setVersionStatusMap] = useState<
     Map<number, { hasPublished: boolean; hasDraft: boolean }>
-  >(new Map());
+  >(() => new Map());
   useUnsavedChanges(!!name.trim());
   const loadSets = useCallback(
     async () => (await configurationSets.listConfigurationSets()).data,
