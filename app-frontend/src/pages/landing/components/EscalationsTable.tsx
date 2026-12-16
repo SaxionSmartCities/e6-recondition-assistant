@@ -2,19 +2,23 @@ import React from 'react';
 import { Badge, Button, Group, Paper, Stack, Table, Text, Tooltip } from '@mantine/core';
 import { ClockIcon, ShieldExclamationIcon } from '@heroicons/react/24/outline';
 import { useTranslation } from 'react-i18next';
-import type { WorkflowDashboardJob } from '@api/model';
+import type { DeviceFamily, DeviceType, WorkflowDashboardJob } from '@api/model';
 import { elapsedMinutes, familyLabel, formatDateTime, formatElapsed } from '../dashboard-job';
 
 export interface EscalationsTableProps {
   escalations: WorkflowDashboardJob[];
   onReview: (item: WorkflowDashboardJob) => void;
   emptyMessage?: string;
+  typeMap?: Map<number, DeviceType>;
+  familyMap?: Map<number, DeviceFamily>;
 }
 
 export const EscalationsTable: React.FC<EscalationsTableProps> = ({
   escalations,
   onReview,
   emptyMessage,
+  typeMap,
+  familyMap,
 }) => {
   const { t } = useTranslation();
 
@@ -56,6 +60,11 @@ export const EscalationsTable: React.FC<EscalationsTableProps> = ({
                   <Text size="sm" fw={500}>
                     {item.deviceIdentifier}
                   </Text>
+                  {typeMap?.get(item.deviceTypeId)?.displayName && (
+                    <Text size="xs" c="dimmed">
+                      {typeMap.get(item.deviceTypeId)?.displayName}
+                    </Text>
+                  )}
                   <Text size="xs" c="dimmed">
                     {t('landing.queues.deviceType', 'Type {{id}}', { id: item.deviceTypeId })}
                   </Text>
@@ -66,6 +75,11 @@ export const EscalationsTable: React.FC<EscalationsTableProps> = ({
                       {familyLabel(item.deviceFamilyId)}
                     </Badge>
                   </Tooltip>
+                  {item.deviceFamilyId != null && familyMap?.get(item.deviceFamilyId)?.displayName && (
+                    <Text size="xs" c="dimmed" mt={2}>
+                      {familyMap.get(item.deviceFamilyId)?.displayName}
+                    </Text>
+                  )}
                 </Table.Td>
                 <Table.Td>
                   <Stack gap={2}>

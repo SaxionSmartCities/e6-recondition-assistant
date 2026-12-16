@@ -7,12 +7,14 @@ const CLOSED_STATUSES: ReadonlySet<string> = new Set<JobStatus>([
   'FAILED',
 ]);
 
-export const STATUS_COLORS: Record<JobStatus, string> = {
+export const STATUS_COLORS: Record<string, string> = {
   IN_PROGRESS: 'brand',
   ESCALATED: 'danger',
   ON_HOLD: 'secondary',
   IN_REPAIR: 'warning',
   REPAIRED: 'brand',
+  REPAIR: 'warning',
+  TECH_REVIEW: 'secondary',
   PENDING_EVIDENCE: 'warning',
   COMPLETED: 'teal',
   SCRAPPED: 'gray',
@@ -22,6 +24,15 @@ export const STATUS_COLORS: Record<JobStatus, string> = {
 
 export function isClosed(status: string): boolean {
   return CLOSED_STATUSES.has(status);
+}
+
+export function isTechReviewJob(job: WorkflowDashboardJob): boolean {
+  return (
+    job.status === 'REPAIR' ||
+    job.status === 'IN_REPAIR' ||
+    job.status === 'TECH_REVIEW' ||
+    (job.status === 'ESCALATED' && job.escalation?.cause === 'TECH_REVIEW')
+  );
 }
 
 export function statusColor(status: string): string {
@@ -63,14 +74,21 @@ export function formatDateTime(value?: string | null): string {
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
 }
 
-export function matchesSearch(job: WorkflowDashboardJob, query: string): boolean {
+export function matchesSearch(
+  job: WorkflowDashboardJob,
+  query: string,
+  deviceTypeName?: string | null,
+  deviceFamilyName?: string | null,
+): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return true;
   return [
     String(job.jobId),
     job.deviceIdentifier,
     String(job.deviceTypeId),
+    deviceTypeName,
     familyLabel(job.deviceFamilyId),
+    deviceFamilyName,
     job.currentSectionKey,
     job.currentSectionName,
     job.operatorDisplayName,

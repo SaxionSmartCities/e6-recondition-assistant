@@ -1,5 +1,16 @@
 import React from 'react';
-import { Badge, Box, Button, Group, Paper, SimpleGrid, Stack, Text, ThemeIcon, Title } from '@mantine/core';
+import {
+  Badge,
+  Box,
+  Button,
+  Group,
+  Paper,
+  SimpleGrid,
+  Stack,
+  Text,
+  ThemeIcon,
+  Title,
+} from '@mantine/core';
 import {
   QrCodeIcon,
   PlayIcon,
@@ -20,6 +31,7 @@ export interface QuickActionGridProps {
   onOpenConfigurations?: () => void;
   activeJobCount?: number;
   escalationCount?: number;
+  techReviewCount?: number;
 }
 
 interface QuickActionItem {
@@ -43,6 +55,7 @@ export const QuickActionGrid: React.FC<QuickActionGridProps> = ({
   onOpenConfigurations,
   activeJobCount = 0,
   escalationCount = 0,
+  techReviewCount = 0,
 }) => {
   const { t } = useTranslation();
 
@@ -58,7 +71,7 @@ export const QuickActionGrid: React.FC<QuickActionGridProps> = ({
     color: 'brand',
     buttonText: t('landing.actions.scanIntake', 'Scan / Intake Device'),
     onClick: onOpenIntake,
-    primary: true,
+    primary: perspective === 'OPERATOR',
   };
 
   const resumeAction = {
@@ -73,10 +86,10 @@ export const QuickActionGrid: React.FC<QuickActionGridProps> = ({
     buttonText: t('landing.actions.resumeJob', 'Resume In-Progress'),
     badge: activeJobCount > 0 ? `${activeJobCount} shown` : undefined,
     onClick: onResumeActiveJob,
-    primary: true,
+    primary: perspective === 'OPERATOR' || perspective === 'TECHNICIAN',
   };
 
-  const techQueueAction = {
+  const techReviewQueueAction = {
     id: 'techQueue',
     title: t('landing.actions.techQueue', 'Technical Diagnostics Queue'),
     desc: t(
@@ -86,11 +99,12 @@ export const QuickActionGrid: React.FC<QuickActionGridProps> = ({
     icon: <WrenchScrewdriverIcon width={24} height={24} />,
     color: 'secondary',
     buttonText: t('landing.queues.actionDiagnose', 'Diagnose Devices'),
+    badge: techReviewCount > 0 ? `${techReviewCount} shown` : undefined,
     onClick: onOpenTechQueue,
     primary: perspective === 'TECHNICIAN',
   };
 
-  const supervisorAction = {
+  const techEscalationQueueAction = {
     id: 'escalations',
     title: t('landing.actions.supervisorReview', 'Escalation & Hard-Stops'),
     desc: t(
@@ -102,10 +116,10 @@ export const QuickActionGrid: React.FC<QuickActionGridProps> = ({
     buttonText: t('landing.queues.actionReview', 'Review & Resolve'),
     badge: escalationCount > 0 ? `${escalationCount} shown` : undefined,
     onClick: onOpenEscalations,
-    primary: perspective === 'SUPERVISOR',
+    primary: perspective === 'TECHNICIAN',
   };
 
-  const configAction: QuickActionItem = {
+  const supervisorConfigAction: QuickActionItem = {
     id: 'configurations',
     title: t('landing.actions.configurations', 'Configuration Rules'),
     desc: t(
@@ -116,15 +130,20 @@ export const QuickActionGrid: React.FC<QuickActionGridProps> = ({
     color: 'slate',
     buttonText: t('landing.actions.configurations', 'Configuration Rules'),
     onClick: onOpenConfigurations || onOpenIntake,
-    primary: false,
+    primary: perspective === 'SUPERVISOR',
   };
 
-  let actions: QuickActionItem[] = [intakeAction, resumeAction, configAction];
+  let actions: QuickActionItem[] = [intakeAction, resumeAction];
 
   if (perspective === 'TECHNICIAN') {
-    actions = [techQueueAction, intakeAction, supervisorAction, configAction];
+    actions = [intakeAction, techEscalationQueueAction, techReviewQueueAction];
   } else if (perspective === 'SUPERVISOR') {
-    actions = [supervisorAction, intakeAction, techQueueAction, configAction];
+    actions = [
+      intakeAction,
+      techEscalationQueueAction,
+      techReviewQueueAction,
+      supervisorConfigAction,
+    ];
   }
 
   return (
@@ -136,7 +155,9 @@ export const QuickActionGrid: React.FC<QuickActionGridProps> = ({
           p="lg"
           radius="md"
           shadow="xs"
-          className={classes.hoverCard} display="flex" style={{ flexDirection: 'column', justifyContent: 'space-between' }}
+          className={classes.hoverCard}
+          display="flex"
+          style={{ flexDirection: 'column', justifyContent: 'space-between' }}
         >
           <Stack gap="sm" mb="md">
             <Group justify="space-between" align="center">

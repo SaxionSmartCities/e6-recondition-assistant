@@ -11,6 +11,7 @@ import type {
 } from '@api/model';
 import { useAuth } from '../../context/useAuth';
 import type { RolePerspective } from './role-perspective';
+import { isTechReviewJob } from './dashboard-job';
 import LandingHero from './components/LandingHero';
 import StationHeader from './components/StationHeader';
 import KpiStatsGrid from './components/KpiStatsGrid';
@@ -47,6 +48,30 @@ export const LandingPage: React.FC = () => {
   const [completedJobs, setCompletedJobs] = useState<WorkflowDashboardJob[]>([]);
   const [loadingData, setLoadingData] = useState(false);
   const [dataError, setDataError] = useState<string | null>(null);
+
+  // All dashboard jobs combined for personal worklist
+  const allDashboardJobs = useMemo(() => {
+    const map = new Map<number, WorkflowDashboardJob>();
+    for (const job of [...activeJobs, ...escalations, ...completedJobs]) {
+      map.set(job.jobId, job);
+    }
+    return Array.from(map.values());
+  }, [activeJobs, escalations, completedJobs]);
+
+  const techReviewJobs = useMemo(() => {
+    const combined = [...activeJobs, ...escalations];
+    const seen = new Set<number>();
+    const result: WorkflowDashboardJob[] = [];
+    for (const job of combined) {
+      if (!seen.has(job.jobId)) {
+        seen.add(job.jobId);
+        if (isTechReviewJob(job)) {
+          result.push(job);
+        }
+      }
+    }
+    return result;
+  }, [activeJobs, escalations]);
 
   // Modals & Navigation state
   const [escalationModalOpen, setEscalationModalOpen] = useState(false);
@@ -104,7 +129,7 @@ export const LandingPage: React.FC = () => {
   };
 
   const handleOpenTechQueue = () => {
-    setActiveQueueTab('active');
+    setActiveQueueTab('techReview');
     const queueElement = document.getElementById('work-queues-section');
     if (queueElement) {
       queueElement.scrollIntoView({ behavior: 'smooth' });
@@ -177,7 +202,13 @@ export const LandingPage: React.FC = () => {
         {!dataError && <KpiStatsGrid stats={kpiStats} loading={loadingData && !kpiStats} />}
 
         {/* 3. Role-Tailored Action Hub */}
-        <AssignedWorkflowJobs />
+        <AssignedWorkflowJobs
+          jobs={allDashboardJobs}
+          loading={loadingData && allDashboardJobs.length === 0}
+          onRefresh={loadDashboardData}
+          onResume={handleResumeActiveJob}
+          onViewDetails={handleResumeActiveJob}
+        />
         <QuickActionGrid
           perspective={perspective}
           onOpenIntake={handleOpenIntake}
@@ -187,6 +218,7 @@ export const LandingPage: React.FC = () => {
           onOpenConfigurations={handleOpenConfigurations}
           activeJobCount={activeJobs.length}
           escalationCount={escalations.length}
+          techReviewCount={techReviewJobs.length}
         />
 
         {/* 4. Tabbed Work Queues */}
@@ -196,6 +228,7 @@ export const LandingPage: React.FC = () => {
               activeJobs={activeJobs}
               escalations={escalations}
               completedJobs={completedJobs}
+              techReviewJobs={techReviewJobs}
               currentPerspective={perspective}
               onResumeJob={handleResumeActiveJob}
               onReviewEscalation={handleOpenEscalationReview}

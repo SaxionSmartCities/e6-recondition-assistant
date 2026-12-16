@@ -237,14 +237,24 @@
   },
   "assignedWorkflows": {
     "title": "My assigned workflow jobs",
+    "subtitle": "Jobs currently assigned to you for execution and review",
     "loading": "Loading assigned workflow jobs...",
-    "empty": "No assigned workflow jobs on this page.",
+    "empty": "No assigned workflow jobs.",
     "unavailable": "Workflow jobs are unavailable.",
     "denied": "Access to assigned workflow jobs was denied.",
     "error": "Could not load assigned workflow jobs. Check your connection or try again later.",
     "retry": "Retry",
     "previous": "Previous",
-    "next": "Next"
+    "next": "Next",
+    "jobId": "Job ID",
+    "status": "Status",
+    "createdAt": "Created",
+    "actions": "Actions",
+    "resume": "Resume",
+    "view": "Details",
+    "refresh": "Refresh",
+    "pageInfo": "Showing {{start}}–{{end}}",
+    "countBadge": "{{count}} jobs"
   },
   "effectiveView": {
     "selectType": "Select a device type.",
@@ -556,6 +566,7 @@
     "queues": {
       "tabActive": "Station Jobs",
       "tabEscalations": "Escalations & Hard-Stops",
+      "tabTechReview": "Technical Review",
       "tabCompleted": "Completed",
       "searchPlaceholder": "Search by Job ID, Device Barcode, or UNU Category...",
       "firstPageNotice": "First 25 jobs in this live queue; search filters only these jobs.",
@@ -582,6 +593,7 @@
       "actionView": "View Details",
       "emptyActive": "No active jobs at this station. Click 'Scan / Intake Device' to begin a new guided workflow.",
       "emptyEscalations": "No pending escalations. All safety gates and technical checks are clear.",
+      "emptyTechReview": "No jobs requiring technical review or repair.",
       "emptyCompleted": "No completed jobs recorded."
     },
     "intake": {

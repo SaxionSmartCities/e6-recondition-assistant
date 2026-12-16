@@ -138,4 +138,95 @@ describe('JobQueueSection', () => {
     fireEvent.click(screen.getByRole('tab', { name: /Completed/i }));
     expect(within(screen.getByRole('tabpanel')).getByText(notice)).toBeVisible();
   });
+
+  it('renders device type name and device family name in tables when loaded', () => {
+    renderSection({
+      deviceTypes: [{ id: 17, displayName: 'Vacuum Deluxe 2000' }],
+      deviceFamilies: [{ id: 204, displayName: 'Vacuum Cleaners' }],
+    });
+    const panel = screen.getByRole('tabpanel');
+    expect(within(panel).getByText('Vacuum Deluxe 2000')).toBeInTheDocument();
+    expect(within(panel).getByText('Vacuum Cleaners')).toBeInTheDocument();
+    expect(within(panel).getByText('Type 17')).toBeInTheDocument();
+    expect(within(panel).getByText('0204')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: /Escalations/i }));
+    const escPanel = screen.getByRole('tabpanel');
+    expect(within(escPanel).getByText('Vacuum Deluxe 2000')).toBeInTheDocument();
+    expect(within(escPanel).getByText('Vacuum Cleaners')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: /Completed/i }));
+    const compPanel = screen.getByRole('tabpanel');
+    expect(within(compPanel).getByText('Vacuum Deluxe 2000')).toBeInTheDocument();
+    expect(within(compPanel).getByText('Vacuum Cleaners')).toBeInTheDocument();
+  });
+
+  it('filters queue items by device type name or family name', async () => {
+    renderSection({
+      deviceTypes: [{ id: 17, displayName: 'Vacuum Deluxe 2000' }],
+      deviceFamilies: [{ id: 204, displayName: 'Vacuum Cleaners' }],
+    });
+    const search = screen.getByPlaceholderText(/Search by Job ID, Device Barcode/i);
+    fireEvent.change(search, { target: { value: 'Deluxe' } });
+    await waitFor(() => {
+      expect(screen.getByText('12345')).toBeInTheDocument();
+    });
+
+    fireEvent.change(search, { target: { value: 'Cleaners' } });
+    await waitFor(() => {
+      expect(screen.getByText('12345')).toBeInTheDocument();
+    });
+  });
+
+  it('renders Technical Review tab with jobs in status REPAIR or TECH_REVIEW and resumes a job', () => {
+    const repairJob = dashboardJob({ jobId: 501, deviceIdentifier: 'DEV-REP-501', status: 'REPAIR' });
+    const techReviewJob = dashboardJob({ jobId: 502, deviceIdentifier: 'DEV-REV-502', status: 'TECH_REVIEW' });
+    const onResumeJob = vi.fn();
+    renderSection({
+      activeJobs: [...active, repairJob, techReviewJob],
+      onResumeJob,
+    });
+    const tab = screen.getByRole('tab', { name: /Technical Review/i });
+    expect(tab).toBeInTheDocument();
+    expect(within(tab).getByText('2')).toBeInTheDocument();
+
+    fireEvent.click(tab);
+    const panel = screen.getByRole('tabpanel');
+    expect(within(panel).getByText('501')).toBeInTheDocument();
+    expect(within(panel).getByText('502')).toBeInTheDocument();
+    expect(within(panel).getByText('DEV-REP-501')).toBeInTheDocument();
+    expect(within(panel).getByText('DEV-REV-502')).toBeInTheDocument();
+
+    const resumeButtons = within(panel).getAllByRole('button', { name: /Resume/i });
+    fireEvent.click(resumeButtons[0]);
+    expect(onResumeJob).toHaveBeenCalledWith(repairJob);
+  });
+
+  it('renders empty message in Technical Review tab when no matching jobs exist', () => {
+    renderSection({ activeJobs: active, escalations: [] });
+    fireEvent.click(screen.getByRole('tab', { name: /Technical Review/i }));
+    const panel = screen.getByRole('tabpanel');
+    expect(within(panel).getByText(/No jobs requiring technical review or repair/i)).toBeInTheDocument();
+  });
+
+  it('accepts explicitly provided techReviewJobs and controlled activeTab', () => {
+    const customJob = dashboardJob({ jobId: 999, deviceIdentifier: 'DEV-CUST-999', status: 'IN_REPAIR' });
+    renderSection({
+      techReviewJobs: [customJob],
+      activeTab: 'techReview',
+    });
+    const panel = screen.getByRole('tabpanel');
+    expect(within(panel).getByText('999')).toBeInTheDocument();
+    expect(within(panel).getByText('DEV-CUST-999')).toBeInTheDocument();
+  });
+
+  it('normalizes techQueue activeTab to technical review tab', () => {
+    const customJob = dashboardJob({ jobId: 998, deviceIdentifier: 'DEV-NORM-998', status: 'REPAIR' });
+    renderSection({
+      techReviewJobs: [customJob],
+      activeTab: 'techQueue',
+    });
+    const panel = screen.getByRole('tabpanel');
+    expect(within(panel).getByText('998')).toBeInTheDocument();
+  });
 });

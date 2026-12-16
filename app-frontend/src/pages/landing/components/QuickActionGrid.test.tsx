@@ -57,6 +57,21 @@ describe('QuickActionGrid', () => {
     expect(handleTech).toHaveBeenCalledTimes(1);
   });
 
+  it('renders technical diagnostics card with displayed badge count when provided', () => {
+    renderWithTheme(
+      <QuickActionGrid
+        perspective="TECHNICIAN"
+        onOpenIntake={vi.fn()}
+        onResumeActiveJob={vi.fn()}
+        onOpenTechQueue={vi.fn()}
+        onOpenEscalations={vi.fn()}
+        techReviewCount={5}
+      />,
+    );
+
+    expect(screen.getByText('5 shown')).toBeInTheDocument();
+  });
+
   it('renders supervisor-specific escalation cards with displayed count', () => {
     const handleEscalations = vi.fn();
 

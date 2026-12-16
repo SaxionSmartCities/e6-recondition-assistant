@@ -83,7 +83,7 @@ describe('LandingPage Integration', () => {
     renderLandingPage();
     expect(await screen.findByText(/Closed jobs \(all outcomes\)/i)).toBeInTheDocument();
     expect(screen.getByText('28')).toBeInTheDocument();
-    expect(await screen.findByText('DEV-IRN-1088')).toBeInTheDocument();
+    expect((await screen.findAllByText('DEV-IRN-1088'))[0]).toBeInTheDocument();
     expect(workflowService.getKpiStats).toHaveBeenCalledWith();
     expect(workflowService.getActiveJobs).toHaveBeenCalledWith();
     expect(workflowService.getEscalations).toHaveBeenCalledWith();
@@ -175,5 +175,23 @@ describe('LandingPage Integration', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: /Apply review decision/i }));
     expect(await within(dialog).findByText(/no longer current/)).toBeInTheDocument();
     expect(workflowService.getEscalations).toHaveBeenCalledTimes(1);
+  });
+
+  it('switches to technical review tab when Diagnose Devices quick action is clicked', async () => {
+    mockAuth(new OidcUser({ name: 'Technician', roles: ['technician'] }));
+    const techJobs = [
+      dashboardJob({ jobId: 701, deviceIdentifier: 'DEV-REP-701', status: 'REPAIR' }),
+      dashboardJob({ jobId: 702, deviceIdentifier: 'DEV-REV-702', status: 'TECH_REVIEW' }),
+    ];
+    vi.spyOn(workflowService, 'getActiveJobs').mockResolvedValue(techJobs);
+    renderLandingPage();
+    expect(await screen.findByText(/Closed jobs \(all outcomes\)/i)).toBeInTheDocument();
+    const diagnoseButton = await screen.findByRole('button', { name: /Diagnose Devices/i });
+    fireEvent.click(diagnoseButton);
+    const panel = await screen.findByRole('tabpanel');
+    expect(within(panel).getByText('701')).toBeInTheDocument();
+    expect(within(panel).getByText('702')).toBeInTheDocument();
+    expect(within(panel).getByText('DEV-REP-701')).toBeInTheDocument();
+    expect(within(panel).getByText('DEV-REV-702')).toBeInTheDocument();
   });
 });

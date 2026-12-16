@@ -237,14 +237,24 @@
   },
   "assignedWorkflows": {
     "title": "Mijn toegewezen werkorders",
+    "subtitle": "Werkorders die momenteel aan u zijn toegewezen voor uitvoering en beoordeling",
     "loading": "Toegewezen werkorders laden...",
-    "empty": "Geen toegewezen werkorders op deze pagina.",
+    "empty": "Geen toegewezen werkorders.",
     "unavailable": "Werkorders zijn niet beschikbaar.",
     "denied": "Toegang tot toegewezen werkorders is geweigerd.",
     "error": "Toegewezen werkorders konden niet worden geladen. Controleer uw verbinding of probeer later opnieuw.",
     "retry": "Opnieuw proberen",
     "previous": "Vorige",
-    "next": "Volgende"
+    "next": "Volgende",
+    "jobId": "Werkorder ID",
+    "status": "Status",
+    "createdAt": "Aangemaakt",
+    "actions": "Acties",
+    "resume": "Hervatten",
+    "view": "Details",
+    "refresh": "Vernieuwen",
+    "pageInfo": "Weergave {{start}}–{{end}}",
+    "countBadge": "{{count}} werkorders"
   },
   "effectiveView": {
     "selectType": "Selecteer een apparaattype.",
@@ -556,6 +566,7 @@
     "queues": {
       "tabActive": "Station Werkorders",
       "tabEscalations": "Escalaties & Veiligheidsstops",
+      "tabTechReview": "Technische Beoordeling",
       "tabCompleted": "Voltooid",
       "searchPlaceholder": "Zoek op Werkorder ID, Barcode of UNU-categorie...",
       "firstPageNotice": "Eerste 25 werkorders in deze live wachtrij; zoeken filtert alleen deze werkorders.",
@@ -582,6 +593,7 @@
       "actionView": "Details Bekijken",
       "emptyActive": "Geen actieve werkorders op dit station. Klik op 'Apparaat Scannen / Innemen' om te starten.",
       "emptyEscalations": "Geen openstaande escalaties. Alle veiligheidspoorten zijn vrijgegeven.",
+      "emptyTechReview": "Geen werkorders die technische beoordeling of reparatie vereisen.",
       "emptyCompleted": "Geen voltooide werkorders geregistreerd."
     },
     "intake": {
