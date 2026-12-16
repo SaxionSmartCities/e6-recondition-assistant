@@ -35,6 +35,14 @@ public class ConfigurationVersionDao extends AbstractDao<ConfigurationVersion, L
         .setParameter("id", setId).getResultList();
   }
 
+  public long countBySet(Long setId) {
+    return em.createQuery(
+            "select count(v) from ConfigurationVersion v where v.configurationSet.id = :id",
+            Long.class)
+        .setParameter("id", setId)
+        .getSingleResult();
+  }
+
   public Optional<ConfigurationVersion> findForUpdate(Long id) {
     return Optional.ofNullable(em.find(ConfigurationVersion.class, id, LockModeType.PESSIMISTIC_WRITE));
   }

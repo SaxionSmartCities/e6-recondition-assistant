@@ -289,6 +289,8 @@ public class ConfigurationWriteService {
         if (setId != null && !Objects.equals(version.getConfigurationSet().getId(), setId)) {
             throw new BadRequestException("Version does not belong to configuration set");
         }
+        ConfigurationSet configurationSet = version.getConfigurationSet();
+        Long configurationSetId = configurationSet != null ? configurationSet.getId() : null;
         for (ConfigurationSection section : sections.findByVersion(version.getId())) {
             for (ConfigSectionRule link : links.findBySection(section.getId())) {
                 links.remove(link);
@@ -298,6 +300,14 @@ public class ConfigurationWriteService {
         versions.deleteDraftDependencies(version.getId());
         versions.remove(version);
         versions.flush();
+        if (configurationSetId != null && versions.countBySet(configurationSetId) == 0) {
+            sets.remove(configurationSet);
+            sets.flush();
+        }
+    }
+
+    public int cleanupEmptySets() {
+        return sets.cleanupEmptySets();
     }
 
     public SectionWriteResult createSection(Long versionId, SectionWriteRequest request) {

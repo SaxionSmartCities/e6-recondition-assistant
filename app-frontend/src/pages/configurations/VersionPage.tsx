@@ -100,9 +100,15 @@ export function VersionPage() {
     if (!result.data?.version) return;
     setDeletingDraft(true);
     try {
+      const setId = result.data.version.configurationSetId;
+      const setVersions = await configurationSets.listConfigurationVersions(setId);
       await configurationVersions.deleteConfigurationVersion(Number(versionId));
       toast.success(t('configuration.draftDeleted', 'Draft configuration deleted successfully.'));
-      navigate(`/configurations/sets/${result.data.version.configurationSetId}${query}`);
+      if (setVersions.data.length <= 1) {
+        navigate(`/configurations${query}`);
+      } else {
+        navigate(`/configurations/sets/${setId}${query}`);
+      }
     } catch (e) {
       result.setError(e);
       setDeleteModalOpened(false);

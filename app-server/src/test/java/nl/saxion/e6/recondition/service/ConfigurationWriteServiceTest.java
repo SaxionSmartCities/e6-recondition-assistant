@@ -1078,6 +1078,34 @@ class ConfigurationWriteServiceTest {
         verify(versions).deleteDraftDependencies(20L);
         verify(versions).remove(draft);
         verify(versions).flush();
+        verify(sets).remove(set);
+        verify(sets).flush();
+    }
+
+    @Test
+    void deleteDraftRetainsSetWhenOtherVersionsExist() {
+        admin();
+        ConfigurationSet set = new ConfigurationSet();
+        set.setId(10L);
+        set.setScopeType(ConfigSetScopeType.GLOBAL);
+        ConfigurationVersion draft = new ConfigurationVersion();
+        draft.setId(20L);
+        draft.setConfigurationSet(set);
+        draft.setStatus(ConfigVersionStateType.DRAFT);
+        when(versions.findForUpdate(20L)).thenReturn(Optional.of(draft));
+        when(versions.countBySet(10L)).thenReturn(1L);
+
+        service.deleteDraft(10L, 20L);
+
+        verify(versions).remove(draft);
+        verify(sets, never()).remove(any());
+    }
+
+    @Test
+    void cleanupEmptySetsDelegatesToDao() {
+        when(sets.cleanupEmptySets()).thenReturn(3);
+        assertEquals(3, service.cleanupEmptySets());
+        verify(sets).cleanupEmptySets();
     }
 
     @Test

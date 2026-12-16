@@ -269,11 +269,17 @@ export function DraftEditor() {
     if (!result.data?.version) return;
     setDeleting(true);
     try {
+      const setId = result.data.version.configurationSetId;
+      const setVersions = await configurationSets.listConfigurationVersions(setId);
       await configurationVersions.deleteConfigurationVersion(Number(versionId));
       toast.success(t('configuration.draftDeleted', 'Draft configuration deleted successfully.'));
-      navigate(
-        `/configurations/sets/${result.data.version.configurationSetId}${params.toString() ? `?${params}` : ''}`,
-      );
+      if (setVersions.data.length <= 1) {
+        navigate(`/configurations${params.toString() ? `?${params}` : ''}`);
+      } else {
+        navigate(
+          `/configurations/sets/${setId}${params.toString() ? `?${params}` : ''}`,
+        );
+      }
     } catch (e) {
       result.setError(e);
       setDeleteModalOpen(false);

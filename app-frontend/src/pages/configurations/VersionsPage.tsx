@@ -92,7 +92,11 @@ export function VersionsPage() {
       await deleteDraftVersion(draftToDelete.id, Number(setId));
       toast.success(t('configuration.draftDeleted', 'Draft configuration deleted successfully.'));
       setDraftToDelete(null);
-      await result.reload();
+      if (result.data?.versions && result.data.versions.length <= 1) {
+        navigate(`/configurations${params.toString() ? `?${params}` : ''}`);
+      } else {
+        await result.reload();
+      }
     } catch (e) {
       result.setError(e);
       setDraftToDelete(null);

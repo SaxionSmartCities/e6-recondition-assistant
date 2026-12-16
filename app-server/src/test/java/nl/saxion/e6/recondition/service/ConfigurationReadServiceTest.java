@@ -345,6 +345,6 @@ class ConfigurationReadServiceTest {
     service.listSets();
     service.listRules(null, null, null, null);
     verify(em).createQuery("select s from ConfigurationSet s order by s.id", ConfigurationSet.class);
-    verify(em).createQuery("select r from Rule r order by r.id", Rule.class);
+    verify(em).createQuery("select r from Rule r where r.retired = false order by r.id", Rule.class);
   }
 }

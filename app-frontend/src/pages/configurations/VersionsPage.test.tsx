@@ -138,4 +138,39 @@ describe('versions overview', () => {
       expect(deleteDraftVersion).toHaveBeenCalledWith(11, 1),
     );
   });
+
+  it('deletes the only draft version and navigates back to configurations list', async () => {
+    role.administrator = true;
+    vi.mocked(configurationSets.listConfigurationSets).mockResolvedValue({
+      data: [{ id: 1, displayName: 'Vacuum set', scopeType: 'GLOBAL', deviceTypeId: 42 }],
+    } as never);
+    vi.mocked(configurationSets.listConfigurationVersions).mockResolvedValue({
+      data: [
+        { id: 11, versionNumber: 1, status: 'DRAFT' },
+      ],
+    } as never);
+    vi.mocked(deleteDraftVersion).mockResolvedValue(undefined as never);
+    const router = createMemoryRouter(
+      [
+        { path: '/configurations/sets/:setId', element: <VersionsPage /> },
+        { path: '/configurations', element: <div>Configurations overview</div> },
+      ],
+      { initialEntries: ['/configurations/sets/1?deviceType=42'] },
+    );
+    render(
+      <MantineProvider>
+        <RouterProvider router={router} />
+      </MantineProvider>,
+    );
+    expect(await screen.findByRole('heading', { name: 'Vacuum set' })).toBeInTheDocument();
+    const deleteButton = screen.getByRole('button', { name: 'Delete draft' });
+    fireEvent.click(deleteButton);
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    const confirmDelete = screen.getByRole('button', { name: 'Delete' });
+    fireEvent.click(confirmDelete);
+    await waitFor(() =>
+      expect(deleteDraftVersion).toHaveBeenCalledWith(11, 1),
+    );
+    expect(await screen.findByText('Configurations overview')).toBeInTheDocument();
+  });
 });

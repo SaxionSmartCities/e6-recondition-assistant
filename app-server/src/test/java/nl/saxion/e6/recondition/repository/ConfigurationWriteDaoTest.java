@@ -65,4 +65,26 @@ class ConfigurationWriteDaoTest {
     verify(nativeQuery).getSingleResult();
     org.mockito.Mockito.verifyNoMoreInteractions(em);
   }
+
+  @Test
+  void countsVersionsBySet() {
+    when(em.createQuery(anyString(), eq(Long.class))).thenReturn(query);
+    when(query.setParameter("id", 42L)).thenReturn(query);
+    when(query.getSingleResult()).thenReturn(3L);
+
+    org.junit.jupiter.api.Assertions.assertEquals(3L, versions.countBySet(42L));
+    verify(em).createQuery(org.mockito.ArgumentMatchers.argThat(q -> q.contains("count(v)") && q.contains("v.configurationSet.id = :id")), eq(Long.class));
+    verify(query).setParameter("id", 42L);
+  }
+
+  @Test
+  void cleansUpEmptySets() {
+    Query deleteQuery = org.mockito.Mockito.mock(Query.class);
+    when(em.createQuery(anyString())).thenReturn(deleteQuery);
+    when(deleteQuery.executeUpdate()).thenReturn(5);
+
+    org.junit.jupiter.api.Assertions.assertEquals(5, sets.cleanupEmptySets());
+    verify(em).createQuery(org.mockito.ArgumentMatchers.contains("delete from ConfigurationSet"));
+    verify(deleteQuery).executeUpdate();
+  }
 }

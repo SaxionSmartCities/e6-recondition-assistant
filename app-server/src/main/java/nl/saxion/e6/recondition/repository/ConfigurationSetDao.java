@@ -70,4 +70,10 @@ public class ConfigurationSetDao extends AbstractDao<ConfigurationSet, Long> {
     return query.getSingleResult() > 0;
   }
 
+  public int cleanupEmptySets() {
+    return em.createQuery(
+            "delete from ConfigurationSet s where s.id not in (select distinct v.configurationSet.id from ConfigurationVersion v)")
+        .executeUpdate();
+  }
+
 }
