@@ -304,4 +304,109 @@ describe('workflow preview', () => {
     expect(await screen.findByRole('option', { name: 'Vacuum' })).toBeInTheDocument();
     expect(screen.queryByRole('option', { name: 'Unconfigured Toaster' })).not.toBeInTheDocument();
   });
+
+  it('renders split view with progress tree, answer tiles, and lifecycle bar', async () => {
+    show();
+    await start();
+    expect(screen.getByText('Pinned source provenance')).toBeInTheDocument();
+    expect(screen.getByText('Simulated outcomes')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'PASS' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'FAIL' })).toBeInTheDocument();
+    expect(screen.getByText('Lifecycle Commands')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'GO BACK' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'TECH REVIEW' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'HOLD' })).toBeEnabled();
+  });
+
+  it('renders safety gate answer tiles with safe and hazardous badges', async () => {
+    const safety = {
+      ...created,
+      snapshot: {
+        ...created.snapshot,
+        sections: [
+          {
+            ...created.snapshot.sections[0],
+            rules: [
+              {
+                ...created.snapshot.sections[0].rules[0],
+                type: 'SAFETY_GATE',
+                hazardousAnswer: 'YES',
+              },
+            ],
+          },
+        ],
+      },
+    };
+    vi.mocked(appServerApi.workflowPreviews.createWorkflowPreview).mockResolvedValue({
+      data: safety,
+    } as never);
+    show();
+    await start();
+    expect(screen.getByText('Safe')).toBeInTheDocument();
+    expect(screen.getByText('Hazardous')).toBeInTheDocument();
+  });
+
+  it('displays completion card when workflow reaches terminal status', async () => {
+    vi.mocked(appServerApi.workflowPreviews.replayWorkflowPreview).mockResolvedValue({
+      data: {
+        ...initial,
+        status: 'COMPLETED',
+        cursor: null,
+        outcomes: [['PASS']],
+      },
+    } as never);
+    show();
+    await start();
+    fireEvent.click(screen.getByRole('button', { name: 'PASS' }));
+    expect(
+      await screen.findByText('Workflow Simulation Completed'),
+    ).toBeInTheDocument();
+  });
+
+  it('renders outcomes in scroll area and scrolls active items into view', async () => {
+    const scrollIntoViewMock = vi.fn();
+    window.HTMLElement.prototype.scrollIntoView = scrollIntoViewMock;
+
+    const multiSection = {
+      ...created,
+      snapshot: {
+        ...created.snapshot,
+        sections: [
+          created.snapshot.sections[0],
+          {
+            occurrenceId: 'sec-2',
+            displayName: 'Deep Inspection',
+            phase: 'INSPECTION',
+            rules: [
+              {
+                ruleId: 'r-deep',
+                displayName: 'Check internal filter',
+                type: 'INSPECTION_POINT',
+              },
+            ],
+          },
+        ],
+      },
+    };
+    vi.mocked(appServerApi.workflowPreviews.createWorkflowPreview).mockResolvedValue({
+      data: multiSection,
+    } as never);
+    show();
+    await start();
+
+    expect(screen.getByTestId('preview-outcomes-scroll-area')).toBeInTheDocument();
+    expect(scrollIntoViewMock).toHaveBeenCalled();
+
+    scrollIntoViewMock.mockClear();
+    vi.mocked(appServerApi.workflowPreviews.replayWorkflowPreview).mockResolvedValue({
+      data: {
+        ...initial,
+        cursor: { occurrenceId: 'sec-2', ruleId: 'r-deep' },
+        outcomes: [['PASS'], []],
+      },
+    } as never);
+
+    fireEvent.click(screen.getByRole('button', { name: 'PASS' }));
+    await waitFor(() => expect(scrollIntoViewMock).toHaveBeenCalled());
+  });
 });
