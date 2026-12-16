@@ -1085,6 +1085,21 @@ describe('workflow', () => {
     fireEvent.click(screen.getByLabelText(label)); fireEvent.click(screen.getByText('Submit'));
     await waitFor(() => expect(send).toHaveBeenCalledWith(1, { revision: 7, cursor: current.cursor, answer: result }));
   });
+  it('stages optional defect photo when an action fails with photos attached', async () => {
+    const snapshot = JSON.parse(state.snapshot);
+    snapshot.sections[0].rules[0].type = 'APPROVED_ACTION';
+    const current = { ...state, revision: 7, snapshot: JSON.stringify(snapshot) };
+    vi.spyOn(workflowService, 'get').mockResolvedValue(current);
+    const stage = vi.spyOn(workflowService, 'stageJobEvidence').mockResolvedValue({ revision: 8 } as never);
+    const send = vi.spyOn(workflowService, 'answer').mockResolvedValue({ ...current, revision: 9 });
+    renderPage(); await screen.findByText('Hazard?');
+    fireEvent.click(screen.getByLabelText('Issue not corrected'));
+    const file = new File(['image'], 'defect.png', { type: 'image/png' });
+    fireEvent.change(await screen.findByLabelText('Choose or capture photos'), { target: { files: [file] } });
+    fireEvent.click(screen.getByText('Submit'));
+    await waitFor(() => expect(send).toHaveBeenCalledWith(1, { revision: 8, cursor: current.cursor, answer: 'FAIL', defectEvidenceIds: ['test-token'] }));
+    expect(stage).toHaveBeenCalledWith(1, 'test-token', 7, 'DEFECT', file);
+  });
   it.each([
     ['YES', 'Yes', 'FAIL'], ['YES', 'No', 'PASS'],
     ['NO', 'Yes', 'PASS'], ['NO', 'No', 'FAIL'],

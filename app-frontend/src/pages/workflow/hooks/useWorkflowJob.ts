@@ -380,7 +380,7 @@ export function useWorkflowJob(jobId: number | undefined): UseWorkflowJobReturn 
     try {
       const isHaz = currentRuleItem.rule.type === 'SAFETY_GATE' && effectiveAnswer === currentRuleItem.rule.hazardousAnswer;
       const photos = [
-        ...(currentRuleItem.rule.type === 'INSPECTION_POINT' && result === 'FAIL' ? effectiveDefectPhotos.map((photo) => ({ photo, context: 'DEFECT' as const })) : []),
+        ...((currentRuleItem.rule.type === 'INSPECTION_POINT' || currentRuleItem.rule.type === 'APPROVED_ACTION') && result === 'FAIL' ? effectiveDefectPhotos.map((photo) => ({ photo, context: 'DEFECT' as const })) : []),
         ...(activePreview?.final && !isHaz ? effectiveFinalPhotos.map((photo) => ({ photo, context: 'FINAL' as const })) : []),
       ];
       if (photos.length) {

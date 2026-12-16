@@ -87,8 +87,18 @@ compileJava {
     ]
 }
 
-tasks.named('war') {
+tasks.war {
     archiveFileName = 'ra.war'
+    // For Swagger formatted documentation
+    from(openApiSpec) {
+        into 'api-docs'
+        rename { 'openapi.yaml' }
+    }
+    // For Wildfly microprofile OpenAPI download
+    from(openApiSpec) {
+        into 'META-INF'
+        rename { 'openapi.yaml' }
+    }
 }
 
 tasks.withType(Test).configureEach {

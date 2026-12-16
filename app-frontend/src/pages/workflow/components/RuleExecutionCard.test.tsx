@@ -281,4 +281,95 @@ describe('RuleExecutionCard', () => {
     expect(onAnswerChange).toHaveBeenCalledWith('NO');
     expect(onSubmit).not.toHaveBeenCalled();
   });
+
+  it('expands exception panel and renders optional photo capture when recording a failed action', () => {
+    const onAnswerChange = vi.fn();
+    const onSubmit = vi.fn();
+
+    const actionPayload: WorkflowPayload = {
+      formatVersion: 3,
+      sections: [
+        {
+          occurrenceId: 's1',
+          displayName: 'Action Section',
+          rules: [
+            {
+              ruleId: 'r1',
+              type: 'APPROVED_ACTION',
+              displayName: 'Clean battery contacts',
+            },
+          ],
+        },
+      ],
+    };
+
+    const { rerender } = render(
+      <MantineProvider theme={theme}>
+        <RuleExecutionCard
+          state={state}
+          payload={actionPayload}
+          payloadId={1}
+          payloadResult={{ identity: 'test', id: 1, payload: actionPayload }}
+          identity="test"
+          currentRule={{ section: actionPayload.sections[0], rule: actionPayload.sections[0].rules[0] }}
+          supported={true}
+          busy={false}
+          blocked={false}
+          answer=""
+          onAnswerChange={onAnswerChange}
+          defectPhotos={[]}
+          onDefectPhotosChange={vi.fn()}
+          finalPhotos={[]}
+          onFinalPhotosChange={vi.fn()}
+          previewKey=""
+          activePreview={null}
+          onRetryPayload={vi.fn()}
+          onRetryPreview={vi.fn()}
+          onSubmit={onSubmit}
+        />
+      </MantineProvider>
+    );
+
+    const failButton = screen.getByRole('button', { name: /Issue not corrected.*Record exception/i });
+    expect(failButton).toBeInTheDocument();
+
+    fireEvent.click(failButton);
+    expect(onAnswerChange).toHaveBeenCalledWith('FAIL');
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    rerender(
+      <MantineProvider theme={theme}>
+        <RuleExecutionCard
+          state={state}
+          payload={actionPayload}
+          payloadId={1}
+          payloadResult={{ identity: 'test', id: 1, payload: actionPayload }}
+          identity="test"
+          currentRule={{ section: actionPayload.sections[0], rule: actionPayload.sections[0].rules[0] }}
+          supported={true}
+          busy={false}
+          blocked={false}
+          answer="FAIL"
+          onAnswerChange={onAnswerChange}
+          defectPhotos={[]}
+          onDefectPhotosChange={vi.fn()}
+          finalPhotos={[]}
+          onFinalPhotosChange={vi.fn()}
+          previewKey=""
+          activePreview={null}
+          onRetryPayload={vi.fn()}
+          onRetryPreview={vi.fn()}
+          onSubmit={onSubmit}
+        />
+      </MantineProvider>
+    );
+
+    expect(screen.getByText(/Issue not corrected — you may optionally attach photos before proceeding/i)).toBeInTheDocument();
+    expect(screen.getByLabelText('Choose or capture photos')).toBeInTheDocument();
+
+    const submitBtn = screen.getByRole('button', { name: 'Submit' });
+    expect(submitBtn).toBeEnabled();
+    fireEvent.click(submitBtn);
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
 });

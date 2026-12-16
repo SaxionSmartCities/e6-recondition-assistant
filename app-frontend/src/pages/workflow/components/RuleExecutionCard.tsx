@@ -197,11 +197,13 @@ export function RuleExecutionCard({
                     <Text size="sm" fw={600}>
                       {isSafetyGate
                         ? 'Hazard identified — submitting will escalate this job for technician review.'
-                        : 'Defect identified — stage required evidence before proceeding.'}
+                        : current.rule.type === 'APPROVED_ACTION'
+                          ? 'Issue not corrected — you may optionally attach photos before proceeding.'
+                          : 'Defect identified — stage required evidence before proceeding.'}
                     </Text>
                   </Group>
 
-                  {current.rule.type === 'INSPECTION_POINT' && (
+                  {(current.rule.type === 'INSPECTION_POINT' || current.rule.type === 'APPROVED_ACTION') && (
                     <PhotoCapture
                       label={t('photo.defect')}
                       photos={defectPhotos}
