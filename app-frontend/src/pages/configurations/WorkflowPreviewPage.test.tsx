@@ -1,19 +1,28 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
+import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import i18n from 'i18next';
 import en from '../../../public/locales/en/translation.json';
 import nl from '../../../public/locales/nl/translation.json';
 import WorkflowPreviewPage from './WorkflowPreviewPage';
 import { appServerApi } from '../../services/api';
+import { configurationSets } from '../../services/configurations.service';
 import { usersService } from '../../services/users.service';
 import { deviceTypesService } from '../../services/device-types.service';
 
 const auth = vi.hoisted(() => ({ role: 'supervisor', user: { hasRole: (role: string) => role === auth.role } }));
+window.HTMLElement.prototype.scrollIntoView = vi.fn();
 vi.mock('../../context/useAuth', () => ({ useAuth: () => ({ user: auth.user, initialized: true, loading: false }) }));
 vi.mock('../../services/api', () => ({ appServerApi: { workflowPreviews: { createWorkflowPreview: vi.fn(), replayWorkflowPreview: vi.fn() } } }));
 vi.mock('../../services/users.service', () => ({ usersService: { whoAmI: vi.fn() } }));
 vi.mock('../../services/device-types.service', () => ({ deviceTypesService: { searchDeviceTypes: vi.fn() } }));
+vi.mock('../../services/configurations.service', () => ({
+  configurationSets: {
+    listConfigurationSets: vi.fn(),
+    listConfigurationVersions: vi.fn(),
+  },
+}));
 
 const cursor = { occurrenceId: 's', ruleId: 'r' };
 const initial = { cursor, status: 'IN_PROGRESS' as const, priority: null, intendedDisposition: null, outcomes: [[]], scores: [null] };
@@ -35,7 +44,18 @@ const created = {
   },
 };
 
-function show() { render(<MantineProvider><WorkflowPreviewPage /></MantineProvider>); }
+function show(url = '/configurations/preview') {
+  const router = createMemoryRouter(
+    [{ path: '/configurations/preview', element: <WorkflowPreviewPage /> }],
+    { initialEntries: [url] },
+  );
+  render(
+    <MantineProvider>
+      <RouterProvider router={router} />
+    </MantineProvider>,
+  );
+  return router;
+}
 async function start() {
   fireEvent.click(await screen.findByRole('textbox', { name: 'Device type' }));
   fireEvent.click(await screen.findByRole('option', { name: 'Vacuum' }));
@@ -49,6 +69,21 @@ describe('workflow preview', () => {
     vi.mocked(usersService.whoAmI).mockResolvedValue({ status: 'ACTIVE', organization: { id: 5, displayName: 'Acme' } } as never);
     vi.mocked(deviceTypesService.searchDeviceTypes).mockResolvedValue([{ id: 2, displayName: 'Vacuum' }]);
     vi.mocked(appServerApi.workflowPreviews.createWorkflowPreview).mockResolvedValue({ data: created } as never);
+    vi.mocked(configurationSets.listConfigurationSets).mockResolvedValue({
+      data: [
+        { id: 1, displayName: 'Family', scopeType: 'ORGANIZATION', organizationId: 5, deviceFamilyId: 10 },
+        { id: 2, displayName: 'Type', scopeType: 'ORGANIZATION', organizationId: 5, deviceTypeId: 2 },
+      ],
+    } as never);
+    vi.mocked(configurationSets.listConfigurationVersions).mockImplementation(async (setId: number) => {
+      if (setId === 1) {
+        return { data: [{ id: 3, versionNumber: 1, status: 'PUBLISHED' }] } as never;
+      }
+      if (setId === 2) {
+        return { data: [{ id: 4, versionNumber: 2, status: 'PUBLISHED' }] } as never;
+      }
+      return { data: [] } as never;
+    });
   });
 
   it('labels simulation, replays accepted history and displays outcomes', async () => {
@@ -228,5 +263,45 @@ describe('workflow preview', () => {
       expect(screen.getByRole('heading', { name: 'Werkstroomvoorbeeld — alleen simulatie' })).toBeInTheDocument();
       expect(await screen.findByRole('textbox', { name: 'Apparaattype' })).toBeInTheDocument();
     } finally { await act(() => i18n.changeLanguage('en')); }
+  });
+
+  it('restores type and version parameters from URL and populates selections', async () => {
+    show('/configurations/preview?type=2&version=4');
+    expect(await screen.findByDisplayValue('Vacuum')).toBeInTheDocument();
+    expect(await screen.findByDisplayValue('Version 2 (PUBLISHED)')).toBeInTheDocument();
+  });
+
+  it('supports deviceType and deviceFamily fallback query parameters', async () => {
+    vi.mocked(deviceTypesService.searchDeviceTypes).mockResolvedValue([
+      { id: 2, displayName: 'Vacuum', deviceFamilyId: 10 },
+    ]);
+    show('/configurations/preview?deviceType=2');
+    expect(await screen.findByDisplayValue('Vacuum')).toBeInTheDocument();
+  });
+
+  it('updates URL when selecting device type and version and clears version on type change', async () => {
+    const router = show('/configurations/preview');
+    fireEvent.click(await screen.findByRole('textbox', { name: 'Device type' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Vacuum' }));
+    expect(router.state.location.search).toContain('type=2');
+
+    fireEvent.click(await screen.findByRole('textbox', { name: 'Version' }));
+    fireEvent.click(await screen.findByRole('option', { name: /Version 2 \(PUBLISHED\)/ }));
+    expect(router.state.location.search).toContain('version=4');
+
+    fireEvent.click(screen.getByRole('textbox', { name: 'Device type' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Vacuum' }));
+    expect(router.state.location.search).not.toContain('version=');
+  });
+
+  it('only lists device types that have an available configuration', async () => {
+    vi.mocked(deviceTypesService.searchDeviceTypes).mockResolvedValue([
+      { id: 2, displayName: 'Vacuum' },
+      { id: 99, displayName: 'Unconfigured Toaster' },
+    ]);
+    show();
+    fireEvent.click(await screen.findByRole('textbox', { name: 'Device type' }));
+    expect(await screen.findByRole('option', { name: 'Vacuum' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'Unconfigured Toaster' })).not.toBeInTheDocument();
   });
 });

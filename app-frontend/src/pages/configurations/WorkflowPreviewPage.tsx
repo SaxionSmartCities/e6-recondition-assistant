@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import {
   Alert,
   Button,
   Container,
   Group,
+  Paper,
   Select,
   Stack,
   Text,
@@ -11,17 +12,19 @@ import {
   Title,
 } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
+import { useSearchParams } from 'react-router-dom';
 import type {
-  DeviceType,
-  User,
+  ConfigurationVersionRead,
   WorkflowPreviewCreated,
   WorkflowPreviewEvent,
   WorkflowPreviewState,
 } from '@api/model';
 import { useAuth } from '../../context/useAuth';
 import { appServerApi } from '../../services/api';
+import { configurationSets } from '../../services/configurations.service';
 import { deviceTypesService } from '../../services/device-types.service';
 import { usersService } from '../../services/users.service';
+import { useRequest } from './useRequest';
 
 interface PreviewReviewPanelProps {
   cursor: WorkflowPreviewState['cursor'];
@@ -136,33 +139,181 @@ export default function WorkflowPreviewPage() {
   const { t } = useTranslation();
   const { user } = useAuth();
   const allowed = !!user && (user.hasRole('supervisor') || user.hasRole('administrator'));
-  const [identity, setIdentity] = useState<User>();
-  const [types, setTypes] = useState<DeviceType[]>([]);
-  const [typeId, setTypeId] = useState<string | null>(null);
+  const [params, setParams] = useSearchParams();
+
   const [preview, setPreview] = useState<WorkflowPreviewCreated>();
   const [state, setState] = useState<WorkflowPreviewState>();
   const [events, setEvents] = useState<WorkflowPreviewEvent[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<'' | 'loadError' | 'startError' | 'actionError'>('');
-  const [reload, setReload] = useState(0);
 
-  useEffect(() => {
-    if (!allowed) return;
-    let active = true;
-    Promise.all([usersService.whoAmI(), deviceTypesService.searchDeviceTypes()])
-      .then(([me, list]) => {
-        if (active) {
-          setIdentity(me);
-          setTypes(list);
+  const loadReferences = useCallback(
+    () =>
+      Promise.all([
+        usersService.whoAmI(),
+        deviceTypesService.searchDeviceTypes(),
+        configurationSets
+          .listConfigurationSets()
+          .then((response) => response.data ?? [])
+          .catch(() => []),
+      ]).then(async ([me, list, sets]) => {
+        const versionEntries = await Promise.all(
+          sets.map(async (set) => {
+            try {
+              const res = await configurationSets.listConfigurationVersions(set.id);
+              return [set.id, res.data ?? []] as [number, ConfigurationVersionRead[]];
+            } catch {
+              return [set.id, [] as ConfigurationVersionRead[]] as [number, ConfigurationVersionRead[]];
+            }
+          }),
+        );
+        const versionsPerSet = new Map<number, ConfigurationVersionRead[]>(versionEntries);
+        return { identity: me, types: list, sets, versionsPerSet };
+      }),
+    [],
+  );
+
+  const referencesReq = useRequest(loadReferences, allowed);
+  const references = referencesReq.data;
+  const identity = references?.identity;
+  const types = useMemo(() => references?.types ?? [], [references?.types]);
+  const sets = useMemo(() => references?.sets ?? [], [references?.sets]);
+  const versionsPerSet = references?.versionsPerSet;
+
+  const rawType = params.get('type') ?? params.get('deviceType') ?? '';
+  const rawVersion = params.get('version') ?? '';
+  const familyParam = params.get('deviceFamily') ?? '';
+
+  const typeFromFamily = useMemo(() => {
+    if (rawType || !familyParam || !types.length) return '';
+    const match = types.find((t) => t.id != null && t.deviceFamilyId === Number(familyParam));
+    return match?.id != null ? String(match.id) : '';
+  }, [rawType, familyParam, types]);
+
+  const typeId = rawType || typeFromFamily;
+  const versionId = rawVersion;
+
+  const effectiveOrgId = identity?.organization?.id;
+  const ownOrg = identity?.status === 'ACTIVE' && effectiveOrgId != null;
+
+  const selectedType = useMemo(
+    () => types.find((type) => type.id != null && String(type.id) === typeId),
+    [types, typeId],
+  );
+
+  const configuredTypeIds = useMemo(() => {
+    const ids = new Set<number>();
+    if (!sets.length || !versionsPerSet) return ids;
+    const setsWithVersions = sets.filter((s) => {
+      const vs = versionsPerSet.get(s.id);
+      if (!vs || vs.length === 0) return false;
+      if (effectiveOrgId != null) {
+        return (
+          s.scopeType === 'GLOBAL' ||
+          s.organizationId == null ||
+          s.organizationId === effectiveOrgId
+        );
+      }
+      return true;
+    });
+    for (const s of setsWithVersions) {
+      if (s.deviceTypeId != null) {
+        ids.add(s.deviceTypeId);
+      }
+      if (s.deviceFamilyId != null && types) {
+        for (const t of types) {
+          if (t.id != null && t.deviceFamilyId === s.deviceFamilyId) {
+            ids.add(t.id);
+          }
         }
-      })
-      .catch(() => {
-        if (active) setError('loadError');
-      });
-    return () => {
-      active = false;
-    };
-  }, [allowed, user, reload]);
+      }
+    }
+    return ids;
+  }, [sets, versionsPerSet, effectiveOrgId, types]);
+
+  const availableTypes = useMemo(() => {
+    const filtered = types.filter(
+      (item) => item.id != null && configuredTypeIds.has(item.id),
+    );
+    return configuredTypeIds.size > 0 ? filtered : types.filter((item) => item.id != null);
+  }, [types, configuredTypeIds]);
+
+  const applicableSets = useMemo(() => {
+    if (!selectedType || !sets.length) return [];
+    return sets.filter((s) => {
+      const matchesType =
+        s.deviceTypeId === selectedType.id ||
+        (selectedType.deviceFamilyId != null &&
+          s.deviceFamilyId === selectedType.deviceFamilyId);
+      if (!matchesType) return false;
+      if (effectiveOrgId != null) {
+        return (
+          s.scopeType === 'GLOBAL' ||
+          s.organizationId == null ||
+          s.organizationId === effectiveOrgId
+        );
+      }
+      return true;
+    });
+  }, [selectedType, sets, effectiveOrgId]);
+
+  const availableVersions = useMemo(() => {
+    if (!versionsPerSet) return [];
+    const result: Array<{
+      id: number;
+      versionNumber: number;
+      status: string;
+      setName: string;
+      setId: number;
+    }> = [];
+    for (const s of applicableSets) {
+      const vs = versionsPerSet.get(s.id) ?? [];
+      for (const v of vs) {
+        result.push({
+          id: v.id,
+          versionNumber: v.versionNumber,
+          status: v.status,
+          setName: s.displayName,
+          setId: s.id,
+        });
+      }
+    }
+    return result.sort((a, b) => b.versionNumber - a.versionNumber);
+  }, [applicableSets, versionsPerSet]);
+
+  const selectedVersion = useMemo(
+    () => availableVersions.find((item) => String(item.id) === versionId),
+    [availableVersions, versionId],
+  );
+
+  function updateType(value: string | null) {
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      if (value) next.set('type', value);
+      else next.delete('type');
+      next.delete('deviceType');
+      next.delete('deviceFamily');
+      next.delete('version');
+      return next;
+    });
+    setPreview(undefined);
+    setState(undefined);
+    setEvents([]);
+    setError('');
+  }
+
+  function updateVersion(value: string | null) {
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      if (value) next.set('version', value);
+      else next.delete('version');
+      return next;
+    });
+    setPreview(undefined);
+    setState(undefined);
+    setEvents([]);
+    setError('');
+  }
 
   async function start() {
     if (!typeId || busy) return;
@@ -211,7 +362,7 @@ export default function WorkflowPreviewPage() {
         <Alert role="alert">{t('preview.accessDenied')}</Alert>
       </Container>
     );
-  const ownOrg = identity?.status === 'ACTIVE' && identity.organization?.id != null;
+
   const section = preview?.snapshot.sections.find(
     (s) => s.occurrenceId === state?.cursor?.occurrenceId,
   );
@@ -224,20 +375,21 @@ export default function WorkflowPreviewPage() {
       .flatMap((s) => s.rules.map((r) => `${s.occurrenceId}:${r.ruleId}`))
       .indexOf(`${cursor.occurrenceId}:${cursor.ruleId}`) > 0;
 
+  const displayError = error || (referencesReq.error ? 'loadError' : '');
+
   return (
     <Container size="lg" ml={0} py="lg">
       <Stack>
         <Title order={1}>{t('preview.title')}</Title>
         <Text>{t('preview.description')}</Text>
-        {error && (
+        {displayError && (
           <Alert color="red" role="alert">
-            {t(`preview.${error}`)}{' '}
-            {!identity && (
+            {t(`preview.${displayError}`)}{' '}
+            {!!referencesReq.error && !identity && (
               <Button
                 onClick={() => {
                   setError('');
-                  setIdentity(undefined);
-                  setReload((n) => n + 1);
+                  void referencesReq.reload();
                 }}
               >
                 {t('preview.retry')}
@@ -252,27 +404,43 @@ export default function WorkflowPreviewPage() {
               {t('preview.ownOrganization')}:{' '}
               {identity.organization?.displayName ?? identity.organization?.id}
             </Text>
-            <Select
-              label={t('preview.deviceType')}
-              data={types
-                .filter((type) => type.id != null)
-                .map((type) => ({
-                  value: String(type.id),
-                  label: type.displayName ?? String(type.id),
-                }))}
-              value={typeId}
-              onChange={(value) => {
-                setTypeId(value);
-                setPreview(undefined);
-                setState(undefined);
-                setEvents([]);
-                setError('');
-              }}
-              disabled={busy}
-            />
-            <Button onClick={() => void start()} disabled={!typeId || busy}>
-              {t(preview ? 'preview.restart' : 'preview.start')}
-            </Button>
+            <Paper withBorder p="md" radius="md" shadow="xs">
+              <Group align="end" wrap="wrap">
+                <Select
+                  label={t('preview.deviceType')}
+                  searchable
+                  clearable
+                  value={selectedType ? typeId : null}
+                  onChange={updateType}
+                  data={availableTypes.map((type) => ({
+                    value: String(type.id),
+                    label: type.displayName ?? String(type.id),
+                  }))}
+                  style={{ minWidth: 260, flex: 1 }}
+                  disabled={busy}
+                />
+                <Select
+                  label={t('preview.version')}
+                  placeholder={t('preview.selectVersion')}
+                  searchable
+                  clearable
+                  disabled={!selectedType || availableVersions.length === 0 || busy}
+                  value={selectedVersion ? versionId : null}
+                  onChange={updateVersion}
+                  data={availableVersions.map((item) => ({
+                    value: String(item.id),
+                    label:
+                      applicableSets.length > 1
+                        ? `${item.setName} - Version ${item.versionNumber} (${item.status})`
+                        : `Version ${item.versionNumber} (${item.status})`,
+                  }))}
+                  style={{ minWidth: 220, flex: 1 }}
+                />
+                <Button onClick={() => void start()} disabled={!typeId || busy}>
+                  {t(preview ? 'preview.restart' : 'preview.start')}
+                </Button>
+              </Group>
+            </Paper>
           </>
         )}
         {preview && state && (

@@ -19,8 +19,10 @@ import { Link, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import { toast } from 'react-toastify';
 import { ClipboardDocumentIcon, PlayIcon } from '@heroicons/react/24/outline';
+import type { ConfigurationVersionRead } from '@api/model';
 import { useAuth } from '../../context/useAuth';
 import { appServerApi } from '../../services/api';
+import { configurationSets } from '../../services/configurations.service';
 import { deviceTypesService } from '../../services/device-types.service';
 import { usersService } from '../../services/users.service';
 import { useRequest } from './useRequest';
@@ -32,6 +34,7 @@ export default function EffectiveConfigurationPage() {
   const [params, setParams] = useSearchParams();
   const typeId = params.get('type') ?? '';
   const organizationId = params.get('organization') ?? '';
+  const versionId = params.get('version') ?? '';
   const admin = !!user?.hasRole('administrator');
   const supervisor = !!user?.hasRole('supervisor');
 
@@ -43,7 +46,24 @@ export default function EffectiveConfigurationPage() {
           ? appServerApi.organizations.listOrganizations().then((response) => response.data)
           : Promise.resolve([]),
         admin ? Promise.resolve(undefined) : usersService.whoAmI(),
-      ]).then(([types, organizations, identity]) => ({ types, organizations, identity })),
+        configurationSets
+          .listConfigurationSets()
+          .then((response) => response.data ?? [])
+          .catch(() => []),
+      ]).then(async ([types, organizations, identity, sets]) => {
+        const versionEntries = await Promise.all(
+          sets.map(async (set) => {
+            try {
+              const res = await configurationSets.listConfigurationVersions(set.id);
+              return [set.id, res.data ?? []] as [number, ConfigurationVersionRead[]];
+            } catch {
+              return [set.id, [] as ConfigurationVersionRead[]] as [number, ConfigurationVersionRead[]];
+            }
+          }),
+        );
+        const versionsPerSet = new Map<number, ConfigurationVersionRead[]>(versionEntries);
+        return { types, organizations, identity, sets, versionsPerSet };
+      }),
     [admin],
   );
   const referencesReq = useRequest(loadReferences, !!user && (admin || supervisor));
@@ -59,29 +79,147 @@ export default function EffectiveConfigurationPage() {
   );
   const ownOrganization =
     references?.identity?.status === 'ACTIVE' ? references.identity.organization : undefined;
-  const ready = !!selectedType && (admin ? !!selectedOrganization : !!ownOrganization?.id);
-  const key = `${typeId}:${admin ? organizationId : (ownOrganization?.id ?? '')}`;
+  const effectiveOrgId = admin ? selectedOrganization?.id : ownOrganization?.id;
+
+  const configuredTypeIds = useMemo(() => {
+    const ids = new Set<number>();
+    if (!references?.sets || !references?.versionsPerSet) return ids;
+    const setsWithVersions = references.sets.filter((s) => {
+      const vs = references.versionsPerSet.get(s.id);
+      if (!vs || vs.length === 0) return false;
+      if (effectiveOrgId != null) {
+        return (
+          s.scopeType === 'GLOBAL' ||
+          s.organizationId == null ||
+          s.organizationId === effectiveOrgId
+        );
+      }
+      return true;
+    });
+    for (const s of setsWithVersions) {
+      if (s.deviceTypeId != null) {
+        ids.add(s.deviceTypeId);
+      }
+      if (s.deviceFamilyId != null && references.types) {
+        for (const t of references.types) {
+          if (t.id != null && t.deviceFamilyId === s.deviceFamilyId) {
+            ids.add(t.id);
+          }
+        }
+      }
+    }
+    return ids;
+  }, [references, effectiveOrgId]);
+
+  const availableTypes = useMemo(
+    () =>
+      (references?.types ?? []).filter(
+        (item) => item.id != null && configuredTypeIds.has(item.id),
+      ),
+    [references?.types, configuredTypeIds],
+  );
+
+  const applicableSets = useMemo(() => {
+    if (!selectedType || !references?.sets) return [];
+    return references.sets.filter((s) => {
+      const matchesType =
+        s.deviceTypeId === selectedType.id ||
+        (selectedType.deviceFamilyId != null &&
+          s.deviceFamilyId === selectedType.deviceFamilyId);
+      if (!matchesType) return false;
+      if (effectiveOrgId != null) {
+        return (
+          s.scopeType === 'GLOBAL' ||
+          s.organizationId == null ||
+          s.organizationId === effectiveOrgId
+        );
+      }
+      return true;
+    });
+  }, [selectedType, references?.sets, effectiveOrgId]);
+
+  const availableVersions = useMemo(() => {
+    if (!references?.versionsPerSet) return [];
+    const result: Array<{
+      id: number;
+      versionNumber: number;
+      status: string;
+      setName: string;
+      setId: number;
+    }> = [];
+    for (const s of applicableSets) {
+      const vs = references.versionsPerSet.get(s.id) ?? [];
+      for (const v of vs) {
+        result.push({
+          id: v.id,
+          versionNumber: v.versionNumber,
+          status: v.status,
+          setName: s.displayName,
+          setId: s.id,
+        });
+      }
+    }
+    return result.sort((a, b) => b.versionNumber - a.versionNumber);
+  }, [applicableSets, references?.versionsPerSet]);
+
+  const selectedVersion = availableVersions.find((item) => String(item.id) === versionId);
+
+  const ready =
+    !!selectedType &&
+    (admin ? !!selectedOrganization : !!ownOrganization?.id) &&
+    !!selectedVersion;
+  const key = `${typeId}:${admin ? organizationId : (ownOrganization?.id ?? '')}:${versionId}`;
 
   const selectedTypeId = selectedType?.id;
   const selectedOrgId = admin ? selectedOrganization?.id : undefined;
 
-  const loadResult = useCallback(
-    () =>
-      deviceTypesService
-        .getEffectiveConfiguration(selectedTypeId!, selectedOrgId)
-        .then((value) => ({ key, value })),
-    [selectedTypeId, selectedOrgId, key],
-  );
+  const loadResult = useCallback(async () => {
+    if (!selectedTypeId || !selectedVersion) return undefined;
+    if (
+      selectedVersion.status === 'DRAFT' &&
+      typeof appServerApi.deviceTypes?.createPreviewSnapshot === 'function'
+    ) {
+      try {
+        const previewRes = await appServerApi.deviceTypes.createPreviewSnapshot(selectedTypeId);
+        if (previewRes.data?.snapshot) {
+          return { key, value: previewRes.data.snapshot };
+        }
+      } catch {
+        // Fall back to getEffectiveConfiguration if preview is unavailable or throws
+      }
+    }
+    const value = await deviceTypesService.getEffectiveConfiguration(selectedTypeId, selectedOrgId);
+    return { key, value };
+  }, [selectedTypeId, selectedOrgId, selectedVersion, key]);
   const resultReq = useRequest(loadResult, ready && !!selectedTypeId);
   const result = resultReq.data;
   const loadingResult = resultReq.loading;
   const resultError = resultReq.error;
 
-  function update(name: string, value: string | null) {
+  function updateType(value: string | null) {
     setParams((current) => {
       const next = new URLSearchParams(current);
-      if (value) next.set(name, value);
-      else next.delete(name);
+      if (value) next.set('type', value);
+      else next.delete('type');
+      next.delete('version');
+      return next;
+    });
+  }
+
+  function updateOrganization(value: string | null) {
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      if (value) next.set('organization', value);
+      else next.delete('organization');
+      return next;
+    });
+  }
+
+  function updateVersion(value: string | null) {
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      if (value) next.set('version', value);
+      else next.delete('version');
       return next;
     });
   }
@@ -142,7 +280,7 @@ export default function EffectiveConfigurationPage() {
             <Group gap="xs">
               <Button
                 component={Link}
-                to={`/configurations/preview?type=${selectedTypeId}`}
+                to={`/configurations/preview?type=${selectedTypeId}${selectedVersion ? `&version=${selectedVersion.id}` : ''}`}
                 leftSection={<PlayIcon style={{ width: 16, height: 16 }} />}
                 variant="light"
               >
@@ -166,13 +304,11 @@ export default function EffectiveConfigurationPage() {
               searchable
               clearable
               value={selectedType ? typeId : null}
-              onChange={(value) => update('type', value)}
-              data={(references?.types ?? [])
-                .filter((item) => item.id != null)
-                .map((item) => ({
-                  value: String(item.id),
-                  label: item.displayName ?? String(item.id),
-                }))}
+              onChange={updateType}
+              data={availableTypes.map((item) => ({
+                value: String(item.id),
+                label: item.displayName ?? String(item.id),
+              }))}
               style={{ minWidth: 260, flex: 1 }}
             />
             {admin && (
@@ -181,7 +317,7 @@ export default function EffectiveConfigurationPage() {
                 searchable
                 clearable
                 value={selectedOrganization ? organizationId : null}
-                onChange={(value) => update('organization', value)}
+                onChange={updateOrganization}
                 data={(references?.organizations ?? [])
                   .filter((item) => item.id != null)
                   .map((item) => ({
@@ -191,6 +327,23 @@ export default function EffectiveConfigurationPage() {
                 style={{ minWidth: 260, flex: 1 }}
               />
             )}
+            <Select
+              label={t('configuration.version', 'Version')}
+              placeholder={t('configuration.selectVersion', 'Select a version')}
+              searchable
+              clearable
+              disabled={!selectedType || availableVersions.length === 0}
+              value={selectedVersion ? versionId : null}
+              onChange={updateVersion}
+              data={availableVersions.map((item) => ({
+                value: String(item.id),
+                label:
+                  applicableSets.length > 1
+                    ? `${item.setName} - Version ${item.versionNumber} (${item.status})`
+                    : `Version ${item.versionNumber} (${item.status})`,
+              }))}
+              style={{ minWidth: 220, flex: 1 }}
+            />
           </Group>
         </Paper>
 
@@ -224,7 +377,7 @@ export default function EffectiveConfigurationPage() {
 
         {references && (
           <>
-            {references.types.length === 0 ? (
+            {availableTypes.length === 0 ? (
               <Text>{t('effectiveView.emptyTypes')}</Text>
             ) : (
               !selectedType && (
@@ -250,6 +403,24 @@ export default function EffectiveConfigurationPage() {
             ) : (
               !ownOrganization?.id && <Text>{t('effectiveView.identityUnavailable')}</Text>
             )}
+            {selectedType &&
+              (admin ? !!selectedOrganization : !!ownOrganization?.id) &&
+              !selectedVersion &&
+              !loadingReferences && (
+                <Paper withBorder p="xl" radius="md" style={{ textAlign: 'center' }}>
+                  <Text c="dimmed">
+                    {availableVersions.length > 0
+                      ? t(
+                          'effectiveView.selectVersion',
+                          'Select a configuration version to view its effective configuration.',
+                        )
+                      : t(
+                          'effectiveView.noVersions',
+                          'No configuration versions available for this device type.',
+                        )}
+                  </Text>
+                </Paper>
+              )}
           </>
         )}
 
@@ -270,6 +441,20 @@ export default function EffectiveConfigurationPage() {
                           ? selectedOrganization?.displayName
                           : (ownOrganization?.displayName ?? ownOrganization?.id)}
                       </Text>
+                      {selectedVersion && (
+                        <Group gap="xs" align="center">
+                          <Text fw={500}>
+                            {t('configuration.version', 'Version')}: Version{' '}
+                            {selectedVersion.versionNumber}
+                          </Text>
+                          <Badge
+                            size="xs"
+                            color={selectedVersion.status === 'PUBLISHED' ? 'green' : 'blue'}
+                          >
+                            {selectedVersion.status}
+                          </Badge>
+                        </Group>
+                      )}
                     </Group>
                   </Stack>
                   {summaryMetrics && (
