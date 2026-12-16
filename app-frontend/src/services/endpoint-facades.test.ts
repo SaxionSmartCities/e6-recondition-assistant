@@ -55,4 +55,44 @@ describe('endpoint service facades', () => {
     await expect(deviceFamiliesService.getDeviceFamily(1)).rejects.toBe(error);
     await expect(deviceTypesService.getEffectiveConfiguration(1)).rejects.toBe(error);
   });
+
+  it('deduplicates concurrent in-flight requests for device types', async () => {
+    const search = vi
+      .spyOn(appServerApi.deviceTypes, 'searchDeviceTypes')
+      .mockImplementation(async () => ({ data: [{ id: 10, displayName: 'Iron' }] } as never));
+
+    const [types1, types2, types3] = await Promise.all([
+      deviceTypesService.searchDeviceTypes(),
+      deviceTypesService.searchDeviceTypes('', undefined),
+      deviceTypesService.searchDeviceTypes(undefined, undefined),
+    ]);
+
+    expect(types1).toEqual([{ id: 10, displayName: 'Iron' }]);
+    expect(types2).toEqual([{ id: 10, displayName: 'Iron' }]);
+    expect(types3).toEqual([{ id: 10, displayName: 'Iron' }]);
+    expect(search).toHaveBeenCalledTimes(1);
+
+    // After settling, a new call triggers a new request
+    await deviceTypesService.searchDeviceTypes();
+    expect(search).toHaveBeenCalledTimes(2);
+  });
+
+  it('deduplicates concurrent in-flight requests for device families', async () => {
+    const search = vi
+      .spyOn(appServerApi.deviceFamilies, 'searchDeviceFamilies')
+      .mockImplementation(async () => ({ data: [{ id: 20, displayName: 'Irons' }] } as never));
+
+    const [fam1, fam2] = await Promise.all([
+      deviceFamiliesService.searchDeviceFamilies(),
+      deviceFamiliesService.searchDeviceFamilies('', undefined, undefined),
+    ]);
+
+    expect(fam1).toEqual([{ id: 20, displayName: 'Irons' }]);
+    expect(fam2).toEqual([{ id: 20, displayName: 'Irons' }]);
+    expect(search).toHaveBeenCalledTimes(1);
+
+    // After settling, a new call triggers a new request
+    await deviceFamiliesService.searchDeviceFamilies();
+    expect(search).toHaveBeenCalledTimes(2);
+  });
 });

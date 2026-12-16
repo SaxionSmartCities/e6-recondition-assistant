@@ -131,7 +131,7 @@ export const LandingPage: React.FC = () => {
   const handleOpenTechQueue = () => {
     setActiveQueueTab('techReview');
     const queueElement = document.getElementById('work-queues-section');
-    if (queueElement) {
+    if (queueElement && typeof queueElement.scrollIntoView === 'function') {
       queueElement.scrollIntoView({ behavior: 'smooth' });
     }
   };
@@ -139,7 +139,7 @@ export const LandingPage: React.FC = () => {
   const handleOpenEscalations = () => {
     setActiveQueueTab('escalations');
     const queueElement = document.getElementById('work-queues-section');
-    if (queueElement) {
+    if (queueElement && typeof queueElement.scrollIntoView === 'function') {
       queueElement.scrollIntoView({ behavior: 'smooth' });
     }
   };

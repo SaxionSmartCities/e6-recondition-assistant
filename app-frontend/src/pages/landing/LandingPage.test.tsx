@@ -186,7 +186,7 @@ describe('LandingPage Integration', () => {
     vi.spyOn(workflowService, 'getActiveJobs').mockResolvedValue(techJobs);
     renderLandingPage();
     expect(await screen.findByText(/Closed jobs \(all outcomes\)/i)).toBeInTheDocument();
-    const diagnoseButton = await screen.findByRole('button', { name: /Diagnose Devices/i });
+    const diagnoseButton = await screen.findByRole('button', { name: /Diagnose/i });
     fireEvent.click(diagnoseButton);
     const panel = await screen.findByRole('tabpanel');
     expect(within(panel).getByText('701')).toBeInTheDocument();
