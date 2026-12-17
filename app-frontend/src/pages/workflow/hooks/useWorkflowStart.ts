@@ -49,16 +49,19 @@ export function useWorkflowStart(): UseWorkflowStartReturn {
   const { t } = useTranslation();
   const navigate = useNavigate();
 
-  const errorText = useCallback((error: unknown): string => {
-    if (error instanceof PhotoError) return t(error.key);
-    if (axios.isAxiosError(error)) {
-      const status = error.response?.status;
-      if (status === 409) return t('photo.stale');
-      if (status === 404) return t('photo.notFound');
-      if (status && status >= 400 && status < 500) return t('photo.rejected', { status });
-    }
-    return t('photo.networkError');
-  }, [t]);
+  const errorText = useCallback(
+    (error: unknown): string => {
+      if (error instanceof PhotoError) return t(error.key);
+      if (axios.isAxiosError(error)) {
+        const status = error.response?.status;
+        if (status === 409) return t('photo.stale');
+        if (status === 404) return t('photo.notFound');
+        if (status && status >= 400 && status < 500) return t('photo.rejected', { status });
+      }
+      return t('photo.networkError');
+    },
+    [t],
+  );
 
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -66,31 +69,49 @@ export function useWorkflowStart(): UseWorkflowStartReturn {
   const [deviceTypeId, setDeviceTypeId] = useState('');
   const [deviceIdentifier, setDeviceIdentifier] = useState('');
   const [intakePhotos, setIntakePhotos] = useState<Photo[]>([]);
-  const [availableOnly, setAvailableOnly] = useState(false);
+  const [availableOnly, setAvailableOnly] = useState(true);
   const [deviceTypes, setDeviceTypes] = useState<DeviceType[]>([]);
   const [searchError, setSearchError] = useState('');
   const [resumeId, setResumeId] = useState('');
-  const [pendingStart, setPendingStart] = useState<PendingStart | 'unrecoverable' | null>(readPendingStart);
-  const [availabilityResult, setAvailabilityResult] = useState<{ id: string; status: 'available' | 'unavailable' | 'error'; retry: number } | null>(null);
+  const [pendingStart, setPendingStart] = useState<PendingStart | 'unrecoverable' | null>(
+    readPendingStart,
+  );
+  const [availabilityResult, setAvailabilityResult] = useState<{
+    id: string;
+    status: 'available' | 'unavailable' | 'error';
+    retry: number;
+  } | null>(null);
   const [availabilityRetry, setAvailabilityRetry] = useState(0);
 
   const flightRef = useRef(false);
 
-  const availability = !deviceTypeId || pendingStart
-    ? null
-    : availabilityResult?.id === deviceTypeId && availabilityResult.retry === availabilityRetry
-      ? { id: deviceTypeId, status: availabilityResult.status }
-      : { id: deviceTypeId, status: 'pending' as const };
+  const availability =
+    !deviceTypeId || pendingStart
+      ? null
+      : availabilityResult?.id === deviceTypeId && availabilityResult.retry === availabilityRetry
+        ? { id: deviceTypeId, status: availabilityResult.status }
+        : { id: deviceTypeId, status: 'pending' as const };
 
   useEffect(() => {
     if (!deviceTypeId || pendingStart) return;
     let active = true;
-    void workflowService.availability(Number(deviceTypeId)).then((result) => {
-      if (active) setAvailabilityResult({ id: deviceTypeId, status: result.available ? 'available' : 'unavailable', retry: availabilityRetry });
-    }).catch(() => {
-      if (active) setAvailabilityResult({ id: deviceTypeId, status: 'error', retry: availabilityRetry });
-    });
-    return () => { active = false; };
+    void workflowService
+      .availability(Number(deviceTypeId))
+      .then((result) => {
+        if (active)
+          setAvailabilityResult({
+            id: deviceTypeId,
+            status: result.available ? 'available' : 'unavailable',
+            retry: availabilityRetry,
+          });
+      })
+      .catch(() => {
+        if (active)
+          setAvailabilityResult({ id: deviceTypeId, status: 'error', retry: availabilityRetry });
+      });
+    return () => {
+      active = false;
+    };
   }, [deviceTypeId, pendingStart, availabilityRetry]);
 
   useEffect(() => {
@@ -103,21 +124,28 @@ export function useWorkflowStart(): UseWorkflowStartReturn {
     return () => window.removeEventListener('storage', sync);
   }, []);
 
-  const loadDeviceTypes = useCallback(async (isAvailableOnly = availableOnly) => {
-    setSearchError('');
-    setLoadingTypes(true);
-    try {
-      const types = await deviceTypesService.searchDeviceTypes(undefined, undefined, isAvailableOnly);
-      setDeviceTypes(types);
-      setDeviceTypeId((current) => (types.some((t) => String(t.id) === current) ? current : ''));
-    } catch {
-      setDeviceTypes([]);
-      setDeviceTypeId('');
-      setSearchError('Device type search is unavailable. Try again when connected.');
-    } finally {
-      setLoadingTypes(false);
-    }
-  }, [availableOnly]);
+  const loadDeviceTypes = useCallback(
+    async (isAvailableOnly = availableOnly) => {
+      setSearchError('');
+      setLoadingTypes(true);
+      try {
+        const types = await deviceTypesService.searchDeviceTypes(
+          undefined,
+          undefined,
+          isAvailableOnly,
+        );
+        setDeviceTypes(types);
+        setDeviceTypeId((current) => (types.some((t) => String(t.id) === current) ? current : ''));
+      } catch {
+        setDeviceTypes([]);
+        setDeviceTypeId('');
+        setSearchError('Device type search is unavailable. Try again when connected.');
+      } finally {
+        setLoadingTypes(false);
+      }
+    },
+    [availableOnly],
+  );
 
   useEffect(() => {
     void loadDeviceTypes(availableOnly);
@@ -146,7 +174,13 @@ export function useWorkflowStart(): UseWorkflowStartReturn {
           return;
         }
         if (!request) {
-          if (!deviceTypes.some((type) => String(type.id) === deviceTypeId) || !deviceIdentifier.trim() || availability?.id !== deviceTypeId || availability.status !== 'available') return;
+          if (
+            !deviceTypes.some((type) => String(type.id) === deviceTypeId) ||
+            !deviceIdentifier.trim() ||
+            availability?.id !== deviceTypeId ||
+            availability.status !== 'available'
+          )
+            return;
           const photos = await Promise.all(intakePhotos.map(savePhoto));
           request = {
             deviceTypeId: Number(deviceTypeId),
@@ -159,7 +193,12 @@ export function useWorkflowStart(): UseWorkflowStartReturn {
         }
         if (request.intakePhotos?.length && !request.intakeStaged) {
           try {
-            for (const photo of request.intakePhotos) await workflowService.stageIntake(photo.id, request.idempotencyToken, await restorePhoto(photo));
+            for (const photo of request.intakePhotos)
+              await workflowService.stageIntake(
+                photo.id,
+                request.idempotencyToken,
+                await restorePhoto(photo),
+              );
             request = { ...request, intakeStaged: true };
             localStorage.setItem(START_PENDING, JSON.stringify(request));
             setPendingStart(request);
@@ -168,7 +207,8 @@ export function useWorkflowStart(): UseWorkflowStartReturn {
             if (status && [400, 403, 404, 422].includes(status)) {
               localStorage.removeItem(START_PENDING);
               setPendingStart(null);
-              for (const photo of request.intakePhotos ?? []) if (photo.storageKey) void deletePhoto(photo.storageKey).catch(() => {});
+              for (const photo of request.intakePhotos ?? [])
+                if (photo.storageKey) void deletePhoto(photo.storageKey).catch(() => {});
             }
             setError(errorText(e));
             return;
@@ -176,17 +216,24 @@ export function useWorkflowStart(): UseWorkflowStartReturn {
         }
         try {
           const { intakePhotos: photos, intakeStaged: _staged, ...startRequest } = request;
-          const result = await workflowService.start({ ...startRequest, ...(photos?.length ? { intakeEvidenceIds: photos.map((photo) => photo.id) as unknown as Set<string> } : {}) });
+          const result = await workflowService.start({
+            ...startRequest,
+            ...(photos?.length
+              ? { intakeEvidenceIds: photos.map((photo) => photo.id) as unknown as Set<string> }
+              : {}),
+          });
           localStorage.removeItem(START_PENDING);
           setPendingStart(null);
-          for (const photo of photos ?? []) if (photo.storageKey) void deletePhoto(photo.storageKey).catch(() => {});
+          for (const photo of photos ?? [])
+            if (photo.storageKey) void deletePhoto(photo.storageKey).catch(() => {});
           navigate(`/workflow-jobs/${result.jobId}`);
         } catch (e) {
           const status = axios.isAxiosError(e) ? e.response?.status : undefined;
           if (status && [400, 403, 404, 422].includes(status)) {
             localStorage.removeItem(START_PENDING);
             setPendingStart(null);
-            for (const photo of request.intakePhotos ?? []) if (photo.storageKey) void deletePhoto(photo.storageKey).catch(() => {});
+            for (const photo of request.intakePhotos ?? [])
+              if (photo.storageKey) void deletePhoto(photo.storageKey).catch(() => {});
           }
           setError(status === 409 ? t('photo.startConflict') : errorText(e));
         }

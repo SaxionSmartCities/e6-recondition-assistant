@@ -28,7 +28,7 @@ describe('WorkflowStartSection', () => {
       </MantineProvider>,
     );
 
-  it('renders switch default off and disabled, and searchable combobox for device types', async () => {
+  it('renders switch default on, and searchable combobox for device types', async () => {
     vi.mocked(deviceTypesService.searchDeviceTypes).mockResolvedValueOnce([
       { id: 12, displayName: 'Vacuum Cleaner' },
     ]);
@@ -39,8 +39,8 @@ describe('WorkflowStartSection', () => {
       name: 'Only show device types with published configuration',
     });
     expect(switchInput).toBeInTheDocument();
-    expect(switchInput).not.toBeChecked();
-    expect(switchInput).toBeDisabled();
+    expect(switchInput).toBeEnabled();
+    expect(switchInput).toBeChecked();
 
     expect(screen.getByRole('textbox', { name: 'Device type' })).toBeInTheDocument();
     expect(screen.queryByLabelText('Search device types')).not.toBeInTheDocument();
@@ -49,12 +49,12 @@ describe('WorkflowStartSection', () => {
     expect(screen.queryByLabelText('Resume job ID')).not.toBeInTheDocument();
 
     await waitFor(() => {
-      expect(deviceTypesService.searchDeviceTypes).toHaveBeenCalledWith(undefined, undefined, false);
+      expect(deviceTypesService.searchDeviceTypes).toHaveBeenCalledWith(undefined, undefined, true);
     });
   });
 
-  it('keeps switch disabled', async () => {
-    vi.mocked(deviceTypesService.searchDeviceTypes).mockResolvedValueOnce([
+  it('allows toggling the published configuration filter switch', async () => {
+    vi.mocked(deviceTypesService.searchDeviceTypes).mockResolvedValue([
       { id: 12, displayName: 'Vacuum Cleaner' },
     ]);
 
@@ -63,7 +63,19 @@ describe('WorkflowStartSection', () => {
     const switchInput = screen.getByRole('switch', {
       name: 'Only show device types with published configuration',
     });
-    expect(switchInput).toBeDisabled();
+    await waitFor(() => {
+      expect(deviceTypesService.searchDeviceTypes).toHaveBeenCalledWith(undefined, undefined, true);
+    });
+
+    fireEvent.click(switchInput);
+
+    await waitFor(() => {
+      expect(deviceTypesService.searchDeviceTypes).toHaveBeenCalledWith(
+        undefined,
+        undefined,
+        false,
+      );
+    });
     expect(switchInput).not.toBeChecked();
   });
 

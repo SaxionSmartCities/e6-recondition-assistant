@@ -1050,7 +1050,7 @@ describe('workflow', () => {
     await screen.findByText('Hazard?');
     expect(workflowService.start).toHaveBeenCalledWith({ deviceTypeId: 12, deviceIdentifier: 'device', idempotencyToken: 'test-token' });
     expect(workflowService.get).toHaveBeenCalledWith(1);
-    expect(deviceTypesService.searchDeviceTypes).toHaveBeenCalledWith(undefined, undefined, false);
+    expect(deviceTypesService.searchDeviceTypes).toHaveBeenCalledWith(undefined, undefined, true);
     expect(localStorage.getItem('restricted-workflow-start-pending')).toBeNull();
   });
   it('maps pinned hazardous No to FAIL and renders the next ordered rule', async () => {

@@ -62,7 +62,6 @@ public class DeviceTypeDao extends AbstractDao<DeviceType, Long> {
     if (filter.getDeviceFamily() != null) {
       predicates.add(hcb.equal(root.get(DeviceType_.deviceFamily), filter.getDeviceFamily()));
     }
-    //FIXME: This does not work as should, further investigation needed
     if (filter.getAvailableToOrganizationId() != null) {
       var scope = configurationVersionDao.findAvailableDeviceScope(filter.getAvailableToOrganizationId());
       if (scope.availableTypeIds().isEmpty() && scope.availableFamilyIds().isEmpty()) {

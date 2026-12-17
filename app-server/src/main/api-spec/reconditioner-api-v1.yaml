@@ -492,7 +492,6 @@ paths:
       operationId: listRiskManagementCharacteristics
       summary: List risk characteristics
       description: Results are ordered by code and then id.
-      security: []
       responses:
         '200':
           description: Risk characteristics.
@@ -531,8 +530,7 @@ paths:
       tags: [RiskManagement]
       operationId: getRiskManagementCharacteristic
       summary: Get a risk characteristic
-      description: No authentication required.
-      security: []
+      description: Get a risk characteristic.
       responses:
         '200':
           description: Risk characteristic.
@@ -585,7 +583,6 @@ paths:
       operationId: listRiskManagementFamilyCharacteristics
       summary: List family risk characteristics
       description: Results are ordered by code and then id.
-      security: []
       responses:
         '200':
           description: Risk characteristics associated with the family.
@@ -638,8 +635,7 @@ paths:
       tags: [RiskManagement]
       operationId: listRiskManagementTypeOverrides
       summary: List type risk characteristic overrides
-      description: No authentication required.
-      security: []
+      description: List type risk characteristic overrides.
       responses:
         '200':
           description: Explicit overrides for the type.
@@ -697,8 +693,7 @@ paths:
       tags: [RiskManagement]
       operationId: listRiskManagementApplicableCharacteristics
       summary: List applicable risk characteristics for a type
-      description: No authentication required. Starts with family characteristics, adds INCLUDE overrides and removes EXCLUDE overrides. Results are ordered by code and then id.
-      security: []
+      description: Starts with family characteristics, adds INCLUDE overrides and removes EXCLUDE overrides. Results are ordered by code and then id.
       responses:
         '200':
           description: Effective risk characteristics.
@@ -1249,7 +1244,6 @@ paths:
       tags: [DeviceFamilies]
       summary: Search and list device families
       description: Retrieves a list of device families matching filter criteria.
-      security: []
       operationId: searchDeviceFamilies
       parameters:
         - name: categoryEu6
@@ -1286,7 +1280,6 @@ paths:
       tags: [DeviceFamilies]
       summary: Get a Device Family
       description: Gets the details of a single instance of a `DeviceFamily`.
-      security: []
       operationId: getDeviceFamily
       parameters:
         - name: deviceFamilyId
@@ -1312,7 +1305,6 @@ paths:
       tags: [DeviceTypes]
       summary: Search and list device types
       description: Retrieves a list of device types matching search criteria.
-      security: []
       operationId: searchDeviceTypes
       parameters:
         - name: search
@@ -1349,7 +1341,6 @@ paths:
       tags: [DeviceTypes]
       summary: Get a Device Type
       description: Gets the details of a single instance of a `DeviceType`.
-      security: []
       operationId: getDeviceType
       parameters:
         - name: deviceTypeId

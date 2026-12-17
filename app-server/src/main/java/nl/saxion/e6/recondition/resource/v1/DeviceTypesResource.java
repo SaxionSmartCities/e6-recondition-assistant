@@ -23,7 +23,6 @@ import nl.saxion.e6.recondition.utils.Cursor;
 import org.slf4j.Logger;
 
 import java.util.Collections;
-import java.util.List;
 
 @RequestScoped
 public class DeviceTypesResource implements DeviceTypesApi {
@@ -94,7 +93,7 @@ public class DeviceTypesResource implements DeviceTypesApi {
     }
   }
 
-  @PermitAll
+  @RolesAllowed({"operator", "technician", "supervisor", "administrator"})
   @Override
   public Response searchDeviceTypes(String search, Integer familyId, Boolean availableOnly) {
     try {

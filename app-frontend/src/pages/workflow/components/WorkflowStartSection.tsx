@@ -49,8 +49,8 @@ export function WorkflowStartSection() {
               Start New Workflow
             </Title>
             <Text size="sm" c="dimmed">
-              Select a device type, verify workflow availability, and enter the device identifier
-              to begin.
+              Select a device type, verify workflow availability, and enter the device identifier to
+              begin.
             </Text>
           </Stack>
 
@@ -62,10 +62,12 @@ export function WorkflowStartSection() {
 
           <Stack gap="xs">
             <Switch
-              label={t('workflow.availableOnly', 'Only show device types with published configuration')}
+              label={t(
+                'workflow.availableOnly',
+                'Only show device types with published configuration',
+              )}
               checked={availableOnly}
               onChange={(e) => setAvailableOnly(e.currentTarget.checked)}
-              disabled
             />
 
             <Select
@@ -90,7 +92,12 @@ export function WorkflowStartSection() {
                 <Text role="alert" size="sm" fw={500} c="danger">
                   {searchError}
                 </Text>
-                <Button type="button" variant="subtle" size="xs" onClick={() => void loadDeviceTypes()}>
+                <Button
+                  type="button"
+                  variant="subtle"
+                  size="xs"
+                  onClick={() => void loadDeviceTypes()}
+                >
                   Retry
                 </Button>
               </Group>
