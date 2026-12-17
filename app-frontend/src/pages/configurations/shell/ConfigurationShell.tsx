@@ -163,28 +163,42 @@ export default function ConfigurationShell() {
           {navItems.map((item) => (
             <Fragment key={item.to}>
               {item.dividerBefore && <Divider my={4} />}
-              <NavLink
-                component={item.external ? 'a' : Link}
-                to={item.external ? undefined : item.to}
-                href={item.external ? item.href : undefined}
-                target={item.external ? '_blank' : undefined}
-                rel={item.external ? 'noopener noreferrer' : undefined}
-                label={item.label}
-                leftSection={item.icon}
-                rightSection={
-                  item.external ? (
+              {item.external ? (
+                <NavLink
+                  component="a"
+                  href={item.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  label={item.label}
+                  leftSection={item.icon}
+                  rightSection={
                     <ArrowTopRightOnSquareIcon style={{ width: 14, height: 14 }} aria-hidden="true" />
-                  ) : undefined
-                }
-                active={item.active}
-                color="brand"
-                variant={item.active ? 'light' : 'subtle'}
-                fw={item.active ? 700 : 500}
-                style={{ borderRadius: 'var(--mantine-radius-md)' }}
-                aria-label={item.label}
-                aria-current={item.active ? 'page' : undefined}
-                onClick={closeMobile}
-              />
+                  }
+                  active={item.active}
+                  color="brand"
+                  variant={item.active ? 'light' : 'subtle'}
+                  fw={item.active ? 700 : 500}
+                  style={{ borderRadius: 'var(--mantine-radius-md)' }}
+                  aria-label={item.label}
+                  aria-current={item.active ? 'page' : undefined}
+                  onClick={closeMobile}
+                />
+              ) : (
+                <NavLink
+                  component={Link}
+                  to={item.to}
+                  label={item.label}
+                  leftSection={item.icon}
+                  active={item.active}
+                  color="brand"
+                  variant={item.active ? 'light' : 'subtle'}
+                  fw={item.active ? 700 : 500}
+                  style={{ borderRadius: 'var(--mantine-radius-md)' }}
+                  aria-label={item.label}
+                  aria-current={item.active ? 'page' : undefined}
+                  onClick={closeMobile}
+                />
+              )}
             </Fragment>
           ))}
         </Stack>
@@ -274,21 +288,35 @@ export default function ConfigurationShell() {
           <Divider my={4} />
 
           {navItems.map((item) => {
-            const navLink = (
+            const navLink = item.external ? (
               <NavLink
                 key={item.to}
-                component={item.external ? 'a' : Link}
-                to={item.external ? undefined : item.to}
-                href={item.external ? item.href : undefined}
-                target={item.external ? '_blank' : undefined}
-                rel={item.external ? 'noopener noreferrer' : undefined}
+                component="a"
+                href={item.href}
+                target="_blank"
+                rel="noopener noreferrer"
                 label={!collapsed ? item.label : undefined}
                 leftSection={item.icon}
                 rightSection={
-                  !collapsed && item.external ? (
+                  !collapsed ? (
                     <ArrowTopRightOnSquareIcon style={{ width: 14, height: 14 }} aria-hidden="true" />
                   ) : undefined
                 }
+                active={item.active}
+                color="brand"
+                variant={item.active ? 'light' : 'subtle'}
+                fw={item.active ? 700 : 500}
+                style={{ borderRadius: 'var(--mantine-radius-md)' }}
+                aria-label={item.label}
+                aria-current={item.active ? 'page' : undefined}
+              />
+            ) : (
+              <NavLink
+                key={item.to}
+                component={Link}
+                to={item.to}
+                label={!collapsed ? item.label : undefined}
+                leftSection={item.icon}
                 active={item.active}
                 color="brand"
                 variant={item.active ? 'light' : 'subtle'}
