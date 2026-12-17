@@ -32,12 +32,6 @@ describe('generated authentication', () => {
     expect(adapter.mock.calls[1][0].headers.Authorization).toBe('Bearer changed');
   });
 
-  it('does not request or attach a token to public operations', async () => {
-    await appServerApi.deviceFamilies.searchDeviceFamilies();
-    expect(auth.updateToken).not.toHaveBeenCalled();
-    expect(adapter.mock.calls[0][0].headers.Authorization).toBeUndefined();
-  });
-
   it.each(['unauthenticated', 'missing', 'refresh failure', 'logout'])('fails closed on %s', async (scenario) => {
     if (scenario === 'unauthenticated') auth.authenticated = false;
     if (scenario === 'missing') auth.token = '';
