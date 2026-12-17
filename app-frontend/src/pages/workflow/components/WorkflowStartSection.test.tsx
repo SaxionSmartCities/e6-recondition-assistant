@@ -128,4 +128,13 @@ describe('WorkflowStartSection', () => {
     fireEvent.click(select);
     expect(await screen.findByRole('option', { name: 'Television' })).toBeInTheDocument();
   });
+
+  it('renders cancel button linking to root dashboard', () => {
+    vi.mocked(deviceTypesService.searchDeviceTypes).mockResolvedValue([]);
+    renderSection();
+
+    const cancelBtn = screen.getByRole('link', { name: 'Cancel' });
+    expect(cancelBtn).toBeInTheDocument();
+    expect(cancelBtn).toHaveAttribute('href', '/');
+  });
 });

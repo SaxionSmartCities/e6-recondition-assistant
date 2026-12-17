@@ -1368,4 +1368,19 @@ describe('workflow', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Start workflow' })).toBeEnabled());
     expect(workflowService.availability).toHaveBeenCalledTimes(2);
   });
+  it('renders breadcrumbs and back button in workflow header', async () => {
+    vi.spyOn(deviceTypesService, 'searchDeviceTypes').mockResolvedValue([]);
+    renderPage('/workflow-jobs');
+    expect(screen.getByRole('link', { name: 'Jobs Dashboard' })).toHaveAttribute('href', '/');
+    expect(screen.getByText('Device Intake')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Back to jobs' })).toHaveAttribute('href', '/');
+  });
+  it('renders completion card when workflow reaches COMPLETED lifecycle', async () => {
+    vi.spyOn(workflowService, 'get').mockResolvedValue({ ...state, lifecycle: 'COMPLETED' });
+    renderPage('/workflow-jobs/1');
+    expect(await screen.findByTestId('workflow-completion-card')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Device Reconditioning Complete/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Intake Next Device' })).toHaveAttribute('href', '/workflow-jobs');
+    expect(screen.getByRole('link', { name: 'Back to Job Queue' })).toHaveAttribute('href', '/');
+  });
 });

@@ -233,7 +233,26 @@
     "requestReview": "Technische beoordeling vragen",
     "urgentGuidance": "Zoek dringend een technicus.",
     "reviewGuidance": "Wacht op beoordeling door een technicus of leidinggevende; u kunt aan een andere werkorder werken.",
-    "uncertain": "De vorige actie wordt mogelijk nog verwerkt. Herlaad totdat de revisie verandert."
+    "uncertain": "De vorige actie wordt mogelijk nog verwerkt. Herlaad totdat de revisie verandert.",
+    "intakeNext": "Volgend apparaat innemen",
+    "returnToJobs": "Terug naar opdrachtenwachtrij",
+    "completionTitle": "Reconditionering apparaat voltooid",
+    "completionDescription": "Dit apparaat heeft alle vereiste workflowonderdelen en kwaliteitscontroles succesvol doorlopen.",
+    "scrappedTitle": "Apparaat afgekeurd",
+    "scrappedDescription": "Dit apparaat is gemarkeerd als afgekeurd voor materiaalrecycling of onderdelenoogst.",
+    "terminatedTitle": "Workflow beëindigd",
+    "terminatedDescription": "Deze workflow is voortijdig beëindigd.",
+    "failedTitle": "Workflow mislukt",
+    "failedDescription": "De workflow kon niet worden voltooid vanwege een afgekeurde regel of harde stop.",
+    "finalStatus": "Eindstatus",
+    "recordedEvents": "{{count}} gebeurtenissen vastgelegd",
+    "recordedEvents_one": "1 gebeurtenis vastgelegd",
+    "justification": "Onderbouwing beëindiging / afkeuring:"
+  },
+  "navigation": {
+    "jobsDashboard": "Opdrachtendashboard",
+    "deviceIntake": "Apparaatinname",
+    "backToJobs": "Terug naar opdrachten"
   },
   "assignedWorkflows": {
     "title": "Mijn toegewezen werkorders",

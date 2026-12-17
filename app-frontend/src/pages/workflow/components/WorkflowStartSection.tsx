@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
 import {
   Alert,
   Button,
@@ -193,6 +194,17 @@ export function WorkflowStartSection() {
               {pendingStart && pendingStart !== 'unrecoverable'
                 ? t('photo.retryStart')
                 : 'Start workflow'}
+            </Button>
+            <Button
+              component={Link}
+              to="/"
+              type="button"
+              size="lg"
+              variant="default"
+              mih={52}
+              w={{ base: '100%', sm: 'auto' }}
+            >
+              {t('cancel', 'Cancel')}
             </Button>
             {pendingStart && (
               <Button

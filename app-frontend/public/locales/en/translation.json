@@ -233,7 +233,26 @@
     "requestReview": "Request technician review",
     "urgentGuidance": "Seek a technician urgently.",
     "reviewGuidance": "Wait for technician or supervisor review; you may work on another job.",
-    "uncertain": "The previous action may still be processing. Reload until the revision changes."
+    "uncertain": "The previous action may still be processing. Reload until the revision changes.",
+    "intakeNext": "Intake Next Device",
+    "returnToJobs": "Back to Job Queue",
+    "completionTitle": "Device Reconditioning Complete",
+    "completionDescription": "This device has successfully completed all required workflow sections and quality checks.",
+    "scrappedTitle": "Device Scrapped",
+    "scrappedDescription": "This device was marked as scrapped for material recycling or parts harvesting.",
+    "terminatedTitle": "Workflow Terminated",
+    "terminatedDescription": "This workflow was terminated before completion.",
+    "failedTitle": "Workflow Failed",
+    "failedDescription": "The workflow could not be completed due to rule failure or hard-stop.",
+    "finalStatus": "Final Status",
+    "recordedEvents": "{{count}} events recorded",
+    "recordedEvents_one": "1 event recorded",
+    "justification": "Termination / scrap justification:"
+  },
+  "navigation": {
+    "jobsDashboard": "Jobs Dashboard",
+    "deviceIntake": "Device Intake",
+    "backToJobs": "Back to jobs"
   },
   "assignedWorkflows": {
     "title": "My assigned workflow jobs",
