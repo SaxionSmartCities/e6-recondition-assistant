@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import {
   ActionIcon,
   Box,
@@ -17,15 +17,18 @@ import { useTranslation } from 'react-i18next';
 import { Link, Outlet, useLocation, useSearchParams } from 'react-router-dom';
 import {
   AdjustmentsHorizontalIcon,
+  ArrowTopRightOnSquareIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   CpuChipIcon,
+  DocumentTextIcon,
   EyeIcon,
   HomeIcon,
   RectangleStackIcon,
   ShieldCheckIcon,
   Squares2X2Icon,
 } from '@heroicons/react/24/outline';
+import { API_DOCS_URL } from '../../../services/api';
 
 export default function ConfigurationShell() {
   const { t } = useTranslation();
@@ -81,6 +84,15 @@ export default function ConfigurationShell() {
       label: t('preview.nav', 'Workflow preview'),
       icon: <EyeIcon style={{ width: 20, height: 20 }} aria-hidden="true" />,
       active: location.pathname.startsWith('/configurations/preview'),
+    },
+    {
+      to: API_DOCS_URL,
+      href: API_DOCS_URL,
+      label: t('configuration.apiDocs', 'API documentation'),
+      icon: <DocumentTextIcon style={{ width: 20, height: 20 }} aria-hidden="true" />,
+      active: false,
+      external: true,
+      dividerBefore: true,
     },
   ];
 
@@ -149,21 +161,31 @@ export default function ConfigurationShell() {
           <Divider my={4} />
 
           {navItems.map((item) => (
-            <NavLink
-              key={item.to}
-              component={Link}
-              to={item.to}
-              label={item.label}
-              leftSection={item.icon}
-              active={item.active}
-              color="brand"
-              variant={item.active ? 'light' : 'subtle'}
-              fw={item.active ? 700 : 500}
-              style={{ borderRadius: 'var(--mantine-radius-md)' }}
-              aria-label={item.label}
-              aria-current={item.active ? 'page' : undefined}
-              onClick={closeMobile}
-            />
+            <Fragment key={item.to}>
+              {item.dividerBefore && <Divider my={4} />}
+              <NavLink
+                component={item.external ? 'a' : Link}
+                to={item.external ? undefined : item.to}
+                href={item.external ? item.href : undefined}
+                target={item.external ? '_blank' : undefined}
+                rel={item.external ? 'noopener noreferrer' : undefined}
+                label={item.label}
+                leftSection={item.icon}
+                rightSection={
+                  item.external ? (
+                    <ArrowTopRightOnSquareIcon style={{ width: 14, height: 14 }} aria-hidden="true" />
+                  ) : undefined
+                }
+                active={item.active}
+                color="brand"
+                variant={item.active ? 'light' : 'subtle'}
+                fw={item.active ? 700 : 500}
+                style={{ borderRadius: 'var(--mantine-radius-md)' }}
+                aria-label={item.label}
+                aria-current={item.active ? 'page' : undefined}
+                onClick={closeMobile}
+              />
+            </Fragment>
           ))}
         </Stack>
       </Drawer>
@@ -255,10 +277,18 @@ export default function ConfigurationShell() {
             const navLink = (
               <NavLink
                 key={item.to}
-                component={Link}
-                to={item.to}
+                component={item.external ? 'a' : Link}
+                to={item.external ? undefined : item.to}
+                href={item.external ? item.href : undefined}
+                target={item.external ? '_blank' : undefined}
+                rel={item.external ? 'noopener noreferrer' : undefined}
                 label={!collapsed ? item.label : undefined}
                 leftSection={item.icon}
+                rightSection={
+                  !collapsed && item.external ? (
+                    <ArrowTopRightOnSquareIcon style={{ width: 14, height: 14 }} aria-hidden="true" />
+                  ) : undefined
+                }
                 active={item.active}
                 color="brand"
                 variant={item.active ? 'light' : 'subtle'}
@@ -269,12 +299,21 @@ export default function ConfigurationShell() {
               />
             );
 
-            return collapsed ? (
+            const wrapped = collapsed ? (
               <Tooltip key={item.to} label={item.label} position="right" withArrow>
                 {navLink}
               </Tooltip>
             ) : (
               navLink
+            );
+
+            return item.dividerBefore ? (
+              <Box key={item.to}>
+                <Divider my={4} mb="xs" />
+                {wrapped}
+              </Box>
+            ) : (
+              wrapped
             );
           })}
         </Stack>

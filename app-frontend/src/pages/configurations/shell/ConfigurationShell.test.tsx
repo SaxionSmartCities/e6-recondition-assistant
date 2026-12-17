@@ -67,6 +67,10 @@ describe('ConfigurationShell vertical sidebar navigation', () => {
       'href',
       '/configurations/preview',
     );
+    const apiDocsLink = within(nav).getByRole('link', { name: 'API documentation' });
+    expect(apiDocsLink).toHaveAttribute('href', expect.stringContaining('/api-docs/index.html'));
+    expect(apiDocsLink).toHaveAttribute('target', '_blank');
+    expect(apiDocsLink).toHaveAttribute('rel', 'noopener noreferrer');
 
     expect(screen.getByText('Sets Page Content')).toBeInTheDocument();
   });

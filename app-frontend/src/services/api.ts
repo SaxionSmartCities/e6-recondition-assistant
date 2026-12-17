@@ -19,6 +19,7 @@ import { Configuration } from '@api/configuration';
 
 const backendUrl = import.meta.env.VITE_BACKEND_API_URL || import.meta.env.VITE_API_BASE_URL || '';
 export const BACKEND_URL = `${backendUrl.replace(/\/+$/, '').replace(/\/api\/v1$/, '')}/api/v1`;
+export const API_DOCS_URL = `${backendUrl.replace(/\/+$/, '').replace(/\/api\/v1$/, '')}/api-docs/index.html`;
 
 export class AuthenticationError extends Error {
   constructor() {

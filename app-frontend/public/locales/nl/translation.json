@@ -357,6 +357,7 @@
   },
   "configuration": {
     "title": "Configuraties",
+    "apiDocs": "API-documentatie",
     "effective": "Effectieve configuratie",
     "search": "Zoek apparaattypen",
     "deviceType": "Apparaattype",

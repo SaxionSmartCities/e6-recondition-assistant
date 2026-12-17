@@ -357,6 +357,7 @@
   },
   "configuration": {
     "title": "Configurations",
+    "apiDocs": "API documentation",
     "effective": "Effective configuration",
     "search": "Search device types",
     "deviceType": "Device type",

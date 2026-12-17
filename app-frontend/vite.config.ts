@@ -44,6 +44,13 @@ export default defineConfig(({ mode }) => {
           // Rewrites '/api/v1/...' -> '/ra/api/v1/...' for WildFly ra.war deployment
           rewrite: (path) => `/ra${path}`,
         },
+        '/api-docs': {
+          target: proxyTarget,
+          ws: false,
+          changeOrigin: true,
+          secure: false,
+          rewrite: (path) => `/ra${path}`,
+        },
       },
     },
     test: {
