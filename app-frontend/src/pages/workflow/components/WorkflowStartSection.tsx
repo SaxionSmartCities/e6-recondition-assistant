@@ -1,34 +1,43 @@
 import { useTranslation } from 'react-i18next';
-import { Alert, Button, Card, Group, NativeSelect, Paper, Stack, Text, TextInput, Title } from '@mantine/core';
+import {
+  Alert,
+  Button,
+  Card,
+  Group,
+  Paper,
+  Select,
+  Stack,
+  Switch,
+  Text,
+  TextInput,
+  Title,
+} from '@mantine/core';
 import { PhotoCapture } from '../PhotoCapture';
-import { parseJobId } from '../workflowStorage';
 import { useWorkflowStart } from '../hooks/useWorkflowStart';
 import tone from '../tone.module.css';
 
 export function WorkflowStartSection() {
   const { t } = useTranslation();
   const {
-    search,
-    setSearch,
+    availableOnly,
+    setAvailableOnly,
     deviceTypes,
     searchError,
+    loadDeviceTypes,
+    loadingTypes,
     deviceTypeId,
     setDeviceTypeId,
     deviceIdentifier,
     setDeviceIdentifier,
     intakePhotos,
     setIntakePhotos,
-    resumeId,
-    setResumeId,
     availability,
     pendingStart,
     busy,
     error,
-    searchDevices,
     retryAvailability,
     start,
     restartIntake,
-    openResumeJob,
   } = useWorkflowStart();
 
   return (
@@ -40,7 +49,8 @@ export function WorkflowStartSection() {
               Start New Workflow
             </Title>
             <Text size="sm" c="dimmed">
-              Search for device types, verify workflow availability, and enter the device identifier to begin.
+              Select a device type, verify workflow availability, and enter the device identifier
+              to begin.
             </Text>
           </Stack>
 
@@ -51,53 +61,41 @@ export function WorkflowStartSection() {
           )}
 
           <Stack gap="xs">
-            <Group align="flex-end" gap="sm">
-              <TextInput
-                label="Search device types"
-                id="search-device-types"
-                placeholder="e.g. Vacuum, Laptop"
-                size="md"
-                disabled={!!pendingStart}
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                style={{ flex: 1 }}
-              />
-              <Button
-                type="button"
-                size="md"
-                mih={44}
-                disabled={busy || !!pendingStart}
-                onClick={() => void searchDevices()}
-              >
-                Search
-              </Button>
-            </Group>
+            <Switch
+              label={t('workflow.availableOnly', 'Only show device types with published configuration')}
+              checked={availableOnly}
+              onChange={(e) => setAvailableOnly(e.currentTarget.checked)}
+              disabled
+            />
+
+            <Select
+              label={t('configuration.deviceType', 'Device type')}
+              id="device-type-select"
+              placeholder="Select device type..."
+              searchable
+              clearable
+              size="md"
+              disabled={loadingTypes || !!pendingStart}
+              value={deviceTypeId || null}
+              onChange={(val) => setDeviceTypeId(val ?? '')}
+              data={deviceTypes
+                .filter((type) => Number.isSafeInteger(type.id) && type.id! > 0)
+                .map((type) => ({
+                  value: String(type.id),
+                  label: type.displayName || `Device type ${type.id}`,
+                }))}
+            />
             {searchError && (
-              <Text role="alert" size="sm" fw={500} c="danger">
-                {searchError}
-              </Text>
+              <Group gap="xs" align="center">
+                <Text role="alert" size="sm" fw={500} c="danger">
+                  {searchError}
+                </Text>
+                <Button type="button" variant="subtle" size="xs" onClick={() => void loadDeviceTypes()}>
+                  Retry
+                </Button>
+              </Group>
             )}
           </Stack>
-
-          <NativeSelect
-            label="Device type"
-            id="device-type-select"
-            size="md"
-            disabled={busy || !!pendingStart}
-            value={deviceTypeId}
-            onChange={(e) => {
-              setDeviceTypeId(e.target.value);
-            }}
-          >
-            <option value="">Select device type...</option>
-            {deviceTypes
-              .filter((type) => Number.isSafeInteger(type.id) && type.id! > 0)
-              .map((type) => (
-                <option key={type.id} value={type.id}>
-                  {type.displayName || `Device type ${type.id}`}
-                </option>
-              ))}
-          </NativeSelect>
 
           {!pendingStart && deviceTypeId && availability?.id === deviceTypeId && (
             <Stack gap="xs">
@@ -118,7 +116,14 @@ export function WorkflowStartSection() {
               )}
               {(availability.status === 'error' || availability.status === 'unavailable') && (
                 <Group>
-                  <Button type="button" variant="light" size="sm" color="brand" mih={38} onClick={retryAvailability}>
+                  <Button
+                    type="button"
+                    variant="light"
+                    size="sm"
+                    color="brand"
+                    mih={38}
+                    onClick={retryAvailability}
+                  >
                     Retry availability
                   </Button>
                 </Group>
@@ -136,7 +141,12 @@ export function WorkflowStartSection() {
             onChange={(e) => setDeviceIdentifier(e.target.value)}
           />
 
-          <PhotoCapture label={t('photoIntake')} photos={intakePhotos} onChange={setIntakePhotos} disabled={busy || !!pendingStart} />
+          <PhotoCapture
+            label={t('photoIntake')}
+            photos={intakePhotos}
+            onChange={setIntakePhotos}
+            disabled={busy || !!pendingStart}
+          />
 
           {pendingStart === 'unrecoverable' ? (
             <Alert color="danger" variant="light">
@@ -146,7 +156,10 @@ export function WorkflowStartSection() {
             pendingStart && (
               <Paper withBorder p="sm" className={tone.panel} mod={{ tone: 'warning' }}>
                 <Text size="sm" fw={500}>
-                  {t('photo.startPending', { device: pendingStart.deviceIdentifier, type: pendingStart.deviceTypeId })}
+                  {t('photo.startPending', {
+                    device: pendingStart.deviceIdentifier,
+                    type: pendingStart.deviceTypeId,
+                  })}
                 </Text>
               </Paper>
             )
@@ -157,7 +170,8 @@ export function WorkflowStartSection() {
               type="button"
               size="lg"
               color="brand"
-              mih={52} w={{ base: '100%', sm: 'auto' }}
+              mih={52}
+              w={{ base: '100%', sm: 'auto' }}
               disabled={
                 busy ||
                 pendingStart === 'unrecoverable' ||
@@ -169,7 +183,9 @@ export function WorkflowStartSection() {
               }
               onClick={() => void start()}
             >
-              {pendingStart && pendingStart !== 'unrecoverable' ? t('photo.retryStart') : 'Start workflow'}
+              {pendingStart && pendingStart !== 'unrecoverable'
+                ? t('photo.retryStart')
+                : 'Start workflow'}
             </Button>
             {pendingStart && (
               <Button
@@ -177,48 +193,14 @@ export function WorkflowStartSection() {
                 size="lg"
                 variant="light"
                 color="danger"
-                mih={52} w={{ base: '100%', sm: 'auto' }}
+                mih={52}
+                w={{ base: '100%', sm: 'auto' }}
                 disabled={busy}
                 onClick={() => void restartIntake()}
               >
                 {t('photo.restartStart')}
               </Button>
             )}
-          </Group>
-        </Stack>
-      </Card>
-
-      <Card withBorder shadow="sm" radius="md" p="xl">
-        <Stack gap="sm">
-          <Stack gap={2}>
-            <Title order={3} size="h4">
-              Resume Existing Job
-            </Title>
-            <Text size="sm" c="dimmed">
-              Already working on a device? Enter the numeric Job ID to jump directly to its workbench.
-            </Text>
-          </Stack>
-          <Group align="flex-end" gap="sm">
-            <TextInput
-              label="Resume job ID"
-              id="resume-job-id"
-              placeholder="e.g. 42"
-              size="md"
-              value={resumeId}
-              onChange={(e) => setResumeId(e.target.value)}
-              style={{ flex: 1 }}
-            />
-            <Button
-              type="button"
-              variant="outline"
-              color="brand"
-              size="md"
-              mih={44}
-              disabled={parseJobId(resumeId) === undefined}
-              onClick={openResumeJob}
-            >
-              Open workflow
-            </Button>
           </Group>
         </Stack>
       </Card>

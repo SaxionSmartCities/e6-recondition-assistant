@@ -18,11 +18,13 @@ import {
 } from '../workflowStorage';
 
 export interface UseWorkflowStartReturn {
-  search: string;
-  setSearch: (search: string) => void;
+  availableOnly: boolean;
+  setAvailableOnly: (value: boolean) => void;
   deviceTypes: DeviceType[];
   setDeviceTypes: React.Dispatch<React.SetStateAction<DeviceType[]>>;
   searchError: string;
+  loadDeviceTypes: (isAvailableOnly?: boolean) => Promise<void>;
+  loadingTypes: boolean;
   deviceTypeId: string;
   setDeviceTypeId: (id: string) => void;
   deviceIdentifier: string;
@@ -37,7 +39,6 @@ export interface UseWorkflowStartReturn {
   error: string;
   setError: (error: string) => void;
 
-  searchDevices: () => Promise<void>;
   retryAvailability: () => void;
   start: () => Promise<void>;
   restartIntake: () => Promise<void>;
@@ -61,10 +62,11 @@ export function useWorkflowStart(): UseWorkflowStartReturn {
 
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [loadingTypes, setLoadingTypes] = useState(false);
   const [deviceTypeId, setDeviceTypeId] = useState('');
   const [deviceIdentifier, setDeviceIdentifier] = useState('');
   const [intakePhotos, setIntakePhotos] = useState<Photo[]>([]);
-  const [search, setSearch] = useState('');
+  const [availableOnly, setAvailableOnly] = useState(false);
   const [deviceTypes, setDeviceTypes] = useState<DeviceType[]>([]);
   const [searchError, setSearchError] = useState('');
   const [resumeId, setResumeId] = useState('');
@@ -101,21 +103,25 @@ export function useWorkflowStart(): UseWorkflowStartReturn {
     return () => window.removeEventListener('storage', sync);
   }, []);
 
-  const searchDevices = async () => {
-    setDeviceTypeId('');
-    setAvailabilityResult(null);
+  const loadDeviceTypes = useCallback(async (isAvailableOnly = availableOnly) => {
     setSearchError('');
-    setBusy(true);
+    setLoadingTypes(true);
     try {
-      const types = await deviceTypesService.searchDeviceTypes(search.trim());
+      const types = await deviceTypesService.searchDeviceTypes(undefined, undefined, isAvailableOnly);
       setDeviceTypes(types);
+      setDeviceTypeId((current) => (types.some((t) => String(t.id) === current) ? current : ''));
     } catch {
       setDeviceTypes([]);
+      setDeviceTypeId('');
       setSearchError('Device type search is unavailable. Try again when connected.');
     } finally {
-      setBusy(false);
+      setLoadingTypes(false);
     }
-  };
+  }, [availableOnly]);
+
+  useEffect(() => {
+    void loadDeviceTypes(availableOnly);
+  }, [availableOnly, loadDeviceTypes]);
 
   const retryAvailability = () => {
     setAvailabilityRetry((value) => value + 1);
@@ -231,11 +237,13 @@ export function useWorkflowStart(): UseWorkflowStartReturn {
   };
 
   return {
-    search,
-    setSearch,
+    availableOnly,
+    setAvailableOnly,
     deviceTypes,
     setDeviceTypes,
     searchError,
+    loadDeviceTypes,
+    loadingTypes,
     deviceTypeId,
     setDeviceTypeId,
     deviceIdentifier,
@@ -250,7 +258,6 @@ export function useWorkflowStart(): UseWorkflowStartReturn {
     error,
     setError,
 
-    searchDevices,
     retryAvailability,
     start,
     restartIntake,

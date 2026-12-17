@@ -96,20 +96,27 @@ public class DeviceTypesResource implements DeviceTypesApi {
 
   @PermitAll
   @Override
-  public Response searchDeviceTypes(String search, Integer familyId) {
+  public Response searchDeviceTypes(String search, Integer familyId, Boolean availableOnly) {
     try {
       var filter = new DeviceTypeFilter();
       if (familyId != null) {
         filter.setDeviceFamily(new DeviceFamily(familyId));
       }
-      List<DeviceType> results;
       if (search != null && !search.isBlank()) {
         filter.setSearch(search);
+      }
+      if (Boolean.TRUE.equals(availableOnly)) {
+        var user = securityIdentity.isAnonymous() ? null : securityIdentity.getRealUser();
+        var organization = user == null ? null : user.getOrganization();
+        if (organization == null || organization.getId() == null) {
+          return Response.ok(Collections.emptyList()).build();
+        }
+        filter.setAvailableToOrganizationId(organization.getId());
       }
       var paged =
           deviceService.getDeviceTypes(
               DeviceType.DEFAULT_GRAPH, filter, new Cursor());
-      results = paged.getData() != null ? paged.getData() : Collections.emptyList();
+      var results = paged.getData() != null ? paged.getData() : Collections.<DeviceType>emptyList();
       return Response.ok(deviceTypeMapper.mapList(results)).build();
     } catch (Exception e) {
       logger.error("Error searching device types", e);

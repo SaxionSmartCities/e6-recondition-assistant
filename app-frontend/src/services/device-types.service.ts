@@ -3,10 +3,10 @@ import { deduplicateInFlight } from './in-flight';
 
 export const deviceTypesService = {
   searchDeviceTypes: deduplicateInFlight(
-    async (query?: string, familyId?: number) =>
-      (await appServerApi.deviceTypes.searchDeviceTypes(query, familyId)).data,
-    (query?: string, familyId?: number) =>
-      `${query?.trim() ?? ''}:${familyId ?? ''}`,
+    async (query?: string, familyId?: number, availableOnly?: boolean) =>
+      (await appServerApi.deviceTypes.searchDeviceTypes(query, familyId, availableOnly)).data,
+    (query?: string, familyId?: number, availableOnly?: boolean) =>
+      `${query?.trim() ?? ''}:${familyId ?? ''}:${availableOnly ?? ''}`,
   ),
   getDeviceType: deduplicateInFlight(
     async (id: number) => (await appServerApi.deviceTypes.getDeviceType(id)).data,

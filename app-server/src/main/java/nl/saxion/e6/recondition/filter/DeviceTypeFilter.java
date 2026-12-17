@@ -6,6 +6,7 @@ public class DeviceTypeFilter extends BaseFilter {
 
     private DeviceFamily deviceFamily;
     private String search;
+    private Long availableToOrganizationId;
 
     public DeviceTypeFilter() {
     }
@@ -16,6 +17,14 @@ public class DeviceTypeFilter extends BaseFilter {
 
     public DeviceTypeFilter(SortDirection sortDir) {
         super(sortDir);
+    }
+
+    public Long getAvailableToOrganizationId() {
+        return availableToOrganizationId;
+    }
+
+    public void setAvailableToOrganizationId(Long availableToOrganizationId) {
+        this.availableToOrganizationId = availableToOrganizationId;
     }
 
     public DeviceFamily getDeviceFamily() {

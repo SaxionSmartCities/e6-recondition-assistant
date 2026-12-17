@@ -57,6 +57,75 @@ public class ConfigurationVersionDao extends AbstractDao<ConfigurationVersion, L
         .getSingleResult();
   }
 
+  public record AvailableDeviceScope(
+      java.util.Set<Long> availableTypeIds,
+      java.util.Set<Long> availableFamilyIds,
+      java.util.Set<Long> excludedTypeIds
+  ) {}
+
+  public List<ConfigurationVersion> findPublishedForOrganization(Long organizationId) {
+    if (organizationId == null) {
+      return java.util.Collections.emptyList();
+    }
+    return em.createQuery(
+            "select v from ConfigurationVersion v"
+                + " join fetch v.configurationSet s"
+                + " left join fetch s.deviceType dt"
+                + " left join fetch dt.deviceFamily"
+                + " left join fetch s.deviceFamily"
+                + " where v.status = :status"
+                + " and s.scopeType = :scope"
+                + " and s.organization.id = :organizationId",
+            ConfigurationVersion.class)
+        .setParameter("status", ConfigVersionStateType.PUBLISHED)
+        .setParameter("scope", ConfigSetScopeType.ORGANIZATION)
+        .setParameter("organizationId", organizationId)
+        .getResultList();
+  }
+
+  public AvailableDeviceScope findAvailableDeviceScope(Long organizationId) {
+    List<ConfigurationVersion> published = findPublishedForOrganization(organizationId);
+    if (published.isEmpty()) {
+      return new AvailableDeviceScope(java.util.Set.of(), java.util.Set.of(), java.util.Set.of());
+    }
+    java.util.Set<Long> publishedFamilyIds = new java.util.HashSet<>();
+    java.util.Set<Long> familyOnlyStartFamilyIds = new java.util.HashSet<>();
+    java.util.Map<Long, ConfigurationVersion> publishedTypeVersions = new java.util.HashMap<>();
+
+    for (ConfigurationVersion v : published) {
+      var set = v.getConfigurationSet();
+      if (set.getDeviceFamily() != null) {
+        Long familyId = set.getDeviceFamily().getId();
+        publishedFamilyIds.add(familyId);
+        if (v.getFamilyOnlyStart()) {
+          familyOnlyStartFamilyIds.add(familyId);
+        }
+      } else if (set.getDeviceType() != null) {
+        publishedTypeVersions.put(set.getDeviceType().getId(), v);
+      }
+    }
+
+    java.util.Set<Long> availableTypeIds = new java.util.HashSet<>();
+    java.util.Set<Long> excludedTypeIds = new java.util.HashSet<>();
+
+    for (var entry : publishedTypeVersions.entrySet()) {
+      Long typeId = entry.getKey();
+      ConfigurationVersion typeVersion = entry.getValue();
+      DeviceType dt = typeVersion.getConfigurationSet().getDeviceType();
+      Long familyId = dt != null && dt.getDeviceFamily() != null ? dt.getDeviceFamily().getId() : null;
+
+      if (!typeVersion.getTypeUsesFamily()) {
+        availableTypeIds.add(typeId);
+      } else if (familyId != null && publishedFamilyIds.contains(familyId)) {
+        availableTypeIds.add(typeId);
+      } else {
+        excludedTypeIds.add(typeId);
+      }
+    }
+
+    return new AvailableDeviceScope(availableTypeIds, familyOnlyStartFamilyIds, excludedTypeIds);
+  }
+
   public List<ConfigurationVersion> publishedBySet(Long setId) {
     return em.createQuery("select v from ConfigurationVersion v where v.configurationSet.id = :id and v.status = :status", ConfigurationVersion.class)
         .setParameter("id", setId).setParameter("status", ConfigVersionStateType.PUBLISHED).getResultList();

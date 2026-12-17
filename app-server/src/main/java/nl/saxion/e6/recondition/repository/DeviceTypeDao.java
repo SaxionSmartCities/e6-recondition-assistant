@@ -7,6 +7,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.criteria.Predicate;
 import nl.saxion.e6.recondition.domain.entity.DeviceFamily;
+import nl.saxion.e6.recondition.domain.entity.DeviceFamily_;
 import nl.saxion.e6.recondition.domain.entity.DeviceType;
 import nl.saxion.e6.recondition.domain.entity.DeviceType_;
 import nl.saxion.e6.recondition.filter.DeviceTypeFilter;
@@ -23,6 +24,7 @@ import java.util.Optional;
 public class DeviceTypeDao extends AbstractDao<DeviceType, Long> {
 
   @Inject private EntityManager em;
+  @Inject private ConfigurationVersionDao configurationVersionDao;
 
   public DeviceTypeDao() {
     super(DeviceType.class);
@@ -59,6 +61,26 @@ public class DeviceTypeDao extends AbstractDao<DeviceType, Long> {
     }
     if (filter.getDeviceFamily() != null) {
       predicates.add(hcb.equal(root.get(DeviceType_.deviceFamily), filter.getDeviceFamily()));
+    }
+    //FIXME: This does not work as should, further investigation needed
+    if (filter.getAvailableToOrganizationId() != null) {
+      var scope = configurationVersionDao.findAvailableDeviceScope(filter.getAvailableToOrganizationId());
+      if (scope.availableTypeIds().isEmpty() && scope.availableFamilyIds().isEmpty()) {
+        predicates.add(hcb.disjunction());
+      } else {
+        var orPredicates = new ArrayList<Predicate>();
+        if (!scope.availableTypeIds().isEmpty()) {
+          orPredicates.add(root.get(DeviceType_.id).in(scope.availableTypeIds()));
+        }
+        if (!scope.availableFamilyIds().isEmpty()) {
+          Predicate familyMatch = root.get(DeviceType_.deviceFamily).get(DeviceFamily_.id).in(scope.availableFamilyIds());
+          if (!scope.excludedTypeIds().isEmpty()) {
+            familyMatch = hcb.and(familyMatch, hcb.not(root.get(DeviceType_.id).in(scope.excludedTypeIds())));
+          }
+          orPredicates.add(familyMatch);
+        }
+        predicates.add(hcb.or(orPredicates.toArray(new Predicate[0])));
+      }
     }
     cq.where(hcb.and(predicates.toArray(new Predicate[0])));
     cq.orderBy(hcb.asc(root.get(DeviceType_.displayName)));

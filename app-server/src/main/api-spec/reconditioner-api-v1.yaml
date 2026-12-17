@@ -1327,6 +1327,12 @@ paths:
           description: Filter by device family id (unu-key).
           schema:
             type: integer
+        - name: availableOnly
+          in: query
+          required: false
+          description: If true, only returns device types for which a published workflow configuration is available for the caller's organization.
+          schema:
+            type: boolean
       responses:
         '200':
           description: Successful response - returns an array of `DeviceType` entities.

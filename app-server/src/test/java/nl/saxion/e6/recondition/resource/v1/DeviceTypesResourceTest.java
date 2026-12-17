@@ -28,6 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
@@ -116,7 +117,7 @@ class DeviceTypesResourceTest {
     when(deviceTypeMapper.mapList(domainList)).thenReturn(apiList);
 
     // Act
-    Response response = devicesResource.searchDeviceTypes(search, null);
+    Response response = devicesResource.searchDeviceTypes(search, null, null);
 
     // Assert
     assertEquals(Response.Status.OK.getStatusCode(), response.getStatus());
@@ -140,7 +141,7 @@ class DeviceTypesResourceTest {
     when(deviceTypeMapper.mapList(domainList)).thenReturn(apiList);
 
     // Act
-    Response response = devicesResource.searchDeviceTypes(null, null);
+    Response response = devicesResource.searchDeviceTypes(null, null, null);
 
     // Assert
     assertEquals(Response.Status.OK.getStatusCode(), response.getStatus());
@@ -154,10 +155,56 @@ class DeviceTypesResourceTest {
         .thenThrow(new RuntimeException("DB error"));
 
     // Act
-    Response response = devicesResource.searchDeviceTypes("error", null);
+    Response response = devicesResource.searchDeviceTypes("error", null, null);
 
     // Assert
     assertEquals(Response.Status.INTERNAL_SERVER_ERROR.getStatusCode(), response.getStatus());
+  }
+
+  @Test
+  void testSearchDeviceTypes_AvailableOnly_FiltersResults() throws Exception {
+    // Arrange
+    DeviceType dt1 = new DeviceType();
+    dt1.setId(1L);
+    List<DeviceType> domainList = List.of(dt1);
+
+    nl.saxion.e6.recondition.api.v1.model.DeviceType apiType1 =
+        new nl.saxion.e6.recondition.api.v1.model.DeviceType();
+    apiType1.setId(1L);
+
+    User user = new User();
+    Organization org = new Organization();
+    org.setId(10L);
+    user.setOrganization(org);
+
+    when(securityIdentity.isAnonymous()).thenReturn(false);
+    when(securityIdentity.getRealUser()).thenReturn(user);
+    when(deviceService.getDeviceTypes(
+            eq(DeviceType.DEFAULT_GRAPH),
+            argThat(f -> java.util.Objects.equals(f.getAvailableToOrganizationId(), 10L)),
+            any()))
+        .thenReturn(new PagedResult<>(domainList, 10, 0, 1L));
+    when(deviceTypeMapper.mapList(domainList)).thenReturn(List.of(apiType1));
+
+    // Act
+    Response response = devicesResource.searchDeviceTypes(null, null, true);
+
+    // Assert
+    assertEquals(Response.Status.OK.getStatusCode(), response.getStatus());
+    assertEquals(List.of(apiType1), response.getEntity());
+  }
+
+  @Test
+  void testSearchDeviceTypes_AvailableOnly_NoOrganizationReturnsEmpty() {
+    // Arrange
+    when(securityIdentity.isAnonymous()).thenReturn(true);
+
+    // Act
+    Response response = devicesResource.searchDeviceTypes(null, null, true);
+
+    // Assert
+    assertEquals(Response.Status.OK.getStatusCode(), response.getStatus());
+    assertEquals(List.of(), response.getEntity());
   }
 
   @Test

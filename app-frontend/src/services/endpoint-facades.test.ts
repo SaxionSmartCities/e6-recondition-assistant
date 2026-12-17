@@ -35,7 +35,9 @@ describe('endpoint service facades', () => {
     const effective = { formatVersion: 3, sections: [], sourceConfigurations: [{ id: 4, versionNumber: 1, status: 'PUBLISHED', configurationSet: { id: 2, displayName: 'Base', scopeType: 'GLOBAL' } }] };
     const configuration = vi.spyOn(appServerApi.deviceTypes, 'getEffectiveConfiguration').mockResolvedValue({ data: effective } as never);
     expect(await deviceTypesService.searchDeviceTypes('vac', 0)).toEqual([{ id: 3 }]);
-    expect(search).toHaveBeenCalledWith('vac', 0);
+    expect(search).toHaveBeenCalledWith('vac', 0, undefined);
+    expect(await deviceTypesService.searchDeviceTypes('vac', 0, true)).toEqual([{ id: 3 }]);
+    expect(search).toHaveBeenCalledWith('vac', 0, true);
     expect(await deviceTypesService.getDeviceType(3)).toEqual({ id: 3 });
     expect(get).toHaveBeenCalledWith(3);
     expect(await deviceTypesService.getEffectiveConfiguration(3)).toEqual(effective);
@@ -43,7 +45,7 @@ describe('endpoint service facades', () => {
     await deviceTypesService.getEffectiveConfiguration(3, 5);
     expect(configuration).toHaveBeenLastCalledWith(3, 5);
     await deviceTypesService.searchDeviceTypes();
-    expect(search).toHaveBeenLastCalledWith(undefined, undefined);
+    expect(search).toHaveBeenLastCalledWith(undefined, undefined, undefined);
   });
 
   it('propagates API errors instead of returning fabricated data', async () => {
