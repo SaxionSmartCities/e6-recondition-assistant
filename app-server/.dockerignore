@@ -1,0 +1,9 @@
+.gradle
+.idea
+.vscode
+build
+*.iml
+.env
+.env.local
+.DS_Store
+Thumbs.db

@@ -1,0 +1,16 @@
+.git
+.gradle
+.idea
+.vscode
+build
+*/build
+app-server/build
+app-frontend/dist
+app-frontend/node_modules
+app-frontend/coverage
+node_modules
+*.iml
+.env
+.env.local
+.DS_Store
+Thumbs.db

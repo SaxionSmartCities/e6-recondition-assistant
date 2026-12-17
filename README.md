@@ -5,10 +5,41 @@ frontend. Jobs are managed by the application and persisted in PostgreSQL; start
 
 ## Deployment prerequisites
 
+- For containerized deployment without manual host provisioning, see [Docker deployment](#docker-deployment) and [DOCKER.md](DOCKER.md).
 - Java 21 and the included Gradle wrapper; WildFly 40 for the backend.
 - PostgreSQL with a WildFly JTA datasource named `java:jboss/datasources/RA`, including a PostgreSQL JDBC driver and migration privileges.
 - An OIDC provider and matching WildFly/MicroProfile JWT configuration for authenticated operations. The checked-in issuer and public-key location are in `app-server/src/main/resources/META-INF/microprofile-config.properties`; configure these for your deployment.
 - Node.js and npm for frontend development. The Gradle frontend build provisions Node 24.16.0 and npm 11.13.0.
+
+## Docker deployment
+
+The entire application stack (PostgreSQL 17 database, WildFly 40 backend with automatic Flyway migrations, and React SPA served via Nginx reverse proxy) can be built and run using Docker Compose without installing Java, Gradle, Node.js, or PostgreSQL on the host:
+
+```bash
+docker compose up --build -d
+```
+
+To include a local Keycloak 26 identity provider for offline development:
+
+```bash
+docker compose --profile keycloak up --build -d
+```
+
+Once running, the application and its interfaces are accessible at:
+- **Web UI**: [http://localhost/](http://localhost/)
+- **API Documentation (Swagger UI)**: [http://localhost/api-docs/index.html](http://localhost/api-docs/index.html) (or direct on backend at [http://localhost:8080/ra/api-docs/index.html](http://localhost:8080/ra/api-docs/index.html))
+- **REST API**: [http://localhost/ra/api/v1/](http://localhost/ra/api/v1/) (or [http://localhost/api/v1/](http://localhost/api/v1/))
+
+See [DOCKER.md](DOCKER.md) for complete architecture details, configuration parameters, volume management, and troubleshooting.
+
+## API documentation
+
+Interactive OpenAPI (Swagger UI) documentation is packaged directly inside the backend deployment at `api-docs/index.html`:
+
+- **Docker deployment**: [http://localhost/api-docs/index.html](http://localhost/api-docs/index.html) (or [http://localhost:8080/ra/api-docs/index.html](http://localhost:8080/ra/api-docs/index.html))
+- **Standalone WildFly deployment**: [http://localhost:8080/ra/api-docs/index.html](http://localhost:8080/ra/api-docs/index.html)
+
+The underlying OpenAPI specification is maintained in `app-server/src/main/api-spec/reconditioner-api-v1.yaml` and is bundled into the WAR archive as `api-docs/openapi.yaml`.
 
 ## Build and launch
 

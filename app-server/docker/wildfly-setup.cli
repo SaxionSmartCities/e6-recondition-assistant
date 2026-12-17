@@ -1,0 +1,12 @@
+embed-server
+module add --name=org.postgresql --resources=/tmp/postgresql.jar --dependencies=javax.api,jakarta.transaction.api
+/subsystem=datasources/jdbc-driver=postgresql:add(driver-name=postgresql,driver-module-name=org.postgresql,driver-class-name=org.postgresql.Driver)
+/subsystem=datasources/data-source=RA:add(jndi-name=java:jboss/datasources/RA,driver-name=postgresql,connection-url=jdbc:postgresql://${env.DB_HOST:db}:${env.DB_PORT:5432}/${env.DB_NAME:ra},user-name=${env.DB_USER:ra},password=${env.DB_PASSWORD:ra-secret-password},enabled=true,use-java-context=true)
+/system-property=nl.saxion.e6.recondition.fileStorageRoot:add(value=${env.RA_FILE_STORAGE_ROOT:/data/ra/files})
+/system-property=nl.saxion.e6.recondition.filesUrl:add(value=${env.RA_FILES_URL:/public/files/})
+/system-property=nl.saxion.e6.recondition.security.admins:add(value=${env.RA_SECURITY_ADMINS:admin@example.test})
+/system-property=nl.saxion.e6.recondition.security.human.audience:add(value=${env.RA_SECURITY_HUMAN_AUDIENCE:account})
+/system-property=mp.jwt.verify.issuer:add(value=${env.MP_JWT_VERIFY_ISSUER:https://idm.data-ai-lab.nl/realms/recaf})
+/system-property=mp.jwt.verify.publickey.location:add(value=${env.MP_JWT_VERIFY_PUBLICKEY_LOCATION:https://idm.data-ai-lab.nl/realms/recaf/protocol/openid-connect/certs})
+/system-property=nl.saxion.e6.recondition.preview.signing-key:add(value=${env.RA_PREVIEW_SIGNING_KEY:})
+stop-embedded-server
