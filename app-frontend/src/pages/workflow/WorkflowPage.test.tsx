@@ -61,6 +61,7 @@ describe('workflow', () => {
     Object.defineProperty(navigator, 'locks', { configurable: true, value: { request: async (_name: string, _options: unknown, callback: (lock: object) => unknown) => callback({}) } });
     Object.defineProperty(crypto, 'randomUUID', { configurable: true, value: () => 'test-token' });
     vi.spyOn(workflowService, 'availability').mockResolvedValue({ available: true });
+    vi.spyOn(deviceTypesService, 'searchDeviceTypes').mockResolvedValue([]);
   });
   afterEach(() => { cleanup(); void i18n.changeLanguage('en'); });
   it('retries payload failures and caches until unmount', async () => {
