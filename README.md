@@ -50,11 +50,41 @@ The underlying OpenAPI specification is maintained in `app-server/src/main/api-s
 
 These instructions describe the intended deployment; verify the build, datasource, identity provider, role mapping and end-to-end operation in your environment.
 
+## Configuration options
+
+The backend uses Eclipse MicroProfile Config for runtime configuration. Default values are centrally defined in [`app-server/src/main/resources/META-INF/microprofile-config.properties`](app-server/src/main/resources/META-INF/microprofile-config.properties). In containerized or standalone WildFly deployments, any property can be overridden using environment variables or WildFly system properties.
+
+| Property | Default | Description |
+| --- | --- | --- |
+| `mp.jwt.verify.issuer` | `https://idm.data-ai-lab.nl/realms/recaf` | Expected OIDC JWT token issuer URL. |
+| `mp.jwt.verify.publickey.location` | `https://idm.data-ai-lab.nl/realms/recaf/protocol/openid-connect/certs` | JWKS endpoint URL for validating token signatures. |
+| `nl.saxion.e6.recondition.security.human.audience` | `account` | Required `aud` claim value in human access tokens. Reject authentication if blank or missing. |
+| `nl.saxion.e6.recondition.security.worker.audience` | `""` | Required `aud` claim value for service workers; blank or missing disables worker access. |
+| `nl.saxion.e6.recondition.security.admins` | *(empty)* | Optional comma-separated list of administrative user subjects or emails. |
+| `nl.saxion.e6.recondition.preview.signing-key` | *(none)* | Optional Base64-encoded secret (at least 32 bytes) for signing preview tokens. |
+| `nl.saxion.e6.recondition.fileStorageRoot` | `E:/Data/E6-RA/Files` | Filesystem directory for storing uploaded photos and staged evidence. |
+| `nl.saxion.e6.recondition.filesUrl` | `http://localhost:8080/public/files/` | Base public URL where uploaded files are served by the application. |
+| `nl.saxion.e6.recondition.demo.seed.enabled` | `true` | Controls automatic seeding of example vacuum cleaner configurations on first organization login. |
+
+For frontend configuration (such as `VITE_KEYCLOAK_*` and `VITE_BACKEND_API_URL`), see [app-frontend/README.md](app-frontend/README.md).
+
+### Security and token configuration
+
 Set the MicroProfile Config property `nl.saxion.e6.recondition.security.human.audience` to the intended API audience and configure the identity provider to include that exact value in human access tokens' `aud` claim. There is no default: absent, blank, missing-token or mismatched audience rejects human authentication. The separate `nl.saxion.e6.recondition.security.worker.audience` applies to service workers; configure it independently. Do not set a global JWT audience restriction that prevents either intended token type from reaching its respective policy.
 
 For preview token signing, set the optional MicroProfile Config property `nl.saxion.e6.recondition.preview.signing-key` to a Base64-encoded, cryptographically random secret of at least 32 bytes. For example, generate one with `openssl rand -base64 32` and provision it through your deployment's secret management, not source control. Use the same key on all backend instances. Missing, invalid or short keys disable token issuance and verification; the codec does not authorize snapshots. Tokens expire after one hour. Retain the key across restarts to keep unexpired tokens valid; rotating it invalidates all existing tokens immediately, so coordinate restarts across instances and request new previews after rotation.
 
 For identity changes, configure a short access-token lifetime (for example, five minutes) and verify that the provider issues updated organization and role claims on refresh. The backend requires a valid integer `iat` for human tokens and rejects tokens older than the latest accepted token for the same issuer and subject; equal timestamps and repeated use remain valid, and requests already in progress may complete. This does not provide immediate revocation or ordering within the same second. Confirm the deployed verifier rejects expired tokens and note its allowed clock skew. The backend expects exactly one organization in the verified token and application roles in its `groups` claim. Verify audience, expiry and old/new token behavior in the deployed environment.
+
+## Example data seeding
+
+The application provides an automated mechanism to seed example configuration sets and reconditioning rules without coupling schema migrations to specific tenant data or identity provider instances.
+
+- **Flyway scope**: Flyway migrations (`V000` through `V003`) manage database DDL and immutable system-wide reference catalogues (`device_family`, `device_type`, `risk_characteristic`). Tenant-specific data and sample configurations are excluded from migrations.
+- **On-demand initialization**: When a user authenticates via OIDC for the first time, local identity reconciliation creates the user record and raises a CDI `UserFirstLoginEvent`.
+- **Demo seed service**: `DemoConfigurationSeedService` listens for this event after transaction success (`AFTER_SUCCESS`). It checks whether the user's organization already contains configuration sets. If no configurations exist, it automatically provisions sample vacuum cleaner workflow configurations (including section definitions, rules, and configuration sets/versions for *Household vacuum cleaners* and *Water vacuum cleaners*).
+- **Idempotency**: If the organization already has configurations, seeding is skipped.
+- **Configuration toggle**: Set `nl.saxion.e6.recondition.demo.seed.enabled=false` to disable automatic example seeding (for example, in production environments or when starting with a clean slate for custom authoring). Defaults to `true`.
 
 ## Jobs and data
 
