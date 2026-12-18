@@ -44,6 +44,16 @@ public class DeviceTypeDao extends AbstractDao<DeviceType, Long> {
         .setParameter("family", family).getResultList();
   }
 
+  public Optional<DeviceType> findByDisplayNameAndFamily(String displayName, Long familyId) {
+    return em.createQuery(
+            "select t from DeviceType t where t.displayName = :displayName and t.deviceFamily.id = :familyId",
+            DeviceType.class)
+        .setParameter("displayName", displayName)
+        .setParameter("familyId", familyId)
+        .getResultStream()
+        .findFirst();
+  }
+
   /**
    * Lists device categories according specific criteria.
    *

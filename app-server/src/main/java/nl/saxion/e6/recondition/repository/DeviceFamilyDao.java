@@ -38,6 +38,15 @@ public class DeviceFamilyDao extends AbstractDao<DeviceFamily, Long> {
     return Optional.ofNullable(em.find(DeviceFamily.class, id, LockModeType.PESSIMISTIC_WRITE));
   }
 
+  public Optional<DeviceFamily> findByDisplayName(String displayName) {
+    return em.createQuery(
+            "select f from DeviceFamily f where f.displayName = :displayName",
+            DeviceFamily.class)
+        .setParameter("displayName", displayName)
+        .getResultStream()
+        .findFirst();
+  }
+
   public List<String> listEuCategories(boolean useEu10, boolean standardOnly) {
     var cb = em.getCriteriaBuilder();
     var cq = cb.createQuery(String.class);

@@ -67,6 +67,8 @@ class ConfigurationAuthoringPostgresTest {
       sql.execute("INSERT INTO configuration_set(id, device_type_id, scope_type, display_name, created_at, created_by) VALUES (1, 1, 'GLOBAL', 'Global', now(), 1)");
       sql.execute("INSERT INTO configuration_version(id, configuration_set_id, version_number, status, record_version, created_at, created_by) VALUES (100, 1, 1, 'DRAFT', 0, now(), 1)");
       sql.execute("INSERT INTO config_section_definition(section_key, display_name, phase_type, record_version, created_at, created_by) VALUES ('mixed', 'Mixed', 'INSPECTION', 0, now(), 1), ('empty', 'Empty', 'SAFETY_CHECK', 0, now(), 1)");
+      sql.execute("SELECT setval('configuration_set_id_seq', 100)");
+      sql.execute("SELECT setval('configuration_version_id_seq', 200)");
     }
     factory = Persistence.createEntityManagerFactory("migration-metadata", Map.of(
         "jakarta.persistence.nonJtaDataSource", source, "hibernate.hbm2ddl.auto", "validate",

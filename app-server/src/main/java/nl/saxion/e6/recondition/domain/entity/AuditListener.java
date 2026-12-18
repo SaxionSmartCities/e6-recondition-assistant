@@ -29,8 +29,12 @@ public class AuditListener {
       audit = new Audit();
       auditable.setAudit(audit);
     }
-    audit.setCreatedAt(Instant.now());
-    audit.setCreatedBy(getCurrentUser());
+    if (audit.getCreatedAt() == null) {
+      audit.setCreatedAt(Instant.now());
+    }
+    if (audit.getCreatedBy() == null) {
+      audit.setCreatedBy(getCurrentUser());
+    }
     //		JpaInjectHelper helper = CDI.current().select(JpaInjectHelper.class).get();
     //		target.setCreatedBy(helper.getSecurityIdentity().getRealUser());
     //    audit.setCreatedBy(LoggedUser.get());
@@ -49,7 +53,10 @@ public class AuditListener {
     Auditable auditable = (Auditable) entity;
     Audit audit = auditable.getAudit();
     audit.setModifiedAt(Instant.now());
-    audit.setModifiedBy(getCurrentUser());
+    User currentUser = getCurrentUser();
+    if (currentUser != null || audit.getModifiedBy() == null) {
+      audit.setModifiedBy(currentUser);
+    }
     //		JpaInjectHelper helper = CDI.current().select(JpaInjectHelper.class).get();
     //		target.setModifiedBy(helper.getSecurityIdentity().getRealUser());
     //    audit.setModifiedBy(ActiveUser.get().getRealUser());

@@ -75,7 +75,7 @@ docker compose up --build -d
 
 This performs multi-stage builds for both backend (`ra-backend`) and frontend (`ra-frontend`) without requiring host Java, Gradle, or Node.js installations:
 1. `ra-db` starts PostgreSQL 17 and runs `pg_isready` health checks.
-2. `ra-backend` waits for `ra-db` to become healthy, establishes JTA datasource `java:jboss/datasources/RA`, runs Flyway database migrations (`V000` through `V004`), and deploys `ra.war`.
+2. `ra-backend` waits for `ra-db` to become healthy, establishes JTA datasource `java:jboss/datasources/RA`, runs Flyway database migrations (`V000` through `V003`), and deploys `ra.war`.
 3. `ra-frontend` starts Nginx, serves the bundled React SPA, and proxies API calls to WildFly.
 
 ### 3.3 Access the Application

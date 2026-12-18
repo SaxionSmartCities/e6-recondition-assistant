@@ -10,6 +10,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import jakarta.enterprise.event.Event;
 import jakarta.transaction.Transactional;
 
 import java.lang.reflect.Field;
@@ -20,6 +21,7 @@ import nl.saxion.e6.recondition.domain.OrgStatusType;
 import nl.saxion.e6.recondition.domain.entity.Organization;
 import nl.saxion.e6.recondition.domain.entity.User;
 import nl.saxion.e6.recondition.domain.UserStatusType;
+import nl.saxion.e6.recondition.domain.event.UserFirstLoginEvent;
 import nl.saxion.e6.recondition.exceptions.InvalidTokenClaimsException;
 import nl.saxion.e6.recondition.repository.OrganizationDao;
 import nl.saxion.e6.recondition.repository.UserDao;
@@ -32,6 +34,7 @@ class IdentityReconciliationTest {
     private UserDao userDao;
     private OrganizationDao organizationDao;
     private OrganizationService organizationDependency;
+    private Event<UserFirstLoginEvent> userFirstLoginEvent;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -40,8 +43,10 @@ class IdentityReconciliationTest {
         userDao = mock(UserDao.class);
         organizationDao = mock(OrganizationDao.class);
         organizationDependency = mock(OrganizationService.class);
+        userFirstLoginEvent = mock(Event.class);
         inject(userService, "userDao", userDao);
         inject(userService, "organizationService", organizationDependency);
+        inject(userService, "userFirstLoginEvent", userFirstLoginEvent);
         inject(organizationService, "organizationDao", organizationDao);
     }
 
@@ -76,6 +81,7 @@ class IdentityReconciliationTest {
         assertEquals(Long.valueOf(100L), result.getLatestAcceptedIat());
         verify(userDao, never()).save(any());
         verify(userDao).flush();
+        verify(userFirstLoginEvent, never()).fire(any());
     }
 
     @Test
@@ -100,6 +106,7 @@ class IdentityReconciliationTest {
         assertEquals(Long.valueOf(100L), result.getLatestAcceptedIat());
         verify(userDao).save(result);
         verify(userDao).flush();
+        verify(userFirstLoginEvent).fire(any(UserFirstLoginEvent.class));
     }
 
     @Test

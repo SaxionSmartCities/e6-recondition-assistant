@@ -1,6 +1,7 @@
 package nl.saxion.e6.recondition.service;
 
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.event.Event;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import jakarta.validation.ConstraintViolationException;
@@ -46,6 +47,7 @@ public class UserService {
 
   @Inject private UserDao userDao;
   @Inject private OrganizationService organizationService;
+  @Inject private Event<nl.saxion.e6.recondition.domain.event.UserFirstLoginEvent> userFirstLoginEvent;
 
   public Optional<Organization> getOrganizationByManagedId(String managedId) {
     return organizationService.getOrganizationByManagedId(managedId);
@@ -95,6 +97,9 @@ public class UserService {
         result = changed ? updateUser(user) : user;
       }
       userDao.flush();
+      if (existing.isEmpty() && userFirstLoginEvent != null) {
+        userFirstLoginEvent.fire(new nl.saxion.e6.recondition.domain.event.UserFirstLoginEvent(result));
+      }
       return result;
     } catch (BadRequestException | NotFoundException e) {
       throw new IllegalStateException("Cannot synchronize token user", e);

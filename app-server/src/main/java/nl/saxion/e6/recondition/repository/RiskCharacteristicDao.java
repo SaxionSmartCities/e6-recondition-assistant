@@ -35,6 +35,13 @@ public class RiskCharacteristicDao extends AbstractDao<RiskCharacteristic, Long>
                 .getResultList();
     }
 
+    public Optional<RiskCharacteristic> findByCode(String code) {
+        return em.createQuery("select r from RiskCharacteristic r where r.code = :code", RiskCharacteristic.class)
+                .setParameter("code", code)
+                .getResultStream()
+                .findFirst();
+    }
+
     public boolean isReferenced(Long id) {
         return em.createQuery("select count(f) from DeviceFamily f join f.riskCharacteristics r where r.id = :id", Long.class)
                 .setParameter("id", id).getSingleResult() > 0

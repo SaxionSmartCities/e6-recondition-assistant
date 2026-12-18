@@ -17,22 +17,16 @@ class SeedIntegrityPostgresTest {
       try (var connection = database.source().getConnection();
           var statement = connection.createStatement();
           var result = statement.executeQuery(
-              "SELECT EXISTS (SELECT 1 FROM app_user u"
-                  + " JOIN organization o ON o.id = u.organization_id"
-                  + " WHERE o.code = 'Recas' AND u.email = 'supervisor1@recas.nl'),"
-                  + " EXISTS (SELECT 1 FROM config_section_rule sr"
-                  + " JOIN configuration_section s ON s.id = sr.configuration_section_id"
-                  + " JOIN rule r ON r.id = sr.rule_id"
-                  + " JOIN configuration_version v ON v.id = s.configuration_version_id"
-                  + " JOIN configuration_set cs ON cs.id = v.configuration_set_id"
-                  + " JOIN organization o ON o.id = cs.organization_id"
-                  + " JOIN device_type dt ON dt.id = cs.device_type_id"
-                  + " WHERE o.code = 'Recas' AND dt.display_name = 'Water vacuum cleaner'"
-                  + " AND v.status = 'PUBLISHED' AND s.section_definition = 'visual-inspection'"
-                  + " AND r.rule_key = 'serial_number' AND r.organization_id = o.id)")) {
+              "SELECT EXISTS (SELECT 1 FROM device_type dt"
+                  + " JOIN device_family df ON df.id = dt.device_family"
+                  + " WHERE df.display_name = 'Vacuum Cleaners' AND dt.display_name = 'Water vacuum cleaner'),"
+                  + " EXISTS (SELECT 1 FROM risk_characteristic_device_family rcf"
+                  + " JOIN risk_characteristic rc ON rc.id = rcf.risk_characteristic_id"
+                  + " JOIN device_family df ON df.id = rcf.device_family_id"
+                  + " WHERE df.display_name = 'Vacuum Cleaners' AND rc.code = 'MAINS_VOLTAGE_EXPOSURE')")) {
         assertTrue(result.next());
-        assertTrue(result.getBoolean(1), "seeded supervisor belongs to Recas");
-        assertTrue(result.getBoolean(2), "seeded water vacuum configuration contains its inspection rule");
+        assertTrue(result.getBoolean(1), "seeded water vacuum cleaner belongs to Vacuum Cleaners");
+        assertTrue(result.getBoolean(2), "seeded family risk characteristic links Vacuum Cleaners to mains voltage");
       }
     }
   }
