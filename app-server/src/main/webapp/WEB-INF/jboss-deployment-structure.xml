@@ -2,10 +2,8 @@
 <jboss-deployment-structure>
     <deployment>
         <dependencies>
+            <!-- Required for startup database migrations with Flyway -->
             <module name="org.hibernate" />
-            <module name="jdk.management" />
-            <module name="jdk.unsupported" />
-            <module name="sun.jdk" />
         </dependencies>
     </deployment>
 </jboss-deployment-structure>
