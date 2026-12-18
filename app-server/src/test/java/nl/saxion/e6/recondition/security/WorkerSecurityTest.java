@@ -8,10 +8,9 @@ import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.core.SecurityContext;
 import java.lang.reflect.Field;
 import java.util.Set;
-import nl.saxion.e6.recondition.config.SecurityConfiguration;
+
 import org.eclipse.microprofile.jwt.JsonWebToken;
 import org.junit.jupiter.api.Test;
-import org.slf4j.Logger;
 
 class WorkerSecurityTest {
   private void set(Object target, String name, Object value) throws Exception {
