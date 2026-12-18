@@ -64,7 +64,7 @@ The backend uses Eclipse MicroProfile Config for runtime configuration. Default 
 | `nl.saxion.e6.recondition.preview.signing-key` | *(none)* | Optional Base64-encoded secret (at least 32 bytes) for signing preview tokens. |
 | `nl.saxion.e6.recondition.fileStorageRoot` | `E:/Data/E6-RA/Files` | Filesystem directory for storing uploaded photos and staged evidence. |
 | `nl.saxion.e6.recondition.filesUrl` | `http://localhost:8080/public/files/` | Base public URL where uploaded files are served by the application. |
-| `nl.saxion.e6.recondition.demo.seed.enabled` | `true` | Controls automatic seeding of example vacuum cleaner configurations on first organization login. |
+| `nl.saxion.e6.recondition.demo.seed.enabled` | `true` | Controls automatic seeding of example vacuum cleaner configurations on first supervisor or administrator login. |
 
 For frontend configuration (such as `VITE_KEYCLOAK_*` and `VITE_BACKEND_API_URL`), see [app-frontend/README.md](app-frontend/README.md).
 
@@ -82,7 +82,8 @@ The application provides an automated mechanism to seed example configuration se
 
 - **Flyway scope**: Flyway migrations (`V000` through `V003`) manage database DDL and immutable system-wide reference catalogues (`device_family`, `device_type`, `risk_characteristic`). Tenant-specific data and sample configurations are excluded from migrations.
 - **On-demand initialization**: When a user authenticates via OIDC for the first time, local identity reconciliation creates the user record and raises a CDI `UserFirstLoginEvent`.
-- **Demo seed service**: `DemoConfigurationSeedService` listens for this event after transaction success (`AFTER_SUCCESS`). It checks whether the user's organization already contains configuration sets. If no configurations exist, it automatically provisions sample vacuum cleaner workflow configurations (including section definitions, rules, and configuration sets/versions for *Household vacuum cleaners* and *Water vacuum cleaners*).
+- **Role-restricted demo seeding**: `DemoConfigurationSeedService` listens for this event after transaction success (`AFTER_SUCCESS`). It checks whether the user holds a supervisor or administrator role (`SUPERVISOR` or `ADMINISTRATOR`) and whether the user's organization already contains configuration sets. If no configurations exist and the user is an authorized supervisor/admin, it automatically provisions sample vacuum cleaner workflow configurations (including section definitions, rules, and configuration sets/versions for *Household vacuum cleaners* and *Water vacuum cleaners*).
+- **Deferred seeding**: If an operator or technician logs in first, seeding is skipped. Seeding will run seamlessly when a supervisor or administrator subsequently authenticates for that organization for the first time.
 - **Idempotency**: If the organization already has configurations, seeding is skipped.
 - **Configuration toggle**: Set `nl.saxion.e6.recondition.demo.seed.enabled=false` to disable automatic example seeding (for example, in production environments or when starting with a clean slate for custom authoring). Defaults to `true`.
 

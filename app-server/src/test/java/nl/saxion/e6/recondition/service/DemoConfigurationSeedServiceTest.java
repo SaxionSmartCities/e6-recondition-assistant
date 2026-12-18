@@ -14,6 +14,7 @@ import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Field;
 import java.util.Optional;
+import java.util.Set;
 import nl.saxion.e6.recondition.domain.entity.ConfigSectionDefinition;
 import nl.saxion.e6.recondition.domain.entity.ConfigSectionRule;
 import nl.saxion.e6.recondition.domain.entity.ConfigurationSection;
@@ -191,7 +192,59 @@ class DemoConfigurationSeedServiceTest {
     verify(configurationSetDao, never()).save(any());
   }
 
+  @Test
+  void seedOrganizationIfNeededSkipsWhenUserIsNotSupervisorOrAdmin() throws Exception {
+    User noRolesUser = createUser(100L, 200L, Set.of());
+    assertFalse(seedService.seedOrganizationIfNeeded(noRolesUser));
+
+    User operatorUser = createUser(101L, 200L, Set.of("operator"));
+    assertFalse(seedService.seedOrganizationIfNeeded(operatorUser));
+
+    User technicianUser = createUser(102L, 200L, Set.of("technician"));
+    assertFalse(seedService.seedOrganizationIfNeeded(technicianUser));
+
+    User nullRolesUser = createUser(103L, 200L);
+    inject(nullRolesUser, "roles", null);
+    assertFalse(seedService.seedOrganizationIfNeeded(nullRolesUser));
+
+    verify(configurationSetDao, never()).hasConfigurationsForOrganization(anyLong());
+  }
+
+  @Test
+  void seedOrganizationIfNeededSucceedsForAdministrator() {
+    User adminUser = createUser(100L, 200L, Set.of("administrator"));
+    when(configurationSetDao.hasConfigurationsForOrganization(200L)).thenReturn(false);
+
+    DeviceFamily family = new DeviceFamily();
+    family.setId(10L);
+    family.setDisplayName("Vacuum Cleaners");
+    when(deviceFamilyDao.findByDisplayName("Vacuum Cleaners")).thenReturn(Optional.of(family));
+
+    DeviceType type = new DeviceType();
+    type.setId(20L);
+    type.setDisplayName("Water vacuum cleaner");
+    when(deviceTypeDao.findByDisplayNameAndFamily("Water vacuum cleaner", 10L))
+        .thenReturn(Optional.of(type));
+
+    when(riskCharacteristicDao.findByCode(anyString())).thenReturn(Optional.empty());
+    when(configSectionDefinitionDao.find(anyString())).thenReturn(Optional.empty());
+    when(configSectionDefinitionDao.save(any())).thenAnswer(inv -> inv.getArgument(0));
+    when(ruleDao.save(any())).thenAnswer(inv -> inv.getArgument(0));
+    when(configurationSetDao.save(any())).thenAnswer(inv -> inv.getArgument(0));
+    when(configurationVersionDao.save(any())).thenAnswer(inv -> inv.getArgument(0));
+    when(configurationSectionDao.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+    boolean seeded = seedService.seedOrganizationIfNeeded(adminUser);
+
+    assertTrue(seeded);
+    verify(configurationSetDao, times(2)).save(any(ConfigurationSet.class));
+  }
+
   private User createUser(Long userId, Long orgId) {
+    return createUser(userId, orgId, Set.of("supervisor"));
+  }
+
+  private User createUser(Long userId, Long orgId, Set<String> roles) {
     Organization org = new Organization();
     org.setId(orgId);
     org.setCode("test-org");
@@ -199,8 +252,11 @@ class DemoConfigurationSeedServiceTest {
 
     User user = new User();
     user.setId(userId);
-    user.setEmail("supervisor@test.org");
+    user.setEmail("user@test.org");
     user.setOrganization(org);
+    if (roles != null) {
+      user.setRoles(roles);
+    }
     return user;
   }
 

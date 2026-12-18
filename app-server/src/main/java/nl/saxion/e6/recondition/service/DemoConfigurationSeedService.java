@@ -12,6 +12,7 @@ import java.util.Optional;
 import nl.saxion.e6.recondition.domain.ConfigSetScopeType;
 import nl.saxion.e6.recondition.domain.ConfigVersionStateType;
 import nl.saxion.e6.recondition.domain.OverrideModeType;
+import nl.saxion.e6.recondition.domain.RoleType;
 import nl.saxion.e6.recondition.domain.RuleType;
 import nl.saxion.e6.recondition.domain.WorkflowPhaseType;
 import nl.saxion.e6.recondition.domain.entity.Audit;
@@ -43,7 +44,7 @@ import org.slf4j.Logger;
 
 /**
  * Service that observes user first-login events and seeds default demo configuration sets and rules
- * for their organization if no configurations exist yet.
+ * for their organization if no configurations exist yet and the user has a supervisor or administrator role.
  */
 @ApplicationScoped
 public class DemoConfigurationSeedService {
@@ -80,6 +81,12 @@ public class DemoConfigurationSeedService {
     if (user == null || user.getOrganization() == null || user.getOrganization().getId() == null) {
       return false;
     }
+    if (!isSupervisorOrAdmin(user)) {
+      log.debug(
+          "User {} does not have supervisor or administrator role; skipping demo configuration seed.",
+          user.getEmail());
+      return false;
+    }
     Organization organization = user.getOrganization();
     Long organizationId = organization.getId();
 
@@ -88,7 +95,7 @@ public class DemoConfigurationSeedService {
     }
 
     log.info(
-        "Seeding demo configuration for organization {} ({}) triggered by user {}",
+        "Seeding demo configuration for organization {} ({}) triggered by supervisor/admin {}",
         organization.getDisplayName(),
         organization.getCode(),
         user.getEmail());
@@ -99,6 +106,17 @@ public class DemoConfigurationSeedService {
       log.error("Failed to seed demo configuration for organization {}", organization.getId(), e);
       return false;
     }
+  }
+
+  private boolean isSupervisorOrAdmin(User user) {
+    if (user == null || user.getRoles() == null) {
+      return false;
+    }
+    return user.getRoles().stream()
+        .anyMatch(
+            role ->
+                RoleType.SUPERVISOR.name().equalsIgnoreCase(role)
+                    || RoleType.ADMINISTRATOR.name().equalsIgnoreCase(role));
   }
 
   private boolean seedVacuumCleanerExample(User user, Organization organization) {

@@ -101,9 +101,10 @@ class DemoConfigurationSeedPostgresTest {
 
   @Test
   void seedsOrganizationConfigurationsOnFirstLoginAndIsIdempotent() throws Exception {
-    // 1. Setup organization and user in database
+    // 1. Setup organization, supervisor, and operator in database
     long orgId = 888L;
-    long userId = 999L;
+    long supervisorId = 999L;
+    long operatorId = 998L;
     try (Connection connection = database.source().getConnection();
         var statement = connection.createStatement()) {
       statement.execute(
@@ -111,22 +112,34 @@ class DemoConfigurationSeedPostgresTest {
               + "VALUES (" + orgId + ", 'Recas', 'Reconditioning Assistant Service', 'recas.nl', 'managed-recas', 'ACTIVE', 0)");
       statement.execute(
           "INSERT INTO app_user(id, organization_id, email, issuer, subject, display_name, status) "
-              + "VALUES (" + userId + ", " + orgId + ", 'supervisor1@recas.nl', 'https://idm.data-ai-lab.nl/realms/recaf', 'sub-sup-1', 'Jon Super', 'ACTIVE')");
+              + "VALUES (" + supervisorId + ", " + orgId + ", 'supervisor1@recas.nl', 'https://idm.data-ai-lab.nl/realms/recaf', 'sub-sup-1', 'Jon Super', 'ACTIVE')");
+      statement.execute(
+          "INSERT INTO user_role(user_id, role_name) VALUES (" + supervisorId + ", 'supervisor')");
+      statement.execute(
+          "INSERT INTO app_user(id, organization_id, email, issuer, subject, display_name, status) "
+              + "VALUES (" + operatorId + ", " + orgId + ", 'operator1@recas.nl', 'https://idm.data-ai-lab.nl/realms/recaf', 'sub-op-1', 'Jon Operator', 'ACTIVE')");
+      statement.execute(
+          "INSERT INTO user_role(user_id, role_name) VALUES (" + operatorId + ", 'operator')");
     }
 
-    User supervisor = em.find(User.class, userId);
+    User operator = em.find(User.class, operatorId);
+    assertNotNull(operator);
+    assertFalse(seedService.seedOrganizationIfNeeded(operator), "Operator first login must not trigger seed");
+    assertFalse(configurationSetDao.hasConfigurationsForOrganization(orgId));
+
+    User supervisor = em.find(User.class, supervisorId);
     assertNotNull(supervisor);
     assertEquals(orgId, supervisor.getOrganization().getId());
 
     // Initially organization has no configurations
     assertFalse(configurationSetDao.hasConfigurationsForOrganization(orgId));
 
-    // 2. Perform seed
+    // 2. Perform seed with supervisor
     em.getTransaction().begin();
     boolean seeded = seedService.seedOrganizationIfNeeded(supervisor);
     em.getTransaction().commit();
 
-    assertTrue(seeded, "First login must seed organization");
+    assertTrue(seeded, "Supervisor first login must seed organization");
     assertTrue(configurationSetDao.hasConfigurationsForOrganization(orgId));
 
     // 3. Verify seeded records in database
