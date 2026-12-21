@@ -1,19 +1,38 @@
 # Reconditioning Assistant
 
-The Reconditioning Assistant supports guided reconditioning of devices through a Jakarta EE backend and a React 
-frontend. Jobs are managed by the application and persisted in PostgreSQL; starting or advancing a job invokes transactional application services.
+The **Guided Reconditioning Application** supports non-technical staff in repair shops and waste collection centers to safely and effectively inspect, test, and recondition second-hand electrical and electronic devices.
+
+Built around the guiding principle of **"replacing skill with system"**, the application absorbs technical complexity so operators on the shop floor do not need diagnostic or engineering expertise. Instead, they follow clear, observation-based, step-by-step workflows with visual instructions and constrained choices (such as binary Yes/No confirmations). When unexpected conditions or safety hazards occur, built-in safety gates and quality controls automatically halt the process and escalate the job to technicians or supervisors.
+
+Key capabilities include:
+- **Guided Workflows**: Step-by-step inspection and testing paths with automated branching and mandatory quality and safety gates.
+- **Cognitive & Visual Guidance**: Contextual instructions, visual references, and photo evidence capture designed for touch-first shop-floor tablets.
+- **Decision Control & Error Prevention**: Constrained selections and automated validation to eliminate guesswork.
+- **Safety & Escalation Handling**: Immediate locking on safety failures and structured escalation resolution workflows for technicians and supervisors.
+- **Configuration & Simulation**: Desktop management tools for supervisors to author rules, manage configuration inheritance, and simulate workflows before publishing.
+
+### Screenshots
+
+Explore key views of the application:
+- **[Landing Page](docs/images/landing-page.png)**: Device intake, active job resumption, and workflow queue monitoring.
+- **[Guided Workflow](docs/images/workflow.png)**: Touch-first operator interface presenting step-by-step inspection instructions and decision gates.
+- **[Workflow Simulation](docs/images/workflow-simulation.png)**: Interactive preview tool for supervisors to simulate and test reconditioning workflows.
+- **[Effective Configuration](docs/images/effective-configuration.png)**: Configuration authoring interface detailing rules, sections, and configuration inheritance.
 
 ## Deployment prerequisites
 
+The application combines a Jakarta EE backend and a React frontend. Jobs are managed by the application and persisted in PostgreSQL; starting or advancing a job invokes transactional application services.
+
 - For containerized deployment without manual host provisioning, see [Docker deployment](#docker-deployment) and [DOCKER.md](DOCKER.md).
-- Java 21 and the included Gradle wrapper; WildFly 40 for the backend.
+- Java 21 and the included Gradle wrapper; WildFly 42 for the backend.
 - PostgreSQL with a WildFly JTA datasource named `java:jboss/datasources/RA`, including a PostgreSQL JDBC driver and migration privileges.
 - An OIDC provider and matching WildFly/MicroProfile JWT configuration for authenticated operations. The checked-in issuer and public-key location are in `app-server/src/main/resources/META-INF/microprofile-config.properties`; configure these for your deployment.
 - Node.js and npm for frontend development. The Gradle frontend build provisions Node 24.16.0 and npm 11.13.0.
 
 ## Docker deployment
 
-The entire application stack (PostgreSQL 17 database, WildFly 40 backend with automatic Flyway migrations, and React SPA served via Nginx reverse proxy) can be built and run using Docker Compose without installing Java, Gradle, Node.js, or PostgreSQL on the host:
+The entire application stack (PostgreSQL 17 database, WildFly 42 backend with automatic Flyway migrations, and React 
+SPA served via Nginx reverse proxy) can be built and run using Docker Compose without installing Java, Gradle, Node.js, or PostgreSQL on the host:
 
 ```bash
 docker compose up --build -d

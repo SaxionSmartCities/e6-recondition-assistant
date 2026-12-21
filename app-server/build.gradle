@@ -9,42 +9,42 @@ def postgresTestEnvKeys = ['TEST_POSTGRES_URL', 'TEST_POSTGRES_USER', 'TEST_POST
 
 dependencies {
     // Import WildFly BOM for version management
-    providedCompile platform('org.wildfly.bom:wildfly-ee:40.0.0.Final')
+    providedCompile platform('org.wildfly.bom:wildfly-ee:42.0.1.Final')
 
     providedCompile 'jakarta.platform:jakarta.jakartaee-api:11.0.0'
     providedCompile 'org.eclipse.microprofile.config:microprofile-config-api:3.1.2'
     providedCompile 'org.eclipse.microprofile.jwt:microprofile-jwt-auth-api:2.2'
-    providedCompile 'org.hibernate.orm:hibernate-core:7.3.2.Final'
+    providedCompile 'org.hibernate.orm:hibernate-core:7.4.13.Final'
     providedCompile('com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.21.3')
 
     implementation 'org.apache.commons:commons-lang3:3.19.0'
-    implementation 'commons-codec:commons-codec:1.18.0'
+    implementation 'commons-codec:commons-codec:1.23.0'
     implementation 'org.slf4j:slf4j-api:2.0.17'
     implementation "org.mapstruct:mapstruct:${mapstructVersion}"
     implementation 'io.swagger:swagger-annotations:1.6.16'
     implementation("org.openapitools:jackson-databind-nullable:0.2.12")
-    implementation 'org.flywaydb:flyway-core:11.15.0'
-    implementation 'org.flywaydb:flyway-database-postgresql:11.15.0'
+    implementation 'org.flywaydb:flyway-core:11.20.3'
+    implementation 'org.flywaydb:flyway-database-postgresql:11.20.3'
 
     annotationProcessor "org.hibernate.orm:hibernate-processor:7.3.8.Final"
     annotationProcessor "org.mapstruct:mapstruct-processor:${mapstructVersion}"
     
     // Testing
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
-    testImplementation 'org.postgresql:postgresql:42.7.7'
+    testImplementation 'org.postgresql:postgresql:42.7.11'
     testImplementation 'org.mockito:mockito-core:5.14.2'
     testImplementation 'org.mockito:mockito-junit-jupiter:5.14.2'
     testImplementation 'org.jboss.weld:weld-junit5:4.0.5.Final'
     testImplementation 'org.jboss.narayana.jta:cdi:7.3.4.Final'
     testImplementation 'org.jboss.narayana.jta:narayana-jta:7.3.4.Final'
-    testImplementation 'com.h2database:h2:2.3.232'
+    testImplementation 'com.h2database:h2:2.5.252'
 
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
-    testRuntimeOnly 'org.jboss.resteasy:resteasy-core:6.2.19.Final'
-    testRuntimeOnly 'org.jboss.resteasy:resteasy-client:6.2.19.Final'
-    testRuntimeOnly 'org.hibernate.validator:hibernate-validator:9.1.0.Final'
+    testRuntimeOnly 'org.jboss.resteasy:resteasy-core:7.0.6.Final'
+    testRuntimeOnly 'org.jboss.resteasy:resteasy-client:7.0.6.Final'
+    testRuntimeOnly 'org.hibernate.validator:hibernate-validator:9.1.6.Final'
     testRuntimeOnly 'org.glassfish.expressly:expressly:5.0.0'
-    testRuntimeOnly 'org.eclipse.parsson:parsson:1.1.7'
+    testRuntimeOnly 'org.eclipse.parsson:parsson:1.1.9'
 }
 
 sourceSets.main.java.srcDir layout.buildDirectory.dir('generated/sources/openapi')
