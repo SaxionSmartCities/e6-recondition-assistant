@@ -1,6 +1,6 @@
 plugins {
     id 'war'
-    id "org.openapi.generator" version "7.27.0"
+    id "org.openapi.generator" version "7.28.0"
 }
 
 def openApiSpec = "$projectDir/src/main/api-spec/reconditioner-api-v1.yaml"
