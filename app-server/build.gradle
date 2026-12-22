@@ -17,7 +17,7 @@ dependencies {
     providedCompile 'org.hibernate.orm:hibernate-core:7.4.13.Final'
     providedCompile('com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.21.3')
 
-    implementation 'org.apache.commons:commons-lang3:3.19.0'
+    implementation 'org.apache.commons:commons-lang3:3.22.0'
     implementation 'commons-codec:commons-codec:1.23.0'
     implementation 'org.slf4j:slf4j-api:2.0.17'
     implementation "org.mapstruct:mapstruct:${mapstructVersion}"
