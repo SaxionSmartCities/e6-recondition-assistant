@@ -42,7 +42,7 @@ dependencies {
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
     testRuntimeOnly 'org.jboss.resteasy:resteasy-core:7.0.6.Final'
     testRuntimeOnly 'org.jboss.resteasy:resteasy-client:7.0.6.Final'
-    testRuntimeOnly 'org.hibernate.validator:hibernate-validator:9.1.6.Final'
+    testRuntimeOnly 'org.hibernate.validator:hibernate-validator:9.2.0.Final'
     testRuntimeOnly 'org.glassfish.expressly:expressly:5.0.0'
     testRuntimeOnly 'org.eclipse.parsson:parsson:1.1.9'
 }
