@@ -29,15 +29,15 @@ const renderLandingPage = () => {
   );
 };
 
-const mockAuth = (user: OidcUser | null) =>
+const mockAuth = (user: OidcUser | null, loading = false, initialized = true) =>
   vi.spyOn(AuthModule, 'useAuth').mockReturnValue({
     user,
     login: vi.fn(),
     logout: vi.fn(),
     register: vi.fn(),
     refresh: vi.fn(),
-    loading: false,
-    initialized: true,
+    loading,
+    initialized,
     initAuth: vi.fn().mockResolvedValue(true),
     keycloak: {} as unknown as Keycloak,
     hasValidToken: vi.fn().mockReturnValue(user != null),
@@ -76,6 +76,20 @@ describe('LandingPage Integration', () => {
     expect(screen.getByText(/Standardized, Traceable & Guided Reconditioning/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Sign In via Keycloak IAM/i })).toBeInTheDocument();
     expect(screen.queryByText(/Perspective:/i)).not.toBeInTheDocument();
+  });
+
+  it('renders loader while authentication is initializing', () => {
+    mockAuth(null, false, false);
+    renderLandingPage();
+    expect(screen.getByLabelText(/Please wait\.\.\./i)).toBeInTheDocument();
+    expect(screen.queryByText(/Standardized, Traceable & Guided Reconditioning/i)).not.toBeInTheDocument();
+  });
+
+  it('renders loader while authentication is loading', () => {
+    mockAuth(null, true, false);
+    renderLandingPage();
+    expect(screen.getByLabelText(/Please wait\.\.\./i)).toBeInTheDocument();
+    expect(screen.queryByText(/Standardized, Traceable & Guided Reconditioning/i)).not.toBeInTheDocument();
   });
 
   it('renders operator dashboard from the served queues and counts', async () => {

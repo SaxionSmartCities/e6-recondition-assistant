@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, Box, Container, LoadingOverlay, Stack } from '@mantine/core';
+import { Alert, Box, Center, Container, Loader, LoadingOverlay, Stack } from '@mantine/core';
 import { ExclamationCircleIcon } from '@heroicons/react/24/outline';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
@@ -22,7 +22,7 @@ import AssignedWorkflowJobs from './components/AssignedWorkflowJobs';
 import { workflowService } from '../../services/workflow.service';
 
 export const LandingPage: React.FC = () => {
-  const { user, login, loading: authLoading } = useAuth();
+  const { user, login, loading: authLoading, initialized } = useAuth();
   const navigate = useNavigate();
   const { t } = useTranslation();
 
@@ -169,8 +169,15 @@ export const LandingPage: React.FC = () => {
     void loadDashboardData();
   };
 
-  // If unauthenticated, show Hero Page
+  // If unauthenticated, show loader while initializing or hero page when ready
   if (!user) {
+    if (!initialized || authLoading) {
+      return (
+        <Center py="xl">
+          <Loader aria-label={t('busy')} />
+        </Center>
+      );
+    }
     return <LandingHero onLogin={login} loading={authLoading} />;
   }
 
