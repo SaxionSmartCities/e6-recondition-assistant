@@ -10,7 +10,7 @@ function Header() {
   const { user, login, logout } = useAuth();
 
   async function handleLogout() {
-    await logout({ redirectUri: window.location.origin });
+    await logout({ redirectUri: window.location.origin + (import.meta.env.BASE_URL || '/') });
   }
 
   const initial = user?.name?.charAt(0).toUpperCase() ?? '?';
@@ -53,8 +53,12 @@ function Header() {
 
               <Menu.Dropdown p="sm">
                 <Box px="xs" pb="xs">
-                  <Text fw={700} c="bright">{user.name}</Text>
-                  <Text size="sm" c="dimmed" style={{ overflowWrap: 'anywhere' }}>{user.email}</Text>
+                  <Text fw={700} c="bright">
+                    {user.name}
+                  </Text>
+                  <Text size="sm" c="dimmed" style={{ overflowWrap: 'anywhere' }}>
+                    {user.email}
+                  </Text>
                 </Box>
                 <Menu.Divider />
                 <Menu.Item color="danger" onClick={() => void handleLogout()}>

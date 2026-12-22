@@ -8,15 +8,16 @@ i18n
   .use(LanguageDetector) // Detects user language from localStorage, browser settings, etc.
   .use(initReactI18next) // Passes i18n down to react-i18next
   .init({
-    fallbackLng: 'nl',
+    fallbackLng: 'en',
     supportedLngs: ['nl', 'en'],
     defaultNS: 'translation',
 
     backend: {
       // Cache-busting in development by adding a date
-      loadPath: import.meta.env.DEV ? '/locales/{{lng}}/{{ns}}.json?v=' + Date.now() : '/locales/{{lng}}/{{ns}}.json',
+      loadPath: import.meta.env.DEV
+        ? '/locales/{{lng}}/{{ns}}.json?v=' + Date.now()
+        : `${import.meta.env.BASE_URL}locales/{{lng}}/{{ns}}.json`,
     },
-
     detection: {
       order: ['localStorage', 'navigator', 'htmlTag'],
       caches: ['localStorage'], // Saves user language selection

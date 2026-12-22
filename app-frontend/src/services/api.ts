@@ -17,7 +17,10 @@ import { DeviceTypesApi } from '@api/api/device-types-api';
 import { OrganizationsApi } from '@api/api/organizations-api';
 import { Configuration } from '@api/configuration';
 
-const backendUrl = import.meta.env.VITE_BACKEND_API_URL || import.meta.env.VITE_API_BASE_URL || '';
+const basePath = import.meta.env.BASE_URL ? import.meta.env.BASE_URL.replace(/\/+$/, '') : '';
+const backendUrl =
+  import.meta.env.VITE_BACKEND_API_URL || import.meta.env.VITE_API_BASE_URL || basePath;
+
 export const BACKEND_URL = `${backendUrl.replace(/\/+$/, '').replace(/\/api\/v1$/, '')}/api/v1`;
 export const API_DOCS_URL = `${backendUrl.replace(/\/+$/, '').replace(/\/api\/v1$/, '')}/api-docs/index.html`;
 
@@ -33,7 +36,7 @@ export async function accessToken(): Promise<string> {
   try {
     await keycloak.updateToken(30);
   } catch {
-    keycloak.clearToken?.();
+    await keycloak.clearToken?.();
     throw new AuthenticationError();
   }
   if (!keycloak.authenticated || !keycloak.token?.trim()) throw new AuthenticationError();
