@@ -10,7 +10,7 @@ clean) and `fixture.sql` destroy data: use a newly created disposable database o
 2. Copy `app-server/build/libs/ra.war` to a separate test WAR. Add the compiled
    `WEB-INF/classes/nl/saxion/e6/recondition/testharness/WorkflowHarnessServlet.class`
    from `app-server/build/wildfly-harness` to that copy, preserving its archive path.
-3. Configure an isolated WildFly 40/JDK 21 container with the PostgreSQL JDBC
+3. Configure an isolated WildFly 42/JDK 21 container with the PostgreSQL JDBC
    driver and JTA datasource `java:jboss/datasources/RA` pointing to the new
    database. Supply the required `nl.saxion.e6.recondition.security.admins`
    configuration, bind HTTP to localhost, deploy the test WAR as `ra.war`, and
@@ -54,7 +54,7 @@ node app-server\src\test\wildfly\publication-test.cjs
 ```
 
 The script deploys a separate test WAR with an unauthenticated servlet to a
-loopback-bound disposable WildFly 40 and PostgreSQL 17, loads a destructive
+loopback-bound disposable WildFly 42 and PostgreSQL 17, loads a destructive
 fixture and removes its containers, network and staged WAR. Never deploy that
 test WAR elsewhere. The servlet uses real CDI services and reviews, checks
 committed publication, outer rollback and stale rejection via separate JDBC
@@ -68,7 +68,7 @@ It restarts WildFly, whose Flyway startup cleans its database, and then runs
 `fixture.sql`: the database and container must be exclusively disposable.
 
 Deploy the unmodified production WAR as a managed deployment named `ra.war` in
-an isolated WildFly 40 container, with the PostgreSQL driver and `RA` JTA
+an isolated WildFly 42 container, with the PostgreSQL driver and `RA` JTA
 datasource pointing to a newly created database named `junie_...`. Bind HTTP
 to loopback. Configure these WildFly system properties before running the test:
 
@@ -107,14 +107,14 @@ it does not measure that allowance. These are synthetic tokens, not an OIDC logi
 or refresh test, and do not establish the provider's actual token lifetime or
 refreshed claims. Equal timestamps cannot order conflicting claims.
 
-The updated HTTP integration assertions passed on an isolated WildFly 40 and
+The updated HTTP integration assertions passed on an isolated WildFly 42 and
 PostgreSQL 17 deployment. Provider configuration and issuance are outside this harness.
 
 ### Deployed workflow preview integration
 
 Run from the project root with JDK 21, Node.js 18+ (including `fetch`) and a
 working Docker engine able to pull `postgres:17` and
-`quay.io/wildfly/wildfly:40.0.0.Final-jdk21`:
+`quay.io/wildfly/wildfly:42.0.1.Final-jdk21`:
 
 ```powershell
 .\gradlew.bat ':app-server:war' ':app-server:stageMigrationWildflyDriver'
@@ -134,7 +134,7 @@ preview token, cross-organization and role denial, an invalid JWT signature, and
 an oversized chunked request. They check that replay remains unchanged after a
 configuration edit, and compare counts in `job`, `job_workflow_event`,
 `job_workflow_rule_answer` and `job_audit_event` before and after preview calls.
-These checks passed on WildFly 40 and PostgreSQL 17.
+These checks passed on WildFly 42 and PostgreSQL 17.
 
 Count comparisons do not prove that existing rows or other operational tables
 are unchanged. The harness uses synthetic signed JWTs rather than a real OIDC
@@ -151,7 +151,7 @@ node 'app-server\src\test\wildfly\restart-retention-test.cjs'
 ```
 
 The script deploys the production WAR `ra.war` against a disposable loopback-bound
-WildFly 40 and PostgreSQL 17 container pair. It seeds comprehensive operational records
+WildFly 42 and PostgreSQL 17 container pair. It seeds comprehensive operational records
 (jobs, workflow events, rule answers, evidence requirements, evidence waivers,
 evidence associations, evidence corrections, and audit events), restarts the WildFly
 container via `docker restart`, and asserts that:

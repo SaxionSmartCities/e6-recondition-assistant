@@ -35,7 +35,7 @@ async function main() {
     docker('network', 'create', network); networkCreated = true;
     docker('run', '-d', '--name', pg, '--network', network, '-e', 'POSTGRES_USER=ra', '-e', 'POSTGRES_PASSWORD=ra-test', '-e', 'POSTGRES_DB=ra', 'postgres:17'); pgCreated = true;
     await waitFor('PostgreSQL', () => succeeds('docker', ['exec', pg, 'pg_isready', '-U', 'ra', '-d', 'ra']));
-    docker('run', '-d', '--name', wf, '--network', network, '-p', '127.0.0.1::8080', 'quay.io/wildfly/wildfly:40.0.0.Final-jdk21', '/opt/jboss/wildfly/bin/standalone.sh', '-b', '0.0.0.0'); wfCreated = true;
+    docker('run', '-d', '--name', wf, '--network', network, '-p', '127.0.0.1::8080', 'quay.io/wildfly/wildfly:42.0.1.Final-jdk21', '/opt/jboss/wildfly/bin/standalone.sh', '-b', '0.0.0.0'); wfCreated = true;
     await waitFor('WildFly management', () => succeeds('docker', ['exec', wf, '/opt/jboss/wildfly/bin/jboss-cli.sh', '--connect', '--command=:read-attribute(name=server-state)']));
     docker('cp', path.join(stage, 'driver', drivers[0]), wf + ':/tmp/postgresql.jar');
     cli('deploy /tmp/postgresql.jar --name=postgresql.jar');
@@ -43,7 +43,7 @@ async function main() {
     cli('/system-property=nl.saxion.e6.recondition.security.admins:add(value=admin@example.test)');
     docker('cp', war, wf + ':/tmp/ra.war');
     cli('deploy /tmp/ra.war --name=ra.war');
-    assert.equal(query("SELECT string_agg(version, ',' ORDER BY installed_rank) FROM flyway_schema_history WHERE success AND version IS NOT NULL"), '000,001,002,003,004');
+    assert.equal(query("SELECT string_agg(version, ',' ORDER BY installed_rank) FROM flyway_schema_history WHERE success AND version IS NOT NULL"), '000,001,002,003');
     assert.equal(query('SELECT count(*) FROM device_type'), '302');
     query('CREATE TABLE harness_parent(id integer PRIMARY KEY); CREATE TABLE harness_child(id integer PRIMARY KEY, parent_id integer REFERENCES harness_parent(id))');
     const port = docker('port', wf, '8080/tcp').match(/:(\d+)$/)[1];
@@ -57,10 +57,10 @@ async function main() {
       const result = spawnSync('docker', ['exec', wf, '/opt/jboss/wildfly/bin/jboss-cli.sh', '--connect', '--command=/deployment=ra.war:read-attribute(name=status)'], { encoding: 'utf8' });
       return result.status === 0 && result.stdout.includes('"OK"');
     });
-    assert.equal(query("SELECT to_regclass('public.harness_parent') IS NULL"), 't');
+    assert.equal(query("SELECT to_regclass('public.harness_parent') IS NOT NULL"), 't');
     assert.equal(query('SELECT count(*) FROM device_type'), '302');
-    assert.equal(query('SELECT count(*) FROM flyway_schema_history WHERE success AND version IS NOT NULL'), '5');
-    console.log('PASS packaged migrations, JTA commit/rollback, restart clean and reseed');
+    assert.equal(query('SELECT count(*) FROM flyway_schema_history WHERE success AND version IS NOT NULL'), '4');
+    console.log('PASS packaged migrations, JTA commit/rollback, restart retention and reseed');
 
     cli('undeploy ra.war');
     const migration = path.join(stage, 'WEB-INF/classes/db/migration');

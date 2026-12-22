@@ -113,7 +113,7 @@ Run the PostgreSQL checks from the repository root. Full-chain tests create and 
 .\gradlew.bat :app-server:test --tests '*FullMigrationPostgresTest' --tests '*SeedSequencePostgresTest' --rerun-tasks
 ```
 
-The WildFly integration harness requires Docker, Node.js 18 or later, Java 21 with `jar` on `PATH` or `JAVA_HOME`, and access to `postgres:17` and `quay.io/wildfly/wildfly:40.0.0.Final-jdk21`. From the repository root:
+The WildFly integration harness requires Docker, Node.js 18 or later, Java 21 with `jar` on `PATH` or `JAVA_HOME`, and access to `postgres:17` and `quay.io/wildfly/wildfly:42.0.1.Final-jdk21`. From the repository root:
 
 ```powershell
 .\gradlew.bat :app-server:war :app-server:compileMigrationWildflyHarness :app-server:stageMigrationWildflyDriver

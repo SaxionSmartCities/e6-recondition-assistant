@@ -23,7 +23,7 @@ Browser Client
                         ▼
 ┌────────────────────────────────────────────────────────┐
 │                      ra-backend                        │
-│  WildFly 40 (Java 21) Jakarta EE Application Server    │
+│  WildFly 42 (Java 21) Jakarta EE Application Server    │
 │  - JTA DataSource: java:jboss/datasources/RA           │
 │  - Automatically runs Flyway migrations on startup     │
 │  - Photo storage mounted to persistent volume ra-files │

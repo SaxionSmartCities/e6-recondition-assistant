@@ -410,8 +410,8 @@ class RiskCharacteristicPublicationPostgresTest {
             familyCandidates(source, false);
             try (var c = source.getConnection(); var s = c.createStatement()) {
                 s.execute("INSERT INTO config_section_definition(section_key, display_name, phase_type, record_version, created_at, created_by) VALUES ('extra', 'Extra', 'SAFETY_CHECK', 0, now(), 1)");
-                s.execute("SELECT setval(pg_get_serial_sequence('configuration_section', 'id'), 100)");
-                s.execute("SELECT setval(pg_get_serial_sequence('rule', 'id'), 100)");
+                s.execute("SELECT setval('configuration_section_id_seq', 100)");
+                s.execute("SELECT setval('rule_id_seq', 100)");
             }
             try (var factory = Persistence.createEntityManagerFactory("migration-metadata", Map.of("jakarta.persistence.nonJtaDataSource", source))) {
                 var em = factory.createEntityManager();

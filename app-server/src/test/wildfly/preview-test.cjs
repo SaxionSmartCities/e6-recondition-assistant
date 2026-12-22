@@ -33,7 +33,7 @@ async function main() {
     docker('network', 'create', network); net = true;
     docker('run', '-d', '--name', pg, '--network', network, '-e', 'POSTGRES_USER=ra', '-e', 'POSTGRES_PASSWORD=ra-test', '-e', 'POSTGRES_DB=ra', 'postgres:17'); postgres = true;
     await waitFor('PostgreSQL', () => succeeds(['exec', pg, 'pg_isready', '-U', 'ra', '-d', 'ra']));
-    docker('run', '-d', '--name', wf, '--network', network, '-p', '127.0.0.1::8080', 'quay.io/wildfly/wildfly:40.0.0.Final-jdk21', '/opt/jboss/wildfly/bin/standalone.sh', '-b', '0.0.0.0'); wildfly = true;
+    docker('run', '-d', '--name', wf, '--network', network, '-p', '127.0.0.1::8080', 'quay.io/wildfly/wildfly:42.0.1.Final-jdk21', '/opt/jboss/wildfly/bin/standalone.sh', '-b', '0.0.0.0'); wildfly = true;
     await waitFor('WildFly management', () => succeeds(['exec', wf, '/opt/jboss/wildfly/bin/jboss-cli.sh', '--connect', '--command=:read-attribute(name=server-state)']));
     docker('cp', 'app-server/build/migration-wildfly/driver/' + drivers[0], wf + ':/tmp/postgresql.jar');
     cli('deploy /tmp/postgresql.jar --name=postgresql.jar');

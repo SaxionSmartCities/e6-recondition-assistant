@@ -6,7 +6,7 @@ The Reconditioning Assistant supports guided device reconditioning. It combines 
 
 ## Tech Stack
 
-- Java 21, Jakarta EE 11, WildFly 40 and Gradle 9.5.1 (Groovy DSL).
+- Java 21, Jakarta EE 11, WildFly 42 and Gradle 9.5.1 (Groovy DSL).
 - PostgreSQL 17, JPA/Hibernate and Flyway migrations.
 - Jakarta REST, CDI, MicroProfile Config and JWT, and Jackson.
 - OpenAPI-generated API interfaces and models; MapStruct mappings.

@@ -1,4 +1,4 @@
-# Multi-stage Dockerfile for app-server (WildFly 40 backend)
+# Multi-stage Dockerfile for app-server (WildFly 42 backend)
 # Stage 1: Build the WAR and stage the PostgreSQL JDBC driver
 FROM eclipse-temurin:21-jdk AS builder
 WORKDIR /workspace
@@ -14,8 +14,8 @@ RUN mkdir -p app-frontend
 # Build WAR and stage PostgreSQL JDBC driver
 RUN chmod +x gradlew && ./gradlew :app-server:war :app-server:stageMigrationWildflyDriver --no-daemon
 
-# Stage 2: WildFly 40 Runtime
-FROM quay.io/wildfly/wildfly:40.0.0.Final-jdk21
+# Stage 2: WildFly 42 Runtime
+FROM quay.io/wildfly/wildfly:42.0.1.Final-jdk21
 
 USER root
 # Create media storage directory with proper permissions for jboss user

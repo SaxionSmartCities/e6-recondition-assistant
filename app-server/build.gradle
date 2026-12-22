@@ -120,7 +120,7 @@ tasks.register('compileMigrationWildflyHarness', JavaCompile) {
     options.release = 21
 }
 
-tasks.register('stageMigrationWildflyDriver', Copy) {
+tasks.register('stageMigrationWildflyDriver', Sync) {
     from configurations.testRuntimeClasspath.filter { it.name.startsWith('postgresql-') }
     into layout.buildDirectory.dir('migration-wildfly/driver')
 }

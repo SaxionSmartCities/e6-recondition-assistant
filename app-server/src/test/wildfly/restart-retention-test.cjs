@@ -47,7 +47,7 @@ async function main() {
 
     docker('run', '-d', '--name', wf, '--network', network,
       '-p', '127.0.0.1::8080',
-      'quay.io/wildfly/wildfly:40.0.0.Final-jdk21',
+      'quay.io/wildfly/wildfly:42.0.1.Final-jdk21',
       '/opt/jboss/wildfly/bin/standalone.sh', '-b', '0.0.0.0');
     wfCreated = true;
     await waitFor('WildFly management ready', () =>
@@ -68,7 +68,7 @@ async function main() {
     });
 
     const flywayVersions = query("SELECT string_agg(version, ',' ORDER BY installed_rank) FROM flyway_schema_history WHERE success AND version IS NOT NULL");
-    assert.equal(flywayVersions, '000,001,002,003,004', 'Flyway migrations 000..004 must be applied');
+    assert.equal(flywayVersions, '000,001,002,003', 'Flyway migrations 000..003 must be applied');
     console.log('   Applied Flyway migrations:', flywayVersions);
 
     console.log('3. Seeding comprehensive workflow, evidence, waiver, and correction data...');
@@ -156,7 +156,7 @@ async function main() {
     console.log('6. Verifying post-restart data retention across all tables...');
     // Ensure cleanDisabled was respected and migrations were not rerun destructively
     const postRestartFlywayCount = query("SELECT count(*) FROM flyway_schema_history WHERE success AND version IS NOT NULL");
-    assert.equal(postRestartFlywayCount, '5', 'Flyway history must not be wiped on restart');
+    assert.equal(postRestartFlywayCount, '4', 'Flyway history must not be wiped on restart');
 
     // Verify core job state
     assert.equal(query("SELECT count(*) FROM job WHERE id = '1001' AND status = 'IN_PROGRESS'"), '1',

@@ -122,8 +122,8 @@ class WorkflowSnapshotResolverPostgresTest {
           s.execute("INSERT INTO configuration_section(id, configuration_version_id, section_definition, override_mode, sort_order, record_version, created_at, created_by) VALUES (2, 2, 'check', 'REPLACE', 1, 0, now(), 1)");
           s.execute("INSERT INTO config_section_rule(configuration_section_id, rule_id, sort_order) VALUES (2, 1, 1)");
         }
-        s.execute("SELECT setval(pg_get_serial_sequence('configuration_version', 'id'), 10)");
-        s.execute("SELECT setval(pg_get_serial_sequence('configuration_section', 'id'), 10)");
+        s.execute("SELECT setval('configuration_version_id_seq', 2)");
+        s.execute("SELECT setval('configuration_section_id_seq', 2)");
       }
       try (var factory = Persistence.createEntityManagerFactory("migration-metadata", Map.of("jakarta.persistence.nonJtaDataSource", source));
           var executor = Executors.newSingleThreadExecutor()) {

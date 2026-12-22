@@ -15,7 +15,7 @@ The seven iterations and item numbers are retained for existing checklist links.
 
 ### Iteration 1: Walking Skeleton & Foundation
 *Goal: Establish the infrastructure and runtime foundations for the new workflow.*
-1.  **Infrastructure and Persistence**: Maintain PostgreSQL, WildFly 40, Jakarta EE and the database migration and transactional persistence infrastructure. Database cleaning at startup is disabled in the Flyway migration; schema changes and migrations execute non-destructively without wiping database history across restarts.
+1.  **Infrastructure and Persistence**: Maintain PostgreSQL, WildFly 42, Jakarta EE and the database migration and transactional persistence infrastructure. Database cleaning at startup is disabled in the Flyway migration; schema changes and migrations execute non-destructively without wiping database history across restarts.
 2.  **OIDC & JWT Security**: Maintain external OIDC integration, MicroProfile JWT authentication and backend authorization foundations.
 3.  **Base Domain & Identity**: Maintain users, organizations and role mapping; verify exactly one organization per user, including administrators, and deny access when membership cannot be verified without inferring it from a requested job. Membership assignment is outside the MVP; enforce current verified membership, creation-time job ownership and manual, state-dependent handover when an assigned operator changes organization.
 4.  **Workflow Runtime Foundation**: Define job state and cursor, distinct section-occurrence identity, immutable configuration snapshots, append-only outcomes and invalidations, and transition history. Design atomic state/history updates and job-wide stale-request protection from the start.
