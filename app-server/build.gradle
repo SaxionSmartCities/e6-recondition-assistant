@@ -26,7 +26,7 @@ dependencies {
     implementation 'org.flywaydb:flyway-core:11.20.3'
     implementation 'org.flywaydb:flyway-database-postgresql:11.20.3'
 
-    annotationProcessor "org.hibernate.orm:hibernate-processor:7.3.8.Final"
+    annotationProcessor "org.hibernate.orm:hibernate-processor:7.4.18.Final"
     annotationProcessor "org.mapstruct:mapstruct-processor:${mapstructVersion}"
     
     // Testing
