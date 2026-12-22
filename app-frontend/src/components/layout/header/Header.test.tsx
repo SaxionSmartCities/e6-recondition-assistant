@@ -50,6 +50,8 @@ describe('Header', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Open user menu' }));
     expect(await screen.findByText('test.user@example.test')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('menuitem', { name: 'Log out' }));
-    expect(auth.logout).toHaveBeenCalledWith({ redirectUri: window.location.origin });
+    expect(auth.logout).toHaveBeenCalledWith({
+      redirectUri: window.location.origin + (import.meta.env.BASE_URL || '/'),
+    });
   });
 });
