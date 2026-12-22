@@ -15,7 +15,7 @@ dependencies {
     providedCompile 'org.eclipse.microprofile.config:microprofile-config-api:3.1.2'
     providedCompile 'org.eclipse.microprofile.jwt:microprofile-jwt-auth-api:2.2'
     providedCompile 'org.hibernate.orm:hibernate-core:7.4.13.Final'
-    providedCompile('com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.21.3')
+    providedCompile('com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.23.1')
 
     implementation 'org.apache.commons:commons-lang3:3.19.0'
     implementation 'commons-codec:commons-codec:1.23.0'
